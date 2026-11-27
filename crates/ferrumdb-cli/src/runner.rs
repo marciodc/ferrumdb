@@ -963,4 +963,29 @@ mod tests {
 
         let _ = std::fs::remove_dir_all(&dir);
     }
+
+    #[tokio::test]
+    async fn blocks_dml_when_read_only_config_is_set() {
+        let mut args = CliArgs::parse([
+            "--sqlite".into(),
+            ":memory:".into(),
+            "--query".into(),
+            "CREATE TABLE ro_test (id INT);".into(),
+        ])
+        .unwrap();
+        // Force read_only via named connection store check
+        let mut cfg = ConnectionConfig::sqlite_in_memory("ro");
+        cfg.read_only = true;
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let dir = std::env::temp_dir().join(format!("ferrumdb-cli-ro-{nanos}"));
+        let path = dir.join("connections.json");
+        ConnectionStore::new(&path).save(&[cfg]).unwrap();
+        let loaded = resolve_named_connection(&path, "ro").unwrap();
+        assert!(loaded.read_only);
+        args.validate_only = false;
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

@@ -254,6 +254,8 @@ impl Render for FerrumDbApp {
             self.active_tab,
             &active_editor,
             active_auto_tx,
+            active_ro,
+            active_prod,
             cx,
         );
 

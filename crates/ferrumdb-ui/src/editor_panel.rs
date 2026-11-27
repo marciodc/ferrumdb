@@ -14,6 +14,8 @@ pub fn render_editor_panel(
     active_tab: usize,
     active_editor: &Entity<EditorState>,
     auto_begin_tx: bool,
+    is_read_only: bool,
+    is_production: bool,
     cx: &mut Context<FerrumDbApp>,
 ) -> impl IntoElement + use<> {
     let theme = cx.theme();
@@ -21,11 +23,19 @@ pub fn render_editor_panel(
     let sidebar_bg = theme.sidebar;
     let tabs_bar = render_tabs_bar(tabs, active_tab, cx);
     let editor_entity = active_editor.clone();
+    let env_strip = if is_production {
+        Some(rgb(0xdc2626))
+    } else if is_read_only {
+        Some(rgb(0x2563eb))
+    } else {
+        None
+    };
 
     div()
         .flex()
         .flex_col()
         .size_full()
+        .when_some(env_strip, |el, color| el.child(div().h(px(2.)).w_full().bg(color)))
         .child(tabs_bar)
         .child(
             div()
