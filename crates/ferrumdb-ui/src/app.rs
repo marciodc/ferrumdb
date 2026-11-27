@@ -107,8 +107,9 @@ impl FerrumDbApp {
         let (tabs, active_tab, next_tab_number) = if saved_ws.tabs.is_empty() {
             let initial_editor = cx.new(|cx| {
                 let mut ed = EditorState::new(window, cx);
-                ed.lsp_mut().completion_provider =
-                    Some(Rc::new(SqlCompletionProvider::new(completion_catalog.clone())));
+                ed.lsp_mut().completion_provider = Some(Rc::new(SqlCompletionProvider::new(
+                    completion_catalog.clone(),
+                )));
                 ed
             });
             (
@@ -159,8 +160,9 @@ impl FerrumDbApp {
         let table_filter =
             cx.new(|cx| InputState::new(window, cx).placeholder("Filtrar tabelas..."));
         let result_filter = cx.new(|cx| {
-            InputState::new(window, cx)
-                .placeholder("Insira uma expressão SQL WHERE (ex: cnpj = '123') ou texto para filtrar...")
+            InputState::new(window, cx).placeholder(
+                "Insira uma expressão SQL WHERE (ex: cnpj = '123') ou texto para filtrar...",
+            )
         });
         let history_filter =
             cx.new(|cx| InputState::new(window, cx).placeholder("Filtrar histórico..."));
@@ -209,7 +211,9 @@ impl FerrumDbApp {
             snippets_filter,
             snippets_open: false,
             sql_editor_open: false,
-            status_message: "Nenhuma conexão ativa. Clique em '+' para conectar ou criar o banco de exemplo.".to_string(),
+            status_message:
+                "Nenhuma conexão ativa. Clique em '+' para conectar ou criar o banco de exemplo."
+                    .to_string(),
         };
         if let Some(conn_id) = first_connection_id {
             app.switch_connection(conn_id, window, cx);
@@ -235,7 +239,11 @@ impl Render for FerrumDbApp {
             .map(|c| {
                 let prod = if c.is_production { " [PROD]" } else { "" };
                 let ro = if c.read_only { " [RO]" } else { "" };
-                let tx = if c.auto_begin_transaction { " [TX]" } else { "" };
+                let tx = if c.auto_begin_transaction {
+                    " [TX]"
+                } else {
+                    ""
+                };
                 format!("{} ({}){prod}{ro}{tx}", c.name, c.driver.display_name())
             })
             .unwrap_or_else(|| "Sem conexão".to_string());
@@ -298,7 +306,9 @@ impl Render for FerrumDbApp {
             self.structure_section,
             &self.erd_nodes,
             self.dashboard_metrics.as_ref(),
-            self.compare_baseline.as_ref().map(|(label, _)| label.as_str()),
+            self.compare_baseline
+                .as_ref()
+                .map(|(label, _)| label.as_str()),
             self.compare_target_label.as_deref(),
             &self.compare_diffs,
             &other_connections,
@@ -367,7 +377,11 @@ impl Render for FerrumDbApp {
         let breadcrumb = {
             let conn = active_conn.map(|c| c.name.as_str()).unwrap_or("General");
             let sch = self.active_schema.as_deref().unwrap_or("-");
-            match self.selected_structure.as_ref().map(|s| s.table_name.as_str()) {
+            match self
+                .selected_structure
+                .as_ref()
+                .map(|s| s.table_name.as_str())
+            {
                 Some(tbl) => format!("{conn}  ›  {sch}  ›  {tbl}"),
                 None => format!("{conn}  ›  {sch}"),
             }
@@ -387,7 +401,13 @@ impl Render for FerrumDbApp {
                 }
                 let ctrl_or_cmd =
                     event.keystroke.modifiers.control || event.keystroke.modifiers.platform;
-                if this.result_table.read(cx).delegate().editing_cell().is_some() {
+                if this
+                    .result_table
+                    .read(cx)
+                    .delegate()
+                    .editing_cell()
+                    .is_some()
+                {
                     if !ctrl_or_cmd && event.keystroke.key == "enter" {
                         this.commit_inline_cell_edit(window, cx);
                         return;
@@ -399,7 +419,11 @@ impl Render for FerrumDbApp {
                 }
                 if !ctrl_or_cmd
                     && event.keystroke.key == "enter"
-                    && this.result_filter.read(cx).focus_handle(cx).is_focused(window)
+                    && this
+                        .result_filter
+                        .read(cx)
+                        .focus_handle(cx)
+                        .is_focused(window)
                 {
                     this.apply_grid_filter(window, cx);
                     return;

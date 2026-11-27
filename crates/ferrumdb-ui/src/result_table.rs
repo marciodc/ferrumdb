@@ -1,5 +1,6 @@
 use ferrumdb_core::{DbValue, ResultSet};
 use gpui_kit::component::ActiveTheme as _;
+use gpui_kit::component::Sizable as _;
 use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::component::table::{Column, ColumnSort, TableDelegate, TableState};
 use gpui_kit::prelude::FluentBuilder as _;
@@ -202,8 +203,17 @@ impl TableDelegate for QueryResultDelegate {
             return div()
                 .id(("grid-cell-edit", row_ix * 1024 + col_ix))
                 .w_full()
-                .px_1()
-                .child(Input::new(&self.inline_editor))
+                .h_full()
+                .flex()
+                .items_center()
+                .px_2()
+                .child(
+                    Input::new(&self.inline_editor)
+                        .appearance(false)
+                        .bordered(false)
+                        .focus_bordered(false)
+                        .xsmall(),
+                )
                 .into_any_element();
         }
 
