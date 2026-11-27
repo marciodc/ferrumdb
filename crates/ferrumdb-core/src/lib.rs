@@ -16,7 +16,7 @@ pub mod store;
 pub mod value;
 pub mod workspace;
 
-pub use compare::{ColumnDiff, TableDiff, TableSchemaSnapshot, diff_schemas};
+pub use compare::{ColumnDiff, TableDiff, TableSchemaSnapshot, diff_schemas, generate_diff_sql};
 pub use connection::{ConnectionConfig, ConnectionId, DriverKind, SshTunnelConfig, SslMode};
 pub use datasource::{DataSource, DriverFactory, DriverRegistry, Session};
 pub use error::{DbError, DbResult};

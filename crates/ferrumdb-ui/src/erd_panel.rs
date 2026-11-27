@@ -1,6 +1,9 @@
+use crate::app::FerrumDbApp;
 use ferrumdb_core::{ColumnInfo, ForeignKeyInfo};
+use gpui_kit::assets::IconName;
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::component::StyledExt as _;
+use gpui_kit::component::button::Button;
 use gpui_kit::*;
 
 /// Entity node displayed in the ER Diagram view.
@@ -13,7 +16,10 @@ pub struct ErdTableNode {
 
 /// Renders an Entity-Relationship Diagram (ERD) overview of tables and their
 /// foreign-key relationships in the active schema.
-pub fn render_erd_panel(nodes: &[ErdTableNode], cx: &App) -> impl IntoElement + use<> {
+pub fn render_erd_panel(
+    nodes: &[ErdTableNode],
+    cx: &mut Context<FerrumDbApp>,
+) -> impl IntoElement + use<> {
     let theme = cx.theme();
     let border_color = theme.border;
     let muted = theme.muted_foreground;
@@ -108,6 +114,28 @@ pub fn render_erd_panel(nodes: &[ErdTableNode], cx: &App) -> impl IntoElement + 
         .flex_col()
         .gap_4()
         .p_3()
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .justify_between()
+                .child(
+                    div()
+                        .text_xs()
+                        .font_semibold()
+                        .text_color(muted)
+                        .child(format!("ENTIDADES ({})  •  RELACIONAMENTOS ({})", nodes.len(), relations.len())),
+                )
+                .child(
+                    Button::new("copy-erd-mermaid")
+                        .icon(IconName::Copy)
+                        .label("Copiar Mermaid")
+                        .tooltip("Copiar diagrama ER em sintaxe Mermaid")
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.copy_erd_mermaid(cx);
+                        })),
+                ),
+        )
         .child(
             div()
                 .flex()

@@ -3,7 +3,7 @@ use crate::dashboard_panel::DashboardMetrics;
 use crate::erd_panel::ErdTableNode;
 use crate::structure_panel::TableStructure;
 use ferrumdb_core::{
-    ColumnDiff, DriverKind, TableDiff, TableSchemaSnapshot, diff_schemas,
+    ColumnDiff, DriverKind, TableDiff, TableSchemaSnapshot, diff_schemas, generate_diff_sql,
 };
 use ferrumdb_sql::generate_table_ddl;
 use gpui_kit::*;
@@ -346,6 +346,47 @@ impl FerrumDbApp {
 
         cx.write_to_clipboard(ClipboardItem::new_string(out));
         self.status_message = "Relatório de Schema Diff copiado.".to_string();
+        cx.notify();
+    }
+
+    pub fn open_compare_diff_sql(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.compare_baseline.is_none() {
+            self.status_message = "Capture um baseline primeiro para gerar o SQL Diff.".to_string();
+            cx.notify();
+            return;
+        }
+        self.refresh_compare_diffs();
+        let right = self.capture_current_schema_snapshots();
+        let sql = generate_diff_sql(&self.compare_diffs, &right);
+        self.new_tab(window, cx);
+        self.load_sql_into_active_tab(sql, window, cx);
+        self.status_message = "Script SQL de migração (Schema Diff) aberto em nova aba.".to_string();
+        cx.notify();
+    }
+
+    pub fn copy_erd_mermaid(&mut self, cx: &mut Context<Self>) {
+        let mut out = String::from("erDiagram\n");
+        for node in &self.erd_nodes {
+            out.push_str(&format!("  {} {{\n", node.name));
+            for col in &node.columns {
+                let ty = col.type_name.replace(' ', "_");
+                let key = if col.is_primary_key { " PK" } else { "" };
+                out.push_str(&format!("    {} {}{}\n", ty, col.name, key));
+            }
+            out.push_str("  }\n");
+        }
+        for node in &self.erd_nodes {
+            for fk in &node.foreign_keys {
+                out.push_str(&format!(
+                    "  {} }}o--|| {} : \"{}\"\n",
+                    node.name,
+                    fk.referenced_table,
+                    fk.columns.join(", ")
+                ));
+            }
+        }
+        cx.write_to_clipboard(ClipboardItem::new_string(out));
+        self.status_message = "Diagrama ER Mermaid copiado para a área de transferência.".to_string();
         cx.notify();
     }
 }

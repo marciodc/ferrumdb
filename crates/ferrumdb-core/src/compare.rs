@@ -106,6 +106,89 @@ fn diff_columns(left: &[ColumnInfo], right: &[ColumnInfo]) -> Vec<ColumnDiff> {
     diffs
 }
 
+/// Generates a best-effort SQL migration script from a list of `TableDiff`s.
+pub fn generate_diff_sql(diffs: &[TableDiff], right: &[TableSchemaSnapshot]) -> String {
+    if diffs.is_empty() {
+        return "-- Nenhuma diferença estrutural encontrada.\n".to_string();
+    }
+
+    let right_map: BTreeMap<&str, &TableSchemaSnapshot> =
+        right.iter().map(|t| (t.name.as_str(), t)).collect();
+    let mut out = String::from("-- FerrumDB Schema Diff Migration Script\n");
+
+    for diff in diffs {
+        match diff {
+            TableDiff::Removed(name) => {
+                out.push_str(&format!("DROP TABLE IF EXISTS \"{}\";\n", name.replace('"', "\"\"")));
+            }
+            TableDiff::Added(name) => {
+                let escaped = name.replace('"', "\"\"");
+                if let Some(tbl) = right_map.get(name.as_str()) {
+                    let cols: Vec<String> = tbl
+                        .columns
+                        .iter()
+                        .map(|c| {
+                            let null_sql = if c.nullable { "" } else { " NOT NULL" };
+                            let pk_sql = if c.is_primary_key { " PRIMARY KEY" } else { "" };
+                            format!("  \"{}\" {}{}{}", c.name.replace('"', "\"\""), c.type_name, pk_sql, null_sql)
+                        })
+                        .collect();
+                    out.push_str(&format!(
+                        "CREATE TABLE \"{escaped}\" (\n{}\n);\n",
+                        cols.join(",\n")
+                    ));
+                } else {
+                    out.push_str(&format!("-- CREATE TABLE \"{escaped}\" (...);\n"));
+                }
+            }
+            TableDiff::Modified {
+                table,
+                column_diffs,
+            } => {
+                let escaped_tbl = table.replace('"', "\"\"");
+                let right_cols: BTreeMap<&str, &ColumnInfo> = right_map
+                    .get(table.as_str())
+                    .map(|t| t.columns.iter().map(|c| (c.name.as_str(), c)).collect())
+                    .unwrap_or_default();
+                for cd in column_diffs {
+                    match cd {
+                        ColumnDiff::Added(col_name) => {
+                            let ty = right_cols
+                                .get(col_name.as_str())
+                                .map(|c| c.type_name.as_str())
+                                .unwrap_or("TEXT");
+                            out.push_str(&format!(
+                                "ALTER TABLE \"{escaped_tbl}\" ADD COLUMN \"{}\" {ty};\n",
+                                col_name.replace('"', "\"\"")
+                            ));
+                        }
+                        ColumnDiff::Removed(col_name) => {
+                            out.push_str(&format!(
+                                "ALTER TABLE \"{escaped_tbl}\" DROP COLUMN \"{}\";\n",
+                                col_name.replace('"', "\"\"")
+                            ));
+                        }
+                        ColumnDiff::Modified {
+                            column,
+                            left_type,
+                            right_type,
+                            left_nullable,
+                            right_nullable,
+                        } => {
+                            out.push_str(&format!(
+                                "-- ALTER COLUMN \"{escaped_tbl}\".\"{}\" ({left_type} null={left_nullable} -> {right_type} null={right_nullable});\n",
+                                column.replace('"', "\"\"")
+                            ));
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -154,5 +237,11 @@ mod tests {
             TableDiff::Modified { table, column_diffs }
                 if table == "users" && column_diffs.len() == 3
         )));
+
+        let sql = generate_diff_sql(&diffs, &right);
+        assert!(sql.contains("DROP TABLE IF EXISTS \"old_logs\";"));
+        assert!(sql.contains("CREATE TABLE \"orders\""));
+        assert!(sql.contains("ALTER TABLE \"users\" ADD COLUMN \"email\" TEXT;"));
+        assert!(sql.contains("ALTER TABLE \"users\" DROP COLUMN \"legacy\";"));
     }
 }

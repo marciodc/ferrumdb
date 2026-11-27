@@ -56,6 +56,15 @@ pub fn render_compare_panel(
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.copy_compare_summary(cx);
                         })),
+                )
+                .child(
+                    Button::new("gen-diff-sql")
+                        .icon(IconName::Code)
+                        .label("Gerar SQL Diff")
+                        .tooltip("Abrir script SQL de migração em nova aba")
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            this.open_compare_diff_sql(window, cx);
+                        })),
                 ),
         )
         .child(
