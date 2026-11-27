@@ -1,6 +1,6 @@
 use ferrumdb_core::{
-    ConnectionConfig, DriverKind, DriverRegistry, export_csv, export_json, export_markdown,
-    export_sql_inserts,
+    ColumnDiff, ConnectionConfig, DriverKind, DriverRegistry, TableDiff, TableSchemaSnapshot,
+    diff_schemas, export_csv, export_json, export_markdown, export_sql_inserts, generate_diff_sql,
 };
 use ferrumdb_drivers::register_builtin_drivers;
 use ferrumdb_sql::{StatementKind, generate_table_ddl, parse_script};
@@ -25,6 +25,7 @@ pub struct CliArgs {
     pub query: Option<String>,
     pub file: Option<String>,
     pub schema_table: Option<String>,
+    pub diff_sqlite: Option<String>,
     pub list_tables: bool,
     pub format: OutputFormat,
 }
@@ -44,6 +45,7 @@ impl CliArgs {
         let mut query = None;
         let mut file = None;
         let mut schema_table = None;
+        let mut diff_sqlite = None;
         let mut list_tables = false;
         let mut format = OutputFormat::Csv;
 
@@ -85,6 +87,9 @@ impl CliArgs {
                 "--schema" => {
                     schema_table = Some(args.next().ok_or("Faltou nome da tabela após --schema")?);
                 }
+                "--diff" => {
+                    diff_sqlite = Some(args.next().ok_or("Faltou arquivo SQLite após --diff")?);
+                }
                 "--tables" => {
                     list_tables = true;
                 }
@@ -108,8 +113,13 @@ impl CliArgs {
             }
         }
 
-        if !list_tables && schema_table.is_none() && file.is_none() && query.is_none() {
-            return Err("Informe --tables, --schema <tabela>, --file <arquivo.sql> ou --query <SQL>.".to_string());
+        if !list_tables
+            && schema_table.is_none()
+            && diff_sqlite.is_none()
+            && file.is_none()
+            && query.is_none()
+        {
+            return Err("Informe --tables, --schema <tabela>, --diff <sqlite>, --file <arquivo.sql> ou --query <SQL>.".to_string());
         }
 
         Ok(Self {
@@ -123,6 +133,7 @@ impl CliArgs {
             query,
             file,
             schema_table,
+            diff_sqlite,
             list_tables,
             format,
         })
@@ -200,6 +211,19 @@ pub async fn run_cli(args: CliArgs) -> Result<String, String> {
         return Ok(generate_table_ddl(&driver, None, table_name, &cols, &idxs, &fks));
     }
 
+    if let Some(target_sqlite) = args.diff_sqlite.as_deref() {
+        let left_snaps = snapshot_session(&*session).await?;
+        let right_cfg = ConnectionConfig::sqlite_file("diff-target", target_sqlite);
+        let right_ds = registry.connect(right_cfg).await.map_err(|e| e.to_string())?;
+        let right_session = right_ds.open_session().await.map_err(|e| e.to_string())?;
+        let right_snaps = snapshot_session(&*right_session).await?;
+        let diffs = diff_schemas(&left_snaps, &right_snaps);
+        if args.format == OutputFormat::Sql {
+            return Ok(generate_diff_sql(&diffs, &right_snaps));
+        }
+        return Ok(format_diff_report(&diffs));
+    }
+
     let sql = match (args.file, args.query) {
         (Some(path), _) => std::fs::read_to_string(&path)
             .map_err(|e| format!("Falha ao ler arquivo '{path}': {e}"))?,
@@ -232,6 +256,57 @@ pub async fn run_cli(args: CliArgs) -> Result<String, String> {
         },
         None => Ok(format!("{affected} linhas afetadas.")),
     }
+}
+
+async fn snapshot_session(session: &dyn ferrumdb_core::Session) -> Result<Vec<TableSchemaSnapshot>, String> {
+    let tables = session.list_tables(None).await.map_err(|e| e.to_string())?;
+    let mut snaps = Vec::new();
+    for tbl in tables.into_iter().filter(|t| !t.is_view) {
+        let columns = session
+            .list_columns(None, &tbl.name)
+            .await
+            .map_err(|e| e.to_string())?;
+        snaps.push(TableSchemaSnapshot {
+            name: tbl.name,
+            columns,
+        });
+    }
+    Ok(snaps)
+}
+
+fn format_diff_report(diffs: &[TableDiff]) -> String {
+    if diffs.is_empty() {
+        return "Nenhuma diferença estrutural encontrada.\n".to_string();
+    }
+    let mut out = String::new();
+    for diff in diffs {
+        match diff {
+            TableDiff::Added(t) => out.push_str(&format!("+ Tabela: {t}\n")),
+            TableDiff::Removed(t) => out.push_str(&format!("- Tabela: {t}\n")),
+            TableDiff::Modified {
+                table,
+                column_diffs,
+            } => {
+                out.push_str(&format!("~ Tabela: {table}\n"));
+                for cd in column_diffs {
+                    match cd {
+                        ColumnDiff::Added(c) => out.push_str(&format!("  + {c}\n")),
+                        ColumnDiff::Removed(c) => out.push_str(&format!("  - {c}\n")),
+                        ColumnDiff::Modified {
+                            column,
+                            left_type,
+                            right_type,
+                            left_nullable,
+                            right_nullable,
+                        } => out.push_str(&format!(
+                            "  ~ {column}: {left_type} (null={left_nullable}) -> {right_type} (null={right_nullable})\n"
+                        )),
+                    }
+                }
+            }
+        }
+    }
+    out
 }
 
 #[cfg(test)]
@@ -298,5 +373,59 @@ mod tests {
         ])
         .unwrap();
         assert_eq!(schema_args.schema_table.as_deref(), Some("missing_table"));
+    }
+
+    #[tokio::test]
+    async fn diffs_two_sqlite_databases() {
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let dir = std::env::temp_dir().join(format!("ferrumdb-cli-diff-{nanos}"));
+        std::fs::create_dir_all(&dir).unwrap();
+        let left_path = dir.join("left.db");
+        let right_path = dir.join("right.db");
+
+        let mut registry = DriverRegistry::new();
+        register_builtin_drivers(&mut registry);
+
+        let left_ds = registry
+            .connect(ConnectionConfig::sqlite_file("l", left_path.to_string_lossy().as_ref()))
+            .await
+            .unwrap();
+        let left_s = left_ds.open_session().await.unwrap();
+        left_s
+            .execute("CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT);")
+            .await
+            .unwrap();
+
+        let right_ds = registry
+            .connect(ConnectionConfig::sqlite_file("r", right_path.to_string_lossy().as_ref()))
+            .await
+            .unwrap();
+        let right_s = right_ds.open_session().await.unwrap();
+        right_s
+            .execute("CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT, email TEXT);")
+            .await
+            .unwrap();
+        right_s
+            .execute("CREATE TABLE audit (id INTEGER);")
+            .await
+            .unwrap();
+
+        let args = CliArgs::parse([
+            "--sqlite".into(),
+            left_path.to_string_lossy().into_owned(),
+            "--diff".into(),
+            right_path.to_string_lossy().into_owned(),
+            "--format".into(),
+            "sql".into(),
+        ])
+        .unwrap();
+        let out = run_cli(args).await.unwrap();
+        assert!(out.contains("CREATE TABLE \"audit\""));
+        assert!(out.contains("ALTER TABLE \"users\" ADD COLUMN \"email\" TEXT;"));
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
