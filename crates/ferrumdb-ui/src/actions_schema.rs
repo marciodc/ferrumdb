@@ -6,7 +6,9 @@ use ferrumdb_core::{
     ColumnDiff, ColumnInfo, ConnectionId, DriverKind, TableDiff, TableSchemaSnapshot, diff_schemas,
     generate_diff_sql,
 };
-use ferrumdb_sql::{generate_insert_template, generate_select_template, generate_table_ddl};
+use ferrumdb_sql::{
+    generate_erd_mermaid, generate_insert_template, generate_select_template, generate_table_ddl,
+};
 use gpui_kit::*;
 
 impl FerrumDbApp {
@@ -431,26 +433,12 @@ impl FerrumDbApp {
     }
 
     pub fn copy_erd_mermaid(&mut self, cx: &mut Context<Self>) {
-        let mut out = String::from("erDiagram\n");
-        for node in &self.erd_nodes {
-            out.push_str(&format!("  {} {{\n", node.name));
-            for col in &node.columns {
-                let ty = col.type_name.replace(' ', "_");
-                let key = if col.is_primary_key { " PK" } else { "" };
-                out.push_str(&format!("    {} {}{}\n", ty, col.name, key));
-            }
-            out.push_str("  }\n");
-        }
-        for node in &self.erd_nodes {
-            for fk in &node.foreign_keys {
-                out.push_str(&format!(
-                    "  {} }}o--|| {} : \"{}\"\n",
-                    node.name,
-                    fk.referenced_table,
-                    fk.columns.join(", ")
-                ));
-            }
-        }
+        let data: Vec<_> = self
+            .erd_nodes
+            .iter()
+            .map(|n| (n.name.clone(), n.columns.clone(), n.foreign_keys.clone()))
+            .collect();
+        let out = generate_erd_mermaid(&data);
         cx.write_to_clipboard(ClipboardItem::new_string(out));
         self.status_message =
             "Diagrama ER Mermaid copiado para a área de transferência.".to_string();

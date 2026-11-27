@@ -129,6 +129,32 @@ pub fn generate_insert_template(
     )
 }
 
+/// Generates a Mermaid `erDiagram` from table columns and foreign keys.
+pub fn generate_erd_mermaid(
+    tables: &[(String, Vec<ColumnInfo>, Vec<ForeignKeyInfo>)],
+) -> String {
+    let mut out = String::from("erDiagram\n");
+    for (name, columns, _) in tables {
+        out.push_str(&format!("  {name} {{\n"));
+        for col in columns {
+            let ty = col.type_name.replace(' ', "_");
+            let key = if col.is_primary_key { " PK" } else { "" };
+            out.push_str(&format!("    {ty} {}{key}\n", col.name));
+        }
+        out.push_str("  }\n");
+    }
+    for (name, _, foreign_keys) in tables {
+        for fk in foreign_keys {
+            out.push_str(&format!(
+                "  {name} }}o--|| {} : \"{}\"\n",
+                fk.referenced_table,
+                fk.columns.join(", ")
+            ));
+        }
+    }
+    out
+}
+
 fn quote_ident(ident: &str) -> String {
     format!("\"{}\"", ident.replace('"', "\"\""))
 }
@@ -183,5 +209,10 @@ mod tests {
         let ins = generate_insert_template(&DriverKind::Sqlite, None, "orders", &cols);
         assert!(ins.contains("INSERT INTO \"orders\""));
         assert!(ins.contains("VALUES (\n    0, 0\n);"));
+
+        let mermaid = generate_erd_mermaid(&[("orders".into(), cols, fks)]);
+        assert!(mermaid.starts_with("erDiagram\n"));
+        assert!(mermaid.contains("INTEGER id PK"));
+        assert!(mermaid.contains("orders }o--|| users : \"user_id\""));
     }
 }

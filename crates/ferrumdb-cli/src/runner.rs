@@ -4,7 +4,7 @@ use ferrumdb_core::{
     export_json, export_markdown, export_sql_inserts, generate_diff_sql,
 };
 use ferrumdb_drivers::register_builtin_drivers;
-use ferrumdb_sql::{StatementKind, generate_table_ddl, parse_script};
+use ferrumdb_sql::{StatementKind, generate_erd_mermaid, generate_table_ddl, parse_script};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OutputFormat {
@@ -35,6 +35,7 @@ pub struct CliArgs {
     pub list_connections: bool,
     pub output_path: Option<String>,
     pub list_tables: bool,
+    pub erd_mermaid: bool,
     pub validate_only: bool,
     pub limit: Option<usize>,
     pub format: OutputFormat,
@@ -63,6 +64,7 @@ impl CliArgs {
         let mut list_connections = false;
         let mut output_path = None;
         let mut list_tables = false;
+        let mut erd_mermaid = false;
         let mut validate_only = false;
         let mut limit = None;
         let mut format = OutputFormat::Csv;
@@ -132,6 +134,9 @@ impl CliArgs {
                 "--tables" => {
                     list_tables = true;
                 }
+                "--erd" => {
+                    erd_mermaid = true;
+                }
                 "--validate" => {
                     validate_only = true;
                 }
@@ -162,6 +167,7 @@ impl CliArgs {
 
         if !list_tables
             && !list_connections
+            && !erd_mermaid
             && schema_table.is_none()
             && diff_sqlite.is_none()
             && diff_conn.is_none()
@@ -191,6 +197,7 @@ impl CliArgs {
             list_connections,
             output_path,
             list_tables,
+            erd_mermaid,
             validate_only,
             limit,
             format,
@@ -296,6 +303,23 @@ async fn run_cli_inner(args: CliArgs) -> Result<String, String> {
         let tables = session.list_tables(None).await.map_err(|e| e.to_string())?;
         let names: Vec<String> = tables.into_iter().map(|t| t.name).collect();
         return Ok(names.join("\n"));
+    }
+
+    if args.erd_mermaid {
+        let tables = session.list_tables(None).await.map_err(|e| e.to_string())?;
+        let mut nodes = Vec::new();
+        for tbl in tables.into_iter().filter(|t| !t.is_view) {
+            let cols = session
+                .list_columns(None, &tbl.name)
+                .await
+                .map_err(|e| e.to_string())?;
+            let fks = session
+                .list_foreign_keys(None, &tbl.name)
+                .await
+                .map_err(|e| e.to_string())?;
+            nodes.push((tbl.name, cols, fks));
+        }
+        return Ok(generate_erd_mermaid(&nodes));
     }
 
     if let Some(table_name) = args.schema_table.as_deref() {
@@ -691,6 +715,41 @@ mod tests {
         .unwrap();
         let query_out = run_cli(query_args).await.unwrap();
         assert_eq!(query_out, "id,name\n1,Ana\n2,Bruno\n");
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn exports_erd_mermaid_from_sqlite() {
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let dir = std::env::temp_dir().join(format!("ferrumdb-cli-erd-{nanos}"));
+        std::fs::create_dir_all(&dir).unwrap();
+        let db_path = dir.join("erd.db");
+
+        let mut registry = DriverRegistry::new();
+        register_builtin_drivers(&mut registry);
+        let ds = registry
+            .connect(ConnectionConfig::sqlite_file("e", db_path.to_string_lossy().as_ref()))
+            .await
+            .unwrap();
+        let s = ds.open_session().await.unwrap();
+        s.execute("CREATE TABLE teams (id INTEGER PRIMARY KEY, name TEXT);")
+            .await
+            .unwrap();
+
+        let args = CliArgs::parse([
+            "--sqlite".into(),
+            db_path.to_string_lossy().into_owned(),
+            "--erd".into(),
+        ])
+        .unwrap();
+        let out = run_cli(args).await.unwrap();
+        assert!(out.starts_with("erDiagram\n"));
+        assert!(out.contains("teams {"));
+        assert!(out.contains("INTEGER id PK"));
 
         let _ = std::fs::remove_dir_all(&dir);
     }
