@@ -43,6 +43,7 @@ pub fn render_navigator(
                 }
                 _ => format!("SELECT * FROM \"{table_name}\" LIMIT 100;"),
             };
+            let count_name = table_name.clone();
             let cols = expanded_columns.get(&table_name).cloned();
             let is_expanded = cols.is_some();
 
@@ -91,6 +92,19 @@ pub fn render_navigator(
                                     .text_color(muted),
                                 )
                                 .child(table_name),
+                        )
+                        .child(
+                            div()
+                                .id(("nav-count", idx))
+                                .px_1()
+                                .rounded_sm()
+                                .text_xs()
+                                .text_color(muted)
+                                .cursor_pointer()
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.count_table_rows(&count_name, cx);
+                                }))
+                                .child(Icon::new(IconName::Hash)),
                         )
                         .child(
                             div()

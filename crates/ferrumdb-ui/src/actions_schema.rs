@@ -74,6 +74,26 @@ impl FerrumDbApp {
         cx.notify();
     }
 
+    pub fn count_table_rows(&mut self, table_name: &str, cx: &mut Context<Self>) {
+        let escaped = table_name.replace('"', "\"\"");
+        let sql = format!("SELECT COUNT(*) AS total FROM \"{escaped}\"");
+        match self.rt.block_on(self.session.query(&sql, Some(1))) {
+            Ok(rs) => {
+                let count = rs
+                    .rows
+                    .first()
+                    .and_then(|r| r.first())
+                    .map(|v| v.display_string())
+                    .unwrap_or_else(|| "0".to_string());
+                self.status_message = format!("Tabela '{table_name}': {count} registro(s).");
+            }
+            Err(err) => {
+                self.status_message = format!("Erro ao contar '{table_name}': {err}");
+            }
+        }
+        cx.notify();
+    }
+
     pub fn refresh_schema_action(&mut self, cx: &mut Context<Self>) {
         self.refresh_tables();
         self.expanded_columns.clear();
