@@ -1,9 +1,10 @@
 use crate::app::FerrumDbApp;
+use gpui_kit::assets::IconName;
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::component::button::Button;
 use gpui_kit::*;
 
-/// Renders the compact top workbench toolbar (DBeaver-style global actions).
+/// Renders the compact top workbench toolbar (DBeaver-style global icon actions).
 pub fn render_toolbar(
     connection_label: &str,
     history_open: bool,
@@ -13,6 +14,7 @@ pub fn render_toolbar(
     let border_color = theme.border;
     let muted = theme.muted_foreground;
     let bg_bar = theme.sidebar;
+    let is_dark = theme.mode.is_dark();
     let label = connection_label.to_string();
 
     div()
@@ -28,17 +30,19 @@ pub fn render_toolbar(
             div()
                 .flex()
                 .items_center()
-                .gap_2()
+                .gap_1p5()
                 .child(
                     Button::new("new-conn-toolbar")
-                        .label("+ Conexão")
+                        .icon(IconName::Plus)
+                        .tooltip("Nova Conexão")
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.open_connection_form(cx);
                         })),
                 )
                 .child(
                     Button::new("refresh-schema")
-                        .label("Atualizar")
+                        .icon(IconName::RefreshCw)
+                        .tooltip("Atualizar Schema")
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.refresh_schema_action(cx);
                         })),
@@ -49,13 +53,14 @@ pub fn render_toolbar(
             div()
                 .flex()
                 .items_center()
-                .gap_2()
+                .gap_1p5()
                 .child(
                     Button::new("toggle-history")
-                        .label(if history_open {
+                        .icon(IconName::Clock)
+                        .tooltip(if history_open {
                             "Ocultar Histórico"
                         } else {
-                            "Histórico"
+                            "Mostrar Histórico"
                         })
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.toggle_history_panel(cx);
@@ -63,7 +68,16 @@ pub fn render_toolbar(
                 )
                 .child(
                     Button::new("toggle-theme")
-                        .label("Tema")
+                        .icon(if is_dark {
+                            IconName::Sun
+                        } else {
+                            IconName::Moon
+                        })
+                        .tooltip(if is_dark {
+                            "Alternar para Tema Claro"
+                        } else {
+                            "Alternar para Tema Escuro"
+                        })
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.toggle_theme(cx);
                         })),

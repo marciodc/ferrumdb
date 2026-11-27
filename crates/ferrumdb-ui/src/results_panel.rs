@@ -3,6 +3,7 @@ use crate::erd_panel::{ErdTableNode, render_erd_panel};
 use crate::result_table::QueryResultDelegate;
 use crate::structure_panel::{TableStructure, render_structure_panel};
 use crate::value_inspector::render_value_inspector;
+use gpui_kit::assets::IconName;
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::input::{Input, InputState};
@@ -119,35 +120,40 @@ pub fn render_results_panel(
                 .gap_1()
                 .child(
                     Button::new("export-csv")
-                        .label("CSV")
+                        .icon(IconName::FileSpreadsheet)
+                        .tooltip("Copiar CSV")
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.export_current_csv(cx);
                         })),
                 )
                 .child(
                     Button::new("save-csv")
-                        .label("Salvar CSV")
+                        .icon(IconName::Download)
+                        .tooltip("Salvar CSV em Downloads")
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.save_current_csv(cx);
                         })),
                 )
                 .child(
                     Button::new("export-json")
-                        .label("JSON")
+                        .icon(IconName::Braces)
+                        .tooltip("Copiar JSON")
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.export_current_json(cx);
                         })),
                 )
                 .child(
                     Button::new("save-json")
-                        .label("Salvar JSON")
+                        .icon(IconName::Save)
+                        .tooltip("Salvar JSON em Downloads")
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.save_current_json(cx);
                         })),
                 )
                 .child(
                     Button::new("export-sql")
-                        .label("SQL")
+                        .icon(IconName::Code)
+                        .tooltip("Copiar como SQL INSERTs")
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.export_current_sql(cx);
                         })),

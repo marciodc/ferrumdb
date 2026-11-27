@@ -1,12 +1,13 @@
 use crate::app::FerrumDbApp;
 use crate::tabs::{QueryTab, render_tabs_bar};
-use gpui_kit::component::ActiveTheme as _;
+use gpui_kit::assets::IconName;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::input::{Editor, EditorState};
+use gpui_kit::component::{ActiveTheme as _, Placement};
 use gpui_kit::*;
 
 /// Renders the SQL Editor pane with tabs on top and a DBeaver-style vertical
-/// action strip on the left side of the editor.
+/// icon action strip on the left side of the editor.
 pub fn render_editor_panel(
     tabs: &[QueryTab],
     active_tab: usize,
@@ -31,7 +32,7 @@ pub fn render_editor_panel(
                 .h_full()
                 .overflow_hidden()
                 .child(
-                    // DBeaver-style vertical SQL Editor action strip
+                    // DBeaver-style vertical SQL Editor icon strip
                     div()
                         .flex()
                         .flex_col()
@@ -43,28 +44,36 @@ pub fn render_editor_panel(
                         .bg(sidebar_bg)
                         .child(
                             Button::new("run-sql")
-                                .label("▶")
+                                .icon(IconName::Play)
+                                .tooltip("Executar SQL (Ctrl+Enter)")
+                                .tooltip_placement(Placement::Right)
                                 .on_click(cx.listener(|this, _, window, cx| {
                                     this.run_sql(window, cx);
                                 })),
                         )
                         .child(
                             Button::new("explain-sql")
-                                .label("Plan")
+                                .icon(IconName::Zap)
+                                .tooltip("Explain Plan")
+                                .tooltip_placement(Placement::Right)
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.explain_active_sql(cx);
                                 })),
                         )
                         .child(
                             Button::new("format-sql")
-                                .label("Fmt")
+                                .icon(IconName::Sparkles)
+                                .tooltip("Formatar SQL (Ctrl+Shift+F)")
+                                .tooltip_placement(Placement::Right)
                                 .on_click(cx.listener(|this, _, window, cx| {
                                     this.format_active_sql(window, cx);
                                 })),
                         )
                         .child(
                             Button::new("import-csv")
-                                .label("CSV")
+                                .icon(IconName::FileUp)
+                                .tooltip("Importar CSV da área de transferência")
+                                .tooltip_placement(Placement::Right)
                                 .on_click(cx.listener(|this, _, window, cx| {
                                     this.import_csv_from_clipboard(window, cx);
                                 })),
