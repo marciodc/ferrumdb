@@ -263,6 +263,40 @@ impl FerrumDbApp {
         });
     }
 
+    pub fn refresh_dashboard_action(&mut self, cx: &mut Context<Self>) {
+        self.load_dashboard_metrics();
+        self.status_message = "Métricas do Dashboard atualizadas.".to_string();
+        cx.notify();
+    }
+
+    pub fn copy_dashboard_summary(&mut self, cx: &mut Context<Self>) {
+        let Some(m) = &self.dashboard_metrics else {
+            self.status_message = "Nenhuma métrica carregada para copiar.".to_string();
+            cx.notify();
+            return;
+        };
+        let summary = format!(
+            "# FerrumDB Dashboard\n\
+             - **Motor:** {} ({})\n\
+             - **Tabelas / Views:** {} tabelas, {} views ({} colunas)\n\
+             - **Índices / FKs:** {} índices, {} chaves estrangeiras\n\
+             - **Sessão SQL:** {} queries ({}% sucesso, {} ms médio)\n",
+            m.driver_name,
+            m.server_version,
+            m.total_tables,
+            m.total_views,
+            m.total_columns,
+            m.total_indexes,
+            m.total_fks,
+            m.queries_run,
+            m.success_rate_pct,
+            m.avg_elapsed_ms
+        );
+        cx.write_to_clipboard(ClipboardItem::new_string(summary));
+        self.status_message = "Resumo do Dashboard copiado para a área de transferência.".to_string();
+        cx.notify();
+    }
+
     fn current_compare_label(&self) -> String {
         let conn_name = self
             .active_connection()

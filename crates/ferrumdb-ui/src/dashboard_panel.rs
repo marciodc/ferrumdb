@@ -1,5 +1,8 @@
+use crate::app::FerrumDbApp;
+use gpui_kit::assets::IconName;
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::component::StyledExt as _;
+use gpui_kit::component::button::Button;
 use gpui_kit::*;
 
 /// Aggregated database, schema, and session telemetry for the Dashboard tab.
@@ -21,7 +24,7 @@ pub struct DashboardMetrics {
 /// Renders the DBeaver-style Database Dashboard with KPI cards and table distribution.
 pub fn render_dashboard_panel(
     metrics: Option<&DashboardMetrics>,
-    cx: &App,
+    cx: &mut Context<FerrumDbApp>,
 ) -> impl IntoElement + use<> {
     let theme = cx.theme();
     let border_color = theme.border;
@@ -77,6 +80,43 @@ pub fn render_dashboard_panel(
         .flex_col()
         .gap_4()
         .p_3()
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .justify_between()
+                .child(
+                    div()
+                        .text_xs()
+                        .font_semibold()
+                        .text_color(muted)
+                        .child("DASHBOARD DO BANCO"),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap_1()
+                        .child(
+                            Button::new("refresh-dashboard")
+                                .icon(IconName::RefreshCw)
+                                .label("Atualizar")
+                                .tooltip("Recalcular métricas do banco e da sessão")
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.refresh_dashboard_action(cx);
+                                })),
+                        )
+                        .child(
+                            Button::new("copy-dashboard-summary")
+                                .icon(IconName::Copy)
+                                .label("Copiar Resumo")
+                                .tooltip("Copiar resumo das métricas em Markdown")
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.copy_dashboard_summary(cx);
+                                })),
+                        ),
+                ),
+        )
         .child(
             div()
                 .flex()
