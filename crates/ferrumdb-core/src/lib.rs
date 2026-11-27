@@ -1,4 +1,4 @@
-//! Core domain models, traits, and abstractions for DBCraft.
+//! Core domain models, traits, and abstractions for FerrumDB.
 //!
 //! This crate is intentionally UI-agnostic (mirroring DBeaver's `model` layer)
 //! so database connectivity, metadata introspection, and query execution can be

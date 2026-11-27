@@ -1,10 +1,10 @@
 [package]
-name = "dbcraft-ui"
+name = "ferrumdb-ui"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 
 [dependencies]
-dbcraft-core = { path = "../dbcraft-core" }
-dbcraft-drivers = { path = "../dbcraft-drivers" }
+ferrumdb-core = { path = "../ferrumdb-core" }
+ferrumdb-drivers = { path = "../ferrumdb-drivers" }
 gpui-kit.workspace = true

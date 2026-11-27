@@ -1,6 +1,6 @@
-//! SQL parsing, dialect mapping, and statement classification for DBCraft.
+//! SQL parsing, dialect mapping, and statement classification for FerrumDB.
 
-use dbcraft_core::DriverKind;
+use ferrumdb_core::DriverKind;
 use sqlparser::ast::Statement;
 use sqlparser::dialect::{
     ClickHouseDialect, Dialect, DuckDbDialect, GenericDialect, MsSqlDialect, MySqlDialect,

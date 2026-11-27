@@ -1,10 +1,10 @@
 [workspace]
 resolver = "2"
 members = [
-    "crates/dbcraft-core",
-    "crates/dbcraft-sql",
-    "crates/dbcraft-drivers",
-    "crates/dbcraft-ui",
+    "crates/ferrumdb-core",
+    "crates/ferrumdb-sql",
+    "crates/ferrumdb-drivers",
+    "crates/ferrumdb-ui",
 ]
 
 [workspace.package]

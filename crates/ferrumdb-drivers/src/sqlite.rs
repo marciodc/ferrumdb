@@ -1,5 +1,5 @@
 use async_trait::async_trait;
-use dbcraft_core::{
+use ferrumdb_core::{
     ColumnInfo, ColumnMeta, ConnectionConfig, DataSource, DataType, DbError, DbResult, DbValue,
     DriverFactory, DriverKind, ExecutionStats, ResultSet, SchemaInfo, Session, TableInfo,
 };
@@ -262,7 +262,7 @@ fn map_value_ref(val: ValueRef<'_>) -> DbValue {
 mod tests {
     use super::*;
     use crate::register_builtin_drivers;
-    use dbcraft_core::DriverRegistry;
+    use ferrumdb_core::DriverRegistry;
 
     #[tokio::test]
     async fn sqlite_execute_query_and_introspect() {

@@ -1,13 +1,13 @@
-use dbcraft_core::{ConnectionConfig, DriverRegistry};
-use dbcraft_drivers::register_builtin_drivers;
+use ferrumdb_core::{ConnectionConfig, DriverRegistry};
+use ferrumdb_drivers::register_builtin_drivers;
 use gpui_kit::component::Root;
 use gpui_kit::*;
 
-struct DbCraftApp {
+struct FerrumDbApp {
     supported_drivers: Vec<String>,
 }
 
-impl DbCraftApp {
+impl FerrumDbApp {
     fn new(_window: &mut Window, _cx: &mut Context<Self>) -> Self {
         let mut registry = DriverRegistry::new();
         register_builtin_drivers(&mut registry);
@@ -25,7 +25,7 @@ impl DbCraftApp {
     }
 }
 
-impl Render for DbCraftApp {
+impl Render for FerrumDbApp {
     fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
         let drivers_label = format!("Drivers registrados: {}", self.supported_drivers.join(", "));
 
@@ -36,7 +36,7 @@ impl Render for DbCraftApp {
             .child(
                 div()
                     .p_3()
-                    .child("DBCraft — Workbench (gpui-kit)"),
+                    .child("FerrumDB — Workbench (gpui-kit)"),
             )
             .child(
                 div()
@@ -64,9 +64,9 @@ fn main() {
         gpui_kit::init(cx);
 
         gpui_kit::open_window(WindowOptions::default(), cx, |window, cx| {
-            let app = cx.new(|cx| DbCraftApp::new(window, cx));
+            let app = cx.new(|cx| FerrumDbApp::new(window, cx));
             cx.new(|cx| Root::new(app, window, cx))
         })
-        .expect("failed to open DBCraft window");
+        .expect("failed to open FerrumDB window");
     });
 }

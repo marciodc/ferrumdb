@@ -1,10 +1,10 @@
 [package]
-name = "dbcraft-sql"
+name = "ferrumdb-sql"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 
 [dependencies]
-dbcraft-core = { path = "../dbcraft-core" }
+ferrumdb-core = { path = "../ferrumdb-core" }
 sqlparser.workspace = true
 thiserror.workspace = true
