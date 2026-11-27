@@ -122,6 +122,12 @@ impl FerrumDbApp {
         cx.notify();
     }
 
+    pub fn set_max_rows(&mut self, max_rows: usize, cx: &mut Context<Self>) {
+        self.max_rows = max_rows;
+        self.status_message = format!("Limite de linhas ajustado para {max_rows}.");
+        cx.notify();
+    }
+
     pub fn run_sql(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
         let Some(active) = self.tabs.get(self.active_tab) else {
             return;
@@ -155,10 +161,11 @@ impl FerrumDbApp {
         let mut total_affected = 0u64;
         let mut total_ms = 0u64;
 
+        let limit = self.max_rows;
         for stmt in &parsed {
             match stmt.kind {
                 StatementKind::Query => {
-                    match self.rt.block_on(self.session.query(&stmt.sql, Some(1000))) {
+                    match self.rt.block_on(self.session.query(&stmt.sql, Some(limit))) {
                         Ok(rs) => {
                             total_ms += rs.stats.elapsed_ms;
                             last_result = Some(rs);
@@ -202,12 +209,18 @@ impl FerrumDbApp {
 
         if let Some(rs) = last_result {
             let rows = rs.row_count();
+            let truncated_note = if rs.truncated {
+                format!(" (limitado a {})", self.max_rows)
+            } else {
+                String::new()
+            };
             self.record_history(&conn_name, &sql, total_ms, rows, true, None);
             self.result_table.update(cx, |table, cx| {
                 table.delegate_mut().set_result(rs);
                 table.refresh(cx);
             });
-            self.status_message = format!("{rows} linhas retornadas em {total_ms} ms");
+            self.status_message =
+                format!("{rows} linhas retornadas em {total_ms} ms{truncated_note}");
         } else {
             self.record_history(
                 &conn_name,

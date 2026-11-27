@@ -1,5 +1,5 @@
 use crate::app::FerrumDbApp;
-use ferrumdb_core::ResultSet;
+use ferrumdb_core::{DbValue, ResultSet, export_json};
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::component::StyledExt as _;
 use gpui_kit::component::button::Button;
@@ -13,7 +13,8 @@ pub fn render_value_inspector(
 ) -> Option<impl IntoElement + use<>> {
     let (row_ix, col_ix) = selected_cell?;
     let col = result.columns.get(col_ix)?;
-    let val = result.rows.get(row_ix)?.get(col_ix)?;
+    let row = result.rows.get(row_ix)?;
+    let val = row.get(col_ix)?;
 
     let theme = cx.theme();
     let border_color = theme.border;
@@ -22,11 +23,24 @@ pub fn render_value_inspector(
 
     let display = val.display_string();
     let copy_text = display.clone();
-    let header = format!(
-        "L{}, {} ({}):",
-        row_ix + 1,
+    let header = format!("L{}, {} ({}):", row_ix + 1, col.name, col.native_type);
+
+    let single_row_rs = ResultSet {
+        columns: result.columns.clone(),
+        rows: vec![row.clone()],
+        stats: result.stats.clone(),
+        truncated: false,
+    };
+    let row_json = export_json(&single_row_rs).unwrap_or_default();
+
+    let key_col = result.columns.first().map(|c| c.name.as_str()).unwrap_or("id");
+    let key_val = row.first().map(format_where_literal).unwrap_or_else(|| "NULL".to_string());
+    let update_template = format!(
+        "UPDATE \"table_name\" SET \"{}\" = {} WHERE \"{}\" = {};",
         col.name,
-        col.native_type
+        format_where_literal(val),
+        key_col,
+        key_val
     );
 
     Some(
@@ -47,15 +61,65 @@ pub fn render_value_inspector(
                     .gap_2()
                     .flex_1()
                     .overflow_hidden()
-                    .child(div().text_xs().font_semibold().text_color(muted).child(header))
+                    .child(
+                        div()
+                            .text_xs()
+                            .font_semibold()
+                            .text_color(muted)
+                            .child(header),
+                    )
                     .child(div().text_xs().truncate().child(display)),
             )
             .child(
-                Button::new("copy-cell-value")
-                    .label("Copiar Valor")
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.copy_text_to_clipboard(copy_text.clone(), "Valor copiado", cx);
-                    })),
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .child(
+                        Button::new("copy-cell-value")
+                            .label("Copiar Valor")
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.copy_text_to_clipboard(
+                                    copy_text.clone(),
+                                    "Valor copiado",
+                                    cx,
+                                );
+                            })),
+                    )
+                    .child(
+                        Button::new("copy-row-json")
+                            .label("Copiar Linha JSON")
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.copy_text_to_clipboard(
+                                    row_json.clone(),
+                                    "Linha JSON copiada",
+                                    cx,
+                                );
+                            })),
+                    )
+                    .child(
+                        Button::new("gen-update-sql")
+                            .label("Gerar UPDATE")
+                            .on_click(cx.listener(move |this, _, window, cx| {
+                                this.load_sql_into_active_tab(
+                                    update_template.clone(),
+                                    window,
+                                    cx,
+                                );
+                            })),
+                    ),
             ),
     )
+}
+
+fn format_where_literal(val: &DbValue) -> String {
+    match val {
+        DbValue::Null => "NULL".to_string(),
+        DbValue::Bool(b) => if *b { "TRUE" } else { "FALSE" }.to_string(),
+        DbValue::Int(i) => i.to_string(),
+        DbValue::Float(f) => f.to_string(),
+        DbValue::Text(s) => format!("'{}'", s.replace('\'', "''")),
+        DbValue::Bytes(b) => format!("'<{} bytes>'", b.len()),
+        DbValue::Json(v) => format!("'{}'", v.to_string().replace('\'', "''")),
+    }
 }

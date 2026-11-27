@@ -50,6 +50,7 @@ pub struct FerrumDbApp {
     pub(crate) active_tab: usize,
     pub(crate) next_tab_number: usize,
     pub(crate) result_table: Entity<TableState<QueryResultDelegate>>,
+    pub(crate) max_rows: usize,
     pub(crate) bottom_view: BottomViewMode,
     pub(crate) selected_structure: Option<TableStructure>,
     pub(crate) erd_nodes: Vec<ErdTableNode>,
@@ -125,6 +126,7 @@ impl FerrumDbApp {
             active_tab: 0,
             next_tab_number: 2,
             result_table,
+            max_rows: 1000,
             bottom_view: BottomViewMode::Data,
             selected_structure: None,
             erd_nodes: Vec::new(),
@@ -229,6 +231,29 @@ impl Render for FerrumDbApp {
             None
         };
 
+        let limit_selector = div()
+            .flex()
+            .items_center()
+            .gap_1()
+            .child(div().text_xs().text_color(muted).child("Limite:"))
+            .children([100usize, 500, 1000, 5000].into_iter().map(|limit| {
+                let active = self.max_rows == limit;
+                div()
+                    .id(("row-limit", limit))
+                    .px_2()
+                    .py_0p5()
+                    .rounded_sm()
+                    .text_xs()
+                    .cursor_pointer()
+                    .border_1()
+                    .border_color(border_color)
+                    .bg(if active { bg } else { sidebar_bg })
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.set_max_rows(limit, cx);
+                    }))
+                    .child(limit.to_string())
+            }));
+
         let bottom_content = match self.bottom_view {
             BottomViewMode::Data => div()
                 .flex()
@@ -237,10 +262,14 @@ impl Render for FerrumDbApp {
                 .overflow_hidden()
                 .child(
                     div()
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .gap_2()
                         .px_2()
                         .pt_2()
-                        .w(px(280.))
-                        .child(Input::new(&self.result_filter)),
+                        .child(div().w(px(280.)).child(Input::new(&self.result_filter)))
+                        .child(limit_selector),
                 )
                 .child(
                     div().flex_1().p_2().child(
