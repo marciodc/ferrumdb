@@ -1,3 +1,6 @@
+mod actions_connection;
+mod actions_query;
+mod actions_schema;
 mod app;
 mod connection_dialog;
 mod demo;

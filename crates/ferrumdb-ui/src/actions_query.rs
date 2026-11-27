@@ -1,0 +1,235 @@
+use crate::app::FerrumDbApp;
+use crate::tabs::QueryTab;
+use ferrumdb_core::{
+    DriverKind, QueryHistoryEntry, ResultSet, export_csv, export_json, export_sql_inserts,
+};
+use ferrumdb_sql::{StatementKind, format_sql, parse_script};
+use gpui_kit::component::input::EditorState;
+use gpui_kit::*;
+
+impl FerrumDbApp {
+    pub fn select_tab(&mut self, idx: usize, cx: &mut Context<Self>) {
+        if idx < self.tabs.len() {
+            self.active_tab = idx;
+            cx.notify();
+        }
+    }
+
+    pub fn new_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let title = format!("Query {}", self.next_tab_number);
+        self.next_tab_number += 1;
+        let editor = cx.new(|cx| EditorState::new(window, cx));
+        self.tabs.push(QueryTab { title, editor });
+        self.active_tab = self.tabs.len() - 1;
+        cx.notify();
+    }
+
+    pub fn close_tab(&mut self, idx: usize, cx: &mut Context<Self>) {
+        if self.tabs.len() <= 1 || idx >= self.tabs.len() {
+            return;
+        }
+        self.tabs.remove(idx);
+        if self.active_tab >= self.tabs.len() {
+            self.active_tab = self.tabs.len() - 1;
+        }
+        cx.notify();
+    }
+
+    pub fn load_sql_into_active_tab(
+        &mut self,
+        sql: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(tab) = self.tabs.get(self.active_tab) {
+            tab.editor.update(cx, |editor, cx| {
+                editor.set_value(sql, window, cx);
+            });
+            cx.notify();
+        }
+    }
+
+    pub fn format_active_sql(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(active) = self.tabs.get(self.active_tab) else {
+            return;
+        };
+        let raw = active.editor.read(cx).value().to_string();
+        let formatted = format_sql(&raw);
+        active.editor.update(cx, |editor, cx| {
+            editor.set_value(formatted, window, cx);
+        });
+        self.status_message = "SQL formatado.".to_string();
+        cx.notify();
+    }
+
+    pub fn run_sql(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
+        let Some(active) = self.tabs.get(self.active_tab) else {
+            return;
+        };
+        let sql = active.editor.read(cx).value().to_string();
+        let conn_name = self
+            .active_connection()
+            .map(|c| c.name.clone())
+            .unwrap_or_else(|| "Unknown".to_string());
+        let driver = self
+            .active_connection()
+            .map(|c| c.driver.clone())
+            .unwrap_or(DriverKind::Sqlite);
+
+        let parsed = match parse_script(&sql, &driver) {
+            Ok(stmts) if !stmts.is_empty() => stmts,
+            Ok(_) => {
+                self.status_message = "Nenhum comando SQL encontrado.".to_string();
+                cx.notify();
+                return;
+            }
+            Err(err) => {
+                self.record_history(&conn_name, &sql, 0, 0, false, Some(err.to_string()));
+                self.status_message = format!("Erro de sintaxe: {err}");
+                cx.notify();
+                return;
+            }
+        };
+
+        let mut last_result: Option<ResultSet> = None;
+        let mut total_affected = 0u64;
+        let mut total_ms = 0u64;
+
+        for stmt in &parsed {
+            match stmt.kind {
+                StatementKind::Query => {
+                    match self.rt.block_on(self.session.query(&stmt.sql, Some(1000))) {
+                        Ok(rs) => {
+                            total_ms += rs.stats.elapsed_ms;
+                            last_result = Some(rs);
+                        }
+                        Err(err) => {
+                            self.record_history(
+                                &conn_name,
+                                &sql,
+                                total_ms,
+                                0,
+                                false,
+                                Some(err.to_string()),
+                            );
+                            self.status_message = format!("Erro na consulta: {err}");
+                            cx.notify();
+                            return;
+                        }
+                    }
+                }
+                _ => match self.rt.block_on(self.session.execute(&stmt.sql)) {
+                    Ok(stats) => {
+                        total_affected += stats.rows_affected;
+                        total_ms += stats.elapsed_ms;
+                    }
+                    Err(err) => {
+                        self.record_history(
+                            &conn_name,
+                            &sql,
+                            total_ms,
+                            0,
+                            false,
+                            Some(err.to_string()),
+                        );
+                        self.status_message = format!("Erro ao executar: {err}");
+                        cx.notify();
+                        return;
+                    }
+                },
+            }
+        }
+
+        if let Some(rs) = last_result {
+            let rows = rs.row_count();
+            self.record_history(&conn_name, &sql, total_ms, rows, true, None);
+            self.result_table.update(cx, |table, cx| {
+                table.delegate_mut().set_result(rs);
+                table.refresh(cx);
+            });
+            self.status_message = format!("{rows} linhas retornadas em {total_ms} ms");
+        } else {
+            self.record_history(
+                &conn_name,
+                &sql,
+                total_ms,
+                total_affected as usize,
+                true,
+                None,
+            );
+            self.status_message = format!("{total_affected} linhas afetadas em {total_ms} ms");
+        }
+
+        self.refresh_tables();
+        cx.notify();
+    }
+
+    pub fn toggle_history_panel(&mut self, cx: &mut Context<Self>) {
+        self.history_open = !self.history_open;
+        cx.notify();
+    }
+
+    pub fn copy_text_to_clipboard(&mut self, text: String, label: &str, cx: &mut Context<Self>) {
+        let bytes = text.len();
+        cx.write_to_clipboard(ClipboardItem::new_string(text));
+        self.status_message = format!("{label} ({bytes} bytes)");
+        cx.notify();
+    }
+
+    pub fn export_current_csv(&mut self, cx: &mut Context<Self>) {
+        let result = self.result_table.read(cx).delegate().result().clone();
+        let csv_text = export_csv(&result);
+        self.copy_text_to_clipboard(csv_text, "CSV copiado para a área de transferência", cx);
+    }
+
+    pub fn export_current_json(&mut self, cx: &mut Context<Self>) {
+        let result = self.result_table.read(cx).delegate().result().clone();
+        match export_json(&result) {
+            Ok(json_text) => {
+                self.copy_text_to_clipboard(
+                    json_text,
+                    "JSON copiado para a área de transferência",
+                    cx,
+                );
+            }
+            Err(err) => {
+                self.status_message = format!("Erro ao serializar JSON: {err}");
+                cx.notify();
+            }
+        }
+    }
+
+    pub fn export_current_sql(&mut self, cx: &mut Context<Self>) {
+        let result = self.result_table.read(cx).delegate().result().clone();
+        let sql_text = export_sql_inserts("exported_table", &result);
+        if sql_text.is_empty() {
+            self.status_message = "Nenhum dado para exportar como SQL.".to_string();
+            cx.notify();
+        } else {
+            self.copy_text_to_clipboard(
+                sql_text,
+                "INSERTs SQL copiados para a área de transferência",
+                cx,
+            );
+        }
+    }
+
+    fn record_history(
+        &mut self,
+        connection_name: &str,
+        sql: &str,
+        elapsed_ms: u64,
+        rows_count: usize,
+        success: bool,
+        error: Option<String>,
+    ) {
+        self.history.push(QueryHistoryEntry {
+            connection_name: connection_name.to_string(),
+            sql: sql.to_string(),
+            elapsed_ms,
+            rows_count,
+            success,
+            error,
+        });
+    }
+}

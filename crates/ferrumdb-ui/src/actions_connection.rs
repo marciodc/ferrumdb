@@ -1,0 +1,232 @@
+use crate::app::FerrumDbApp;
+use crate::demo::setup_demo_session;
+use ferrumdb_core::{ConnectionConfig, ConnectionId, DriverKind, SchemaInfo};
+use gpui_kit::*;
+
+impl FerrumDbApp {
+    pub fn active_connection(&self) -> Option<&ConnectionConfig> {
+        self.connections
+            .iter()
+            .find(|c| c.id == self.active_connection_id)
+    }
+
+    pub fn open_connection_form(&mut self, cx: &mut Context<Self>) {
+        self.connection_form.visible = true;
+        self.connection_form.test_status = None;
+        cx.notify();
+    }
+
+    pub fn close_connection_form(&mut self, cx: &mut Context<Self>) {
+        self.connection_form.visible = false;
+        self.connection_form.test_status = None;
+        cx.notify();
+    }
+
+    pub fn set_form_driver(&mut self, driver: DriverKind, cx: &mut Context<Self>) {
+        self.connection_form.driver = driver;
+        self.connection_form.test_status = None;
+        cx.notify();
+    }
+
+    pub fn test_connection_from_form(&mut self, cx: &mut Context<Self>) {
+        let Some(cfg) = self.build_config_from_form(false, cx) else {
+            return;
+        };
+
+        let result = self.rt.block_on(async {
+            let ds = self.registry.connect(cfg).await?;
+            ds.test_connection().await
+        });
+
+        self.connection_form.test_status = Some(match result {
+            Ok(()) => (true, "Conexão testada com sucesso!".to_string()),
+            Err(err) => (false, format!("Falha ao testar: {err}")),
+        });
+        cx.notify();
+    }
+
+    pub fn create_connection_from_form(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(cfg) = self.build_config_from_form(true, cx) else {
+            return;
+        };
+
+        let id = cfg.id;
+        self.connections.push(cfg);
+        self.persist_connections();
+        self.connection_form.visible = false;
+        self.connection_form.test_status = None;
+        self.switch_connection(id, window, cx);
+    }
+
+    fn build_config_from_form(
+        &mut self,
+        require_name: bool,
+        cx: &Context<Self>,
+    ) -> Option<ConnectionConfig> {
+        let name = self.connection_form.name_input.read(cx).value().to_string();
+        let trimmed_name = name.trim();
+        if require_name && trimmed_name.is_empty() {
+            self.connection_form.test_status =
+                Some((false, "Informe um nome para a conexão.".to_string()));
+            return None;
+        }
+        let effective_name = if trimmed_name.is_empty() {
+            "Teste"
+        } else {
+            trimmed_name
+        };
+
+        let cfg = match self.connection_form.driver {
+            DriverKind::PostgreSql | DriverKind::MySql | DriverKind::MariaDb => {
+                let is_mysql = matches!(
+                    self.connection_form.driver,
+                    DriverKind::MySql | DriverKind::MariaDb
+                );
+                let host = self.connection_form.host_input.read(cx).value().to_string();
+                let port_str = self.connection_form.port_input.read(cx).value().to_string();
+                let database = self
+                    .connection_form
+                    .database_input
+                    .read(cx)
+                    .value()
+                    .to_string();
+                let user = self.connection_form.user_input.read(cx).value().to_string();
+                let password = self
+                    .connection_form
+                    .password_input
+                    .read(cx)
+                    .value()
+                    .to_string();
+
+                let default_port = if is_mysql { 3306 } else { 5432 };
+                let default_user = if is_mysql { "root" } else { "postgres" };
+                let port = port_str.trim().parse::<u16>().unwrap_or(default_port);
+                let host_val = if host.trim().is_empty() {
+                    "localhost"
+                } else {
+                    host.trim()
+                };
+                let user_val = if user.trim().is_empty() {
+                    default_user
+                } else {
+                    user.trim()
+                };
+                let pass_opt = if password.is_empty() {
+                    None
+                } else {
+                    Some(password)
+                };
+
+                if is_mysql {
+                    ConnectionConfig::mysql(
+                        effective_name,
+                        self.connection_form.driver.clone(),
+                        host_val,
+                        port,
+                        database.trim(),
+                        user_val,
+                        pass_opt,
+                    )
+                } else {
+                    ConnectionConfig::postgres(
+                        effective_name,
+                        host_val,
+                        port,
+                        database.trim(),
+                        user_val,
+                        pass_opt,
+                    )
+                }
+            }
+            _ => {
+                let path = self.connection_form.path_input.read(cx).value().to_string();
+                let trimmed_path = path.trim();
+                if trimmed_path.is_empty() || trimmed_path == ":memory:" {
+                    ConnectionConfig::sqlite_in_memory(effective_name)
+                } else {
+                    ConnectionConfig::sqlite_file(effective_name, trimmed_path)
+                }
+            }
+        };
+
+        Some(cfg)
+    }
+
+    pub fn switch_connection(
+        &mut self,
+        id: ConnectionId,
+        _window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(cfg) = self.connections.iter().find(|c| c.id == id).cloned() else {
+            return;
+        };
+
+        if cfg.name == "FerrumDB Demo" && cfg.file_path.as_deref() == Some(":memory:") {
+            let demo = setup_demo_session(&self.rt);
+            self.session = demo.session;
+            self.schemas = vec![SchemaInfo {
+                name: "main".to_string(),
+                catalog: None,
+            }];
+            self.active_schema = Some("main".to_string());
+            self.tables = demo.tables;
+            self.active_connection_id = id;
+            self.expanded_columns.clear();
+            self.status_message = demo.status_message;
+            cx.notify();
+            return;
+        }
+
+        match self.rt.block_on(async {
+            let ds = self.registry.connect(cfg.clone()).await?;
+            let session = ds.open_session().await?;
+            let schemas = session.list_schemas().await.unwrap_or_default();
+            let default_schema = schemas.first().map(|s| s.name.clone());
+            let tables = session.list_tables(default_schema.as_deref()).await?;
+            Ok::<_, ferrumdb_core::DbError>((session, schemas, default_schema, tables))
+        }) {
+            Ok((session, schemas, default_schema, tables)) => {
+                self.session = session;
+                self.schemas = schemas;
+                self.active_schema = default_schema;
+                self.tables = tables;
+                self.active_connection_id = id;
+                self.expanded_columns.clear();
+                self.status_message =
+                    format!("Conectado a '{}' ({} tabelas)", cfg.name, self.tables.len());
+            }
+            Err(err) => {
+                self.status_message = format!("Falha ao conectar em '{}': {err}", cfg.name);
+            }
+        }
+        cx.notify();
+    }
+
+    pub fn delete_connection(
+        &mut self,
+        id: ConnectionId,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.connections.retain(|c| c.id != id);
+        self.persist_connections();
+        if self.active_connection_id == id
+            && let Some(first_id) = self.connections.first().map(|c| c.id)
+        {
+            self.switch_connection(first_id, window, cx);
+            return;
+        }
+        cx.notify();
+    }
+
+    fn persist_connections(&self) {
+        let to_save: Vec<ConnectionConfig> = self
+            .connections
+            .iter()
+            .filter(|c| !(c.name == "FerrumDB Demo" && c.file_path.as_deref() == Some(":memory:")))
+            .cloned()
+            .collect();
+        let _ = self.store.save(&to_save);
+    }
+}
