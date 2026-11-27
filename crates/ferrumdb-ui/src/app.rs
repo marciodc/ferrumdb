@@ -127,7 +127,6 @@ impl FerrumDbApp {
         let (tabs, active_tab, next_tab_number) = if saved_ws.tabs.is_empty() {
             let initial_editor = cx.new(|cx| {
                 let mut ed = EditorState::new(window, cx).language("sql");
-                crate::sql_highlighter::install_sql_highlighter(&mut ed, cx);
                 ed.lsp_mut().completion_provider = Some(Rc::new(SqlCompletionProvider::new(
                     completion_catalog.clone(),
                 )));
@@ -151,7 +150,6 @@ impl FerrumDbApp {
                         let mut ed = EditorState::new(window, cx)
                             .language("sql")
                             .default_value(saved.sql);
-                        crate::sql_highlighter::install_sql_highlighter(&mut ed, cx);
                         ed.lsp_mut().completion_provider =
                             Some(Rc::new(SqlCompletionProvider::new(catalog)));
                         ed

@@ -11,6 +11,5 @@ ferrumdb-drivers = { path = "../ferrumdb-drivers" }
 ferrumdb-sql = { path = "../ferrumdb-sql" }
 gpui-kit.workspace = true
 lsp-types = "0.97"
-ropey = "2.0.0-beta.1"
 serde_json.workspace = true
 tokio.workspace = true
