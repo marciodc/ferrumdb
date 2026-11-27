@@ -383,8 +383,8 @@ impl Render for FerrumDbApp {
             v_resizable("editor-results-split")
                 .child(
                     resizable_panel()
-                        .size(px(260.))
-                        .size_range(px(120.)..px(600.))
+                        .size(px(390.))
+                        .size_range(px(200.)..px(700.))
                         .child(editor_pane),
                 )
                 .child(resizable_panel().child(results_pane))
