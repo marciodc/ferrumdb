@@ -61,6 +61,7 @@ mod tests {
         let mut prod_cfg = ConnectionConfig::sqlite_file("Local DB", "/tmp/local.db");
         prod_cfg.is_production = true;
         prod_cfg.auto_begin_transaction = true;
+        prod_cfg.password = Some("secret123".to_string());
         let configs = vec![
             ConnectionConfig::sqlite_in_memory("Scratchpad"),
             prod_cfg,
@@ -74,6 +75,7 @@ mod tests {
         assert_eq!(loaded[1].file_path.as_deref(), Some("/tmp/local.db"));
         assert!(loaded[1].is_production);
         assert!(loaded[1].auto_begin_transaction);
+        assert_eq!(loaded[1].password.as_deref(), Some("secret123"));
 
         let _ = fs::remove_file(&path);
     }

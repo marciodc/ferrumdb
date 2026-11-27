@@ -23,6 +23,7 @@ pub enum OutputFormat {
 pub struct CliArgs {
     pub driver: DriverKind,
     pub sqlite_path: String,
+    pub postgres_url: Option<String>,
     pub host: String,
     pub port: Option<u16>,
     pub database: Option<String>,
@@ -57,6 +58,7 @@ impl CliArgs {
     {
         let mut driver = DriverKind::Sqlite;
         let mut sqlite_path = ":memory:".to_string();
+        let mut postgres_url = None;
         let mut host = "localhost".to_string();
         let mut port = None;
         let mut database = None;
@@ -92,6 +94,10 @@ impl CliArgs {
                 }
                 "--postgres" => {
                     driver = DriverKind::PostgreSql;
+                }
+                "--url" => {
+                    driver = DriverKind::PostgreSql;
+                    postgres_url = Some(args.next().ok_or("Faltou URL após --url")?);
                 }
                 "--mysql" => {
                     driver = DriverKind::MySql;
@@ -212,6 +218,7 @@ impl CliArgs {
         Ok(Self {
             driver,
             sqlite_path,
+            postgres_url,
             host,
             port,
             database,
@@ -248,6 +255,9 @@ impl CliArgs {
                 ConnectionConfig::sqlite_file("cli", &self.sqlite_path)
             }),
             DriverKind::PostgreSql => {
+                if let Some(url) = &self.postgres_url {
+                    return ConnectionConfig::from_postgres_url("cli", url);
+                }
                 let db = self
                     .database
                     .clone()

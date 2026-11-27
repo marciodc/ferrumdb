@@ -18,6 +18,7 @@ pub struct ConnectionFormState {
     pub is_production: bool,
     pub auto_begin_transaction: bool,
     pub name_input: Entity<InputState>,
+    pub url_input: Entity<InputState>,
     pub path_input: Entity<InputState>,
     pub host_input: Entity<InputState>,
     pub port_input: Entity<InputState>,
@@ -40,6 +41,10 @@ impl ConnectionFormState {
             auto_begin_transaction: false,
             name_input: cx
                 .new(|cx| InputState::new(window, cx).placeholder("Nome da conexão")),
+            url_input: cx.new(|cx| {
+                InputState::new(window, cx)
+                    .placeholder("URL PostgreSQL (opcional: postgres://user:pass@host:5432/db)")
+            }),
             path_input: cx
                 .new(|cx| InputState::new(window, cx).placeholder("Arquivo .db ou :memory:")),
             host_input: cx
@@ -180,7 +185,8 @@ pub fn render_connection_modal(
                 })
                 .when(!is_sqlite, |el| {
                     let ssl = form.ssl_mode;
-                    el.child(Input::new(&form.host_input))
+                    el.when(is_pg, |pg| pg.child(Input::new(&form.url_input)))
+                        .child(Input::new(&form.host_input))
                         .child(Input::new(&form.port_input))
                         .child(Input::new(&form.database_input))
                         .child(Input::new(&form.user_input))

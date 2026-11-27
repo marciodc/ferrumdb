@@ -42,6 +42,9 @@ impl FerrumDbApp {
         self.connection_form.name_input.update(cx, |i, cx| {
             i.set_value(cfg.name.clone(), window, cx);
         });
+        self.connection_form.url_input.update(cx, |i, cx| {
+            i.set_value(String::new(), window, cx);
+        });
         self.connection_form.path_input.update(cx, |i, cx| {
             i.set_value(cfg.file_path.unwrap_or_default(), window, cx);
         });
@@ -217,7 +220,17 @@ impl FerrumDbApp {
                     self.connection_form.driver,
                     DriverKind::MySql | DriverKind::MariaDb
                 );
-                let host = self.connection_form.host_input.read(cx).value().to_string();
+                let pg_url = self.connection_form.url_input.read(cx).value().to_string();
+                if !is_mysql && !pg_url.trim().is_empty() {
+                    match ConnectionConfig::from_postgres_url(effective_name, &pg_url) {
+                        Ok(parsed) => parsed,
+                        Err(err) => {
+                            self.connection_form.test_status = Some((false, err));
+                            return None;
+                        }
+                    }
+                } else {
+                    let host = self.connection_form.host_input.read(cx).value().to_string();
                 let port_str = self.connection_form.port_input.read(cx).value().to_string();
                 let database = self
                     .connection_form
@@ -274,6 +287,7 @@ impl FerrumDbApp {
                 };
                 conn_cfg.ssl_mode = self.connection_form.ssl_mode;
                 conn_cfg
+                }
             }
             _ => {
                 let path = self.connection_form.path_input.read(cx).value().to_string();

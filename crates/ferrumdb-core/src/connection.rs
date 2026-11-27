@@ -90,7 +90,7 @@ pub struct ConnectionConfig {
     pub port: Option<u16>,
     pub database: Option<String>,
     pub username: Option<String>,
-    #[serde(skip_serializing, default)]
+    #[serde(default)]
     pub password: Option<String>,
     /// Path for file-based databases (SQLite, DuckDB).
     pub file_path: Option<String>,
@@ -184,5 +184,94 @@ impl ConnectionConfig {
             auto_begin_transaction: false,
             properties: HashMap::new(),
         }
+    }
+
+    /// Parses a PostgreSQL connection URL such as
+    /// `postgres://user:password@host:5432/database?sslmode=require`.
+    pub fn from_postgres_url(name: impl Into<String>, raw_url: &str) -> Result<Self, String> {
+        let trimmed = raw_url.trim();
+        let rest = trimmed
+            .strip_prefix("postgres://")
+            .or_else(|| trimmed.strip_prefix("postgresql://"))
+            .ok_or_else(|| {
+                "URL PostgreSQL inválida: deve iniciar com postgres:// ou postgresql://".to_string()
+            })?;
+
+        let (authority_and_path, query_part) = match rest.split_once('?') {
+            Some((a, q)) => (a, Some(q)),
+            None => (rest, None),
+        };
+
+        let (authority, db_part) = authority_and_path
+            .split_once('/')
+            .ok_or_else(|| "URL PostgreSQL inválida: faltou /<database>".to_string())?;
+        let database = db_part.trim();
+        if database.is_empty() {
+            return Err("URL PostgreSQL inválida: nome do database vazio".to_string());
+        }
+
+        let (userinfo, hostport) = match authority.rsplit_once('@') {
+            Some((u, h)) => (Some(u), h),
+            None => (None, authority),
+        };
+
+        let (username, password) = match userinfo {
+            Some(u) if !u.is_empty() => match u.split_once(':') {
+                Some((user, pass)) => (user.to_string(), Some(pass.to_string())),
+                None => (u.to_string(), None),
+            },
+            _ => ("postgres".to_string(), None),
+        };
+
+        let (host, port) = match hostport.rsplit_once(':') {
+            Some((h, p)) => {
+                let parsed_port = p
+                    .parse::<u16>()
+                    .map_err(|_| format!("Porta inválida na URL: {p}"))?;
+                (h.trim(), parsed_port)
+            }
+            None => (hostport.trim(), 5432),
+        };
+        let effective_host = if host.is_empty() { "localhost" } else { host };
+
+        let mut cfg = Self::postgres(name, effective_host, port, database, username, password);
+        if let Some(q) = query_part {
+            for pair in q.split('&') {
+                if let Some((k, v)) = pair.split_once('=')
+                    && k.eq_ignore_ascii_case("sslmode")
+                {
+                    cfg.ssl_mode = match v.to_ascii_lowercase().as_str() {
+                        "disable" => SslMode::Disable,
+                        "prefer" => SslMode::Prefer,
+                        "require" => SslMode::Require,
+                        "verify-ca" => SslMode::VerifyCa,
+                        "verify-full" => SslMode::VerifyFull,
+                        _ => cfg.ssl_mode,
+                    };
+                }
+            }
+        }
+        Ok(cfg)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_postgres_url_with_credentials_and_ssl() {
+        let cfg = ConnectionConfig::from_postgres_url(
+            "Prod",
+            "postgresql://admin:s3cr3t@db.example.com:5433/td_rh?sslmode=require",
+        )
+        .unwrap();
+        assert_eq!(cfg.driver, DriverKind::PostgreSql);
+        assert_eq!(cfg.host.as_deref(), Some("db.example.com"));
+        assert_eq!(cfg.port, Some(5433));
+        assert_eq!(cfg.database.as_deref(), Some("td_rh"));
+        assert_eq!(cfg.username.as_deref(), Some("admin"));
+        assert_eq!(cfg.password.as_deref(), Some("s3cr3t"));
+        assert_eq!(cfg.ssl_mode, SslMode::Require);
     }
 }
