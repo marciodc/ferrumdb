@@ -88,6 +88,7 @@ pub struct FerrumDbApp {
     pub(crate) snippets_filter: Entity<InputState>,
     pub(crate) snippets_open: bool,
     pub(crate) sql_editor_open: bool,
+    pub(crate) sql_results_visible: bool,
     pub(crate) default_sql_command: SqlOpenMode,
     pub(crate) status_message: String,
 }
@@ -228,6 +229,7 @@ impl FerrumDbApp {
             snippets_filter,
             snippets_open: false,
             sql_editor_open: false,
+            sql_results_visible: false,
             default_sql_command: SqlOpenMode::RecentScript,
             status_message:
                 "Nenhuma conexão ativa. Clique em '+' para conectar ou criar o banco de exemplo."
@@ -380,15 +382,19 @@ impl Render for FerrumDbApp {
         };
 
         let right_workbench = if self.sql_editor_open {
-            v_resizable("editor-results-split")
-                .child(
-                    resizable_panel()
-                        .size(px(390.))
-                        .size_range(px(200.)..px(700.))
-                        .child(editor_pane),
-                )
-                .child(resizable_panel().child(results_pane))
-                .into_any_element()
+            if self.sql_results_visible {
+                v_resizable("editor-results-split")
+                    .child(
+                        resizable_panel()
+                            .size(px(390.))
+                            .size_range(px(200.)..px(700.))
+                            .child(editor_pane),
+                    )
+                    .child(resizable_panel().child(results_pane))
+                    .into_any_element()
+            } else {
+                editor_pane.into_any_element()
+            }
         } else {
             results_pane.into_any_element()
         };

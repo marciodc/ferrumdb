@@ -33,6 +33,7 @@ impl FerrumDbApp {
         self.tabs.push(QueryTab { title, editor });
         self.active_tab = self.tabs.len() - 1;
         self.sql_editor_open = true;
+        self.sql_results_visible = false;
         self.persist_workspace(cx);
         cx.notify();
     }
@@ -70,6 +71,7 @@ impl FerrumDbApp {
         if let Some(tab) = self.tabs.get(self.active_tab) {
             if !sql.is_empty() {
                 self.sql_editor_open = true;
+                self.sql_results_visible = false;
             }
             tab.editor.update(cx, |editor, cx| {
                 editor.set_value(sql, window, cx);
@@ -123,6 +125,8 @@ impl FerrumDbApp {
                     table.delegate_mut().set_result(rs);
                     table.refresh(cx);
                 });
+                self.sql_results_visible = true;
+                self.bottom_view = crate::app::BottomViewMode::Data;
                 self.status_message = format!("Explain Plan: {rows} passos ({ms} ms)");
             }
             Err(err) => {
@@ -266,6 +270,8 @@ impl FerrumDbApp {
                 table.delegate_mut().set_result(rs);
                 table.refresh(cx);
             });
+            self.sql_results_visible = true;
+            self.bottom_view = crate::app::BottomViewMode::Data;
             self.status_message =
                 format!("{rows} linhas retornadas em {total_ms} ms{truncated_note}");
         } else {
@@ -624,6 +630,7 @@ impl FerrumDbApp {
 
     pub fn open_recent_sql_script(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.sql_editor_open = true;
+        self.sql_results_visible = false;
         if let Some(tab) = self.tabs.get(self.active_tab) {
             let is_empty = tab.editor.read(cx).value().trim().is_empty();
             if is_empty && let Some(last) = self.history.entries().front() {
@@ -657,6 +664,7 @@ impl FerrumDbApp {
         });
         self.active_tab = self.tabs.len() - 1;
         self.sql_editor_open = true;
+        self.sql_results_visible = false;
         self.persist_workspace(cx);
         self.status_message = "Console SQL aberto.".to_string();
         cx.notify();
