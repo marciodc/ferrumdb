@@ -8,7 +8,8 @@ use crate::value_inspector::render_value_inspector;
 use ferrumdb_core::{ConnectionId, TableDiff};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::ActiveTheme as _;
-use gpui_kit::component::button::{Button, DropdownButton};
+use gpui_kit::component::Sizable as _;
+use gpui_kit::component::button::{Button, ButtonVariants as _, DropdownButton};
 use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenu, PopupMenuItem};
 use gpui_kit::component::table::{DataTable, TableState};
@@ -70,33 +71,31 @@ pub fn render_results_panel(
     })
     .collect();
 
-    let limit_buttons: Vec<_> = [100usize, 500, 1000, 5000]
-        .into_iter()
-        .map(|limit| {
-            let active = max_rows == limit;
-            div()
-                .id(("row-limit", limit))
-                .px_1p5()
-                .py_0p5()
-                .rounded_sm()
-                .text_xs()
-                .cursor_pointer()
-                .border_1()
-                .border_color(border_color)
-                .bg(if active { bg } else { sidebar_bg })
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.set_max_rows(limit, cx);
-                }))
-                .child(limit.to_string())
-        })
-        .collect();
-
-    let limit_selector = div()
-        .flex()
-        .items_center()
-        .gap_1()
-        .child(div().text_xs().text_color(muted).child("Limite:"))
-        .children(limit_buttons);
+    let limit_app = cx.entity().clone();
+    let limit_selector = DropdownButton::new("row-limit-dropdown")
+        .small()
+        .button(
+            Button::new("row-limit-btn")
+                .small()
+                .label(max_rows.to_string())
+                .tooltip("Limite máximo de linhas retornadas"),
+        )
+        .dropdown_menu(move |menu, _, _| {
+            let mut m = menu;
+            for limit in [100usize, 200, 500, 1000, 5000] {
+                let app_ref = limit_app.clone();
+                m = m.item(
+                    PopupMenuItem::new(format!("{limit} linhas"))
+                        .checked(max_rows == limit)
+                        .on_click(move |_, _, cx| {
+                            app_ref.update(cx, |app, cx| {
+                                app.set_max_rows(limit, cx);
+                            });
+                        }),
+                );
+            }
+            m
+        });
 
     let active_table = selected_structure.map(|s| s.table_name.as_str());
     let selected_cell = result_table.read(cx).selected_cell();
@@ -105,9 +104,9 @@ pub fn render_results_panel(
     let total_rows = table_read.total_rows();
     let shown_rows = result_snapshot.row_count();
     let rows_badge = if shown_rows == total_rows {
-        format!("{total_rows} linhas")
+        format!("{total_rows} linha(s)")
     } else {
-        format!("{shown_rows} / {total_rows} linhas")
+        format!("{shown_rows} / {total_rows} linha(s)")
     };
     let value_inspector = if bottom_view == BottomViewMode::Data {
         render_value_inspector(&result_snapshot, selected_cell, active_table, cx)
@@ -183,7 +182,7 @@ pub fn render_results_panel(
         .justify_between()
         .gap_2()
         .px_2()
-        .py_1()
+        .py_0p5()
         .bg(sidebar_bg)
         .border_t_1()
         .border_color(border_color)
@@ -191,11 +190,13 @@ pub fn render_results_panel(
             div()
                 .flex()
                 .items_center()
-                .gap_1()
+                .gap_0p5()
                 .child(
                     Button::new("refresh-grid-data")
+                        .ghost()
+                        .small()
                         .icon(IconName::RefreshCw)
-                        .label("Atualizar")
+                        .label("Refresh")
                         .tooltip("Atualizar dados da tabela")
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.refresh_grid_data(cx);
@@ -204,11 +205,13 @@ pub fn render_results_panel(
                 .child(v_sep())
                 .child(
                     Button::new("save-grid-changes")
-                        .icon(IconName::Save)
+                        .ghost()
+                        .small()
+                        .icon(IconName::Check)
                         .label(if pending_changes > 0 {
-                            format!("Save ({pending_changes})")
+                            format!("Salvar ({pending_changes})")
                         } else {
-                            "Save".to_string()
+                            "Salvar".to_string()
                         })
                         .disabled(pending_changes == 0)
                         .tooltip("Gravar alterações do grid no banco")
@@ -218,8 +221,10 @@ pub fn render_results_panel(
                 )
                 .child(
                     Button::new("cancel-grid-changes")
-                        .icon(IconName::Undo2)
-                        .label("Revert")
+                        .ghost()
+                        .small()
+                        .icon(IconName::X)
+                        .label("Cancelar")
                         .disabled(pending_changes == 0)
                         .tooltip("Reverter alterações pendentes do grid")
                         .on_click(cx.listener(|this, _, _, cx| {
@@ -229,6 +234,8 @@ pub fn render_results_panel(
                 .child(v_sep())
                 .child(
                     Button::new("edit-grid-cell")
+                        .ghost()
+                        .small()
                         .icon(IconName::Pencil)
                         .tooltip("Editar célula selecionada no grid (Duplo clique ou F2)")
                         .on_click(cx.listener(|this, _, window, cx| {
@@ -237,6 +244,8 @@ pub fn render_results_panel(
                 )
                 .child(
                     Button::new("add-grid-row")
+                        .ghost()
+                        .small()
                         .icon(IconName::Plus)
                         .tooltip("Incluir nova linha no grid")
                         .on_click(cx.listener(|this, _, window, cx| {
@@ -245,6 +254,8 @@ pub fn render_results_panel(
                 )
                 .child(
                     Button::new("del-grid-row")
+                        .ghost()
+                        .small()
                         .icon(IconName::Trash)
                         .tooltip("Excluir linha selecionada no grid")
                         .on_click(cx.listener(|this, _, _, cx| {
@@ -254,8 +265,12 @@ pub fn render_results_panel(
                 .child(v_sep())
                 .child(
                     DropdownButton::new("export-data-dropdown")
+                        .ghost()
+                        .small()
                         .button(
                             Button::new("export-data-btn")
+                                .ghost()
+                                .small()
                                 .icon(IconName::Download)
                                 .label("Exportar dados")
                                 .tooltip("Copiar CSV ou escolher formato de exportação")
@@ -266,13 +281,8 @@ pub fn render_results_panel(
                         .dropdown_menu(move |menu, _, _| {
                             add_export_menu_items(menu, export_app.clone())
                         }),
-                ),
-        )
-        .child(
-            div()
-                .flex()
-                .items_center()
-                .gap_2()
+                )
+                .child(v_sep())
                 .child(limit_selector)
                 .child(v_sep())
                 .child(div().text_xs().text_color(muted).child(rows_badge)),
