@@ -51,6 +51,53 @@ impl FerrumDbApp {
         }
     }
 
+    pub fn explain_active_sql(&mut self, cx: &mut Context<Self>) {
+        let Some(active) = self.tabs.get(self.active_tab) else {
+            return;
+        };
+        let sql = active.editor.read(cx).value().to_string();
+        let driver = self
+            .active_connection()
+            .map(|c| c.driver.clone())
+            .unwrap_or(DriverKind::Sqlite);
+
+        let parsed = match parse_script(&sql, &driver) {
+            Ok(stmts) => stmts,
+            Err(err) => {
+                self.status_message = format!("Erro de sintaxe: {err}");
+                cx.notify();
+                return;
+            }
+        };
+
+        let Some(query_stmt) = parsed.into_iter().find(|s| s.kind == StatementKind::Query) else {
+            self.status_message = "Nenhuma consulta SELECT encontrada para Explain.".to_string();
+            cx.notify();
+            return;
+        };
+
+        let explain_sql = match driver {
+            DriverKind::Sqlite => format!("EXPLAIN QUERY PLAN {}", query_stmt.sql),
+            _ => format!("EXPLAIN {}", query_stmt.sql),
+        };
+
+        match self.rt.block_on(self.session.query(&explain_sql, Some(500))) {
+            Ok(rs) => {
+                let rows = rs.row_count();
+                let ms = rs.stats.elapsed_ms;
+                self.result_table.update(cx, |table, cx| {
+                    table.delegate_mut().set_result(rs);
+                    table.refresh(cx);
+                });
+                self.status_message = format!("Explain Plan: {rows} passos ({ms} ms)");
+            }
+            Err(err) => {
+                self.status_message = format!("Erro ao gerar Explain: {err}");
+            }
+        }
+        cx.notify();
+    }
+
     pub fn format_active_sql(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(active) = self.tabs.get(self.active_tab) else {
             return;

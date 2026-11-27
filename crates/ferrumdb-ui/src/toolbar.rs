@@ -43,6 +43,13 @@ pub fn render_toolbar(
                         })),
                 )
                 .child(
+                    Button::new("explain-sql")
+                        .label("Explain")
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.explain_active_sql(cx);
+                        })),
+                )
+                .child(
                     Button::new("format-sql")
                         .label("Formatar SQL")
                         .on_click(cx.listener(|this, _, window, cx| {

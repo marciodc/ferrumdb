@@ -1,37 +1,44 @@
-use ferrumdb_core::ResultSet;
+use ferrumdb_core::{DbValue, ResultSet};
 use gpui_kit::component::ActiveTheme as _;
-use gpui_kit::component::table::{Column, TableDelegate, TableState};
+use gpui_kit::component::table::{Column, ColumnSort, TableDelegate, TableState};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 /// Adapts a `ferrumdb_core::ResultSet` for rendering in `gpui_kit::component::table::DataTable`.
 pub struct QueryResultDelegate {
     result: ResultSet,
+    original_rows: Vec<Vec<DbValue>>,
     columns: Vec<Column>,
 }
 
 impl QueryResultDelegate {
     pub fn new(result: ResultSet) -> Self {
-        let columns = result
-            .columns
-            .iter()
-            .map(|col| Column::new(col.name.clone(), col.name.clone()))
-            .collect();
-        Self { result, columns }
+        let columns = build_columns(&result);
+        let original_rows = result.rows.clone();
+        Self {
+            result,
+            original_rows,
+            columns,
+        }
     }
 
     pub fn set_result(&mut self, result: ResultSet) {
-        self.columns = result
-            .columns
-            .iter()
-            .map(|col| Column::new(col.name.clone(), col.name.clone()))
-            .collect();
+        self.columns = build_columns(&result);
+        self.original_rows = result.rows.clone();
         self.result = result;
     }
 
     pub fn result(&self) -> &ResultSet {
         &self.result
     }
+}
+
+fn build_columns(result: &ResultSet) -> Vec<Column> {
+    result
+        .columns
+        .iter()
+        .map(|col| Column::new(col.name.clone(), col.name.clone()).sortable())
+        .collect()
 }
 
 impl TableDelegate for QueryResultDelegate {
@@ -48,6 +55,35 @@ impl TableDelegate for QueryResultDelegate {
             .get(col_ix)
             .cloned()
             .unwrap_or_else(|| Column::new("col", ""))
+    }
+
+    fn perform_sort(
+        &mut self,
+        col_ix: usize,
+        sort: ColumnSort,
+        _window: &mut Window,
+        cx: &mut Context<TableState<Self>>,
+    ) {
+        match sort {
+            ColumnSort::Default => {
+                self.result.rows = self.original_rows.clone();
+            }
+            ColumnSort::Ascending => {
+                self.result.rows.sort_by(|a, b| {
+                    let va = a.get(col_ix).unwrap_or(&DbValue::Null);
+                    let vb = b.get(col_ix).unwrap_or(&DbValue::Null);
+                    va.compare_for_sort(vb)
+                });
+            }
+            ColumnSort::Descending => {
+                self.result.rows.sort_by(|a, b| {
+                    let va = a.get(col_ix).unwrap_or(&DbValue::Null);
+                    let vb = b.get(col_ix).unwrap_or(&DbValue::Null);
+                    vb.compare_for_sort(va)
+                });
+            }
+        }
+        cx.notify();
     }
 
     fn render_td(

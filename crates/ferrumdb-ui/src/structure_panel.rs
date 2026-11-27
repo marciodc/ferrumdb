@@ -1,6 +1,8 @@
+use crate::app::FerrumDbApp;
 use ferrumdb_core::{ColumnInfo, ForeignKeyInfo, IndexInfo};
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::component::StyledExt as _;
+use gpui_kit::component::button::Button;
 use gpui_kit::*;
 
 /// Full metadata snapshot for the selected table's Structure tab.
@@ -16,7 +18,7 @@ pub struct TableStructure {
 /// Renders the Table Structure inspector (Columns, Indexes, Foreign Keys).
 pub fn render_structure_panel(
     structure: Option<&TableStructure>,
-    cx: &App,
+    cx: &mut Context<FerrumDbApp>,
 ) -> impl IntoElement + use<> {
     let theme = cx.theme();
     let border_color = theme.border;
@@ -180,14 +182,27 @@ pub fn render_structure_panel(
                 .border_color(border_color)
                 .child(
                     div()
+                        .flex()
+                        .items_center()
+                        .justify_between()
                         .px_2()
                         .py_1()
                         .bg(bg_card)
                         .border_b_1()
                         .border_color(border_color)
-                        .text_xs()
-                        .font_semibold()
-                        .child("DDL"),
+                        .child(div().text_xs().font_semibold().child("DDL"))
+                        .child({
+                            let ddl_copy = info.ddl.clone();
+                            Button::new("copy-table-ddl")
+                                .label("Copiar DDL")
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.copy_text_to_clipboard(
+                                        ddl_copy.clone(),
+                                        "DDL copiado para a área de transferência",
+                                        cx,
+                                    );
+                                }))
+                        }),
                 )
                 .child(div().p_2().text_xs().child(info.ddl.clone())),
         )

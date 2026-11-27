@@ -196,6 +196,12 @@ impl Render for FerrumDbApp {
             None
         };
 
+        let structure_view = if self.bottom_view == BottomViewMode::Structure {
+            Some(render_structure_panel(self.selected_structure.as_ref(), cx))
+        } else {
+            None
+        };
+
         let bottom_content = match self.bottom_view {
             BottomViewMode::Data => div()
                 .flex()
@@ -214,7 +220,7 @@ impl Render for FerrumDbApp {
             BottomViewMode::Structure => div()
                 .flex_1()
                 .overflow_hidden()
-                .child(render_structure_panel(self.selected_structure.as_ref(), cx))
+                .when_some(structure_view, |el, view| el.child(view))
                 .into_any_element(),
             BottomViewMode::Erd => div()
                 .flex_1()

@@ -1,4 +1,5 @@
 use serde::{Deserialize, Serialize};
+use std::cmp::Ordering;
 use std::fmt;
 
 /// Logical SQL/database data types normalized across drivers.
@@ -48,6 +49,38 @@ impl DbValue {
             Self::Bytes(bytes) => format!("<{} bytes>", bytes.len()),
             Self::Json(v) => v.to_string(),
         }
+    }
+
+    /// Compares two `DbValue`s for tabular sorting, placing `Null` values last.
+    pub fn compare_for_sort(&self, other: &Self) -> Ordering {
+        match (self, other) {
+            (Self::Null, Self::Null) => Ordering::Equal,
+            (Self::Null, _) => Ordering::Greater,
+            (_, Self::Null) => Ordering::Less,
+            (Self::Int(x), Self::Int(y)) => x.cmp(y),
+            (Self::Float(x), Self::Float(y)) => x.total_cmp(y),
+            (Self::Int(x), Self::Float(y)) => (*x as f64).total_cmp(y),
+            (Self::Float(x), Self::Int(y)) => x.total_cmp(&(*y as f64)),
+            (Self::Bool(x), Self::Bool(y)) => x.cmp(y),
+            _ => self.display_string().cmp(&other.display_string()),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn compares_numbers_and_places_nulls_last() {
+        assert_eq!(
+            DbValue::Int(2).compare_for_sort(&DbValue::Int(10)),
+            Ordering::Less
+        );
+        assert_eq!(
+            DbValue::Null.compare_for_sort(&DbValue::Int(1)),
+            Ordering::Greater
+        );
     }
 }
 
