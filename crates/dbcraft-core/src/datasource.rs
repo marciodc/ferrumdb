@@ -1,0 +1,85 @@
+use crate::connection::{ConnectionConfig, DriverKind};
+use crate::error::{DbError, DbResult};
+use crate::schema::{ColumnInfo, SchemaInfo, TableInfo};
+use crate::value::{ExecutionStats, ResultSet};
+use async_trait::async_trait;
+use std::collections::HashMap;
+use std::sync::Arc;
+
+/// Active execution session against a data source (mirrors DBeaver's `DBCSession`).
+#[async_trait]
+pub trait Session: Send + Sync {
+    /// Executes a SQL query and returns a tabular result set.
+    async fn query(&self, sql: &str, max_rows: Option<usize>) -> DbResult<ResultSet>;
+
+    /// Executes a non-query statement (INSERT/UPDATE/DELETE/DDL).
+    async fn execute(&self, sql: &str) -> DbResult<ExecutionStats>;
+
+    /// Lists schemas/namespaces visible in the active database.
+    async fn list_schemas(&self) -> DbResult<Vec<SchemaInfo>>;
+
+    /// Lists tables and views within an optional schema.
+    async fn list_tables(&self, schema: Option<&str>) -> DbResult<Vec<TableInfo>>;
+
+    /// Lists columns for a given table.
+    async fn list_columns(&self, schema: Option<&str>, table: &str) -> DbResult<Vec<ColumnInfo>>;
+
+    /// Verifies that the underlying connection is alive.
+    async fn ping(&self) -> DbResult<()>;
+}
+
+/// Configured data source capable of opening sessions (mirrors `DBPDataSource`).
+#[async_trait]
+pub trait DataSource: Send + Sync {
+    fn config(&self) -> &ConnectionConfig;
+
+    async fn open_session(&self) -> DbResult<Arc<dyn Session>>;
+
+    async fn test_connection(&self) -> DbResult<()> {
+        let session = self.open_session().await?;
+        session.ping().await
+    }
+}
+
+/// Factory for instantiating a `DataSource` from a `ConnectionConfig`.
+#[async_trait]
+pub trait DriverFactory: Send + Sync {
+    fn kind(&self) -> DriverKind;
+
+    async fn connect(&self, config: ConnectionConfig) -> DbResult<Arc<dyn DataSource>>;
+}
+
+/// Central registry of available database drivers.
+#[derive(Default)]
+pub struct DriverRegistry {
+    factories: HashMap<String, Arc<dyn DriverFactory>>,
+}
+
+impl DriverRegistry {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn register(&mut self, factory: Arc<dyn DriverFactory>) {
+        self.factories
+            .insert(factory.kind().id().to_string(), factory);
+    }
+
+    pub fn get(&self, kind: &DriverKind) -> Option<&Arc<dyn DriverFactory>> {
+        self.factories.get(kind.id())
+    }
+
+    pub fn supported_drivers(&self) -> Vec<DriverKind> {
+        self.factories.values().map(|f| f.kind()).collect()
+    }
+
+    pub async fn connect(&self, config: ConnectionConfig) -> DbResult<Arc<dyn DataSource>> {
+        let factory = self.get(&config.driver).ok_or_else(|| {
+            DbError::Unsupported(format!(
+                "driver '{}' is not registered",
+                config.driver.display_name()
+            ))
+        })?;
+        factory.connect(config).await
+    }
+}
