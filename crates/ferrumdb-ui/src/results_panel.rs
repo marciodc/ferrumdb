@@ -1,4 +1,5 @@
 use crate::app::{BottomViewMode, FerrumDbApp};
+use crate::dashboard_panel::{DashboardMetrics, render_dashboard_panel};
 use crate::erd_panel::{ErdTableNode, render_erd_panel};
 use crate::result_table::QueryResultDelegate;
 use crate::structure_panel::{TableStructure, render_structure_panel};
@@ -20,6 +21,7 @@ pub fn render_results_panel(
     max_rows: usize,
     selected_structure: Option<&TableStructure>,
     erd_nodes: &[ErdTableNode],
+    dashboard_metrics: Option<&DashboardMetrics>,
     cx: &mut Context<FerrumDbApp>,
 ) -> impl IntoElement + use<> {
     let theme = cx.theme();
@@ -32,6 +34,7 @@ pub fn render_results_panel(
         ("Dados", BottomViewMode::Data),
         ("Estrutura", BottomViewMode::Structure),
         ("Diagrama ER", BottomViewMode::Erd),
+        ("Dashboard", BottomViewMode::Dashboard),
     ]
     .into_iter()
     .enumerate()
@@ -195,6 +198,11 @@ pub fn render_results_panel(
             .flex_1()
             .overflow_hidden()
             .child(render_erd_panel(erd_nodes, cx))
+            .into_any_element(),
+        BottomViewMode::Dashboard => div()
+            .flex_1()
+            .overflow_hidden()
+            .child(render_dashboard_panel(dashboard_metrics, cx))
             .into_any_element(),
     };
 

@@ -1,0 +1,161 @@
+use gpui_kit::component::ActiveTheme as _;
+use gpui_kit::component::StyledExt as _;
+use gpui_kit::*;
+
+/// Aggregated database, schema, and session telemetry for the Dashboard tab.
+#[derive(Debug, Clone)]
+pub struct DashboardMetrics {
+    pub driver_name: String,
+    pub server_version: String,
+    pub total_tables: usize,
+    pub total_views: usize,
+    pub total_columns: usize,
+    pub total_indexes: usize,
+    pub total_fks: usize,
+    pub table_column_counts: Vec<(String, usize)>,
+    pub queries_run: usize,
+    pub success_rate_pct: usize,
+    pub avg_elapsed_ms: u64,
+}
+
+/// Renders the DBeaver-style Database Dashboard with KPI cards and table distribution.
+pub fn render_dashboard_panel(
+    metrics: Option<&DashboardMetrics>,
+    cx: &App,
+) -> impl IntoElement + use<> {
+    let theme = cx.theme();
+    let border_color = theme.border;
+    let muted = theme.muted_foreground;
+    let bg_card = theme.sidebar;
+    let accent = theme.primary;
+
+    let Some(m) = metrics else {
+        return div()
+            .size_full()
+            .flex()
+            .items_center()
+            .justify_center()
+            .text_sm()
+            .text_color(muted)
+            .child("Carregando métricas do banco...")
+            .into_any_element();
+    };
+
+    let max_cols = m
+        .table_column_counts
+        .iter()
+        .map(|(_, c)| *c)
+        .max()
+        .unwrap_or(1)
+        .max(1);
+
+    let bar_rows: Vec<_> = m
+        .table_column_counts
+        .iter()
+        .take(12)
+        .map(|(name, col_count)| {
+            let ratio = (*col_count as f32) / (max_cols as f32);
+            let bar_w = px((ratio * 220.0).max(12.0));
+            div()
+                .flex()
+                .items_center()
+                .gap_3()
+                .px_2()
+                .py_1()
+                .text_xs()
+                .child(div().w_40().truncate().child(name.clone()))
+                .child(div().h_3().w(bar_w).rounded_sm().bg(accent))
+                .child(div().text_color(muted).child(format!("{col_count} colunas")))
+        })
+        .collect();
+
+    div()
+        .id("dashboard-scroll")
+        .size_full()
+        .overflow_y_scroll()
+        .flex()
+        .flex_col()
+        .gap_4()
+        .p_3()
+        .child(
+            div()
+                .flex()
+                .flex_wrap()
+                .gap_3()
+                .child(kpi_card(
+                    "Motor / Versão",
+                    m.driver_name.clone(),
+                    m.server_version.clone(),
+                    border_color,
+                    bg_card,
+                    muted,
+                ))
+                .child(kpi_card(
+                    "Objetos no Schema",
+                    format!("{} tabelas • {} views", m.total_tables, m.total_views),
+                    format!("{} colunas no total", m.total_columns),
+                    border_color,
+                    bg_card,
+                    muted,
+                ))
+                .child(kpi_card(
+                    "Restrições & Índices",
+                    format!("{} índices", m.total_indexes),
+                    format!("{} chaves estrangeiras", m.total_fks),
+                    border_color,
+                    bg_card,
+                    muted,
+                ))
+                .child(kpi_card(
+                    "Sessão SQL",
+                    format!("{} queries", m.queries_run),
+                    format!("{}% sucesso • {} ms médio", m.success_rate_pct, m.avg_elapsed_ms),
+                    border_color,
+                    bg_card,
+                    muted,
+                )),
+        )
+        .child(
+            div()
+                .rounded_md()
+                .border_1()
+                .border_color(border_color)
+                .child(
+                    div()
+                        .px_3()
+                        .py_1p5()
+                        .bg(bg_card)
+                        .border_b_1()
+                        .border_color(border_color)
+                        .text_xs()
+                        .font_semibold()
+                        .child("Distribuição de Colunas por Tabela"),
+                )
+                .child(div().p_2().flex().flex_col().gap_1().children(bar_rows)),
+        )
+        .into_any_element()
+}
+
+fn kpi_card(
+    title: &str,
+    value: String,
+    subtitle: String,
+    border_color: Hsla,
+    bg_card: Hsla,
+    muted: Hsla,
+) -> Div {
+    div()
+        .min_w(px(200.))
+        .flex_1()
+        .p_3()
+        .rounded_md()
+        .border_1()
+        .border_color(border_color)
+        .bg(bg_card)
+        .flex()
+        .flex_col()
+        .gap_1()
+        .child(div().text_xs().text_color(muted).child(title.to_string()))
+        .child(div().text_sm().font_semibold().child(value))
+        .child(div().text_xs().text_color(muted).child(subtitle))
+}

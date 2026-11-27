@@ -3,6 +3,7 @@ mod actions_query;
 mod actions_schema;
 mod app;
 mod connection_dialog;
+mod dashboard_panel;
 mod demo;
 mod editor_panel;
 mod erd_panel;

@@ -1,4 +1,5 @@
 use crate::connection_dialog::{ConnectionFormState, render_connection_modal};
+use crate::dashboard_panel::DashboardMetrics;
 use crate::demo::{INITIAL_SQL, setup_demo_session};
 use crate::editor_panel::render_editor_panel;
 use crate::erd_panel::ErdTableNode;
@@ -31,6 +32,7 @@ pub enum BottomViewMode {
     Data,
     Structure,
     Erd,
+    Dashboard,
 }
 
 pub struct FerrumDbApp {
@@ -56,6 +58,7 @@ pub struct FerrumDbApp {
     pub(crate) bottom_view: BottomViewMode,
     pub(crate) selected_structure: Option<TableStructure>,
     pub(crate) erd_nodes: Vec<ErdTableNode>,
+    pub(crate) dashboard_metrics: Option<DashboardMetrics>,
     pub(crate) connection_form: ConnectionFormState,
     pub(crate) history: QueryHistory,
     pub(crate) history_path: PathBuf,
@@ -166,6 +169,7 @@ impl FerrumDbApp {
             bottom_view: BottomViewMode::Data,
             selected_structure: None,
             erd_nodes: Vec::new(),
+            dashboard_metrics: None,
             connection_form,
             history,
             history_path,
@@ -221,6 +225,7 @@ impl Render for FerrumDbApp {
             self.max_rows,
             self.selected_structure.as_ref(),
             &self.erd_nodes,
+            self.dashboard_metrics.as_ref(),
             cx,
         );
 

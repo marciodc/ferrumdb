@@ -1,4 +1,5 @@
 use crate::app::{BottomViewMode, FerrumDbApp};
+use crate::dashboard_panel::DashboardMetrics;
 use crate::erd_panel::ErdTableNode;
 use crate::structure_panel::TableStructure;
 use ferrumdb_core::DriverKind;
@@ -56,6 +57,8 @@ impl FerrumDbApp {
         self.bottom_view = mode;
         if mode == BottomViewMode::Erd {
             self.load_erd_diagram();
+        } else if mode == BottomViewMode::Dashboard {
+            self.load_dashboard_metrics();
         }
         cx.notify();
     }
@@ -149,5 +152,83 @@ impl FerrumDbApp {
             });
         }
         self.erd_nodes = nodes;
+    }
+
+    pub(crate) fn load_dashboard_metrics(&mut self) {
+        let driver = self
+            .active_connection()
+            .map(|c| c.driver.clone())
+            .unwrap_or(DriverKind::Sqlite);
+        let driver_name = driver.display_name().to_string();
+
+        let version_sql = match driver {
+            DriverKind::Sqlite => "SELECT sqlite_version()",
+            DriverKind::PostgreSql | DriverKind::MySql | DriverKind::MariaDb => "SELECT version()",
+            _ => "SELECT 'N/A'",
+        };
+        let server_version = self
+            .rt
+            .block_on(self.session.query(version_sql, Some(1)))
+            .ok()
+            .and_then(|rs| rs.rows.first().and_then(|r| r.first()).cloned())
+            .map(|v| v.display_string())
+            .unwrap_or_else(|| "Desconhecida".to_string());
+
+        let schema = self.active_schema.as_deref();
+        let total_tables = self.tables.iter().filter(|t| !t.is_view).count();
+        let total_views = self.tables.iter().filter(|t| t.is_view).count();
+        let mut total_columns = 0usize;
+        let mut total_indexes = 0usize;
+        let mut total_fks = 0usize;
+        let mut table_column_counts = Vec::with_capacity(self.tables.len());
+
+        for tbl in &self.tables {
+            let cols = self
+                .rt
+                .block_on(self.session.list_columns(schema, &tbl.name))
+                .unwrap_or_default();
+            let idxs = self
+                .rt
+                .block_on(self.session.list_indexes(schema, &tbl.name))
+                .unwrap_or_default();
+            let fks = self
+                .rt
+                .block_on(self.session.list_foreign_keys(schema, &tbl.name))
+                .unwrap_or_default();
+
+            total_columns += cols.len();
+            total_indexes += idxs.len();
+            total_fks += fks.len();
+            table_column_counts.push((tbl.name.clone(), cols.len()));
+        }
+        table_column_counts.sort_by(|a, b| b.1.cmp(&a.1));
+
+        let queries_run = self.history.entries().len();
+        let successes = self.history.entries().iter().filter(|e| e.success).count();
+        let success_rate_pct = if queries_run == 0 {
+            100
+        } else {
+            (successes * 100) / queries_run
+        };
+        let total_ms: u64 = self.history.entries().iter().map(|e| e.elapsed_ms).sum();
+        let avg_elapsed_ms = if queries_run == 0 {
+            0
+        } else {
+            total_ms / (queries_run as u64)
+        };
+
+        self.dashboard_metrics = Some(DashboardMetrics {
+            driver_name,
+            server_version,
+            total_tables,
+            total_views,
+            total_columns,
+            total_indexes,
+            total_fks,
+            table_column_counts,
+            queries_run,
+            success_rate_pct,
+            avg_elapsed_ms,
+        });
     }
 }
