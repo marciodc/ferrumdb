@@ -1,0 +1,55 @@
+use crate::app::FerrumDbApp;
+use gpui_kit::component::ActiveTheme as _;
+use gpui_kit::component::button::Button;
+use gpui_kit::*;
+
+/// Renders the top workbench toolbar with query execution and export actions.
+pub fn render_toolbar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<> {
+    let theme = cx.theme();
+    let border_color = theme.border;
+    let muted = theme.muted_foreground;
+
+    div()
+        .flex()
+        .items_center()
+        .justify_between()
+        .px_3()
+        .py_2()
+        .border_b_1()
+        .border_color(border_color)
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .gap_2()
+                .child("FerrumDB")
+                .child(div().text_sm().text_color(muted).child("SQLite :memory:")),
+        )
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .gap_2()
+                .child(
+                    Button::new("run-sql")
+                        .label("Executar SQL")
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            this.run_sql(window, cx);
+                        })),
+                )
+                .child(
+                    Button::new("refresh-schema")
+                        .label("Atualizar Schema")
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.refresh_schema_action(cx);
+                        })),
+                )
+                .child(
+                    Button::new("export-csv")
+                        .label("Exportar CSV")
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.export_current_csv(cx);
+                        })),
+                ),
+        )
+}
