@@ -12,6 +12,7 @@ pub mod export;
 pub mod history;
 pub mod import;
 pub mod schema;
+pub mod snippets;
 pub mod store;
 pub mod value;
 pub mod workspace;
@@ -27,6 +28,7 @@ pub use schema::{
     CatalogInfo, ColumnInfo, DatabaseObject, ForeignKeyInfo, IndexInfo, ObjectKind, SchemaInfo,
     TableInfo,
 };
+pub use snippets::{SnippetId, SnippetStore, SqlSnippet};
 pub use store::ConnectionStore;
 pub use value::{ColumnMeta, DataType, DbValue, ExecutionStats, ResultSet};
 pub use workspace::{SavedTab, WorkspaceSnapshot, WorkspaceStore};

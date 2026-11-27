@@ -2,8 +2,8 @@ use crate::app::FerrumDbApp;
 use crate::sql_completion::SqlCompletionProvider;
 use crate::tabs::QueryTab;
 use ferrumdb_core::{
-    DriverKind, QueryHistoryEntry, ResultSet, SavedTab, WorkspaceSnapshot, csv_to_sql_script,
-    export_csv, export_json, export_markdown, export_sql_inserts,
+    DriverKind, QueryHistoryEntry, ResultSet, SavedTab, SnippetId, SqlSnippet, WorkspaceSnapshot,
+    csv_to_sql_script, export_csv, export_json, export_markdown, export_sql_inserts,
 };
 use ferrumdb_sql::{StatementKind, format_sql, parse_script};
 use gpui_kit::component::input::EditorState;
@@ -533,6 +533,52 @@ impl FerrumDbApp {
             ThemeMode::Dark => "Tema alterado para Escuro.".to_string(),
             ThemeMode::Light => "Tema alterado para Claro.".to_string(),
         };
+        cx.notify();
+    }
+
+    pub fn toggle_snippets_panel(&mut self, cx: &mut Context<Self>) {
+        self.snippets_open = !self.snippets_open;
+        if self.snippets_open {
+            self.history_open = false;
+        }
+        cx.notify();
+    }
+
+    pub fn save_active_sql_as_snippet(&mut self, cx: &mut Context<Self>) {
+        let Some(active) = self.tabs.get(self.active_tab) else {
+            return;
+        };
+        let sql = active_sql_or_selection(active.editor.read(cx));
+        let trimmed = sql.trim();
+        if trimmed.is_empty() {
+            self.status_message = "SQL vazio: nada para salvar como snippet.".to_string();
+            cx.notify();
+            return;
+        }
+        let first_line: String = trimmed
+            .lines()
+            .next()
+            .unwrap_or("Snippet")
+            .chars()
+            .take(28)
+            .collect();
+        let title = if first_line.is_empty() {
+            format!("Snippet {}", self.snippets.len() + 1)
+        } else {
+            first_line
+        };
+        self.snippets.insert(0, SqlSnippet::new(title.clone(), trimmed));
+        let _ = self.snippet_store.save(&self.snippets);
+        self.snippets_open = true;
+        self.history_open = false;
+        self.status_message = format!("Snippet '{title}' salvo.");
+        cx.notify();
+    }
+
+    pub fn delete_snippet(&mut self, id: SnippetId, cx: &mut Context<Self>) {
+        self.snippets.retain(|s| s.id != id);
+        let _ = self.snippet_store.save(&self.snippets);
+        self.status_message = "Snippet removido.".to_string();
         cx.notify();
     }
 

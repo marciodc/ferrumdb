@@ -106,6 +106,15 @@ pub fn render_editor_panel(
                                 })),
                         )
                         .child(
+                            Button::new("save-snippet")
+                                .icon(IconName::Bookmark)
+                                .tooltip("Salvar SQL como Snippet")
+                                .tooltip_placement(Placement::Right)
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.save_active_sql_as_snippet(cx);
+                                })),
+                        )
+                        .child(
                             Button::new("commit-tx")
                                 .icon(IconName::Check)
                                 .tooltip("Commit transação (COMMIT)")

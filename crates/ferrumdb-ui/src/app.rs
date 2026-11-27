@@ -7,13 +7,15 @@ use crate::history_panel::render_history_panel;
 use crate::navigator::render_navigator;
 use crate::result_table::QueryResultDelegate;
 use crate::results_panel::render_results_panel;
+use crate::snippets_panel::render_snippets_panel;
 use crate::sql_completion::{CompletionCatalog, SqlCompletionProvider};
 use crate::structure_panel::TableStructure;
 use crate::tabs::QueryTab;
 use crate::toolbar::render_toolbar;
 use ferrumdb_core::{
     ColumnInfo, ConnectionConfig, ConnectionId, ConnectionStore, DriverRegistry, QueryHistory,
-    SchemaInfo, Session, TableDiff, TableInfo, TableSchemaSnapshot, WorkspaceStore,
+    SchemaInfo, Session, SnippetStore, SqlSnippet, TableDiff, TableInfo, TableSchemaSnapshot,
+    WorkspaceStore,
 };
 use ferrumdb_drivers::register_builtin_drivers;
 use gpui_kit::component::input::{EditorState, InputState};
@@ -67,6 +69,9 @@ pub struct FerrumDbApp {
     pub(crate) history: QueryHistory,
     pub(crate) history_path: PathBuf,
     pub(crate) history_open: bool,
+    pub(crate) snippet_store: SnippetStore,
+    pub(crate) snippets: Vec<SqlSnippet>,
+    pub(crate) snippets_open: bool,
     pub(crate) status_message: String,
 }
 
@@ -80,6 +85,8 @@ impl FerrumDbApp {
         let workspace_store = WorkspaceStore::new(default_workspace_path());
         let history_path = default_history_path();
         let history = QueryHistory::load_from_path(&history_path, 200).unwrap_or_default();
+        let snippet_store = SnippetStore::new(default_snippets_path());
+        let snippets = snippet_store.load().unwrap_or_default();
         let mut connections = store.load().unwrap_or_default();
 
         let demo = setup_demo_session(&rt);
@@ -181,6 +188,9 @@ impl FerrumDbApp {
             history,
             history_path,
             history_open: false,
+            snippet_store,
+            snippets,
+            snippets_open: false,
             status_message: demo.status_message,
         };
         app.sync_completion_catalog();
@@ -206,7 +216,7 @@ impl Render for FerrumDbApp {
             .unwrap_or_else(|| "Sem conexão".to_string());
 
         let filter_text = self.table_filter.read(cx).value().to_string();
-        let toolbar = render_toolbar(&conn_label, self.history_open, cx);
+        let toolbar = render_toolbar(&conn_label, self.history_open, self.snippets_open, cx);
         let navigator = render_navigator(
             &self.connections,
             self.active_connection_id,
@@ -241,6 +251,11 @@ impl Render for FerrumDbApp {
 
         let history_panel = if self.history_open {
             Some(render_history_panel(&self.history, cx))
+        } else {
+            None
+        };
+        let snippets_panel = if self.snippets_open {
+            Some(render_snippets_panel(&self.snippets, cx))
         } else {
             None
         };
@@ -301,6 +316,7 @@ impl Render for FerrumDbApp {
                 ),
             )
             .when_some(history_panel, |el, panel| el.child(panel))
+            .when_some(snippets_panel, |el, panel| el.child(panel))
             .child(
                 div()
                     .px_3()
@@ -326,6 +342,10 @@ fn default_workspace_path() -> PathBuf {
 
 fn default_history_path() -> PathBuf {
     config_dir().join("history.json")
+}
+
+fn default_snippets_path() -> PathBuf {
+    config_dir().join("snippets.json")
 }
 
 fn config_dir() -> PathBuf {

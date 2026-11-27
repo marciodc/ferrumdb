@@ -12,6 +12,7 @@ mod history_panel;
 mod navigator;
 mod result_table;
 mod results_panel;
+mod snippets_panel;
 mod sql_completion;
 mod structure_panel;
 mod tabs;

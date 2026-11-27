@@ -381,7 +381,8 @@ impl FerrumDbApp {
         let sql = generate_diff_sql(&self.compare_diffs, &right);
         self.new_tab(window, cx);
         self.load_sql_into_active_tab(sql, window, cx);
-        self.status_message = "Script SQL de migração (Schema Diff) aberto em nova aba.".to_string();
+        self.status_message =
+            "Script SQL de migração (Schema Diff) aberto em nova aba.".to_string();
         cx.notify();
     }
 
@@ -407,7 +408,8 @@ impl FerrumDbApp {
             }
         }
         cx.write_to_clipboard(ClipboardItem::new_string(out));
-        self.status_message = "Diagrama ER Mermaid copiado para a área de transferência.".to_string();
+        self.status_message =
+            "Diagrama ER Mermaid copiado para a área de transferência.".to_string();
         cx.notify();
     }
 

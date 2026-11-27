@@ -8,6 +8,7 @@ use gpui_kit::*;
 pub fn render_toolbar(
     connection_label: &str,
     history_open: bool,
+    snippets_open: bool,
     cx: &mut Context<FerrumDbApp>,
 ) -> impl IntoElement + use<> {
     let theme = cx.theme();
@@ -54,6 +55,18 @@ pub fn render_toolbar(
                 .flex()
                 .items_center()
                 .gap_1p5()
+                .child(
+                    Button::new("toggle-snippets")
+                        .icon(IconName::Bookmark)
+                        .tooltip(if snippets_open {
+                            "Ocultar Snippets"
+                        } else {
+                            "Mostrar Snippets"
+                        })
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.toggle_snippets_panel(cx);
+                        })),
+                )
                 .child(
                     Button::new("toggle-history")
                         .icon(IconName::Clock)
