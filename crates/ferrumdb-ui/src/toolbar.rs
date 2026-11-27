@@ -85,6 +85,13 @@ pub fn render_toolbar(
                         })),
                 )
                 .child(
+                    Button::new("save-json")
+                        .label("Salvar JSON")
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.save_current_json(cx);
+                        })),
+                )
+                .child(
                     Button::new("export-sql")
                         .label("Copiar SQL")
                         .on_click(cx.listener(|this, _, _, cx| {

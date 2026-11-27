@@ -57,6 +57,7 @@ pub struct FerrumDbApp {
     pub(crate) erd_nodes: Vec<ErdTableNode>,
     pub(crate) connection_form: ConnectionFormState,
     pub(crate) history: QueryHistory,
+    pub(crate) history_path: PathBuf,
     pub(crate) history_open: bool,
     pub(crate) status_message: String,
 }
@@ -69,6 +70,8 @@ impl FerrumDbApp {
 
         let store = ConnectionStore::new(default_connections_path());
         let workspace_store = WorkspaceStore::new(default_workspace_path());
+        let history_path = default_history_path();
+        let history = QueryHistory::load_from_path(&history_path, 200).unwrap_or_default();
         let mut connections = store.load().unwrap_or_default();
 
         let demo = setup_demo_session(&rt);
@@ -163,7 +166,8 @@ impl FerrumDbApp {
             selected_structure: None,
             erd_nodes: Vec::new(),
             connection_form,
-            history: QueryHistory::default(),
+            history,
+            history_path,
             history_open: false,
             status_message: demo.status_message,
         };
@@ -425,6 +429,10 @@ fn default_connections_path() -> PathBuf {
 
 fn default_workspace_path() -> PathBuf {
     config_dir().join("workspace.json")
+}
+
+fn default_history_path() -> PathBuf {
+    config_dir().join("history.json")
 }
 
 fn config_dir() -> PathBuf {

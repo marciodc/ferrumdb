@@ -146,7 +146,11 @@ pub fn render_navigator(
                                 .on_click(cx.listener(move |this, _, window, cx| {
                                     this.open_table_preview(query_for_table.clone(), window, cx);
                                 }))
-                                .child(table_name),
+                                .child(if tbl.is_view {
+                                    format!("{table_name} [V]")
+                                } else {
+                                    table_name
+                                }),
                         ),
                 )
                 .when_some(cols, |parent, column_list| {

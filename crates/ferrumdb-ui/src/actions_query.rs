@@ -277,20 +277,43 @@ impl FerrumDbApp {
     pub fn save_current_csv(&mut self, cx: &mut Context<Self>) {
         let result = self.result_table.read(cx).delegate().result().clone();
         let csv_text = export_csv(&result);
+        self.save_export_file("ferrumdb_export.csv", &csv_text, "CSV", cx);
+    }
+
+    pub fn save_current_json(&mut self, cx: &mut Context<Self>) {
+        let result = self.result_table.read(cx).delegate().result().clone();
+        match export_json(&result) {
+            Ok(json_text) => {
+                self.save_export_file("ferrumdb_export.json", &json_text, "JSON", cx);
+            }
+            Err(err) => {
+                self.status_message = format!("Erro ao serializar JSON: {err}");
+                cx.notify();
+            }
+        }
+    }
+
+    fn save_export_file(
+        &mut self,
+        filename: &str,
+        contents: &str,
+        label: &str,
+        cx: &mut Context<Self>,
+    ) {
         let out_path = std::env::var("HOME")
             .map(std::path::PathBuf::from)
-            .map(|h| h.join("Downloads").join("ferrumdb_export.csv"))
-            .unwrap_or_else(|_| std::env::temp_dir().join("ferrumdb_export.csv"));
+            .map(|h| h.join("Downloads").join(filename))
+            .unwrap_or_else(|_| std::env::temp_dir().join(filename));
 
         if let Some(parent) = out_path.parent() {
             let _ = std::fs::create_dir_all(parent);
         }
-        match std::fs::write(&out_path, csv_text) {
+        match std::fs::write(&out_path, contents) {
             Ok(()) => {
-                self.status_message = format!("CSV salvo em {}", out_path.display());
+                self.status_message = format!("{label} salvo em {}", out_path.display());
             }
             Err(err) => {
-                self.status_message = format!("Erro ao salvar CSV: {err}");
+                self.status_message = format!("Erro ao salvar {label}: {err}");
             }
         }
         cx.notify();
@@ -391,5 +414,6 @@ impl FerrumDbApp {
             success,
             error,
         });
+        let _ = self.history.save_to_path(&self.history_path);
     }
 }
