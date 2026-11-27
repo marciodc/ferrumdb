@@ -44,6 +44,7 @@ pub struct CliArgs {
     pub schema_stats: bool,
     pub explain_only: bool,
     pub validate_only: bool,
+    pub continue_on_error: bool,
     pub limit: Option<usize>,
     pub format: OutputFormat,
 }
@@ -76,6 +77,7 @@ impl CliArgs {
         let mut schema_stats = false;
         let mut explain_only = false;
         let mut validate_only = false;
+        let mut continue_on_error = false;
         let mut limit = None;
         let mut format = OutputFormat::Csv;
 
@@ -156,6 +158,9 @@ impl CliArgs {
                 "--explain" => {
                     explain_only = true;
                 }
+                "--continue-on-error" => {
+                    continue_on_error = true;
+                }
                 "--validate" => {
                     validate_only = true;
                 }
@@ -223,6 +228,7 @@ impl CliArgs {
             schema_stats,
             explain_only,
             validate_only,
+            continue_on_error,
             limit,
             format,
         })
@@ -447,6 +453,7 @@ async fn run_cli_inner(args: CliArgs) -> Result<String, String> {
 
     let mut last_rs = None;
     let mut affected = 0u64;
+    let mut errors = Vec::new();
     for stmt in stmts {
         if stmt.kind == StatementKind::Query {
             let run_sql = if args.explain_only {
@@ -454,20 +461,28 @@ async fn run_cli_inner(args: CliArgs) -> Result<String, String> {
             } else {
                 stmt.sql
             };
-            let rs = session
-                .query(&run_sql, args.limit)
-                .await
-                .map_err(|e| e.to_string())?;
-            last_rs = Some(rs);
+            match session.query(&run_sql, args.limit).await {
+                Ok(rs) => last_rs = Some(rs),
+                Err(e) if args.continue_on_error => errors.push(e.to_string()),
+                Err(e) => return Err(e.to_string()),
+            }
         } else {
-            let stats = session.execute(&stmt.sql).await.map_err(|e| e.to_string())?;
-            affected += stats.rows_affected;
+            match session.execute(&stmt.sql).await {
+                Ok(stats) => affected += stats.rows_affected,
+                Err(e) if args.continue_on_error => errors.push(e.to_string()),
+                Err(e) => return Err(e.to_string()),
+            }
         }
     }
 
     match last_rs {
         Some(rs) => format_result_set(&rs, args.format),
-        None => Ok(format!("{affected} linhas afetadas.")),
+        None if errors.is_empty() => Ok(format!("{affected} linhas afetadas.")),
+        None => Ok(format!(
+            "{affected} linhas afetadas ({} erro(s) ignorado(s): {}).",
+            errors.len(),
+            errors.join(" | ")
+        )),
     }
 }
 
@@ -870,6 +885,19 @@ mod tests {
         .unwrap();
         let explain_out = run_cli(explain_args).await.unwrap();
         assert!(explain_out.contains("SCAN teams"));
+
+        let cont_args = CliArgs::parse([
+            "--sqlite".into(),
+            ":memory:".into(),
+            "--query".into(),
+            "CREATE TABLE ok_t (id INT); INSERT INTO missing_tbl VALUES (1); INSERT INTO ok_t VALUES (42); SELECT id FROM ok_t;".into(),
+            "--continue-on-error".into(),
+            "--format".into(),
+            "csv".into(),
+        ])
+        .unwrap();
+        let cont_out = run_cli(cont_args).await.unwrap();
+        assert_eq!(cont_out, "id\n42\n");
 
         let _ = std::fs::remove_dir_all(&dir);
     }

@@ -68,6 +68,7 @@ pub struct FerrumDbApp {
     pub(crate) connection_form: ConnectionFormState,
     pub(crate) history: QueryHistory,
     pub(crate) history_path: PathBuf,
+    pub(crate) history_filter: Entity<InputState>,
     pub(crate) history_open: bool,
     pub(crate) snippet_store: SnippetStore,
     pub(crate) snippets: Vec<SqlSnippet>,
@@ -153,6 +154,8 @@ impl FerrumDbApp {
             cx.new(|cx| InputState::new(window, cx).placeholder("Filtrar tabelas..."));
         let result_filter =
             cx.new(|cx| InputState::new(window, cx).placeholder("Filtrar resultados..."));
+        let history_filter =
+            cx.new(|cx| InputState::new(window, cx).placeholder("Filtrar histórico..."));
 
         let app = Self {
             rt,
@@ -187,6 +190,7 @@ impl FerrumDbApp {
             connection_form,
             history,
             history_path,
+            history_filter,
             history_open: false,
             snippet_store,
             snippets,
@@ -256,8 +260,14 @@ impl Render for FerrumDbApp {
             cx,
         );
 
+        let history_filter_text = self.history_filter.read(cx).value().to_string();
         let history_panel = if self.history_open {
-            Some(render_history_panel(&self.history, cx))
+            Some(render_history_panel(
+                &self.history,
+                &self.history_filter,
+                &history_filter_text,
+                cx,
+            ))
         } else {
             None
         };
