@@ -5,7 +5,10 @@ use ferrumdb_core::{
     export_sql_inserts, generate_diff_sql,
 };
 use ferrumdb_drivers::register_builtin_drivers;
-use ferrumdb_sql::{StatementKind, generate_erd_mermaid, generate_table_ddl, parse_script};
+use ferrumdb_sql::{
+    StatementKind, explain_prefix_for_driver, generate_erd_mermaid, generate_table_ddl,
+    parse_script,
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OutputFormat {
@@ -39,6 +42,7 @@ pub struct CliArgs {
     pub erd_mermaid: bool,
     pub full_ddl: bool,
     pub schema_stats: bool,
+    pub explain_only: bool,
     pub validate_only: bool,
     pub limit: Option<usize>,
     pub format: OutputFormat,
@@ -70,6 +74,7 @@ impl CliArgs {
         let mut erd_mermaid = false;
         let mut full_ddl = false;
         let mut schema_stats = false;
+        let mut explain_only = false;
         let mut validate_only = false;
         let mut limit = None;
         let mut format = OutputFormat::Csv;
@@ -148,6 +153,9 @@ impl CliArgs {
                 "--stats" => {
                     schema_stats = true;
                 }
+                "--explain" => {
+                    explain_only = true;
+                }
                 "--validate" => {
                     validate_only = true;
                 }
@@ -168,7 +176,7 @@ impl CliArgs {
                 }
                 "--help" | "-h" => {
                     return Err(
-                        "Uso: ferrumdb-cli [--conn <nome> | --sqlite <arquivo> | --postgres | --mysql] [--host <h>] [--port <p>] [--db <d>] [--user <u>] [--password <pw>] [--connections] [--tables] [--schema <tabela>] [--diff <sqlite>] [--import-csv <csv> [--table <nome>]] [--validate] [--file <arquivo.sql>] [--query <SQL>] [--limit <N>] [--output <arquivo>] [--format csv|json|sql|md|table] [--version]"
+                        "Uso: ferrumdb-cli [--conn <nome> | --sqlite <arquivo> | --postgres | --mysql] [--host <h>] [--port <p>] [--db <d>] [--user <u>] [--password <pw>] [--connections] [--tables] [--schema <tabela>] [--ddl] [--erd] [--stats] [--diff <sqlite>] [--diff-conn <nome>] [--import-csv <csv> [--table <nome>]] [--validate] [--explain] [--file <arquivo.sql>] [--query <SQL>] [--limit <N>] [--output <arquivo>] [--format csv|json|sql|md|table] [--version]"
                             .to_string(),
                     );
                 }
@@ -213,6 +221,7 @@ impl CliArgs {
             erd_mermaid,
             full_ddl,
             schema_stats,
+            explain_only,
             validate_only,
             limit,
             format,
@@ -440,8 +449,13 @@ async fn run_cli_inner(args: CliArgs) -> Result<String, String> {
     let mut affected = 0u64;
     for stmt in stmts {
         if stmt.kind == StatementKind::Query {
+            let run_sql = if args.explain_only {
+                format!("{} {}", explain_prefix_for_driver(&driver), stmt.sql)
+            } else {
+                stmt.sql
+            };
             let rs = session
-                .query(&stmt.sql, args.limit)
+                .query(&run_sql, args.limit)
                 .await
                 .map_err(|e| e.to_string())?;
             last_rs = Some(rs);
@@ -843,6 +857,19 @@ mod tests {
         let stats_out = run_cli(stats_args).await.unwrap();
         assert!(stats_out.contains("table,kind,columns,indexes,foreign_keys"));
         assert!(stats_out.contains("teams,TABLE,2,0,0"));
+
+        let explain_args = CliArgs::parse([
+            "--sqlite".into(),
+            db_path.to_string_lossy().into_owned(),
+            "--query".into(),
+            "SELECT id, name FROM teams;".into(),
+            "--explain".into(),
+            "--format".into(),
+            "csv".into(),
+        ])
+        .unwrap();
+        let explain_out = run_cli(explain_args).await.unwrap();
+        assert!(explain_out.contains("SCAN teams"));
 
         let _ = std::fs::remove_dir_all(&dir);
     }

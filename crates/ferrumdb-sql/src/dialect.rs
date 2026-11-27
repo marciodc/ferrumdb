@@ -16,3 +16,11 @@ pub fn dialect_for_driver(driver: &DriverKind) -> Box<dyn Dialect> {
         DriverKind::Odbc | DriverKind::Custom(_) => Box::new(GenericDialect {}),
     }
 }
+
+/// Returns the `EXPLAIN` prefix appropriate for the given database driver.
+pub fn explain_prefix_for_driver(driver: &DriverKind) -> &'static str {
+    match driver {
+        DriverKind::Sqlite => "EXPLAIN QUERY PLAN",
+        _ => "EXPLAIN",
+    }
+}

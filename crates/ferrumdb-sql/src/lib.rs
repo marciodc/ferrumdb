@@ -9,7 +9,7 @@ pub mod parser;
 pub use ddl::{
     generate_erd_mermaid, generate_insert_template, generate_select_template, generate_table_ddl,
 };
-pub use dialect::dialect_for_driver;
+pub use dialect::{dialect_for_driver, explain_prefix_for_driver};
 pub use error::SqlParseError;
 pub use format::format_sql;
 pub use parser::{ParsedStatement, StatementKind, parse_script};
