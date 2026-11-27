@@ -4,11 +4,14 @@ use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::component::button::Button;
 use gpui_kit::*;
 
-/// Renders the compact top workbench toolbar (DBeaver-style global icon actions).
+/// Renders the DBeaver-style top workbench toolbar.
+#[allow(clippy::too_many_arguments)]
 pub fn render_toolbar(
     connection_label: &str,
     is_read_only: bool,
     is_production: bool,
+    auto_begin_tx: bool,
+    sql_editor_open: bool,
     history_open: bool,
     snippets_open: bool,
     cx: &mut Context<FerrumDbApp>,
@@ -56,6 +59,52 @@ pub fn render_toolbar(
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.refresh_schema_action(cx);
                         })),
+                )
+                .child(
+                    Button::new("new-sql-toolbar")
+                        .icon(IconName::Code)
+                        .label("SQL")
+                        .tooltip(if sql_editor_open {
+                            "Nova Aba SQL (Ctrl+T)"
+                        } else {
+                            "Mostrar Editor SQL"
+                        })
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            if !this.sql_editor_open {
+                                this.toggle_sql_editor(cx);
+                            } else {
+                                this.new_tab(window, cx);
+                            }
+                        })),
+                )
+                .child(
+                    Button::new("toolbar-commit")
+                        .icon(IconName::Check)
+                        .label("Commit")
+                        .tooltip("Confirmar transação (COMMIT)")
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.commit_transaction(cx);
+                        })),
+                )
+                .child(
+                    Button::new("toolbar-rollback")
+                        .icon(IconName::Undo2)
+                        .label("Rollback")
+                        .tooltip("Reverter transação (ROLLBACK)")
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.rollback_transaction(cx);
+                        })),
+                )
+                .child(
+                    div()
+                        .text_xs()
+                        .px_2()
+                        .py_0p5()
+                        .rounded_sm()
+                        .border_1()
+                        .border_color(border_color)
+                        .text_color(muted)
+                        .child(if auto_begin_tx { "Manual" } else { "Auto" }),
                 )
                 .child(match badge_color {
                     Some(color) => div()

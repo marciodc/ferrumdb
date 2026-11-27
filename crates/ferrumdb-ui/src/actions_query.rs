@@ -609,6 +609,11 @@ impl FerrumDbApp {
         cx.notify();
     }
 
+    pub fn toggle_sql_editor(&mut self, cx: &mut Context<Self>) {
+        self.sql_editor_open = !self.sql_editor_open;
+        cx.notify();
+    }
+
     pub fn save_active_sql_as_snippet(&mut self, cx: &mut Context<Self>) {
         let Some(active) = self.tabs.get(self.active_tab) else {
             return;

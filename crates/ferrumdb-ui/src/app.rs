@@ -73,6 +73,7 @@ pub struct FerrumDbApp {
     pub(crate) snippets: Vec<SqlSnippet>,
     pub(crate) snippets_filter: Entity<InputState>,
     pub(crate) snippets_open: bool,
+    pub(crate) sql_editor_open: bool,
     pub(crate) status_message: String,
 }
 
@@ -188,6 +189,7 @@ impl FerrumDbApp {
             snippets,
             snippets_filter,
             snippets_open: false,
+            sql_editor_open: true,
             status_message: "Nenhuma conexão ativa. Clique em '+' para conectar ou criar o banco de exemplo.".to_string(),
         };
         if let Some(conn_id) = first_connection_id {
@@ -224,6 +226,8 @@ impl Render for FerrumDbApp {
             &conn_label,
             active_ro,
             active_prod,
+            active_auto_tx,
+            self.sql_editor_open,
             self.history_open,
             self.snippets_open,
             cx,
@@ -303,6 +307,46 @@ impl Render for FerrumDbApp {
             None
         };
 
+        let left_drawer = history_panel
+            .map(IntoElement::into_any_element)
+            .or_else(|| snippets_panel.map(IntoElement::into_any_element));
+        let left_sidebar = if let Some(drawer) = left_drawer {
+            v_resizable("left-sidebar-split")
+                .child(resizable_panel().child(navigator))
+                .child(
+                    resizable_panel()
+                        .size(px(190.))
+                        .size_range(px(120.)..px(340.))
+                        .child(drawer),
+                )
+                .into_any_element()
+        } else {
+            navigator.into_any_element()
+        };
+
+        let right_workbench = if self.sql_editor_open {
+            v_resizable("editor-results-split")
+                .child(
+                    resizable_panel()
+                        .size(px(260.))
+                        .size_range(px(120.)..px(600.))
+                        .child(editor_pane),
+                )
+                .child(resizable_panel().child(results_pane))
+                .into_any_element()
+        } else {
+            results_pane.into_any_element()
+        };
+
+        let breadcrumb = {
+            let conn = active_conn.map(|c| c.name.as_str()).unwrap_or("General");
+            let sch = self.active_schema.as_deref().unwrap_or("-");
+            match self.selected_structure.as_ref().map(|s| s.table_name.as_str()) {
+                Some(tbl) => format!("{conn}  ›  {sch}  ›  {tbl}"),
+                None => format!("{conn}  ›  {sch}"),
+            }
+        };
+
         div()
             .relative()
             .flex()
@@ -354,26 +398,16 @@ impl Render for FerrumDbApp {
                             resizable_panel()
                                 .size(px(260.))
                                 .size_range(px(180.)..px(440.))
-                                .child(navigator),
+                                .child(left_sidebar),
                         )
-                        .child(
-                            resizable_panel().child(
-                                v_resizable("editor-results-split")
-                                    .child(
-                                        resizable_panel()
-                                            .size(px(280.))
-                                            .size_range(px(140.)..px(640.))
-                                            .child(editor_pane),
-                                    )
-                                    .child(resizable_panel().child(results_pane)),
-                            ),
-                        ),
+                        .child(resizable_panel().child(right_workbench)),
                 ),
             )
-            .when_some(history_panel, |el, panel| el.child(panel))
-            .when_some(snippets_panel, |el, panel| el.child(panel))
             .child(
                 div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
                     .px_3()
                     .py_1()
                     .border_t_1()
@@ -387,6 +421,7 @@ impl Render for FerrumDbApp {
                     .bg(sidebar_bg)
                     .text_xs()
                     .text_color(muted)
+                    .child(breadcrumb)
                     .child(self.status_message.clone()),
             )
             .when_some(connection_modal, |el, modal| el.child(modal))

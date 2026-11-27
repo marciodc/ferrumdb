@@ -488,12 +488,13 @@ pub fn render_navigator(
                 .justify_between()
                 .px_2()
                 .py_1()
+                .border_b_1()
+                .border_color(border_color)
                 .child(
                     div()
                         .text_xs()
                         .font_semibold()
-                        .text_color(muted)
-                        .child("Database Navigator"),
+                        .child("Conexões"),
                 ),
         )
         .child(
