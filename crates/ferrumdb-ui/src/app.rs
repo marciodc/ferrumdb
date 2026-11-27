@@ -235,6 +235,12 @@ impl Render for FerrumDbApp {
         self.result_table.update(cx, |table, _cx| {
             table.delegate_mut().set_filter(&result_filter_text);
         });
+        let other_connections: Vec<(ConnectionId, String)> = self
+            .connections
+            .iter()
+            .filter(|c| c.id != self.active_connection_id)
+            .map(|c| (c.id, c.name.clone()))
+            .collect();
         let results_pane = render_results_panel(
             self.bottom_view,
             &self.result_table,
@@ -246,6 +252,7 @@ impl Render for FerrumDbApp {
             self.compare_baseline.as_ref().map(|(label, _)| label.as_str()),
             self.compare_target_label.as_deref(),
             &self.compare_diffs,
+            &other_connections,
             cx,
         );
 

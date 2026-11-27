@@ -3,7 +3,7 @@ use crate::dashboard_panel::DashboardMetrics;
 use crate::erd_panel::ErdTableNode;
 use crate::structure_panel::TableStructure;
 use ferrumdb_core::{
-    ColumnDiff, ColumnInfo, DriverKind, TableDiff, TableSchemaSnapshot, diff_schemas,
+    ColumnDiff, ColumnInfo, ConnectionId, DriverKind, TableDiff, TableSchemaSnapshot, diff_schemas,
     generate_diff_sql,
 };
 use ferrumdb_sql::{generate_insert_template, generate_select_template, generate_table_ddl};
@@ -329,6 +329,42 @@ impl FerrumDbApp {
             "Comparação com '{base_label}': {} diferença(s).",
             self.compare_diffs.len()
         );
+        cx.notify();
+    }
+
+    pub fn compare_against_connection(&mut self, conn_id: ConnectionId, cx: &mut Context<Self>) {
+        let Some(cfg) = self.connections.iter().find(|c| c.id == conn_id).cloned() else {
+            return;
+        };
+        let label = format!("{} ({})", cfg.name, cfg.driver.display_name());
+        let res = self.rt.block_on(async {
+            let ds = self.registry.connect(cfg).await?;
+            let session = ds.open_session().await?;
+            let tables = session.list_tables(None).await?;
+            let mut snaps = Vec::new();
+            for tbl in tables.into_iter().filter(|t| !t.is_view) {
+                let columns = session.list_columns(None, &tbl.name).await?;
+                snaps.push(TableSchemaSnapshot {
+                    name: tbl.name,
+                    columns,
+                });
+            }
+            Ok::<_, ferrumdb_core::DbError>(snaps)
+        });
+
+        match res {
+            Ok(snaps) => {
+                self.compare_baseline = Some((label.clone(), snaps));
+                self.refresh_compare_diffs();
+                self.status_message = format!(
+                    "Comparado '{label}' vs atual: {} diferença(s).",
+                    self.compare_diffs.len()
+                );
+            }
+            Err(err) => {
+                self.status_message = format!("Erro ao conectar em '{label}' para diff: {err}");
+            }
+        }
         cx.notify();
     }
 

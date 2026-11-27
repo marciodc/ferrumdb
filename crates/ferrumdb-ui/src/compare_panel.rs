@@ -1,5 +1,5 @@
 use crate::app::FerrumDbApp;
-use ferrumdb_core::{ColumnDiff, TableDiff};
+use ferrumdb_core::{ColumnDiff, ConnectionId, TableDiff};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::component::button::Button;
@@ -10,12 +10,29 @@ pub fn render_compare_panel(
     baseline_label: Option<&str>,
     target_label: Option<&str>,
     diffs: &[TableDiff],
+    other_connections: &[(ConnectionId, String)],
     cx: &mut Context<FerrumDbApp>,
 ) -> impl IntoElement + use<> {
     let theme = cx.theme();
     let border_color = theme.border;
     let muted = theme.muted_foreground;
     let sidebar_bg = theme.sidebar;
+
+    let conn_buttons: Vec<_> = other_connections
+        .iter()
+        .take(3)
+        .enumerate()
+        .map(|(idx, (cid, name))| {
+            let target_id = *cid;
+            Button::new(("cmp-conn", idx))
+                .icon(IconName::Database)
+                .label(format!("vs {name}"))
+                .tooltip(format!("Comparar schema de '{name}' contra a conexão ativa"))
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.compare_against_connection(target_id, cx);
+                }))
+        })
+        .collect();
 
     let header = div()
         .flex()
@@ -65,7 +82,8 @@ pub fn render_compare_panel(
                         .on_click(cx.listener(|this, _, window, cx| {
                             this.open_compare_diff_sql(window, cx);
                         })),
-                ),
+                )
+                .children(conn_buttons),
         )
         .child(
             div()

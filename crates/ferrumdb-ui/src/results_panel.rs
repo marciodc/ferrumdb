@@ -5,7 +5,7 @@ use crate::erd_panel::{ErdTableNode, render_erd_panel};
 use crate::result_table::QueryResultDelegate;
 use crate::structure_panel::{TableStructure, render_structure_panel};
 use crate::value_inspector::render_value_inspector;
-use ferrumdb_core::TableDiff;
+use ferrumdb_core::{ConnectionId, TableDiff};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::component::button::Button;
@@ -27,6 +27,7 @@ pub fn render_results_panel(
     compare_baseline_label: Option<&str>,
     compare_target_label: Option<&str>,
     compare_diffs: &[TableDiff],
+    compare_other_connections: &[(ConnectionId, String)],
     cx: &mut Context<FerrumDbApp>,
 ) -> impl IntoElement + use<> {
     let theme = cx.theme();
@@ -241,6 +242,7 @@ pub fn render_results_panel(
                 compare_baseline_label,
                 compare_target_label,
                 compare_diffs,
+                compare_other_connections,
                 cx,
             ))
             .into_any_element(),
