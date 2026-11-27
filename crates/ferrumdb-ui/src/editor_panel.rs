@@ -77,6 +77,24 @@ pub fn render_editor_panel(
                                 .on_click(cx.listener(|this, _, window, cx| {
                                     this.import_csv_from_clipboard(window, cx);
                                 })),
+                        )
+                        .child(
+                            Button::new("open-sql-file")
+                                .icon(IconName::FolderOpen)
+                                .tooltip("Abrir script .sql")
+                                .tooltip_placement(Placement::Right)
+                                .on_click(cx.listener(|this, _, window, cx| {
+                                    this.open_sql_file(window, cx);
+                                })),
+                        )
+                        .child(
+                            Button::new("save-sql-file")
+                                .icon(IconName::Save)
+                                .tooltip("Salvar script .sql")
+                                .tooltip_placement(Placement::Right)
+                                .on_click(cx.listener(|this, _, window, cx| {
+                                    this.save_sql_file(window, cx);
+                                })),
                         ),
                 )
                 .child(

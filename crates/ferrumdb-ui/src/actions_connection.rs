@@ -28,6 +28,29 @@ impl FerrumDbApp {
         cx.notify();
     }
 
+    pub fn browse_sqlite_file(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let rx = cx.prompt_for_paths(PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: false,
+            prompt: Some("Selecionar banco SQLite".into()),
+        });
+        cx.spawn_in(window, async move |this, cx| {
+            if let Ok(Ok(Some(paths))) = rx.await
+                && let Some(path) = paths.into_iter().next()
+            {
+                let path_str = path.to_string_lossy().into_owned();
+                let _ = this.update_in(cx, |app, window, cx| {
+                    app.connection_form.path_input.update(cx, |input, cx| {
+                        input.set_value(path_str, window, cx);
+                    });
+                    cx.notify();
+                });
+            }
+        })
+        .detach();
+    }
+
     pub fn test_connection_from_form(&mut self, cx: &mut Context<Self>) {
         let Some(cfg) = self.build_config_from_form(false, cx) else {
             return;

@@ -1,5 +1,6 @@
 use crate::app::FerrumDbApp;
 use ferrumdb_core::{DbValue, ResultSet, export_json};
+use gpui_kit::assets::IconName;
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::component::StyledExt as _;
 use gpui_kit::component::button::Button;
@@ -81,10 +82,11 @@ pub fn render_value_inspector(
                 div()
                     .flex()
                     .items_center()
-                    .gap_2()
+                    .gap_1()
                     .child(
                         Button::new("copy-cell-value")
-                            .label("Copiar Valor")
+                            .icon(IconName::Copy)
+                            .tooltip("Copiar Valor")
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 this.copy_text_to_clipboard(
                                     copy_text.clone(),
@@ -95,7 +97,8 @@ pub fn render_value_inspector(
                     )
                     .child(
                         Button::new("copy-row-json")
-                            .label("Copiar Linha JSON")
+                            .icon(IconName::Braces)
+                            .tooltip("Copiar Linha como JSON")
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 this.copy_text_to_clipboard(
                                     row_json.clone(),
@@ -106,7 +109,8 @@ pub fn render_value_inspector(
                     )
                     .child(
                         Button::new("gen-update-sql")
-                            .label("Gerar UPDATE")
+                            .icon(IconName::Pencil)
+                            .tooltip("Gerar UPDATE para esta célula")
                             .on_click(cx.listener(move |this, _, window, cx| {
                                 this.load_sql_into_active_tab(
                                     update_template.clone(),
@@ -117,7 +121,8 @@ pub fn render_value_inspector(
                     )
                     .child(
                         Button::new("gen-delete-sql")
-                            .label("Gerar DELETE")
+                            .icon(IconName::Code)
+                            .tooltip("Gerar DELETE para esta linha")
                             .on_click(cx.listener(move |this, _, window, cx| {
                                 this.load_sql_into_active_tab(
                                     delete_template.clone(),

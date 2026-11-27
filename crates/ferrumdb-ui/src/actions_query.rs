@@ -383,6 +383,53 @@ impl FerrumDbApp {
         cx.notify();
     }
 
+    pub fn open_sql_file(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let rx = cx.prompt_for_paths(PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: false,
+            prompt: Some("Abrir script SQL".into()),
+        });
+        cx.spawn_in(window, async move |this, cx| {
+            if let Ok(Ok(Some(paths))) = rx.await
+                && let Some(path) = paths.into_iter().next()
+                && let Ok(contents) = std::fs::read_to_string(&path)
+            {
+                let _ = this.update_in(cx, |app, window, cx| {
+                    app.new_tab(window, cx);
+                    app.load_sql_into_active_tab(contents, window, cx);
+                    app.status_message = format!("Script carregado: {}", path.display());
+                    cx.notify();
+                });
+            }
+        })
+        .detach();
+    }
+
+    pub fn save_sql_file(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(active) = self.tabs.get(self.active_tab) else {
+            return;
+        };
+        let sql = active.editor.read(cx).value().to_string();
+        let start_dir = std::env::var("HOME")
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(|_| std::env::current_dir().unwrap_or_default());
+        let rx = cx.prompt_for_new_path(&start_dir, Some("query.sql"));
+        cx.spawn_in(window, async move |this, cx| {
+            if let Ok(Ok(Some(path))) = rx.await {
+                let msg = match std::fs::write(&path, sql) {
+                    Ok(()) => format!("Script salvo em {}", path.display()),
+                    Err(err) => format!("Erro ao salvar script: {err}"),
+                };
+                let _ = this.update_in(cx, |app, _window, cx| {
+                    app.status_message = msg;
+                    cx.notify();
+                });
+            }
+        })
+        .detach();
+    }
+
     pub fn toggle_theme(&mut self, cx: &mut Context<Self>) {
         let next_mode = if cx.theme().mode.is_dark() {
             ThemeMode::Light

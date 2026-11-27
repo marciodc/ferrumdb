@@ -1,8 +1,8 @@
 use crate::app::FerrumDbApp;
 use ferrumdb_core::{ColumnInfo, ConnectionConfig, ConnectionId, SchemaInfo, TableInfo};
-use gpui_kit::component::ActiveTheme as _;
-use gpui_kit::component::StyledExt as _;
+use gpui_kit::assets::IconName;
 use gpui_kit::component::input::{Input, InputState};
+use gpui_kit::component::{ActiveTheme as _, Icon, StyledExt as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use std::collections::HashMap;
@@ -73,16 +73,23 @@ pub fn render_navigator(
                             div()
                                 .id(("nav-table", idx))
                                 .flex_1()
+                                .flex()
+                                .items_center()
+                                .gap_1p5()
                                 .text_xs()
                                 .cursor_pointer()
                                 .on_click(cx.listener(move |this, _, window, cx| {
                                     this.open_table_preview(query_for_table.clone(), window, cx);
                                 }))
-                                .child(if tbl.is_view {
-                                    format!("{table_name} [V]")
-                                } else {
-                                    table_name
-                                }),
+                                .child(
+                                    Icon::new(if tbl.is_view {
+                                        IconName::Eye
+                                    } else {
+                                        IconName::Table
+                                    })
+                                    .text_color(muted),
+                                )
+                                .child(table_name),
                         ),
                 )
                 .when_some(cols, |parent, column_list| {
@@ -92,7 +99,6 @@ pub fn render_navigator(
                             .flex_col()
                             .pl_6()
                             .children(column_list.into_iter().map(|col| {
-                                let pk_badge = if col.is_primary_key { " [PK]" } else { "" };
                                 div()
                                     .flex()
                                     .items_center()
@@ -101,7 +107,16 @@ pub fn render_navigator(
                                     .py_0p5()
                                     .text_xs()
                                     .text_color(muted)
-                                    .child(format!("{}{}", col.name, pk_badge))
+                                    .child(
+                                        div()
+                                            .flex()
+                                            .items_center()
+                                            .gap_1()
+                                            .when(col.is_primary_key, |el| {
+                                                el.child(Icon::new(IconName::KeyRound))
+                                            })
+                                            .child(col.name),
+                                    )
                                     .child(col.type_name)
                             })),
                     )
@@ -143,8 +158,8 @@ pub fn render_navigator(
             let conn_id = conn.id;
             let is_demo =
                 conn.name == "FerrumDB Demo" && conn.file_path.as_deref() == Some(":memory:");
-            let prefix = if is_active { "▾ ●" } else { "▸ ○" };
-            let label = format!("{prefix} {} ({})", conn.name, conn.driver.display_name());
+            let chevron = if is_active { "▾" } else { "▸" };
+            let label = format!("{} ({})", conn.name, conn.driver.display_name());
             let active_schemas = if is_active {
                 schema_items_opt.take()
             } else {
@@ -178,7 +193,17 @@ pub fn render_navigator(
                         .on_click(cx.listener(move |this, _, window, cx| {
                             this.switch_connection(conn_id, window, cx);
                         }))
-                        .child(div().flex_1().truncate().child(label))
+                        .child(
+                            div()
+                                .flex_1()
+                                .flex()
+                                .items_center()
+                                .gap_1p5()
+                                .overflow_hidden()
+                                .child(div().text_color(muted).child(chevron))
+                                .child(Icon::new(IconName::Database).text_color(muted))
+                                .child(div().flex_1().truncate().child(label)),
+                        )
                         .when(!is_demo, |el| {
                             el.child(
                                 div()

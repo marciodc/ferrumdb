@@ -1,5 +1,6 @@
 use crate::app::FerrumDbApp;
 use ferrumdb_core::DriverKind;
+use gpui_kit::assets::IconName;
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::component::StyledExt as _;
 use gpui_kit::component::button::Button;
@@ -141,7 +142,23 @@ pub fn render_connection_modal(
                         ),
                 )
                 .child(Input::new(&form.name_input))
-                .when(is_sqlite, |el| el.child(Input::new(&form.path_input)))
+                .when(is_sqlite, |el| {
+                    el.child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .child(div().flex_1().child(Input::new(&form.path_input)))
+                            .child(
+                                Button::new("browse-sqlite-file")
+                                    .icon(IconName::FolderOpen)
+                                    .tooltip("Procurar arquivo SQLite...")
+                                    .on_click(cx.listener(|this, _, window, cx| {
+                                        this.browse_sqlite_file(window, cx);
+                                    })),
+                            ),
+                    )
+                })
                 .when(!is_sqlite, |el| {
                     el.child(Input::new(&form.host_input))
                         .child(Input::new(&form.port_input))
