@@ -1,7 +1,8 @@
 use async_trait::async_trait;
 use ferrumdb_core::{
     ColumnInfo, ColumnMeta, ConnectionConfig, DataSource, DataType, DbError, DbResult, DbValue,
-    DriverFactory, DriverKind, ExecutionStats, ResultSet, SchemaInfo, Session, TableInfo,
+    DriverFactory, DriverKind, ExecutionStats, ForeignKeyInfo, IndexInfo, ResultSet, SchemaInfo,
+    Session, TableInfo,
 };
 use rusqlite::{Connection, OpenFlags, types::ValueRef};
 use std::sync::{Arc, Mutex};
@@ -238,6 +239,102 @@ impl Session for SqliteSession {
         Ok(columns)
     }
 
+    async fn list_indexes(&self, schema: Option<&str>, table: &str) -> DbResult<Vec<IndexInfo>> {
+        let schema_name = schema.unwrap_or("main");
+        let escaped_table = table.replace('"', "\"\"");
+        let list_sql = format!("PRAGMA \"{schema_name}\".index_list(\"{escaped_table}\")");
+
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|_| DbError::Internal("sqlite mutex poisoned".into()))?;
+        let mut stmt = conn
+            .prepare(&list_sql)
+            .map_err(|e| DbError::MetadataError(e.to_string()))?;
+
+        let raw_indexes: Vec<(String, bool)> = stmt
+            .query_map([], |row| {
+                let name: String = row.get(1)?;
+                let unique: i32 = row.get(2)?;
+                Ok((name, unique != 0))
+            })
+            .map_err(|e| DbError::MetadataError(e.to_string()))?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|e| DbError::MetadataError(e.to_string()))?;
+
+        let mut indexes = Vec::with_capacity(raw_indexes.len());
+        for (idx_name, unique) in raw_indexes {
+            let escaped_idx = idx_name.replace('"', "\"\"");
+            let info_sql = format!("PRAGMA \"{schema_name}\".index_info(\"{escaped_idx}\")");
+            let mut info_stmt = conn
+                .prepare(&info_sql)
+                .map_err(|e| DbError::MetadataError(e.to_string()))?;
+            let cols: Vec<String> = info_stmt
+                .query_map([], |row| {
+                    let col_name: Option<String> = row.get(2)?;
+                    Ok(col_name.unwrap_or_default())
+                })
+                .map_err(|e| DbError::MetadataError(e.to_string()))?
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(|e| DbError::MetadataError(e.to_string()))?
+                .into_iter()
+                .filter(|s| !s.is_empty())
+                .collect();
+
+            indexes.push(IndexInfo {
+                name: idx_name,
+                unique,
+                columns: cols,
+            });
+        }
+
+        Ok(indexes)
+    }
+
+    async fn list_foreign_keys(
+        &self,
+        schema: Option<&str>,
+        table: &str,
+    ) -> DbResult<Vec<ForeignKeyInfo>> {
+        let schema_name = schema.unwrap_or("main");
+        let escaped_table = table.replace('"', "\"\"");
+        let sql = format!("PRAGMA \"{schema_name}\".foreign_key_list(\"{escaped_table}\")");
+
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|_| DbError::Internal("sqlite mutex poisoned".into()))?;
+        let mut stmt = conn
+            .prepare(&sql)
+            .map_err(|e| DbError::MetadataError(e.to_string()))?;
+
+        let rows: Vec<(i32, String, String, String)> = stmt
+            .query_map([], |row| {
+                Ok((row.get(0)?, row.get(2)?, row.get(3)?, row.get(4)?))
+            })
+            .map_err(|e| DbError::MetadataError(e.to_string()))?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|e| DbError::MetadataError(e.to_string()))?;
+
+        let mut grouped: Vec<ForeignKeyInfo> = Vec::new();
+        for (fk_id, ref_table, from_col, to_col) in rows {
+            let fk_name = format!("fk_{table}_{fk_id}");
+            if let Some(existing) = grouped.iter_mut().find(|fk| fk.name == fk_name) {
+                existing.columns.push(from_col);
+                existing.referenced_columns.push(to_col);
+            } else {
+                grouped.push(ForeignKeyInfo {
+                    name: fk_name,
+                    columns: vec![from_col],
+                    referenced_table: ref_table,
+                    referenced_columns: vec![to_col],
+                });
+            }
+        }
+
+        Ok(grouped)
+    }
+
     async fn ping(&self) -> DbResult<()> {
         let conn = self
             .conn
@@ -304,5 +401,32 @@ mod tests {
         assert_eq!(rs.row_count(), 1);
         assert!(rs.truncated);
         assert_eq!(rs.rows[0][1], DbValue::Text("alpha".to_string()));
+
+        session
+            .execute(
+                "CREATE TABLE child (id INTEGER PRIMARY KEY, item_id INTEGER REFERENCES items(id))",
+            )
+            .await
+            .expect("create child");
+        session
+            .execute("CREATE INDEX idx_child_item ON child(item_id)")
+            .await
+            .expect("create index");
+
+        let indexes = session
+            .list_indexes(None, "child")
+            .await
+            .expect("list indexes");
+        assert_eq!(indexes.len(), 1);
+        assert_eq!(indexes[0].name, "idx_child_item");
+        assert_eq!(indexes[0].columns, vec!["item_id"]);
+
+        let fks = session
+            .list_foreign_keys(None, "child")
+            .await
+            .expect("list fks");
+        assert_eq!(fks.len(), 1);
+        assert_eq!(fks[0].referenced_table, "items");
+        assert_eq!(fks[0].columns, vec!["item_id"]);
     }
 }

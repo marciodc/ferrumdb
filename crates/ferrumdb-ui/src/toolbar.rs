@@ -64,6 +64,13 @@ pub fn render_toolbar(
                         })),
                 )
                 .child(
+                    Button::new("export-sql")
+                        .label("Copiar SQL")
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.export_current_sql(cx);
+                        })),
+                )
+                .child(
                     Button::new("toggle-history")
                         .label(if history_open {
                             "Ocultar Histórico"

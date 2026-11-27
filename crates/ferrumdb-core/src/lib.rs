@@ -16,7 +16,7 @@ pub mod value;
 pub use connection::{ConnectionConfig, ConnectionId, DriverKind, SshTunnelConfig, SslMode};
 pub use datasource::{DataSource, DriverFactory, DriverRegistry, Session};
 pub use error::{DbError, DbResult};
-pub use export::{export_csv, export_json};
+pub use export::{export_csv, export_json, export_sql_inserts};
 pub use history::{QueryHistory, QueryHistoryEntry};
 pub use schema::{
     CatalogInfo, ColumnInfo, DatabaseObject, ForeignKeyInfo, IndexInfo, ObjectKind, SchemaInfo,

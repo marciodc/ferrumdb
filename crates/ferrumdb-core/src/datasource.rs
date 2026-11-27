@@ -1,6 +1,6 @@
 use crate::connection::{ConnectionConfig, DriverKind};
 use crate::error::{DbError, DbResult};
-use crate::schema::{ColumnInfo, SchemaInfo, TableInfo};
+use crate::schema::{ColumnInfo, ForeignKeyInfo, IndexInfo, SchemaInfo, TableInfo};
 use crate::value::{ExecutionStats, ResultSet};
 use async_trait::async_trait;
 use std::collections::HashMap;
@@ -23,6 +23,20 @@ pub trait Session: Send + Sync {
 
     /// Lists columns for a given table.
     async fn list_columns(&self, schema: Option<&str>, table: &str) -> DbResult<Vec<ColumnInfo>>;
+
+    /// Lists indexes defined on a given table.
+    async fn list_indexes(&self, _schema: Option<&str>, _table: &str) -> DbResult<Vec<IndexInfo>> {
+        Ok(Vec::new())
+    }
+
+    /// Lists foreign keys defined on a given table.
+    async fn list_foreign_keys(
+        &self,
+        _schema: Option<&str>,
+        _table: &str,
+    ) -> DbResult<Vec<ForeignKeyInfo>> {
+        Ok(Vec::new())
+    }
 
     /// Verifies that the underlying connection is alive.
     async fn ping(&self) -> DbResult<()>;

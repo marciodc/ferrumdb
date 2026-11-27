@@ -1,15 +1,17 @@
 use crate::app::FerrumDbApp;
-use ferrumdb_core::{ColumnInfo, ConnectionConfig, ConnectionId, TableInfo};
+use ferrumdb_core::{ColumnInfo, ConnectionConfig, ConnectionId, SchemaInfo, TableInfo};
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use std::collections::HashMap;
 
-/// Renders the left-hand Database Navigator sidebar with saved connections and
-/// expandable table columns.
+/// Renders the left-hand Database Navigator sidebar with saved connections,
+/// schema selector, and expandable table columns.
 pub fn render_navigator(
     connections: &[ConnectionConfig],
     active_connection: ConnectionId,
+    schemas: &[SchemaInfo],
+    active_schema: Option<&str>,
     tables: &[TableInfo],
     expanded_columns: &HashMap<String, Vec<ColumnInfo>>,
     cx: &mut Context<FerrumDbApp>,
@@ -27,10 +29,16 @@ pub fn render_navigator(
         .map(|(idx, conn)| {
             let is_active = conn.id == active_connection;
             let conn_id = conn.id;
+            let is_demo =
+                conn.name == "FerrumDB Demo" && conn.file_path.as_deref() == Some(":memory:");
             let label = format!("{} ({})", conn.name, conn.driver.display_name());
 
             div()
                 .id(("nav-conn", idx))
+                .flex()
+                .items_center()
+                .justify_between()
+                .gap_1()
                 .px_2()
                 .py_1()
                 .rounded_sm()
@@ -41,7 +49,45 @@ pub fn render_navigator(
                 .on_click(cx.listener(move |this, _, window, cx| {
                     this.switch_connection(conn_id, window, cx);
                 }))
-                .child(label)
+                .child(div().flex_1().truncate().child(label))
+                .when(!is_demo, |el| {
+                    el.child(
+                        div()
+                            .id(("del-conn", idx))
+                            .text_xs()
+                            .text_color(muted)
+                            .px_1()
+                            .rounded_sm()
+                            .on_click(cx.listener(move |this, _, window, cx| {
+                                cx.stop_propagation();
+                                this.delete_connection(conn_id, window, cx);
+                            }))
+                            .child("×"),
+                    )
+                })
+        })
+        .collect();
+
+    let schema_items: Vec<_> = schemas
+        .iter()
+        .enumerate()
+        .map(|(idx, sch)| {
+            let name = sch.name.clone();
+            let select_name = name.clone();
+            let is_active = active_schema == Some(name.as_str());
+            div()
+                .id(("nav-schema", idx))
+                .px_2()
+                .py_0p5()
+                .rounded_sm()
+                .text_xs()
+                .cursor_pointer()
+                .when(is_active, |el| el.bg(active_bg))
+                .hover(move |s| s.bg(hover_bg))
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.select_schema(select_name.clone(), cx);
+                }))
+                .child(name)
         })
         .collect();
 
@@ -51,7 +97,12 @@ pub fn render_navigator(
         .map(|(idx, tbl)| {
             let table_name = tbl.name.clone();
             let toggle_name = table_name.clone();
-            let query_for_table = format!("SELECT * FROM \"{table_name}\" LIMIT 100;");
+            let query_for_table = match active_schema {
+                Some(s) if s != "main" => {
+                    format!("SELECT * FROM \"{s}\".\"{table_name}\" LIMIT 100;")
+                }
+                _ => format!("SELECT * FROM \"{table_name}\" LIMIT 100;"),
+            };
             let cols = expanded_columns.get(&table_name).cloned();
             let is_expanded = cols.is_some();
 
@@ -92,21 +143,25 @@ pub fn render_navigator(
                         ),
                 )
                 .when_some(cols, |parent, column_list| {
-                    parent.child(div().flex().flex_col().pl_6().children(
-                        column_list.into_iter().map(|col| {
-                            let pk_badge = if col.is_primary_key { " [PK]" } else { "" };
-                            div()
-                                .flex()
-                                .items_center()
-                                .justify_between()
-                                .pr_2()
-                                .py_0p5()
-                                .text_xs()
-                                .text_color(muted)
-                                .child(format!("{}{}", col.name, pk_badge))
-                                .child(col.type_name)
-                        }),
-                    ))
+                    parent.child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .pl_6()
+                            .children(column_list.into_iter().map(|col| {
+                                let pk_badge = if col.is_primary_key { " [PK]" } else { "" };
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .justify_between()
+                                    .pr_2()
+                                    .py_0p5()
+                                    .text_xs()
+                                    .text_color(muted)
+                                    .child(format!("{}{}", col.name, pk_badge))
+                                    .child(col.type_name)
+                            })),
+                    )
                 })
         })
         .collect();
@@ -142,6 +197,21 @@ pub fn render_navigator(
                 ),
         )
         .children(connection_items)
+        .when(schemas.len() > 1, |el| {
+            el.child(
+                div()
+                    .mt_2()
+                    .pt_2()
+                    .border_t_1()
+                    .border_color(border_color)
+                    .text_xs()
+                    .text_color(muted)
+                    .px_2()
+                    .py_1()
+                    .child("SCHEMAS"),
+            )
+            .child(div().flex().flex_wrap().gap_1().px_1().children(schema_items))
+        })
         .child(
             div()
                 .mt_2()

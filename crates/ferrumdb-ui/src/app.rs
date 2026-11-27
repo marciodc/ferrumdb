@@ -7,7 +7,8 @@ use crate::tabs::{QueryTab, render_tabs_bar};
 use crate::toolbar::render_toolbar;
 use ferrumdb_core::{
     ColumnInfo, ConnectionConfig, ConnectionId, ConnectionStore, DriverKind, DriverRegistry,
-    QueryHistory, QueryHistoryEntry, ResultSet, Session, TableInfo, export_csv, export_json,
+    QueryHistory, QueryHistoryEntry, ResultSet, SchemaInfo, Session, TableInfo, export_csv,
+    export_json, export_sql_inserts,
 };
 use ferrumdb_drivers::register_builtin_drivers;
 use ferrumdb_sql::{StatementKind, parse_script};
@@ -28,6 +29,8 @@ pub struct FerrumDbApp {
     connections: Vec<ConnectionConfig>,
     active_connection_id: ConnectionId,
     session: Arc<dyn Session>,
+    schemas: Vec<SchemaInfo>,
+    active_schema: Option<String>,
     tables: Vec<TableInfo>,
     expanded_columns: HashMap<String, Vec<ColumnInfo>>,
     tabs: Vec<QueryTab>,
@@ -79,6 +82,11 @@ impl FerrumDbApp {
             connections,
             active_connection_id,
             session: demo.session,
+            schemas: vec![SchemaInfo {
+                name: "main".to_string(),
+                catalog: None,
+            }],
+            active_schema: Some("main".to_string()),
             tables: demo.tables,
             expanded_columns: HashMap::new(),
             tabs,
@@ -235,6 +243,11 @@ impl FerrumDbApp {
         if cfg.name == "FerrumDB Demo" && cfg.file_path.as_deref() == Some(":memory:") {
             let demo = setup_demo_session(&self.rt);
             self.session = demo.session;
+            self.schemas = vec![SchemaInfo {
+                name: "main".to_string(),
+                catalog: None,
+            }];
+            self.active_schema = Some("main".to_string());
             self.tables = demo.tables;
             self.active_connection_id = id;
             self.expanded_columns.clear();
@@ -246,11 +259,15 @@ impl FerrumDbApp {
         match self.rt.block_on(async {
             let ds = self.registry.connect(cfg.clone()).await?;
             let session = ds.open_session().await?;
-            let tables = session.list_tables(None).await?;
-            Ok::<_, ferrumdb_core::DbError>((session, tables))
+            let schemas = session.list_schemas().await.unwrap_or_default();
+            let default_schema = schemas.first().map(|s| s.name.clone());
+            let tables = session.list_tables(default_schema.as_deref()).await?;
+            Ok::<_, ferrumdb_core::DbError>((session, schemas, default_schema, tables))
         }) {
-            Ok((session, tables)) => {
+            Ok((session, schemas, default_schema, tables)) => {
                 self.session = session;
+                self.schemas = schemas;
+                self.active_schema = default_schema;
                 self.tables = tables;
                 self.active_connection_id = id;
                 self.expanded_columns.clear();
@@ -261,6 +278,35 @@ impl FerrumDbApp {
                 self.status_message = format!("Falha ao conectar em '{}': {err}", cfg.name);
             }
         }
+        cx.notify();
+    }
+
+    pub fn delete_connection(
+        &mut self,
+        id: ConnectionId,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.connections.retain(|c| c.id != id);
+        self.persist_connections();
+        if self.active_connection_id == id
+            && let Some(first_id) = self.connections.first().map(|c| c.id)
+        {
+            self.switch_connection(first_id, window, cx);
+            return;
+        }
+        cx.notify();
+    }
+
+    pub fn select_schema(&mut self, schema: String, cx: &mut Context<Self>) {
+        self.active_schema = Some(schema);
+        self.expanded_columns.clear();
+        self.refresh_tables();
+        self.status_message = format!(
+            "Schema '{}' ({} tabelas)",
+            self.active_schema.as_deref().unwrap_or(""),
+            self.tables.len()
+        );
         cx.notify();
     }
 
@@ -297,9 +343,10 @@ impl FerrumDbApp {
             return;
         }
 
+        let schema = self.active_schema.as_deref();
         match self
             .rt
-            .block_on(self.session.list_columns(None, table_name))
+            .block_on(self.session.list_columns(schema, table_name))
         {
             Ok(cols) => {
                 self.expanded_columns.insert(table_name.to_string(), cols);
@@ -474,6 +521,20 @@ impl FerrumDbApp {
         cx.notify();
     }
 
+    pub fn export_current_sql(&mut self, cx: &mut Context<Self>) {
+        let result = self.result_table.read(cx).delegate().result().clone();
+        let sql_text = export_sql_inserts("exported_table", &result);
+        if sql_text.is_empty() {
+            self.status_message = "Nenhum dado para exportar como SQL.".to_string();
+        } else {
+            let bytes = sql_text.len();
+            cx.write_to_clipboard(ClipboardItem::new_string(sql_text));
+            self.status_message =
+                format!("INSERTs SQL copiados para a área de transferência ({bytes} bytes)");
+        }
+        cx.notify();
+    }
+
     fn record_history(
         &mut self,
         connection_name: &str,
@@ -494,7 +555,8 @@ impl FerrumDbApp {
     }
 
     fn refresh_tables(&mut self) {
-        if let Ok(tables) = self.rt.block_on(self.session.list_tables(None)) {
+        let schema = self.active_schema.as_deref();
+        if let Ok(tables) = self.rt.block_on(self.session.list_tables(schema)) {
             self.tables = tables;
         }
     }
@@ -527,6 +589,8 @@ impl Render for FerrumDbApp {
         let navigator = render_navigator(
             &self.connections,
             self.active_connection_id,
+            &self.schemas,
+            self.active_schema.as_deref(),
             &self.tables,
             &self.expanded_columns,
             cx,

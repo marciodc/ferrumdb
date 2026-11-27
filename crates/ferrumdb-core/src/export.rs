@@ -66,6 +66,48 @@ pub fn export_json(result: &ResultSet) -> Result<String, serde_json::Error> {
     serde_json::to_string_pretty(&objects)
 }
 
+/// Exports a `ResultSet` as SQL `INSERT INTO` statements for the given table.
+pub fn export_sql_inserts(table_name: &str, result: &ResultSet) -> String {
+    if result.columns.is_empty() || result.rows.is_empty() {
+        return String::new();
+    }
+
+    let escaped_table = table_name.replace('"', "\"\"");
+    let col_list: Vec<String> = result
+        .columns
+        .iter()
+        .map(|c| format!("\"{}\"", c.name.replace('"', "\"\"")))
+        .collect();
+    let cols_joined = col_list.join(", ");
+
+    let mut out = String::new();
+    for row in &result.rows {
+        let vals: Vec<String> = (0..result.columns.len())
+            .map(|idx| row.get(idx).map(format_sql_literal).unwrap_or_else(|| "NULL".to_string()))
+            .collect();
+        out.push_str(&format!(
+            "INSERT INTO \"{escaped_table}\" ({cols_joined}) VALUES ({});\n",
+            vals.join(", ")
+        ));
+    }
+    out
+}
+
+fn format_sql_literal(val: &DbValue) -> String {
+    match val {
+        DbValue::Null => "NULL".to_string(),
+        DbValue::Bool(b) => if *b { "TRUE" } else { "FALSE" }.to_string(),
+        DbValue::Int(i) => i.to_string(),
+        DbValue::Float(f) => f.to_string(),
+        DbValue::Text(s) => format!("'{}'", s.replace('\'', "''")),
+        DbValue::Bytes(b) => {
+            let hex: String = b.iter().map(|byte| format!("{byte:02x}")).collect();
+            format!("X'{hex}'")
+        }
+        DbValue::Json(v) => format!("'{}'", v.to_string().replace('\'', "''")),
+    }
+}
+
 fn db_value_to_json(val: &DbValue) -> Value {
     match val {
         DbValue::Null => Value::Null,
@@ -123,5 +165,15 @@ mod tests {
         assert_eq!(parsed[0]["id"], 1);
         assert_eq!(parsed[0]["note"], "hello, \"world\"");
         assert_eq!(parsed[1]["note"], Value::Null);
+    }
+
+    #[test]
+    fn exports_sql_inserts_with_escaping() {
+        let sql = export_sql_inserts("users", &sample_result());
+        assert_eq!(
+            sql,
+            "INSERT INTO \"users\" (\"id\", \"note\") VALUES (1, 'hello, \"world\"');\n\
+             INSERT INTO \"users\" (\"id\", \"note\") VALUES (2, NULL);\n"
+        );
     }
 }

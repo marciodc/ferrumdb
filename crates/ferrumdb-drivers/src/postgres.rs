@@ -1,7 +1,8 @@
 use async_trait::async_trait;
 use ferrumdb_core::{
     ColumnInfo, ColumnMeta, ConnectionConfig, DataSource, DataType, DbError, DbResult, DbValue,
-    DriverFactory, DriverKind, ExecutionStats, ResultSet, SchemaInfo, Session, TableInfo,
+    DriverFactory, DriverKind, ExecutionStats, ForeignKeyInfo, IndexInfo, ResultSet, SchemaInfo,
+    Session, TableInfo,
 };
 use std::sync::Arc;
 use std::time::Instant;
@@ -232,6 +233,85 @@ impl Session for PostgresSession {
                 comment: None,
             })
             .collect())
+    }
+
+    async fn list_indexes(&self, schema: Option<&str>, table: &str) -> DbResult<Vec<IndexInfo>> {
+        let schema_name = schema.unwrap_or("public");
+        let rows = self
+            .client
+            .query(
+                "SELECT i.relname AS index_name, ix.indisunique, \
+                        ARRAY( \
+                            SELECT a.attname FROM pg_attribute a \
+                            WHERE a.attrelid = t.oid AND a.attnum = ANY(ix.indkey) \
+                            ORDER BY array_position(ix.indkey, a.attnum) \
+                        ) AS cols \
+                 FROM pg_class t \
+                 JOIN pg_namespace n ON n.oid = t.relnamespace \
+                 JOIN pg_index ix ON t.oid = ix.indrelid \
+                 JOIN pg_class i ON i.oid = ix.indexrelid \
+                 WHERE n.nspname = $1 AND t.relname = $2 \
+                 ORDER BY i.relname",
+                &[&schema_name, &table],
+            )
+            .await
+            .map_err(|e| DbError::MetadataError(e.to_string()))?;
+
+        Ok(rows
+            .into_iter()
+            .map(|r| IndexInfo {
+                name: r.get(0),
+                unique: r.get(1),
+                columns: r.get(2),
+            })
+            .collect())
+    }
+
+    async fn list_foreign_keys(
+        &self,
+        schema: Option<&str>,
+        table: &str,
+    ) -> DbResult<Vec<ForeignKeyInfo>> {
+        let schema_name = schema.unwrap_or("public");
+        let rows = self
+            .client
+            .query(
+                "SELECT tc.constraint_name, kcu.column_name, \
+                        ccu.table_name AS ref_table, ccu.column_name AS ref_col \
+                 FROM information_schema.table_constraints tc \
+                 JOIN information_schema.key_column_usage kcu \
+                   ON tc.constraint_name = kcu.constraint_name \
+                  AND tc.table_schema = kcu.table_schema \
+                 JOIN information_schema.constraint_column_usage ccu \
+                   ON ccu.constraint_name = tc.constraint_name \
+                  AND ccu.table_schema = tc.table_schema \
+                 WHERE tc.constraint_type = 'FOREIGN KEY' \
+                   AND tc.table_schema = $1 AND tc.table_name = $2 \
+                 ORDER BY tc.constraint_name, kcu.ordinal_position",
+                &[&schema_name, &table],
+            )
+            .await
+            .map_err(|e| DbError::MetadataError(e.to_string()))?;
+
+        let mut grouped: Vec<ForeignKeyInfo> = Vec::new();
+        for r in rows {
+            let name: String = r.get(0);
+            let col: String = r.get(1);
+            let ref_table: String = r.get(2);
+            let ref_col: String = r.get(3);
+            if let Some(existing) = grouped.iter_mut().find(|fk| fk.name == name) {
+                existing.columns.push(col);
+                existing.referenced_columns.push(ref_col);
+            } else {
+                grouped.push(ForeignKeyInfo {
+                    name,
+                    columns: vec![col],
+                    referenced_table: ref_table,
+                    referenced_columns: vec![ref_col],
+                });
+            }
+        }
+        Ok(grouped)
     }
 
     async fn ping(&self) -> DbResult<()> {
