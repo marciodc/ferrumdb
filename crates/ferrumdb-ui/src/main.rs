@@ -8,6 +8,7 @@ mod result_table;
 mod structure_panel;
 mod tabs;
 mod toolbar;
+mod value_inspector;
 
 use app::FerrumDbApp;
 use gpui_kit::component::{Root, TitleBar};

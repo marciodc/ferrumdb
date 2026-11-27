@@ -43,6 +43,13 @@ pub fn render_toolbar(
                         })),
                 )
                 .child(
+                    Button::new("format-sql")
+                        .label("Formatar SQL")
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            this.format_active_sql(window, cx);
+                        })),
+                )
+                .child(
                     Button::new("refresh-schema")
                         .label("Atualizar Schema")
                         .on_click(cx.listener(|this, _, _, cx| {

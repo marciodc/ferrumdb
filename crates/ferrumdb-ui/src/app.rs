@@ -7,13 +7,14 @@ use crate::result_table::QueryResultDelegate;
 use crate::structure_panel::{TableStructure, render_structure_panel};
 use crate::tabs::{QueryTab, render_tabs_bar};
 use crate::toolbar::render_toolbar;
+use crate::value_inspector::render_value_inspector;
 use ferrumdb_core::{
     ColumnInfo, ConnectionConfig, ConnectionId, ConnectionStore, DriverKind, DriverRegistry,
     QueryHistory, QueryHistoryEntry, ResultSet, SchemaInfo, Session, TableInfo, export_csv,
     export_json, export_sql_inserts,
 };
 use ferrumdb_drivers::register_builtin_drivers;
-use ferrumdb_sql::{StatementKind, generate_table_ddl, parse_script};
+use ferrumdb_sql::{StatementKind, format_sql, generate_table_ddl, parse_script};
 use gpui_kit::component::input::{Editor, EditorState, InputState};
 use gpui_kit::component::table::{DataTable, TableState};
 use gpui_kit::component::{ActiveTheme as _, TitleBar, h_resizable, resizable_panel, v_resizable};
@@ -582,6 +583,26 @@ impl FerrumDbApp {
         cx.notify();
     }
 
+    pub fn format_active_sql(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(active) = self.tabs.get(self.active_tab) else {
+            return;
+        };
+        let raw = active.editor.read(cx).value().to_string();
+        let formatted = format_sql(&raw);
+        active.editor.update(cx, |editor, cx| {
+            editor.set_value(formatted, window, cx);
+        });
+        self.status_message = "SQL formatado.".to_string();
+        cx.notify();
+    }
+
+    pub fn copy_text_to_clipboard(&mut self, text: String, label: &str, cx: &mut Context<Self>) {
+        let bytes = text.len();
+        cx.write_to_clipboard(ClipboardItem::new_string(text));
+        self.status_message = format!("{label} ({bytes} bytes)");
+        cx.notify();
+    }
+
     pub fn export_current_csv(&mut self, cx: &mut Context<Self>) {
         let result = self.result_table.read(cx).delegate().result().clone();
         let csv_text = export_csv(&result);
@@ -728,15 +749,28 @@ impl Render for FerrumDbApp {
                     .child(label)
             }));
 
+        let selected_cell = self.result_table.read(cx).selected_cell();
+        let result_snapshot = self.result_table.read(cx).delegate().result().clone();
+        let value_inspector = if self.bottom_view == BottomViewMode::Data {
+            render_value_inspector(&result_snapshot, selected_cell, cx)
+        } else {
+            None
+        };
+
         let bottom_content = match self.bottom_view {
             BottomViewMode::Data => div()
+                .flex()
+                .flex_col()
                 .flex_1()
-                .p_2()
+                .overflow_hidden()
                 .child(
-                    DataTable::new(&self.result_table)
-                        .stripe(true)
-                        .bordered(true),
+                    div().flex_1().p_2().child(
+                        DataTable::new(&self.result_table)
+                            .stripe(true)
+                            .bordered(true),
+                    ),
                 )
+                .when_some(value_inspector, |el, inspector| el.child(inspector))
                 .into_any_element(),
             BottomViewMode::Structure => div()
                 .flex_1()
