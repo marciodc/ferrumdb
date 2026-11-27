@@ -6,7 +6,10 @@ use ferrumdb_core::{
 };
 use std::sync::Arc;
 use std::time::Instant;
-use tokio_postgres::{Client, NoTls, Row, types::Type};
+use tokio_postgres::{
+    Client, NoTls, Row,
+    types::{FromSql, Type},
+};
 
 pub struct PostgresDriverFactory;
 
@@ -397,6 +400,18 @@ fn extract_cell(row: &Row, idx: usize) -> DbValue {
             .flatten()
             .map(DbValue::Json)
             .unwrap_or(DbValue::Null),
+        Type::UUID => row
+            .try_get::<_, Option<PgUuid>>(idx)
+            .ok()
+            .flatten()
+            .map(|u| DbValue::Text(u.0))
+            .unwrap_or(DbValue::Null),
+        Type::OID => row
+            .try_get::<_, Option<u32>>(idx)
+            .ok()
+            .flatten()
+            .map(|v| DbValue::Int(i64::from(v)))
+            .unwrap_or(DbValue::Null),
         _ => row
             .try_get::<_, Option<String>>(idx)
             .ok()
@@ -406,9 +421,45 @@ fn extract_cell(row: &Row, idx: usize) -> DbValue {
     }
 }
 
+struct PgUuid(String);
+
+impl<'a> FromSql<'a> for PgUuid {
+    fn from_sql(
+        _ty: &Type,
+        raw: &'a [u8],
+    ) -> Result<Self, Box<dyn std::error::Error + Sync + Send>> {
+        if raw.len() != 16 {
+            return Err(format!("invalid postgres uuid length: {}", raw.len()).into());
+        }
+        Ok(Self(format!(
+            "{:02x}{:02x}{:02x}{:02x}-{:02x}{:02x}-{:02x}{:02x}-{:02x}{:02x}-{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}",
+            raw[0], raw[1], raw[2], raw[3],
+            raw[4], raw[5],
+            raw[6], raw[7],
+            raw[8], raw[9],
+            raw[10], raw[11], raw[12], raw[13], raw[14], raw[15]
+        )))
+    }
+
+    fn accepts(ty: &Type) -> bool {
+        *ty == Type::UUID
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn decodes_postgres_uuid_bytes() {
+        let bytes: [u8; 16] = [
+            0x8c, 0xee, 0xa5, 0x19, 0x4e, 0x01, 0x4e, 0xd8,
+            0x93, 0x21, 0x85, 0x79, 0x32, 0x97, 0x8f, 0x69,
+        ];
+        let decoded = PgUuid::from_sql(&Type::UUID, &bytes).unwrap();
+        assert_eq!(decoded.0, "8ceea519-4e01-4ed8-9321-857932978f69");
+        assert!(PgUuid::accepts(&Type::UUID));
+    }
 
     #[test]
     fn builds_pg_config_from_connection_config() {
