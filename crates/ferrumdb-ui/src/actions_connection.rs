@@ -1,6 +1,8 @@
 use crate::app::FerrumDbApp;
 use crate::demo::setup_demo_session;
-use ferrumdb_core::{ConnectionConfig, ConnectionId, DriverKind, SchemaInfo, SslMode};
+use ferrumdb_core::{
+    ConnectionConfig, ConnectionId, DriverKind, SchemaInfo, SslMode,
+};
 use gpui_kit::*;
 
 impl FerrumDbApp {
@@ -297,6 +299,19 @@ impl FerrumDbApp {
                 self.status_message = format!("Falha ao conectar em '{}': {err}", cfg.name);
             }
         }
+        cx.notify();
+    }
+
+    pub fn duplicate_connection(&mut self, id: ConnectionId, cx: &mut Context<Self>) {
+        let Some(orig) = self.connections.iter().find(|c| c.id == id).cloned() else {
+            return;
+        };
+        let mut copy = orig;
+        copy.id = ConnectionId::new();
+        copy.name = format!("{} (Cópia)", copy.name);
+        self.connections.push(copy);
+        self.persist_connections();
+        self.status_message = "Conexão duplicada.".to_string();
         cx.notify();
     }
 

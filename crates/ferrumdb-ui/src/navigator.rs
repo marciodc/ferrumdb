@@ -222,6 +222,19 @@ pub fn render_navigator(
                         .when(!is_demo, |el| {
                             el.child(
                                 div()
+                                    .id(("dup-conn", idx))
+                                    .text_xs()
+                                    .text_color(muted)
+                                    .px_1()
+                                    .rounded_sm()
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        cx.stop_propagation();
+                                        this.duplicate_connection(conn_id, cx);
+                                    }))
+                                    .child(Icon::new(IconName::Copy)),
+                            )
+                            .child(
+                                div()
                                     .id(("edit-conn", idx))
                                     .text_xs()
                                     .text_color(muted)

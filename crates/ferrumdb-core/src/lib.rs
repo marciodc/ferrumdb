@@ -4,6 +4,7 @@
 //! so database connectivity, metadata introspection, and query execution can be
 //! tested and reused across desktop UI, CLI, and headless runners.
 
+pub mod compare;
 pub mod connection;
 pub mod datasource;
 pub mod error;
@@ -15,6 +16,7 @@ pub mod store;
 pub mod value;
 pub mod workspace;
 
+pub use compare::{ColumnDiff, TableDiff, TableSchemaSnapshot, diff_schemas};
 pub use connection::{ConnectionConfig, ConnectionId, DriverKind, SshTunnelConfig, SslMode};
 pub use datasource::{DataSource, DriverFactory, DriverRegistry, Session};
 pub use error::{DbError, DbResult};
