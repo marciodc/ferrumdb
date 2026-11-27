@@ -8,9 +8,9 @@ use crate::value_inspector::render_value_inspector;
 use ferrumdb_core::{ConnectionId, TableDiff};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::ActiveTheme as _;
-use gpui_kit::component::button::Button;
+use gpui_kit::component::button::{Button, DropdownButton};
 use gpui_kit::component::input::{Input, InputState};
-use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenuItem};
+use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenu, PopupMenuItem};
 use gpui_kit::component::table::{DataTable, TableState};
 use gpui_kit::base::Disableable as _;
 use gpui_kit::prelude::FluentBuilder as _;
@@ -174,6 +174,9 @@ pub fn render_results_panel(
                 })),
         );
 
+    let v_sep = || div().w(px(1.)).h(px(16.)).bg(border_color).mx_1();
+    let export_app = cx.entity().clone();
+
     let data_toolbar = div()
         .flex()
         .items_center()
@@ -181,16 +184,9 @@ pub fn render_results_panel(
         .gap_2()
         .px_2()
         .py_1()
+        .bg(sidebar_bg)
         .border_t_1()
         .border_color(border_color)
-        .child(
-            div()
-                .flex()
-                .items_center()
-                .gap_2()
-                .child(limit_selector)
-                .child(div().text_xs().text_color(muted).child(rows_badge)),
-        )
         .child(
             div()
                 .flex()
@@ -205,6 +201,7 @@ pub fn render_results_panel(
                             this.refresh_grid_data(cx);
                         })),
                 )
+                .child(v_sep())
                 .child(
                     Button::new("save-grid-changes")
                         .icon(IconName::Save)
@@ -229,6 +226,7 @@ pub fn render_results_panel(
                             this.discard_grid_changes(cx);
                         })),
                 )
+                .child(v_sep())
                 .child(
                     Button::new("edit-grid-cell")
                         .icon(IconName::Pencil)
@@ -253,71 +251,31 @@ pub fn render_results_panel(
                             this.delete_selected_grid_row(cx);
                         })),
                 )
+                .child(v_sep())
                 .child(
-                    Button::new("export-csv")
-                        .icon(IconName::FileSpreadsheet)
-                        .tooltip("Copiar CSV")
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.export_current_csv(cx);
-                        })),
-                )
-                .child(
-                    Button::new("save-csv")
-                        .icon(IconName::Download)
-                        .tooltip("Salvar CSV em Downloads")
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.save_current_csv(cx);
-                        })),
-                )
-                .child(
-                    Button::new("export-json")
-                        .icon(IconName::Braces)
-                        .tooltip("Copiar JSON")
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.export_current_json(cx);
-                        })),
-                )
-                .child(
-                    Button::new("save-json")
-                        .icon(IconName::Save)
-                        .tooltip("Salvar JSON em Downloads")
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.save_current_json(cx);
-                        })),
-                )
-                .child(
-                    Button::new("export-sql")
-                        .icon(IconName::Code)
-                        .tooltip("Copiar como SQL INSERTs")
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.export_current_sql(cx);
-                        })),
-                )
-                .child(
-                    Button::new("export-markdown")
-                        .icon(IconName::FileText)
-                        .tooltip("Copiar como tabela Markdown")
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.export_current_markdown(cx);
-                        })),
-                )
-                .child(
-                    Button::new("export-ascii-table")
-                        .icon(IconName::Table)
-                        .tooltip("Copiar como tabela ASCII")
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.export_current_ascii_table(cx);
-                        })),
-                )
-                .child(
-                    Button::new("save-markdown")
-                        .icon(IconName::Download)
-                        .label("MD")
-                        .tooltip("Salvar Markdown em Downloads")
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.save_current_markdown(cx);
-                        })),
+                    DropdownButton::new("export-data-dropdown")
+                        .button(
+                            Button::new("export-data-btn")
+                                .icon(IconName::Download)
+                                .label("Exportar dados")
+                                .tooltip("Copiar CSV ou escolher formato de exportação")
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.export_current_csv(cx);
+                                })),
+                        )
+                        .dropdown_menu(move |menu, _, _| {
+                            add_export_menu_items(menu, export_app.clone())
+                        }),
                 ),
+        )
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .gap_2()
+                .child(limit_selector)
+                .child(v_sep())
+                .child(div().text_xs().text_color(muted).child(rows_badge)),
         );
 
     let table_entity = result_table.clone();
@@ -337,73 +295,7 @@ pub fn render_results_panel(
                     .context_menu({
                         let app_entity = cx.entity().clone();
                         move |menu, _window, _cx| {
-                            let e1 = app_entity.clone();
-                            let e2 = app_entity.clone();
-                            let e3 = app_entity.clone();
-                            let e4 = app_entity.clone();
-                            let e5 = app_entity.clone();
-                            let e6 = app_entity.clone();
-                            let e7 = app_entity.clone();
-                            let e8 = app_entity.clone();
-                            menu.item(
-                                PopupMenuItem::new("Copiar como CSV (Ctrl+Shift+C)")
-                                    .icon(IconName::FileSpreadsheet)
-                                    .on_click(move |_, _, cx| {
-                                        e1.update(cx, |app, cx| app.export_current_csv(cx));
-                                    }),
-                            )
-                            .item(
-                                PopupMenuItem::new("Copiar como JSON")
-                                    .icon(IconName::Braces)
-                                    .on_click(move |_, _, cx| {
-                                        e2.update(cx, |app, cx| app.export_current_json(cx));
-                                    }),
-                            )
-                            .item(
-                                PopupMenuItem::new("Copiar como Markdown")
-                                    .icon(IconName::FileText)
-                                    .on_click(move |_, _, cx| {
-                                        e3.update(cx, |app, cx| app.export_current_markdown(cx));
-                                    }),
-                            )
-                            .item(
-                                PopupMenuItem::new("Copiar como Tabela ASCII")
-                                    .icon(IconName::Table)
-                                    .on_click(move |_, _, cx| {
-                                        e4.update(cx, |app, cx| {
-                                            app.export_current_ascii_table(cx);
-                                        });
-                                    }),
-                            )
-                            .item(
-                                PopupMenuItem::new("Copiar como SQL INSERTs")
-                                    .icon(IconName::Code)
-                                    .on_click(move |_, _, cx| {
-                                        e5.update(cx, |app, cx| app.export_current_sql(cx));
-                                    }),
-                            )
-                            .separator()
-                            .item(
-                                PopupMenuItem::new("Salvar CSV em Downloads")
-                                    .icon(IconName::Download)
-                                    .on_click(move |_, _, cx| {
-                                        e6.update(cx, |app, cx| app.save_current_csv(cx));
-                                    }),
-                            )
-                            .item(
-                                PopupMenuItem::new("Salvar JSON em Downloads")
-                                    .icon(IconName::Save)
-                                    .on_click(move |_, _, cx| {
-                                        e7.update(cx, |app, cx| app.save_current_json(cx));
-                                    }),
-                            )
-                            .item(
-                                PopupMenuItem::new("Salvar Markdown em Downloads")
-                                    .icon(IconName::Download)
-                                    .on_click(move |_, _, cx| {
-                                        e8.update(cx, |app, cx| app.save_current_markdown(cx));
-                                    }),
-                            )
+                            add_export_menu_items(menu, app_entity.clone())
                         }
                     }),
             )
@@ -452,4 +344,72 @@ pub fn render_results_panel(
                 .child(div().flex().items_center().children(mode_tabs)),
         )
         .child(body)
+}
+
+fn add_export_menu_items(menu: PopupMenu, app_entity: Entity<FerrumDbApp>) -> PopupMenu {
+    let e1 = app_entity.clone();
+    let e2 = app_entity.clone();
+    let e3 = app_entity.clone();
+    let e4 = app_entity.clone();
+    let e5 = app_entity.clone();
+    let e6 = app_entity.clone();
+    let e7 = app_entity.clone();
+    let e8 = app_entity;
+    menu.item(
+        PopupMenuItem::new("Copiar como CSV (Ctrl+Shift+C)")
+            .icon(IconName::FileSpreadsheet)
+            .on_click(move |_, _, cx| {
+                e1.update(cx, |app, cx| app.export_current_csv(cx));
+            }),
+    )
+    .item(
+        PopupMenuItem::new("Copiar como JSON")
+            .icon(IconName::Braces)
+            .on_click(move |_, _, cx| {
+                e2.update(cx, |app, cx| app.export_current_json(cx));
+            }),
+    )
+    .item(
+        PopupMenuItem::new("Copiar como Markdown")
+            .icon(IconName::FileText)
+            .on_click(move |_, _, cx| {
+                e3.update(cx, |app, cx| app.export_current_markdown(cx));
+            }),
+    )
+    .item(
+        PopupMenuItem::new("Copiar como Tabela ASCII")
+            .icon(IconName::Table)
+            .on_click(move |_, _, cx| {
+                e4.update(cx, |app, cx| app.export_current_ascii_table(cx));
+            }),
+    )
+    .item(
+        PopupMenuItem::new("Copiar como SQL INSERTs")
+            .icon(IconName::Code)
+            .on_click(move |_, _, cx| {
+                e5.update(cx, |app, cx| app.export_current_sql(cx));
+            }),
+    )
+    .separator()
+    .item(
+        PopupMenuItem::new("Salvar CSV em Downloads")
+            .icon(IconName::Download)
+            .on_click(move |_, _, cx| {
+                e6.update(cx, |app, cx| app.save_current_csv(cx));
+            }),
+    )
+    .item(
+        PopupMenuItem::new("Salvar JSON em Downloads")
+            .icon(IconName::Save)
+            .on_click(move |_, _, cx| {
+                e7.update(cx, |app, cx| app.save_current_json(cx));
+            }),
+    )
+    .item(
+        PopupMenuItem::new("Salvar Markdown em Downloads")
+            .icon(IconName::Download)
+            .on_click(move |_, _, cx| {
+                e8.update(cx, |app, cx| app.save_current_markdown(cx));
+            }),
+    )
 }
