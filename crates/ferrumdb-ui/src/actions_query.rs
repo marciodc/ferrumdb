@@ -1,4 +1,5 @@
 use crate::app::FerrumDbApp;
+use crate::sql_completion::SqlCompletionProvider;
 use crate::tabs::QueryTab;
 use ferrumdb_core::{
     DriverKind, QueryHistoryEntry, ResultSet, csv_to_sql_script, export_csv, export_json,
@@ -8,6 +9,7 @@ use ferrumdb_sql::{StatementKind, format_sql, parse_script};
 use gpui_kit::component::input::EditorState;
 use gpui_kit::component::{ActiveTheme as _, Theme, ThemeMode};
 use gpui_kit::*;
+use std::rc::Rc;
 
 impl FerrumDbApp {
     pub fn select_tab(&mut self, idx: usize, cx: &mut Context<Self>) {
@@ -20,7 +22,13 @@ impl FerrumDbApp {
     pub fn new_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let title = format!("Query {}", self.next_tab_number);
         self.next_tab_number += 1;
-        let editor = cx.new(|cx| EditorState::new(window, cx));
+        let completion_tables = self.completion_tables.clone();
+        let editor = cx.new(|cx| {
+            let mut ed = EditorState::new(window, cx);
+            ed.lsp_mut().completion_provider =
+                Some(Rc::new(SqlCompletionProvider::new(completion_tables)));
+            ed
+        });
         self.tabs.push(QueryTab { title, editor });
         self.active_tab = self.tabs.len() - 1;
         cx.notify();
@@ -229,6 +237,28 @@ impl FerrumDbApp {
         let result = self.result_table.read(cx).delegate().result().clone();
         let csv_text = export_csv(&result);
         self.copy_text_to_clipboard(csv_text, "CSV copiado para a área de transferência", cx);
+    }
+
+    pub fn save_current_csv(&mut self, cx: &mut Context<Self>) {
+        let result = self.result_table.read(cx).delegate().result().clone();
+        let csv_text = export_csv(&result);
+        let out_path = std::env::var("HOME")
+            .map(std::path::PathBuf::from)
+            .map(|h| h.join("Downloads").join("ferrumdb_export.csv"))
+            .unwrap_or_else(|_| std::env::temp_dir().join("ferrumdb_export.csv"));
+
+        if let Some(parent) = out_path.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        match std::fs::write(&out_path, csv_text) {
+            Ok(()) => {
+                self.status_message = format!("CSV salvo em {}", out_path.display());
+            }
+            Err(err) => {
+                self.status_message = format!("Erro ao salvar CSV: {err}");
+            }
+        }
+        cx.notify();
     }
 
     pub fn export_current_json(&mut self, cx: &mut Context<Self>) {

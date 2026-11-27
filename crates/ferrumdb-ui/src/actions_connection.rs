@@ -171,6 +171,9 @@ impl FerrumDbApp {
             }];
             self.active_schema = Some("main".to_string());
             self.tables = demo.tables;
+            if let Ok(mut shared) = self.completion_tables.write() {
+                *shared = self.tables.iter().map(|t| t.name.clone()).collect();
+            }
             self.active_connection_id = id;
             self.expanded_columns.clear();
             self.status_message = demo.status_message;
@@ -191,6 +194,9 @@ impl FerrumDbApp {
                 self.schemas = schemas;
                 self.active_schema = default_schema;
                 self.tables = tables;
+                if let Ok(mut shared) = self.completion_tables.write() {
+                    *shared = self.tables.iter().map(|t| t.name.clone()).collect();
+                }
                 self.active_connection_id = id;
                 self.expanded_columns.clear();
                 self.status_message =

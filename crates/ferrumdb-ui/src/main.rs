@@ -8,6 +8,7 @@ mod erd_panel;
 mod history_panel;
 mod navigator;
 mod result_table;
+mod sql_completion;
 mod structure_panel;
 mod tabs;
 mod toolbar;

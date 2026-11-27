@@ -1819,10 +1819,12 @@ dependencies = [
 name = "ferrumdb-ui"
 version = "0.1.0"
 dependencies = [
+ "anyhow",
  "ferrumdb-core",
  "ferrumdb-drivers",
  "ferrumdb-sql",
  "gpui-kit",
+ "lsp-types",
  "tokio",
 ]
 

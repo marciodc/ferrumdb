@@ -71,6 +71,13 @@ pub fn render_toolbar(
                         })),
                 )
                 .child(
+                    Button::new("save-csv")
+                        .label("Salvar CSV")
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.save_current_csv(cx);
+                        })),
+                )
+                .child(
                     Button::new("export-json")
                         .label("Copiar JSON")
                         .on_click(cx.listener(|this, _, _, cx| {

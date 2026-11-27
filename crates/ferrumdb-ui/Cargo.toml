@@ -5,8 +5,10 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+anyhow = "1.0"
 ferrumdb-core = { path = "../ferrumdb-core" }
 ferrumdb-drivers = { path = "../ferrumdb-drivers" }
 ferrumdb-sql = { path = "../ferrumdb-sql" }
 gpui-kit.workspace = true
+lsp-types = "0.97"
 tokio.workspace = true

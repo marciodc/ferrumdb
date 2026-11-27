@@ -4,6 +4,7 @@ use crate::erd_panel::{ErdTableNode, render_erd_panel};
 use crate::history_panel::render_history_panel;
 use crate::navigator::render_navigator;
 use crate::result_table::QueryResultDelegate;
+use crate::sql_completion::SqlCompletionProvider;
 use crate::structure_panel::{TableStructure, render_structure_panel};
 use crate::tabs::{QueryTab, render_tabs_bar};
 use crate::toolbar::render_toolbar;
@@ -20,7 +21,8 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::rc::Rc;
+use std::sync::{Arc, RwLock};
 use tokio::runtime::Runtime;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -40,6 +42,7 @@ pub struct FerrumDbApp {
     pub(crate) schemas: Vec<SchemaInfo>,
     pub(crate) active_schema: Option<String>,
     pub(crate) tables: Vec<TableInfo>,
+    pub(crate) completion_tables: Arc<RwLock<Vec<String>>>,
     pub(crate) table_filter: Entity<InputState>,
     pub(crate) expanded_columns: HashMap<String, Vec<ColumnInfo>>,
     pub(crate) tabs: Vec<QueryTab>,
@@ -73,7 +76,15 @@ impl FerrumDbApp {
             connections.insert(0, demo_cfg);
         }
 
-        let initial_editor = cx.new(|cx| EditorState::new(window, cx).default_value(INITIAL_SQL));
+        let completion_tables = Arc::new(RwLock::new(
+            demo.tables.iter().map(|t| t.name.clone()).collect(),
+        ));
+        let initial_editor = cx.new(|cx| {
+            let mut ed = EditorState::new(window, cx).default_value(INITIAL_SQL);
+            ed.lsp_mut().completion_provider =
+                Some(Rc::new(SqlCompletionProvider::new(completion_tables.clone())));
+            ed
+        });
         let tabs = vec![QueryTab {
             title: "Query 1".to_string(),
             editor: initial_editor,
@@ -86,7 +97,8 @@ impl FerrumDbApp {
         });
 
         let connection_form = ConnectionFormState::new(window, cx);
-        let table_filter = cx.new(|cx| InputState::new(window, cx).placeholder("Filtrar tabelas..."));
+        let table_filter =
+            cx.new(|cx| InputState::new(window, cx).placeholder("Filtrar tabelas..."));
 
         Self {
             rt,
@@ -101,6 +113,7 @@ impl FerrumDbApp {
             }],
             active_schema: Some("main".to_string()),
             tables: demo.tables,
+            completion_tables,
             table_filter,
             expanded_columns: HashMap::new(),
             tabs,
@@ -164,29 +177,31 @@ impl Render for FerrumDbApp {
             .border_b_1()
             .border_color(border_color)
             .bg(sidebar_bg)
-            .children([
-                ("Dados", BottomViewMode::Data),
-                ("Estrutura", BottomViewMode::Structure),
-                ("Diagrama ER", BottomViewMode::Erd),
-            ]
-            .into_iter()
-            .enumerate()
-            .map(|(idx, (label, mode))| {
-                let active = self.bottom_view == mode;
-                div()
-                    .id(("bottom-mode", idx))
-                    .px_3()
-                    .py_1()
-                    .text_xs()
-                    .border_r_1()
-                    .border_color(border_color)
-                    .cursor_pointer()
-                    .bg(if active { bg } else { sidebar_bg })
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.set_bottom_view(mode, cx);
-                    }))
-                    .child(label)
-            }));
+            .children(
+                [
+                    ("Dados", BottomViewMode::Data),
+                    ("Estrutura", BottomViewMode::Structure),
+                    ("Diagrama ER", BottomViewMode::Erd),
+                ]
+                .into_iter()
+                .enumerate()
+                .map(|(idx, (label, mode))| {
+                    let active = self.bottom_view == mode;
+                    div()
+                        .id(("bottom-mode", idx))
+                        .px_3()
+                        .py_1()
+                        .text_xs()
+                        .border_r_1()
+                        .border_color(border_color)
+                        .cursor_pointer()
+                        .bg(if active { bg } else { sidebar_bg })
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.set_bottom_view(mode, cx);
+                        }))
+                        .child(label)
+                }),
+            );
 
         let selected_cell = self.result_table.read(cx).selected_cell();
         let result_snapshot = self.result_table.read(cx).delegate().result().clone();

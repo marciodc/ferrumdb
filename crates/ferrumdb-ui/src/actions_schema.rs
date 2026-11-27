@@ -70,6 +70,9 @@ impl FerrumDbApp {
     pub(crate) fn refresh_tables(&mut self) {
         let schema = self.active_schema.as_deref();
         if let Ok(tables) = self.rt.block_on(self.session.list_tables(schema)) {
+            if let Ok(mut shared) = self.completion_tables.write() {
+                *shared = tables.iter().map(|t| t.name.clone()).collect();
+            }
             self.tables = tables;
         }
     }
