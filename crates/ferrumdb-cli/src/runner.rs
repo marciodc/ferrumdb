@@ -335,6 +335,7 @@ async fn run_cli_inner(args: CliArgs) -> Result<String, String> {
         args.to_connection_config()?
     };
     let driver = cfg.driver.clone();
+    let is_read_only = cfg.read_only;
     let ds = registry.connect(cfg).await.map_err(|e| e.to_string())?;
     let session = ds.open_session().await.map_err(|e| e.to_string())?;
 
@@ -494,6 +495,9 @@ async fn run_cli_inner(args: CliArgs) -> Result<String, String> {
     let mut affected = 0u64;
     let mut errors = Vec::new();
     for stmt in stmts {
+        if is_read_only && matches!(stmt.kind, StatementKind::Dml | StatementKind::Ddl) {
+            return Err("Conexão em modo somente leitura: comandos DML/DDL bloqueados.".to_string());
+        }
         if stmt.kind == StatementKind::Query {
             let run_sql = if args.explain_only {
                 format!("{} {}", explain_prefix_for_driver(&driver), stmt.sql)
