@@ -1,5 +1,6 @@
 use crate::app::FerrumDbApp;
 use ferrumdb_core::{ColumnInfo, ForeignKeyInfo, IndexInfo};
+use gpui_kit::assets::IconName;
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::component::StyledExt as _;
 use gpui_kit::component::button::Button;
@@ -193,15 +194,54 @@ pub fn render_structure_panel(
                         .child(div().text_xs().font_semibold().child("DDL"))
                         .child({
                             let ddl_copy = info.ddl.clone();
-                            Button::new("copy-table-ddl")
-                                .label("Copiar DDL")
-                                .on_click(cx.listener(move |this, _, _, cx| {
-                                    this.copy_text_to_clipboard(
-                                        ddl_copy.clone(),
-                                        "DDL copiado para a área de transferência",
-                                        cx,
-                                    );
-                                }))
+                            let tbl_sel = info.table_name.clone();
+                            let cols_sel = info.columns.clone();
+                            let tbl_ins = info.table_name.clone();
+                            let cols_ins = info.columns.clone();
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap_1()
+                                .child(
+                                    Button::new("gen-select-sql")
+                                        .icon(IconName::Play)
+                                        .label("SELECT")
+                                        .tooltip("Abrir template SELECT em nova aba")
+                                        .on_click(cx.listener(move |this, _, window, cx| {
+                                            this.open_select_template_for_table(
+                                                &tbl_sel,
+                                                &cols_sel,
+                                                window,
+                                                cx,
+                                            );
+                                        })),
+                                )
+                                .child(
+                                    Button::new("gen-insert-sql")
+                                        .icon(IconName::Plus)
+                                        .label("INSERT")
+                                        .tooltip("Abrir template INSERT em nova aba")
+                                        .on_click(cx.listener(move |this, _, window, cx| {
+                                            this.open_insert_template_for_table(
+                                                &tbl_ins,
+                                                &cols_ins,
+                                                window,
+                                                cx,
+                                            );
+                                        })),
+                                )
+                                .child(
+                                    Button::new("copy-table-ddl")
+                                        .icon(IconName::Copy)
+                                        .label("Copiar DDL")
+                                        .on_click(cx.listener(move |this, _, _, cx| {
+                                            this.copy_text_to_clipboard(
+                                                ddl_copy.clone(),
+                                                "DDL copiado para a área de transferência",
+                                                cx,
+                                            );
+                                        })),
+                                )
                         }),
                 )
                 .child(div().p_2().text_xs().child(info.ddl.clone())),

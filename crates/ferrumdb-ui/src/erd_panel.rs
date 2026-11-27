@@ -127,13 +127,28 @@ pub fn render_erd_panel(
                         .child(format!("ENTIDADES ({})  •  RELACIONAMENTOS ({})", nodes.len(), relations.len())),
                 )
                 .child(
-                    Button::new("copy-erd-mermaid")
-                        .icon(IconName::Copy)
-                        .label("Copiar Mermaid")
-                        .tooltip("Copiar diagrama ER em sintaxe Mermaid")
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.copy_erd_mermaid(cx);
-                        })),
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap_1()
+                        .child(
+                            Button::new("export-schema-ddl")
+                                .icon(IconName::Code)
+                                .label("Exportar DDL")
+                                .tooltip("Gerar script DDL completo do schema em nova aba")
+                                .on_click(cx.listener(|this, _, window, cx| {
+                                    this.open_full_schema_ddl(window, cx);
+                                })),
+                        )
+                        .child(
+                            Button::new("copy-erd-mermaid")
+                                .icon(IconName::Copy)
+                                .label("Copiar Mermaid")
+                                .tooltip("Copiar diagrama ER em sintaxe Mermaid")
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.copy_erd_mermaid(cx);
+                                })),
+                        ),
                 ),
         )
         .child(

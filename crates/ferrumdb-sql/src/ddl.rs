@@ -70,6 +70,65 @@ pub fn generate_table_ddl(
     ddl
 }
 
+/// Generates a `SELECT` template listing all columns for the given table.
+pub fn generate_select_template(
+    driver: &DriverKind,
+    schema: Option<&str>,
+    table_name: &str,
+    columns: &[ColumnInfo],
+    limit: usize,
+) -> String {
+    let qualified_table = match (driver, schema) {
+        (DriverKind::Sqlite, _) | (_, None) => quote_ident(table_name),
+        (_, Some(s)) => format!("{}.{}", quote_ident(s), quote_ident(table_name)),
+    };
+    let col_list = if columns.is_empty() {
+        "*".to_string()
+    } else {
+        columns
+            .iter()
+            .map(|c| quote_ident(&c.name))
+            .collect::<Vec<_>>()
+            .join(",\n    ")
+    };
+    format!("SELECT\n    {col_list}\nFROM {qualified_table}\nLIMIT {limit};")
+}
+
+/// Generates an `INSERT INTO` template with placeholder values for the given table.
+pub fn generate_insert_template(
+    driver: &DriverKind,
+    schema: Option<&str>,
+    table_name: &str,
+    columns: &[ColumnInfo],
+) -> String {
+    let qualified_table = match (driver, schema) {
+        (DriverKind::Sqlite, _) | (_, None) => quote_ident(table_name),
+        (_, Some(s)) => format!("{}.{}", quote_ident(s), quote_ident(table_name)),
+    };
+    if columns.is_empty() {
+        return format!("INSERT INTO {qualified_table} DEFAULT VALUES;");
+    }
+    let col_list: Vec<String> = columns.iter().map(|c| quote_ident(&c.name)).collect();
+    let placeholders: Vec<String> = columns
+        .iter()
+        .map(|c| {
+            let ty = c.type_name.to_uppercase();
+            if ty.contains("INT") || ty.contains("NUM") || ty.contains("DEC") || ty.contains("REAL") {
+                "0".to_string()
+            } else if ty.contains("BOOL") {
+                "FALSE".to_string()
+            } else {
+                format!("'<{}>'", c.name)
+            }
+        })
+        .collect();
+    format!(
+        "INSERT INTO {qualified_table} (\n    {}\n) VALUES (\n    {}\n);",
+        col_list.join(", "),
+        placeholders.join(", ")
+    )
+}
+
 fn quote_ident(ident: &str) -> String {
     format!("\"{}\"", ident.replace('"', "\"\""))
 }
@@ -117,5 +176,12 @@ mod tests {
         assert!(ddl.contains("PRIMARY KEY (\"id\")"));
         assert!(ddl.contains("FOREIGN KEY (\"user_id\") REFERENCES \"users\" (\"id\")"));
         assert!(ddl.contains("CREATE INDEX \"idx_orders_user\" ON \"orders\" (\"user_id\");"));
+
+        let sel = generate_select_template(&DriverKind::Sqlite, None, "orders", &cols, 100);
+        assert!(sel.contains("SELECT\n    \"id\",\n    \"user_id\"\nFROM \"orders\"\nLIMIT 100;"));
+
+        let ins = generate_insert_template(&DriverKind::Sqlite, None, "orders", &cols);
+        assert!(ins.contains("INSERT INTO \"orders\""));
+        assert!(ins.contains("VALUES (\n    0, 0\n);"));
     }
 }

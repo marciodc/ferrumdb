@@ -3,9 +3,10 @@ use crate::dashboard_panel::DashboardMetrics;
 use crate::erd_panel::ErdTableNode;
 use crate::structure_panel::TableStructure;
 use ferrumdb_core::{
-    ColumnDiff, DriverKind, TableDiff, TableSchemaSnapshot, diff_schemas, generate_diff_sql,
+    ColumnDiff, ColumnInfo, DriverKind, TableDiff, TableSchemaSnapshot, diff_schemas,
+    generate_diff_sql,
 };
-use ferrumdb_sql::generate_table_ddl;
+use ferrumdb_sql::{generate_insert_template, generate_select_template, generate_table_ddl};
 use gpui_kit::*;
 
 impl FerrumDbApp {
@@ -407,6 +408,85 @@ impl FerrumDbApp {
         }
         cx.write_to_clipboard(ClipboardItem::new_string(out));
         self.status_message = "Diagrama ER Mermaid copiado para a área de transferência.".to_string();
+        cx.notify();
+    }
+
+    pub fn open_select_template_for_table(
+        &mut self,
+        table_name: &str,
+        columns: &[ColumnInfo],
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let driver = self
+            .active_connection()
+            .map(|c| c.driver.clone())
+            .unwrap_or(DriverKind::Sqlite);
+        let sql = generate_select_template(
+            &driver,
+            self.active_schema.as_deref(),
+            table_name,
+            columns,
+            self.max_rows,
+        );
+        self.new_tab(window, cx);
+        self.load_sql_into_active_tab(sql, window, cx);
+        self.status_message = format!("Template SELECT gerado para '{table_name}'.");
+        cx.notify();
+    }
+
+    pub fn open_insert_template_for_table(
+        &mut self,
+        table_name: &str,
+        columns: &[ColumnInfo],
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let driver = self
+            .active_connection()
+            .map(|c| c.driver.clone())
+            .unwrap_or(DriverKind::Sqlite);
+        let sql = generate_insert_template(
+            &driver,
+            self.active_schema.as_deref(),
+            table_name,
+            columns,
+        );
+        self.new_tab(window, cx);
+        self.load_sql_into_active_tab(sql, window, cx);
+        self.status_message = format!("Template INSERT gerado para '{table_name}'.");
+        cx.notify();
+    }
+
+    pub fn open_full_schema_ddl(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let driver = self
+            .active_connection()
+            .map(|c| c.driver.clone())
+            .unwrap_or(DriverKind::Sqlite);
+        let schema = self.active_schema.as_deref();
+        let mut script = String::from("-- FerrumDB Full Schema DDL Export\n\n");
+        let mut count = 0usize;
+
+        for tbl in &self.tables {
+            if tbl.is_view {
+                continue;
+            }
+            if let Ok((cols, idxs, fks)) = self.rt.block_on(async {
+                let cols = self.session.list_columns(schema, &tbl.name).await?;
+                let idxs = self.session.list_indexes(schema, &tbl.name).await?;
+                let fks = self.session.list_foreign_keys(schema, &tbl.name).await?;
+                Ok::<_, ferrumdb_core::DbError>((cols, idxs, fks))
+            }) {
+                let ddl = generate_table_ddl(&driver, schema, &tbl.name, &cols, &idxs, &fks);
+                script.push_str(&ddl);
+                script.push_str("\n\n");
+                count += 1;
+            }
+        }
+
+        self.new_tab(window, cx);
+        self.load_sql_into_active_tab(script, window, cx);
+        self.status_message = format!("DDL completo exportado ({count} tabelas) em nova aba.");
         cx.notify();
     }
 }
