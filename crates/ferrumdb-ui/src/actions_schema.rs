@@ -102,6 +102,14 @@ impl FerrumDbApp {
         cx.notify();
     }
 
+    pub fn clear_table_filter(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.table_filter.update(cx, |input, cx| {
+            input.set_value(String::new(), window, cx);
+        });
+        self.status_message = "Filtro de tabelas limpo.".to_string();
+        cx.notify();
+    }
+
     pub(crate) fn refresh_tables(&mut self) {
         let schema = self.active_schema.as_deref();
         if let Ok(tables) = self.rt.block_on(self.session.list_tables(schema)) {

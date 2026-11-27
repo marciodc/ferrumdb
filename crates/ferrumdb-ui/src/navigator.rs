@@ -1,6 +1,7 @@
 use crate::app::FerrumDbApp;
 use ferrumdb_core::{ColumnInfo, ConnectionConfig, ConnectionId, SchemaInfo, TableInfo};
 use gpui_kit::assets::IconName;
+use gpui_kit::component::button::Button;
 use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::component::{ActiveTheme as _, Icon, StyledExt as _};
 use gpui_kit::prelude::FluentBuilder as _;
@@ -325,7 +326,23 @@ pub fn render_navigator(
                         .child("Database Navigator"),
                 ),
         )
-        .child(div().px_1().pb_1().child(Input::new(table_filter)))
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .gap_1()
+                .px_1()
+                .pb_1()
+                .child(div().flex_1().child(Input::new(table_filter)))
+                .child(
+                    Button::new("clear-table-filter")
+                        .icon(IconName::X)
+                        .tooltip("Limpar filtro de tabelas")
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            this.clear_table_filter(window, cx);
+                        })),
+                ),
+        )
         .child(
             div()
                 .id("navigator-tree-scroll")

@@ -28,6 +28,7 @@ pub struct CliArgs {
     pub diff_sqlite: Option<String>,
     pub output_path: Option<String>,
     pub list_tables: bool,
+    pub validate_only: bool,
     pub format: OutputFormat,
 }
 
@@ -49,6 +50,7 @@ impl CliArgs {
         let mut diff_sqlite = None;
         let mut output_path = None;
         let mut list_tables = false;
+        let mut validate_only = false;
         let mut format = OutputFormat::Csv;
 
         let mut args = iter.into_iter();
@@ -101,6 +103,9 @@ impl CliArgs {
                 "--tables" => {
                     list_tables = true;
                 }
+                "--validate" => {
+                    validate_only = true;
+                }
                 "--format" | "-f" => {
                     let fmt = args.next().ok_or("Faltou formato após --format")?;
                     format = match fmt.as_str() {
@@ -144,6 +149,7 @@ impl CliArgs {
             diff_sqlite,
             output_path,
             list_tables,
+            validate_only,
             format,
         })
     }
@@ -201,6 +207,24 @@ pub async fn run_cli(args: CliArgs) -> Result<String, String> {
 }
 
 async fn run_cli_inner(args: CliArgs) -> Result<String, String> {
+    if args.validate_only {
+        let sql = match (args.file, args.query) {
+            (Some(path), _) => std::fs::read_to_string(&path)
+                .map_err(|e| format!("Falha ao ler arquivo '{path}': {e}"))?,
+            (None, Some(q)) => q,
+            (None, None) => {
+                return Err("Informe --file <arquivo.sql> ou --query <SQL> para --validate.".to_string());
+            }
+        };
+        let stmts = parse_script(&sql, &args.driver).map_err(|e| e.to_string())?;
+        let kinds: Vec<String> = stmts.iter().map(|s| format!("{:?}", s.kind)).collect();
+        return Ok(format!(
+            "SQL válido: {} instrução(ões) [{}].",
+            stmts.len(),
+            kinds.join(", ")
+        ));
+    }
+
     let mut registry = DriverRegistry::new();
     register_builtin_drivers(&mut registry);
 
@@ -461,5 +485,26 @@ mod tests {
         assert!(std::fs::read_to_string(&out_file).unwrap().contains("users"));
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn validates_sql_without_connecting() {
+        let ok_args = CliArgs::parse([
+            "--postgres".into(),
+            "--query".into(),
+            "CREATE TABLE x (id INT); SELECT * FROM x;".into(),
+            "--validate".into(),
+        ])
+        .unwrap();
+        let out = run_cli(ok_args).await.unwrap();
+        assert!(out.contains("SQL válido: 2 instrução(ões)"));
+
+        let bad_args = CliArgs::parse([
+            "--query".into(),
+            "SELECT FROM WHERE".into(),
+            "--validate".into(),
+        ])
+        .unwrap();
+        assert!(run_cli(bad_args).await.is_err());
     }
 }
