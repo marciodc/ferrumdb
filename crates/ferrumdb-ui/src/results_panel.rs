@@ -25,6 +25,7 @@ pub fn render_results_panel(
     result_filter: &Entity<InputState>,
     pending_changes: usize,
     max_rows: usize,
+    active_schema: Option<&str>,
     selected_structure: Option<&TableStructure>,
     structure_section: StructureSection,
     erd_nodes: &[ErdTableNode],
@@ -40,6 +41,7 @@ pub fn render_results_panel(
     let bg = theme.background;
     let sidebar_bg = theme.sidebar;
     let muted = theme.muted_foreground;
+    let accent_fg = theme.accent_foreground;
 
     let mode_tabs: Vec<_> = [
         ("Propriedades", BottomViewMode::Structure),
@@ -119,6 +121,59 @@ pub fn render_results_panel(
         None
     };
 
+    let where_prefix = match active_table {
+        Some(tbl) => match active_schema {
+            Some(s) if s != "main" => format!("SELECT * FROM {s}.{tbl} WHERE"),
+            _ => format!("SELECT * FROM {tbl} WHERE"),
+        },
+        None => "Pesquisar / Filtrar:".to_string(),
+    };
+
+    let search_bar = div()
+        .flex()
+        .items_center()
+        .gap_2()
+        .px_2()
+        .py_1()
+        .bg(sidebar_bg)
+        .border_b_1()
+        .border_color(border_color)
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .gap_1()
+                .text_xs()
+                .text_color(accent_fg)
+                .child(gpui_kit::component::Icon::new(IconName::Table).size_3p5())
+                .child(div().font_family("monospace").child(where_prefix)),
+        )
+        .child(div().flex_1().min_w(px(180.)).child(Input::new(result_filter)))
+        .child(
+            Button::new("apply-result-filter")
+                .icon(IconName::Play)
+                .tooltip("Executar filtro SQL / Pesquisa (Enter)")
+                .on_click(cx.listener(|this, _, window, cx| {
+                    this.apply_grid_filter(window, cx);
+                })),
+        )
+        .child(
+            Button::new("clear-result-filter")
+                .icon(IconName::X)
+                .tooltip("Limpar filtro")
+                .on_click(cx.listener(|this, _, window, cx| {
+                    this.clear_grid_filter(window, cx);
+                })),
+        )
+        .child(
+            Button::new("top-refresh-grid")
+                .icon(IconName::RefreshCw)
+                .tooltip("Atualizar dados")
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.refresh_grid_data(cx);
+                })),
+        );
+
     let data_toolbar = div()
         .flex()
         .items_center()
@@ -126,22 +181,13 @@ pub fn render_results_panel(
         .gap_2()
         .px_2()
         .py_1()
-        .border_b_1()
+        .border_t_1()
         .border_color(border_color)
         .child(
             div()
                 .flex()
                 .items_center()
                 .gap_2()
-                .child(div().w(px(220.)).child(Input::new(result_filter)))
-                .child(
-                    Button::new("clear-result-filter")
-                        .icon(IconName::X)
-                        .tooltip("Limpar filtro")
-                        .on_click(cx.listener(|this, _, window, cx| {
-                            this.set_result_filter(String::new(), window, cx);
-                        })),
-                )
                 .child(limit_selector)
                 .child(div().text_xs().text_color(muted).child(rows_badge)),
         )
@@ -281,7 +327,7 @@ pub fn render_results_panel(
             .flex_col()
             .flex_1()
             .overflow_hidden()
-            .child(data_toolbar)
+            .child(search_bar)
             .child(
                 div()
                     .id("results-grid-surface")
@@ -361,6 +407,7 @@ pub fn render_results_panel(
                         }
                     }),
             )
+            .child(data_toolbar)
             .when_some(value_inspector, |el, inspector| el.child(inspector))
             .into_any_element(),
         BottomViewMode::Structure => div()

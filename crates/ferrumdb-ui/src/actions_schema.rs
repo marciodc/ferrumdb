@@ -54,6 +54,7 @@ impl FerrumDbApp {
     ) {
         self.pending_grid_sql.clear();
         self.pending_new_row = None;
+        self.grid_sql_filter_active = false;
         self.load_table_structure(&table_name);
         self.bottom_view = BottomViewMode::Data;
         self.run_internal_grid_query(&query, Some(&table_name), cx);
@@ -69,10 +70,83 @@ impl FerrumDbApp {
             cx.notify();
             return;
         };
-        let query = self.qualified_select_sql(&tbl);
+        let filter_raw = self.result_filter.read(cx).value().trim().to_string();
+        let query = if self.grid_sql_filter_active && !filter_raw.is_empty() {
+            self.qualified_select_where_sql(&tbl, &filter_raw)
+        } else {
+            self.qualified_select_sql(&tbl)
+        };
         self.pending_grid_sql.clear();
         self.pending_new_row = None;
         self.run_internal_grid_query(&query, Some(&tbl), cx);
+    }
+
+    pub fn apply_grid_filter(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
+        let raw = self.result_filter.read(cx).value().trim().to_string();
+        if raw.is_empty() {
+            self.grid_sql_filter_active = false;
+            self.result_table.update(cx, |table, _cx| {
+                table.delegate_mut().set_filter("");
+            });
+            if self.selected_structure.is_some() {
+                self.refresh_grid_data(cx);
+            } else {
+                cx.notify();
+            }
+            return;
+        }
+
+        if let Some(tbl) = self
+            .selected_structure
+            .as_ref()
+            .map(|s| s.table_name.clone())
+            && looks_like_sql_where(&raw)
+        {
+            let sql = self.qualified_select_where_sql(&tbl, &raw);
+            self.grid_sql_filter_active = true;
+            self.pending_grid_sql.clear();
+            self.pending_new_row = None;
+            self.result_table.update(cx, |table, _cx| {
+                table.delegate_mut().set_filter("");
+            });
+            self.run_internal_grid_query(&sql, Some(&tbl), cx);
+            return;
+        }
+
+        self.grid_sql_filter_active = false;
+        self.result_table.update(cx, |table, _cx| {
+            table.delegate_mut().set_filter(&raw);
+        });
+        self.status_message = format!("Filtro aplicado na grade: '{raw}'.");
+        cx.notify();
+    }
+
+    pub fn clear_grid_filter(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.result_filter.update(cx, |input, cx| {
+            input.set_value(String::new(), window, cx);
+        });
+        self.result_table.update(cx, |table, _cx| {
+            table.delegate_mut().set_filter("");
+        });
+        let was_sql_filter = self.grid_sql_filter_active;
+        self.grid_sql_filter_active = false;
+        if was_sql_filter && self.selected_structure.is_some() {
+            self.refresh_grid_data(cx);
+        } else {
+            self.status_message = "Filtro da grade limpo.".to_string();
+            cx.notify();
+        }
+    }
+
+    fn qualified_select_where_sql(&self, table_name: &str, raw_where: &str) -> String {
+        let qualified = self.qualified_table_ident(table_name);
+        let trimmed = raw_where.trim();
+        let clause = if trimmed.len() >= 6 && trimmed[..6].eq_ignore_ascii_case("where ") {
+            trimmed[6..].trim()
+        } else {
+            trimmed
+        };
+        format!("SELECT * FROM {qualified} WHERE {clause} LIMIT {};", self.max_rows)
     }
 
     fn qualified_select_sql(&self, table_name: &str) -> String {
@@ -946,4 +1020,23 @@ fn db_value_to_sql_literal(val: &ferrumdb_core::DbValue) -> String {
         }
         ferrumdb_core::DbValue::Json(v) => format!("'{}'", v.to_string().replace('\'', "''")),
     }
+}
+
+pub fn looks_like_sql_where(raw: &str) -> bool {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return false;
+    }
+    let lower = trimmed.to_lowercase();
+    lower.starts_with("where ")
+        || lower.contains('=')
+        || lower.contains('<')
+        || lower.contains('>')
+        || lower.contains(" like ")
+        || lower.contains(" ilike ")
+        || lower.contains(" is ")
+        || lower.contains(" in ")
+        || lower.contains(" and ")
+        || lower.contains(" or ")
+        || lower.contains(" between ")
 }

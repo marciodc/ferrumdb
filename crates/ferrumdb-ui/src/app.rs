@@ -51,6 +51,7 @@ pub struct FerrumDbApp {
     pub(crate) completion_catalog: Arc<RwLock<CompletionCatalog>>,
     pub(crate) table_filter: Entity<InputState>,
     pub(crate) result_filter: Entity<InputState>,
+    pub(crate) grid_sql_filter_active: bool,
     pub(crate) cell_edit_input: Entity<InputState>,
     pub(crate) pending_grid_sql: Vec<String>,
     pub(crate) pending_new_row: Option<usize>,
@@ -157,8 +158,10 @@ impl FerrumDbApp {
         let connection_form = ConnectionFormState::new(window, cx);
         let table_filter =
             cx.new(|cx| InputState::new(window, cx).placeholder("Filtrar tabelas..."));
-        let result_filter =
-            cx.new(|cx| InputState::new(window, cx).placeholder("Filtrar resultados..."));
+        let result_filter = cx.new(|cx| {
+            InputState::new(window, cx)
+                .placeholder("Insira uma expressão SQL WHERE (ex: cnpj = '123') ou texto para filtrar...")
+        });
         let history_filter =
             cx.new(|cx| InputState::new(window, cx).placeholder("Filtrar histórico..."));
         let snippets_filter =
@@ -178,6 +181,7 @@ impl FerrumDbApp {
             completion_catalog,
             table_filter,
             result_filter,
+            grid_sql_filter_active: false,
             cell_edit_input,
             pending_grid_sql: Vec::new(),
             pending_new_row: None,
@@ -270,9 +274,13 @@ impl Render for FerrumDbApp {
         );
 
         let result_filter_text = self.result_filter.read(cx).value().to_string();
-        self.result_table.update(cx, |table, _cx| {
-            table.delegate_mut().set_filter(&result_filter_text);
-        });
+        if !self.grid_sql_filter_active
+            && !crate::actions_schema::looks_like_sql_where(&result_filter_text)
+        {
+            self.result_table.update(cx, |table, _cx| {
+                table.delegate_mut().set_filter(&result_filter_text);
+            });
+        }
         let other_connections: Vec<(ConnectionId, String)> = self
             .connections
             .iter()
@@ -285,6 +293,7 @@ impl Render for FerrumDbApp {
             &self.result_filter,
             self.pending_grid_sql.len() + usize::from(self.pending_new_row.is_some()),
             self.max_rows,
+            self.active_schema.as_deref(),
             self.selected_structure.as_ref(),
             self.structure_section,
             &self.erd_nodes,
@@ -387,6 +396,13 @@ impl Render for FerrumDbApp {
                         this.cancel_inline_cell_edit(cx);
                         return;
                     }
+                }
+                if !ctrl_or_cmd
+                    && event.keystroke.key == "enter"
+                    && this.result_filter.read(cx).focus_handle(cx).is_focused(window)
+                {
+                    this.apply_grid_filter(window, cx);
+                    return;
                 }
                 if !ctrl_or_cmd && event.keystroke.key == "f2" {
                     this.start_inline_cell_edit(window, cx);
