@@ -36,6 +36,7 @@ pub struct CliArgs {
     pub output_path: Option<String>,
     pub list_tables: bool,
     pub erd_mermaid: bool,
+    pub full_ddl: bool,
     pub validate_only: bool,
     pub limit: Option<usize>,
     pub format: OutputFormat,
@@ -65,6 +66,7 @@ impl CliArgs {
         let mut output_path = None;
         let mut list_tables = false;
         let mut erd_mermaid = false;
+        let mut full_ddl = false;
         let mut validate_only = false;
         let mut limit = None;
         let mut format = OutputFormat::Csv;
@@ -137,6 +139,9 @@ impl CliArgs {
                 "--erd" => {
                     erd_mermaid = true;
                 }
+                "--ddl" => {
+                    full_ddl = true;
+                }
                 "--validate" => {
                     validate_only = true;
                 }
@@ -168,6 +173,7 @@ impl CliArgs {
         if !list_tables
             && !list_connections
             && !erd_mermaid
+            && !full_ddl
             && schema_table.is_none()
             && diff_sqlite.is_none()
             && diff_conn.is_none()
@@ -198,6 +204,7 @@ impl CliArgs {
             output_path,
             list_tables,
             erd_mermaid,
+            full_ddl,
             validate_only,
             limit,
             format,
@@ -322,6 +329,28 @@ async fn run_cli_inner(args: CliArgs) -> Result<String, String> {
         return Ok(generate_erd_mermaid(&nodes));
     }
 
+    if args.full_ddl {
+        let tables = session.list_tables(None).await.map_err(|e| e.to_string())?;
+        let mut out = String::new();
+        for tbl in tables.into_iter().filter(|t| !t.is_view) {
+            let cols = session
+                .list_columns(None, &tbl.name)
+                .await
+                .map_err(|e| e.to_string())?;
+            let idxs = session
+                .list_indexes(None, &tbl.name)
+                .await
+                .map_err(|e| e.to_string())?;
+            let fks = session
+                .list_foreign_keys(None, &tbl.name)
+                .await
+                .map_err(|e| e.to_string())?;
+            out.push_str(&generate_table_ddl(&driver, None, &tbl.name, &cols, &idxs, &fks));
+            out.push_str("\n\n");
+        }
+        return Ok(out);
+    }
+
     if let Some(table_name) = args.schema_table.as_deref() {
         let cols = session
             .list_columns(None, table_name)
@@ -339,29 +368,13 @@ async fn run_cli_inner(args: CliArgs) -> Result<String, String> {
     }
 
     if let Some(target_sqlite) = args.diff_sqlite.as_deref() {
-        let left_snaps = snapshot_session(&*session).await?;
         let right_cfg = ConnectionConfig::sqlite_file("diff-target", target_sqlite);
-        let right_ds = registry.connect(right_cfg).await.map_err(|e| e.to_string())?;
-        let right_session = right_ds.open_session().await.map_err(|e| e.to_string())?;
-        let right_snaps = snapshot_session(&*right_session).await?;
-        let diffs = diff_schemas(&left_snaps, &right_snaps);
-        if args.format == OutputFormat::Sql {
-            return Ok(generate_diff_sql(&diffs, &right_snaps));
-        }
-        return Ok(format_diff_report(&diffs));
+        return run_schema_diff(&registry, &*session, right_cfg, args.format).await;
     }
 
     if let Some(target_conn_name) = args.diff_conn.as_deref() {
-        let left_snaps = snapshot_session(&*session).await?;
         let right_cfg = resolve_named_connection(&store_path, target_conn_name)?;
-        let right_ds = registry.connect(right_cfg).await.map_err(|e| e.to_string())?;
-        let right_session = right_ds.open_session().await.map_err(|e| e.to_string())?;
-        let right_snaps = snapshot_session(&*right_session).await?;
-        let diffs = diff_schemas(&left_snaps, &right_snaps);
-        if args.format == OutputFormat::Sql {
-            return Ok(generate_diff_sql(&diffs, &right_snaps));
-        }
-        return Ok(format_diff_report(&diffs));
+        return run_schema_diff(&registry, &*session, right_cfg, args.format).await;
     }
 
     let sql = if let Some(csv_path) = args.import_csv.as_deref() {
@@ -410,6 +423,23 @@ async fn run_cli_inner(args: CliArgs) -> Result<String, String> {
         },
         None => Ok(format!("{affected} linhas afetadas.")),
     }
+}
+
+async fn run_schema_diff(
+    registry: &DriverRegistry,
+    left_session: &dyn ferrumdb_core::Session,
+    right_cfg: ConnectionConfig,
+    format: OutputFormat,
+) -> Result<String, String> {
+    let left_snaps = snapshot_session(left_session).await?;
+    let right_ds = registry.connect(right_cfg).await.map_err(|e| e.to_string())?;
+    let right_session = right_ds.open_session().await.map_err(|e| e.to_string())?;
+    let right_snaps = snapshot_session(&*right_session).await?;
+    let diffs = diff_schemas(&left_snaps, &right_snaps);
+    if format == OutputFormat::Sql {
+        return Ok(generate_diff_sql(&diffs, &right_snaps));
+    }
+    Ok(format_diff_report(&diffs))
 }
 
 async fn snapshot_session(session: &dyn ferrumdb_core::Session) -> Result<Vec<TableSchemaSnapshot>, String> {
@@ -750,6 +780,15 @@ mod tests {
         assert!(out.starts_with("erDiagram\n"));
         assert!(out.contains("teams {"));
         assert!(out.contains("INTEGER id PK"));
+
+        let ddl_args = CliArgs::parse([
+            "--sqlite".into(),
+            db_path.to_string_lossy().into_owned(),
+            "--ddl".into(),
+        ])
+        .unwrap();
+        let ddl_out = run_cli(ddl_args).await.unwrap();
+        assert!(ddl_out.contains("CREATE TABLE \"teams\""));
 
         let _ = std::fs::remove_dir_all(&dir);
     }

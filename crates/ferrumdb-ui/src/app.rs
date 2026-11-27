@@ -290,6 +290,8 @@ impl Render for FerrumDbApp {
                     this.run_sql(window, cx);
                 } else if ctrl_or_cmd && event.keystroke.key == "t" {
                     this.new_tab(window, cx);
+                } else if ctrl_or_cmd && event.keystroke.key == "d" {
+                    this.duplicate_active_tab(window, cx);
                 } else if ctrl_or_cmd && event.keystroke.key == "s" {
                     this.save_sql_file(window, cx);
                 } else if ctrl_or_cmd && event.keystroke.key == "o" {

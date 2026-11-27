@@ -36,6 +36,18 @@ impl FerrumDbApp {
         cx.notify();
     }
 
+    pub fn duplicate_active_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let sql = self
+            .tabs
+            .get(self.active_tab)
+            .map(|t| t.editor.read(cx).value().to_string())
+            .unwrap_or_default();
+        self.new_tab(window, cx);
+        self.load_sql_into_active_tab(sql, window, cx);
+        self.status_message = "Aba duplicada.".to_string();
+        cx.notify();
+    }
+
     pub fn close_tab(&mut self, idx: usize, cx: &mut Context<Self>) {
         if self.tabs.len() <= 1 || idx >= self.tabs.len() {
             return;
