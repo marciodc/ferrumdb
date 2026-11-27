@@ -579,8 +579,8 @@ impl Render for FerrumDbApp {
                                 v_resizable("editor-results-split")
                                     .child(
                                         resizable_panel()
-                                            .size(px(240.))
-                                            .size_range(px(120.)..px(600.))
+                                            .size(px(280.))
+                                            .size_range(px(140.)..px(640.))
                                             .child(
                                                 div()
                                                     .flex()
@@ -590,8 +590,13 @@ impl Render for FerrumDbApp {
                                                     .child(
                                                         div()
                                                             .flex_1()
+                                                            .h_full()
+                                                            .overflow_hidden()
                                                             .p_2()
-                                                            .child(Editor::new(&active_editor)),
+                                                            .child(
+                                                                Editor::new(&active_editor)
+                                                                    .h(relative(1.)),
+                                                            ),
                                                     ),
                                             ),
                                     )

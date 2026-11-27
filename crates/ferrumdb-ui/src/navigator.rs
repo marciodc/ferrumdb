@@ -92,25 +92,21 @@ pub fn render_navigator(
                         ),
                 )
                 .when_some(cols, |parent, column_list| {
-                    parent.child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .pl_6()
-                            .children(column_list.into_iter().map(|col| {
-                                let pk_badge = if col.is_primary_key { " [PK]" } else { "" };
-                                div()
-                                    .flex()
-                                    .items_center()
-                                    .justify_between()
-                                    .pr_2()
-                                    .py_0p5()
-                                    .text_xs()
-                                    .text_color(muted)
-                                    .child(format!("{}{}", col.name, pk_badge))
-                                    .child(col.type_name)
-                            })),
-                    )
+                    parent.child(div().flex().flex_col().pl_6().children(
+                        column_list.into_iter().map(|col| {
+                            let pk_badge = if col.is_primary_key { " [PK]" } else { "" };
+                            div()
+                                .flex()
+                                .items_center()
+                                .justify_between()
+                                .pr_2()
+                                .py_0p5()
+                                .text_xs()
+                                .text_color(muted)
+                                .child(format!("{}{}", col.name, pk_badge))
+                                .child(col.type_name)
+                        }),
+                    ))
                 })
         })
         .collect();
