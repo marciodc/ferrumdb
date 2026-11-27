@@ -84,5 +84,14 @@ pub fn render_history_panel(
                         })),
                 ),
         )
-        .children(items)
+        .child(
+            div()
+                .id("history-scroll")
+                .flex_1()
+                .overflow_y_scroll()
+                .flex()
+                .flex_col()
+                .gap_0p5()
+                .children(items),
+        )
 }

@@ -12,12 +12,57 @@ impl FerrumDbApp {
 
     pub fn open_connection_form(&mut self, cx: &mut Context<Self>) {
         self.connection_form.visible = true;
+        self.connection_form.editing_id = None;
         self.connection_form.test_status = None;
+        cx.notify();
+    }
+
+    pub fn edit_connection(
+        &mut self,
+        id: ConnectionId,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(cfg) = self.connections.iter().find(|c| c.id == id).cloned() else {
+            return;
+        };
+        self.connection_form.editing_id = Some(id);
+        self.connection_form.driver = cfg.driver.clone();
+        self.connection_form.test_status = None;
+
+        self.connection_form.name_input.update(cx, |i, cx| {
+            i.set_value(cfg.name.clone(), window, cx);
+        });
+        self.connection_form.path_input.update(cx, |i, cx| {
+            i.set_value(cfg.file_path.unwrap_or_default(), window, cx);
+        });
+        self.connection_form.host_input.update(cx, |i, cx| {
+            i.set_value(cfg.host.unwrap_or_default(), window, cx);
+        });
+        self.connection_form.port_input.update(cx, |i, cx| {
+            i.set_value(
+                cfg.port.map(|p| p.to_string()).unwrap_or_default(),
+                window,
+                cx,
+            );
+        });
+        self.connection_form.database_input.update(cx, |i, cx| {
+            i.set_value(cfg.database.unwrap_or_default(), window, cx);
+        });
+        self.connection_form.user_input.update(cx, |i, cx| {
+            i.set_value(cfg.username.unwrap_or_default(), window, cx);
+        });
+        self.connection_form.password_input.update(cx, |i, cx| {
+            i.set_value(cfg.password.unwrap_or_default(), window, cx);
+        });
+
+        self.connection_form.visible = true;
         cx.notify();
     }
 
     pub fn close_connection_form(&mut self, cx: &mut Context<Self>) {
         self.connection_form.visible = false;
+        self.connection_form.editing_id = None;
         self.connection_form.test_status = None;
         cx.notify();
     }
@@ -69,14 +114,25 @@ impl FerrumDbApp {
     }
 
     pub fn create_connection_from_form(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(cfg) = self.build_config_from_form(true, cx) else {
+        let Some(mut cfg) = self.build_config_from_form(true, cx) else {
             return;
         };
 
-        let id = cfg.id;
-        self.connections.push(cfg);
+        let id = if let Some(edit_id) = self.connection_form.editing_id {
+            cfg.id = edit_id;
+            if let Some(slot) = self.connections.iter_mut().find(|c| c.id == edit_id) {
+                *slot = cfg;
+            }
+            edit_id
+        } else {
+            let new_id = cfg.id;
+            self.connections.push(cfg);
+            new_id
+        };
+
         self.persist_connections();
         self.connection_form.visible = false;
+        self.connection_form.editing_id = None;
         self.connection_form.test_status = None;
         self.switch_connection(id, window, cx);
     }

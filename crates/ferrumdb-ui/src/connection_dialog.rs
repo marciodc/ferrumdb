@@ -1,5 +1,5 @@
 use crate::app::FerrumDbApp;
-use ferrumdb_core::DriverKind;
+use ferrumdb_core::{ConnectionId, DriverKind};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::component::StyledExt as _;
@@ -11,6 +11,7 @@ use gpui_kit::*;
 /// State for the "New Connection" modal dialog supporting SQLite and PostgreSQL.
 pub struct ConnectionFormState {
     pub visible: bool,
+    pub editing_id: Option<ConnectionId>,
     pub driver: DriverKind,
     pub name_input: Entity<InputState>,
     pub path_input: Entity<InputState>,
@@ -27,6 +28,7 @@ impl ConnectionFormState {
     pub fn new(window: &mut Window, cx: &mut Context<FerrumDbApp>) -> Self {
         Self {
             visible: false,
+            editing_id: None,
             driver: DriverKind::Sqlite,
             name_input: cx
                 .new(|cx| InputState::new(window, cx).placeholder("Nome da conexão")),
@@ -98,7 +100,13 @@ pub fn render_connection_modal(
                         .pb_2()
                         .border_b_1()
                         .border_color(border_color)
-                        .child(div().text_base().font_semibold().child("Nova Conexão"))
+                        .child(div().text_base().font_semibold().child(
+                            if form.editing_id.is_some() {
+                                "Editar Conexão"
+                            } else {
+                                "Nova Conexão"
+                            },
+                        ))
                         .child(
                             div()
                                 .id("close-connection-modal")
@@ -208,7 +216,11 @@ pub fn render_connection_modal(
                                 )
                                 .child(
                                     Button::new("create-connection")
-                                        .label("Conectar")
+                                        .label(if form.editing_id.is_some() {
+                                            "Salvar"
+                                        } else {
+                                            "Conectar"
+                                        })
                                         .on_click(cx.listener(|this, _, window, cx| {
                                             this.create_connection_from_form(window, cx);
                                         })),

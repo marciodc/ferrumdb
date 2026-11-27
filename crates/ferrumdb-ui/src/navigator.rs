@@ -221,6 +221,19 @@ pub fn render_navigator(
                         .when(!is_demo, |el| {
                             el.child(
                                 div()
+                                    .id(("edit-conn", idx))
+                                    .text_xs()
+                                    .text_color(muted)
+                                    .px_1()
+                                    .rounded_sm()
+                                    .on_click(cx.listener(move |this, _, window, cx| {
+                                        cx.stop_propagation();
+                                        this.edit_connection(conn_id, window, cx);
+                                    }))
+                                    .child(Icon::new(IconName::Pencil)),
+                            )
+                            .child(
+                                div()
                                     .id(("del-conn", idx))
                                     .text_xs()
                                     .text_color(muted)
