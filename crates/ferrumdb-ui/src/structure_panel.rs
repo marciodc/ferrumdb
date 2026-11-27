@@ -2,9 +2,20 @@ use crate::app::FerrumDbApp;
 use ferrumdb_core::{ColumnInfo, ForeignKeyInfo, IndexInfo};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::ActiveTheme as _;
+use gpui_kit::component::Icon;
 use gpui_kit::component::StyledExt as _;
 use gpui_kit::component::button::Button;
+use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
+
+/// Section selected in the DBeaver-style Properties (`Propriedades`) left menu.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StructureSection {
+    Columns,
+    ForeignKeys,
+    Indexes,
+    Ddl,
+}
 
 /// Full metadata snapshot for the selected table's Structure tab.
 #[derive(Debug, Clone)]
@@ -16,15 +27,18 @@ pub struct TableStructure {
     pub ddl: String,
 }
 
-/// Renders the Table Structure inspector (Columns, Indexes, Foreign Keys).
+/// Renders the DBeaver-style Properties (`Propriedades`) inspector with a left
+/// section list (`Colunas`, `Chaves estrangeiras`, `Índices`, `DDL`).
 pub fn render_structure_panel(
     structure: Option<&TableStructure>,
+    active_section: StructureSection,
     cx: &mut Context<FerrumDbApp>,
 ) -> impl IntoElement + use<> {
     let theme = cx.theme();
     let border_color = theme.border;
     let muted = theme.muted_foreground;
-    let bg_card = theme.sidebar;
+    let bg_sidebar = theme.sidebar;
+    let active_bg = theme.accent;
 
     let Some(info) = structure else {
         return div()
@@ -38,149 +52,171 @@ pub fn render_structure_panel(
             .into_any_element();
     };
 
-    let column_rows: Vec<_> = info
-        .columns
-        .iter()
-        .map(|col| {
-            let pk = if col.is_primary_key { "PK" } else { "" };
-            let nullable = if col.nullable { "NULL" } else { "NOT NULL" };
-            let default_str = col.default_value.as_deref().unwrap_or("-");
+    let nav_items: Vec<_> = [
+        ("Colunas", IconName::Columns3, StructureSection::Columns),
+        (
+            "Chaves estrangeiras",
+            IconName::KeyRound,
+            StructureSection::ForeignKeys,
+        ),
+        ("Índices", IconName::ListFilter, StructureSection::Indexes),
+        ("DDL", IconName::Code, StructureSection::Ddl),
+    ]
+    .into_iter()
+    .enumerate()
+    .map(|(idx, (label, icon, sec))| {
+        let selected = active_section == sec;
+        div()
+            .id(("prop-sec", idx))
+            .flex()
+            .items_center()
+            .gap_2()
+            .px_2p5()
+            .py_1p5()
+            .text_xs()
+            .cursor_pointer()
+            .bg(if selected { active_bg } else { bg_sidebar })
+            .when(selected, |el| el.font_semibold())
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.set_structure_section(sec, cx);
+            }))
+            .child(Icon::new(icon).text_color(muted))
+            .child(label)
+    })
+    .collect();
 
-            div()
+    let (item_count, content) = match active_section {
+        StructureSection::Columns => {
+            let header = div()
                 .flex()
                 .items_center()
                 .gap_3()
                 .px_2()
                 .py_1()
+                .bg(bg_sidebar)
                 .border_b_1()
                 .border_color(border_color)
                 .text_xs()
-                .child(div().w_8().text_color(muted).child(col.ordinal_position.to_string()))
-                .child(div().w_40().font_semibold().child(col.name.clone()))
-                .child(div().w_32().child(col.type_name.clone()))
-                .child(div().w_20().text_color(muted).child(nullable))
-                .child(div().w_12().font_semibold().child(pk))
-                .child(div().flex_1().text_color(muted).child(default_str.to_string()))
-        })
-        .collect();
-
-    let index_rows: Vec<_> = info
-        .indexes
-        .iter()
-        .map(|idx| {
-            let kind = if idx.unique { "UNIQUE" } else { "INDEX" };
-            div()
-                .flex()
-                .items_center()
-                .gap_3()
-                .px_2()
-                .py_1()
-                .border_b_1()
-                .border_color(border_color)
-                .text_xs()
-                .child(div().w_48().font_semibold().child(idx.name.clone()))
-                .child(div().w_20().text_color(muted).child(kind))
-                .child(div().flex_1().child(idx.columns.join(", ")))
-        })
-        .collect();
-
-    let fk_rows: Vec<_> = info
-        .foreign_keys
-        .iter()
-        .map(|fk| {
-            let mapping = format!(
-                "({}) → {} ({})",
-                fk.columns.join(", "),
-                fk.referenced_table,
-                fk.referenced_columns.join(", ")
-            );
-            div()
-                .flex()
-                .items_center()
-                .gap_3()
-                .px_2()
-                .py_1()
-                .border_b_1()
-                .border_color(border_color)
-                .text_xs()
-                .child(div().w_48().font_semibold().child(fk.name.clone()))
-                .child(div().flex_1().child(mapping))
-        })
-        .collect();
-
-    div()
-        .id("structure-scroll")
-        .size_full()
-        .overflow_y_scroll()
-        .flex()
-        .flex_col()
-        .gap_4()
-        .p_3()
-        .child(
-            div()
-                .text_sm()
                 .font_semibold()
-                .child(format!("Estrutura: {}", info.table_name)),
-        )
-        .child(
-            div()
-                .rounded_md()
-                .border_1()
-                .border_color(border_color)
-                .child(
+                .text_color(muted)
+                .child(div().w_48().child("Nome da coluna"))
+                .child(div().w_8().child("#"))
+                .child(div().w_32().child("Tipo de dados"))
+                .child(div().w_20().child("Não nulo"))
+                .child(div().w_12().child("PK"))
+                .child(div().flex_1().child("Padrão"));
+
+            let rows: Vec<_> = info
+                .columns
+                .iter()
+                .map(|col| {
+                    let not_null = if col.nullable { "[ ]" } else { "[v]" };
+                    let pk = if col.is_primary_key { "PK" } else { "" };
+                    let default_str = col.default_value.as_deref().unwrap_or("");
                     div()
+                        .flex()
+                        .items_center()
+                        .gap_3()
                         .px_2()
                         .py_1()
-                        .bg(bg_card)
                         .border_b_1()
                         .border_color(border_color)
                         .text_xs()
-                        .font_semibold()
-                        .child(format!("Colunas ({})", info.columns.len())),
-                )
-                .children(column_rows),
-        )
-        .child(
-            div()
-                .rounded_md()
-                .border_1()
-                .border_color(border_color)
-                .child(
+                        .child(div().w_48().font_semibold().truncate().child(col.name.clone()))
+                        .child(div().w_8().text_color(muted).child(col.ordinal_position.to_string()))
+                        .child(div().w_32().truncate().child(col.type_name.clone()))
+                        .child(div().w_20().text_color(muted).child(not_null))
+                        .child(div().w_12().font_semibold().child(pk))
+                        .child(div().flex_1().text_color(muted).truncate().child(default_str.to_string()))
+                })
+                .collect();
+
+            let body = div()
+                .id("prop-cols-scroll")
+                .flex_1()
+                .overflow_y_scroll()
+                .flex()
+                .flex_col()
+                .child(header)
+                .children(rows)
+                .into_any_element();
+            (info.columns.len(), body)
+        }
+        StructureSection::ForeignKeys => {
+            let rows: Vec<_> = info
+                .foreign_keys
+                .iter()
+                .map(|fk| {
+                    let mapping = format!(
+                        "{} → {}.({})",
+                        fk.columns.join(", "),
+                        fk.referenced_table,
+                        fk.referenced_columns.join(", ")
+                    );
                     div()
+                        .flex()
+                        .items_center()
+                        .gap_3()
                         .px_2()
                         .py_1()
-                        .bg(bg_card)
                         .border_b_1()
                         .border_color(border_color)
                         .text_xs()
-                        .font_semibold()
-                        .child(format!("Índices ({})", info.indexes.len())),
-                )
-                .children(index_rows),
-        )
-        .child(
-            div()
-                .rounded_md()
-                .border_1()
-                .border_color(border_color)
-                .child(
+                        .child(div().w_48().font_semibold().truncate().child(fk.name.clone()))
+                        .child(div().flex_1().truncate().child(mapping))
+                })
+                .collect();
+            let body = div()
+                .id("prop-fks-scroll")
+                .flex_1()
+                .overflow_y_scroll()
+                .flex()
+                .flex_col()
+                .children(rows)
+                .into_any_element();
+            (info.foreign_keys.len(), body)
+        }
+        StructureSection::Indexes => {
+            let rows: Vec<_> = info
+                .indexes
+                .iter()
+                .map(|idx| {
+                    let kind = if idx.unique { "UNIQUE" } else { "INDEX" };
                     div()
+                        .flex()
+                        .items_center()
+                        .gap_3()
                         .px_2()
                         .py_1()
-                        .bg(bg_card)
                         .border_b_1()
                         .border_color(border_color)
                         .text_xs()
-                        .font_semibold()
-                        .child(format!("Chaves Estrangeiras ({})", info.foreign_keys.len())),
-                )
-                .children(fk_rows),
-        )
-        .child(
-            div()
-                .rounded_md()
-                .border_1()
-                .border_color(border_color)
+                        .child(div().w_48().font_semibold().truncate().child(idx.name.clone()))
+                        .child(div().w_20().text_color(muted).child(kind))
+                        .child(div().flex_1().truncate().child(idx.columns.join(", ")))
+                })
+                .collect();
+            let body = div()
+                .id("prop-idxs-scroll")
+                .flex_1()
+                .overflow_y_scroll()
+                .flex()
+                .flex_col()
+                .children(rows)
+                .into_any_element();
+            (info.indexes.len(), body)
+        }
+        StructureSection::Ddl => {
+            let ddl_copy = info.ddl.clone();
+            let tbl_sel = info.table_name.clone();
+            let cols_sel = info.columns.clone();
+            let tbl_ins = info.table_name.clone();
+            let cols_ins = info.columns.clone();
+            let body = div()
+                .flex_1()
+                .flex()
+                .flex_col()
+                .overflow_hidden()
                 .child(
                     div()
                         .flex()
@@ -188,16 +224,11 @@ pub fn render_structure_panel(
                         .justify_between()
                         .px_2()
                         .py_1()
-                        .bg(bg_card)
+                        .bg(bg_sidebar)
                         .border_b_1()
                         .border_color(border_color)
-                        .child(div().text_xs().font_semibold().child("DDL"))
-                        .child({
-                            let ddl_copy = info.ddl.clone();
-                            let tbl_sel = info.table_name.clone();
-                            let cols_sel = info.columns.clone();
-                            let tbl_ins = info.table_name.clone();
-                            let cols_ins = info.columns.clone();
+                        .child(div().text_xs().font_semibold().child(format!("DDL: {}", info.table_name)))
+                        .child(
                             div()
                                 .flex()
                                 .items_center()
@@ -209,10 +240,7 @@ pub fn render_structure_panel(
                                         .tooltip("Abrir template SELECT em nova aba")
                                         .on_click(cx.listener(move |this, _, window, cx| {
                                             this.open_select_template_for_table(
-                                                &tbl_sel,
-                                                &cols_sel,
-                                                window,
-                                                cx,
+                                                &tbl_sel, &cols_sel, window, cx,
                                             );
                                         })),
                                 )
@@ -223,10 +251,7 @@ pub fn render_structure_panel(
                                         .tooltip("Abrir template INSERT em nova aba")
                                         .on_click(cx.listener(move |this, _, window, cx| {
                                             this.open_insert_template_for_table(
-                                                &tbl_ins,
-                                                &cols_ins,
-                                                window,
-                                                cx,
+                                                &tbl_ins, &cols_ins, window, cx,
                                             );
                                         })),
                                 )
@@ -241,10 +266,70 @@ pub fn render_structure_panel(
                                                 cx,
                                             );
                                         })),
-                                )
-                        }),
+                                ),
+                        ),
                 )
-                .child(div().p_2().text_xs().child(info.ddl.clone())),
+                .child(
+                    div()
+                        .id("prop-ddl-scroll")
+                        .flex_1()
+                        .overflow_y_scroll()
+                        .p_3()
+                        .text_xs()
+                        .child(info.ddl.clone()),
+                )
+                .into_any_element();
+            (1, body)
+        }
+    };
+
+    div()
+        .flex()
+        .flex_col()
+        .size_full()
+        .overflow_hidden()
+        .child(
+            div()
+                .flex_1()
+                .flex()
+                .overflow_hidden()
+                .child(
+                    div()
+                        .w(px(164.))
+                        .h_full()
+                        .border_r_1()
+                        .border_color(border_color)
+                        .bg(bg_sidebar)
+                        .flex()
+                        .flex_col()
+                        .children(nav_items),
+                )
+                .child(content),
+        )
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .gap_3()
+                .px_2()
+                .py_1()
+                .border_t_1()
+                .border_color(border_color)
+                .bg(bg_sidebar)
+                .child(
+                    Button::new("refresh-properties")
+                        .icon(IconName::RefreshCw)
+                        .label("Atualizar")
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.refresh_active_table_structure(cx);
+                        })),
+                )
+                .child(
+                    div()
+                        .text_xs()
+                        .text_color(muted)
+                        .child(format!("{item_count} itens • {}", info.table_name)),
+                ),
         )
         .into_any_element()
 }

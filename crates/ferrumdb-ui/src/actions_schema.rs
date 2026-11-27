@@ -1,7 +1,7 @@
 use crate::app::{BottomViewMode, FerrumDbApp};
 use crate::dashboard_panel::DashboardMetrics;
 use crate::erd_panel::ErdTableNode;
-use crate::structure_panel::TableStructure;
+use crate::structure_panel::{StructureSection, TableStructure};
 use ferrumdb_core::{
     ColumnDiff, ColumnInfo, ConnectionId, DriverKind, TableDiff, TableSchemaSnapshot, diff_schemas,
     generate_diff_sql,
@@ -47,15 +47,35 @@ impl FerrumDbApp {
 
     pub fn open_table_preview(
         &mut self,
+        table_name: String,
         query: String,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if let Some(table_name) = query.split('"').nth(1).map(ToString::to_string) {
-            self.load_table_structure(&table_name);
-        }
+        self.load_table_structure(&table_name);
         self.load_sql_into_active_tab(query, window, cx);
         self.run_sql(window, cx);
+    }
+
+    pub fn set_structure_section(
+        &mut self,
+        section: StructureSection,
+        cx: &mut Context<Self>,
+    ) {
+        self.structure_section = section;
+        cx.notify();
+    }
+
+    pub fn refresh_active_table_structure(&mut self, cx: &mut Context<Self>) {
+        if let Some(tbl) = self
+            .selected_structure
+            .as_ref()
+            .map(|s| s.table_name.clone())
+        {
+            self.load_table_structure(&tbl);
+            self.status_message = format!("Propriedades de '{tbl}' atualizadas.");
+            cx.notify();
+        }
     }
 
     pub fn set_bottom_view(&mut self, mode: BottomViewMode, cx: &mut Context<Self>) {
@@ -79,7 +99,15 @@ impl FerrumDbApp {
 
     pub fn count_table_rows(&mut self, table_name: &str, cx: &mut Context<Self>) {
         let escaped = table_name.replace('"', "\"\"");
-        let sql = format!("SELECT COUNT(*) AS total FROM \"{escaped}\"");
+        let sql = match self.active_schema.as_deref() {
+            Some(s) if s != "main" => {
+                format!(
+                    "SELECT COUNT(*) AS total FROM \"{}\".\"{escaped}\"",
+                    s.replace('"', "\"\"")
+                )
+            }
+            _ => format!("SELECT COUNT(*) AS total FROM \"{escaped}\""),
+        };
         match self.rt.block_on(self.session.query(&sql, Some(1))) {
             Ok(rs) => {
                 let count = rs

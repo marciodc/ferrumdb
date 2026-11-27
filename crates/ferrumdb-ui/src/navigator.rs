@@ -49,6 +49,7 @@ pub fn render_navigator(
             };
             let count_name = table_name.clone();
             let menu_table = table_name.clone();
+            let preview_table = table_name.clone();
             let menu_query = query_for_table.clone();
             let menu_app = app_entity.clone();
             let cols = expanded_columns.get(&table_name).cloned();
@@ -88,7 +89,12 @@ pub fn render_navigator(
                                 .text_xs()
                                 .cursor_pointer()
                                 .on_click(cx.listener(move |this, _, window, cx| {
-                                    this.open_table_preview(query_for_table.clone(), window, cx);
+                                    this.open_table_preview(
+                                        preview_table.clone(),
+                                        query_for_table.clone(),
+                                        window,
+                                        cx,
+                                    );
                                 }))
                                 .child(
                                     Icon::new(if tbl.is_view {
@@ -119,7 +125,12 @@ pub fn render_navigator(
                                     .icon(IconName::Table)
                                     .on_click(move |_, window, cx| {
                                         e1.update(cx, |app, cx| {
-                                            app.open_table_preview(q.clone(), window, cx);
+                                            app.open_table_preview(
+                                                tbl_view.clone(),
+                                                q.clone(),
+                                                window,
+                                                cx,
+                                            );
                                         });
                                     }),
                             )

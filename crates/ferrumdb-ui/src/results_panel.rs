@@ -3,7 +3,7 @@ use crate::compare_panel::render_compare_panel;
 use crate::dashboard_panel::{DashboardMetrics, render_dashboard_panel};
 use crate::erd_panel::{ErdTableNode, render_erd_panel};
 use crate::result_table::QueryResultDelegate;
-use crate::structure_panel::{TableStructure, render_structure_panel};
+use crate::structure_panel::{StructureSection, TableStructure, render_structure_panel};
 use crate::value_inspector::render_value_inspector;
 use ferrumdb_core::{ConnectionId, TableDiff};
 use gpui_kit::assets::IconName;
@@ -24,6 +24,7 @@ pub fn render_results_panel(
     result_filter: &Entity<InputState>,
     max_rows: usize,
     selected_structure: Option<&TableStructure>,
+    structure_section: StructureSection,
     erd_nodes: &[ErdTableNode],
     dashboard_metrics: Option<&DashboardMetrics>,
     compare_baseline_label: Option<&str>,
@@ -111,7 +112,7 @@ pub fn render_results_panel(
     };
 
     let structure_view = if bottom_view == BottomViewMode::Structure {
-        Some(render_structure_panel(selected_structure, cx))
+        Some(render_structure_panel(selected_structure, structure_section, cx))
     } else {
         None
     };

@@ -8,7 +8,7 @@ use crate::result_table::QueryResultDelegate;
 use crate::results_panel::render_results_panel;
 use crate::snippets_panel::render_snippets_panel;
 use crate::sql_completion::{CompletionCatalog, SqlCompletionProvider};
-use crate::structure_panel::TableStructure;
+use crate::structure_panel::{StructureSection, TableStructure};
 use crate::tabs::QueryTab;
 use crate::toolbar::render_toolbar;
 use ferrumdb_core::{
@@ -59,6 +59,7 @@ pub struct FerrumDbApp {
     pub(crate) max_rows: usize,
     pub(crate) bottom_view: BottomViewMode,
     pub(crate) selected_structure: Option<TableStructure>,
+    pub(crate) structure_section: StructureSection,
     pub(crate) erd_nodes: Vec<ErdTableNode>,
     pub(crate) dashboard_metrics: Option<DashboardMetrics>,
     pub(crate) compare_baseline: Option<(String, Vec<TableSchemaSnapshot>)>,
@@ -175,6 +176,7 @@ impl FerrumDbApp {
             max_rows: 1000,
             bottom_view: BottomViewMode::Data,
             selected_structure: None,
+            structure_section: StructureSection::Columns,
             erd_nodes: Vec::new(),
             dashboard_metrics: None,
             compare_baseline: None,
@@ -270,6 +272,7 @@ impl Render for FerrumDbApp {
             &self.result_filter,
             self.max_rows,
             self.selected_structure.as_ref(),
+            self.structure_section,
             &self.erd_nodes,
             self.dashboard_metrics.as_ref(),
             self.compare_baseline.as_ref().map(|(label, _)| label.as_str()),
