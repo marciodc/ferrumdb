@@ -175,6 +175,14 @@ pub fn render_results_panel(
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.export_current_sql(cx);
                         })),
+                )
+                .child(
+                    Button::new("export-markdown")
+                        .icon(IconName::FileText)
+                        .tooltip("Copiar como tabela Markdown")
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.export_current_markdown(cx);
+                        })),
                 ),
         );
 
@@ -187,11 +195,10 @@ pub fn render_results_panel(
             .overflow_hidden()
             .child(data_toolbar)
             .child(
-                div().flex_1().p_1().child(
-                    DataTable::new(&table_entity)
-                        .stripe(true)
-                        .bordered(true),
-                ),
+                div()
+                    .flex_1()
+                    .p_1()
+                    .child(DataTable::new(&table_entity).stripe(true).bordered(true)),
             )
             .when_some(value_inspector, |el, inspector| el.child(inspector))
             .into_any_element(),

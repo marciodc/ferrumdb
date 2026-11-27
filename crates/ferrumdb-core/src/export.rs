@@ -93,6 +93,49 @@ pub fn export_sql_inserts(table_name: &str, result: &ResultSet) -> String {
     out
 }
 
+/// Exports a `ResultSet` as a GitHub-Flavored Markdown table.
+pub fn export_markdown(result: &ResultSet) -> String {
+    if result.columns.is_empty() {
+        return String::new();
+    }
+
+    let escape_cell = |text: &str| text.replace('|', "\\|").replace('\n', " ");
+
+    let mut out = String::new();
+    out.push('|');
+    for col in &result.columns {
+        out.push(' ');
+        out.push_str(&escape_cell(&col.name));
+        out.push_str(" |");
+    }
+    out.push('\n');
+
+    out.push('|');
+    for _ in &result.columns {
+        out.push_str(" --- |");
+    }
+    out.push('\n');
+
+    for row in &result.rows {
+        out.push('|');
+        for idx in 0..result.columns.len() {
+            let cell = row
+                .get(idx)
+                .map(|v| match v {
+                    DbValue::Null => "NULL".to_string(),
+                    other => other.display_string(),
+                })
+                .unwrap_or_else(|| "NULL".to_string());
+            out.push(' ');
+            out.push_str(&escape_cell(&cell));
+            out.push_str(" |");
+        }
+        out.push('\n');
+    }
+
+    out
+}
+
 fn format_sql_literal(val: &DbValue) -> String {
     match val {
         DbValue::Null => "NULL".to_string(),
@@ -174,6 +217,15 @@ mod tests {
             sql,
             "INSERT INTO \"users\" (\"id\", \"note\") VALUES (1, 'hello, \"world\"');\n\
              INSERT INTO \"users\" (\"id\", \"note\") VALUES (2, NULL);\n"
+        );
+    }
+
+    #[test]
+    fn exports_markdown_table() {
+        let md = export_markdown(&sample_result());
+        assert_eq!(
+            md,
+            "| id | note |\n| --- | --- |\n| 1 | hello, \"world\" |\n| 2 | NULL |\n"
         );
     }
 }

@@ -3,7 +3,7 @@ use crate::sql_completion::SqlCompletionProvider;
 use crate::tabs::QueryTab;
 use ferrumdb_core::{
     DriverKind, QueryHistoryEntry, ResultSet, SavedTab, WorkspaceSnapshot, csv_to_sql_script,
-    export_csv, export_json, export_sql_inserts,
+    export_csv, export_json, export_markdown, export_sql_inserts,
 };
 use ferrumdb_sql::{StatementKind, format_sql, parse_script};
 use gpui_kit::component::input::EditorState;
@@ -393,6 +393,59 @@ impl FerrumDbApp {
                 cx,
             );
         }
+    }
+
+    pub fn export_current_markdown(&mut self, cx: &mut Context<Self>) {
+        let result = self.result_table.read(cx).delegate().result().clone();
+        let md_text = export_markdown(&result);
+        if md_text.is_empty() {
+            self.status_message = "Nenhum dado para exportar como Markdown.".to_string();
+            cx.notify();
+        } else {
+            self.copy_text_to_clipboard(
+                md_text,
+                "Tabela Markdown copiada para a área de transferência",
+                cx,
+            );
+        }
+    }
+
+    pub fn import_csv_file(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let rx = cx.prompt_for_paths(PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: false,
+            prompt: Some("Importar arquivo CSV".into()),
+        });
+        cx.spawn_in(window, async move |this, cx| {
+            if let Ok(Ok(Some(paths))) = rx.await
+                && let Some(path) = paths.into_iter().next()
+                && let Ok(csv_text) = std::fs::read_to_string(&path)
+            {
+                let table_name = path
+                    .file_stem()
+                    .and_then(|s| s.to_str())
+                    .unwrap_or("imported_csv")
+                    .to_string();
+                let _ = this.update_in(cx, |app, window, cx| {
+                    match csv_to_sql_script(&table_name, &csv_text) {
+                        Ok(sql) => {
+                            app.new_tab(window, cx);
+                            app.load_sql_into_active_tab(sql, window, cx);
+                            app.status_message = format!(
+                                "Script SQL gerado de '{}'. Revise e execute.",
+                                path.display()
+                            );
+                        }
+                        Err(err) => {
+                            app.status_message = format!("Falha ao importar CSV: {err}");
+                        }
+                    }
+                    cx.notify();
+                });
+            }
+        })
+        .detach();
     }
 
     pub fn import_csv_from_clipboard(&mut self, window: &mut Window, cx: &mut Context<Self>) {

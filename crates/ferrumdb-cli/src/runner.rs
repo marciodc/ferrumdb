@@ -1,14 +1,16 @@
 use ferrumdb_core::{
-    ConnectionConfig, DriverKind, DriverRegistry, export_csv, export_json, export_sql_inserts,
+    ConnectionConfig, DriverKind, DriverRegistry, export_csv, export_json, export_markdown,
+    export_sql_inserts,
 };
 use ferrumdb_drivers::register_builtin_drivers;
-use ferrumdb_sql::{StatementKind, parse_script};
+use ferrumdb_sql::{StatementKind, generate_table_ddl, parse_script};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OutputFormat {
     Csv,
     Json,
     Sql,
+    Markdown,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -21,6 +23,8 @@ pub struct CliArgs {
     pub user: Option<String>,
     pub password: Option<String>,
     pub query: Option<String>,
+    pub file: Option<String>,
+    pub schema_table: Option<String>,
     pub list_tables: bool,
     pub format: OutputFormat,
 }
@@ -38,6 +42,8 @@ impl CliArgs {
         let mut user = None;
         let mut password = None;
         let mut query = None;
+        let mut file = None;
+        let mut schema_table = None;
         let mut list_tables = false;
         let mut format = OutputFormat::Csv;
 
@@ -73,6 +79,12 @@ impl CliArgs {
                 "--query" | "-q" => {
                     query = Some(args.next().ok_or("Faltou SQL após --query")?);
                 }
+                "--file" | "-F" => {
+                    file = Some(args.next().ok_or("Faltou caminho após --file")?);
+                }
+                "--schema" => {
+                    schema_table = Some(args.next().ok_or("Faltou nome da tabela após --schema")?);
+                }
                 "--tables" => {
                     list_tables = true;
                 }
@@ -82,12 +94,13 @@ impl CliArgs {
                         "csv" => OutputFormat::Csv,
                         "json" => OutputFormat::Json,
                         "sql" => OutputFormat::Sql,
+                        "md" | "markdown" => OutputFormat::Markdown,
                         other => return Err(format!("Formato desconhecido: {other}")),
                     };
                 }
                 "--help" | "-h" => {
                     return Err(
-                        "Uso: ferrumdb-cli [--sqlite <arquivo> | --postgres | --mysql] [--host <h>] [--port <p>] [--db <d>] [--user <u>] [--password <pw>] [--tables] [--query <SQL>] [--format csv|json|sql]"
+                        "Uso: ferrumdb-cli [--sqlite <arquivo> | --postgres | --mysql] [--host <h>] [--port <p>] [--db <d>] [--user <u>] [--password <pw>] [--tables] [--schema <tabela>] [--file <arquivo.sql>] [--query <SQL>] [--format csv|json|sql|md]"
                             .to_string(),
                     );
                 }
@@ -95,8 +108,8 @@ impl CliArgs {
             }
         }
 
-        if !list_tables && query.is_none() {
-            return Err("Informe --tables ou --query <SQL>.".to_string());
+        if !list_tables && schema_table.is_none() && file.is_none() && query.is_none() {
+            return Err("Informe --tables, --schema <tabela>, --file <arquivo.sql> ou --query <SQL>.".to_string());
         }
 
         Ok(Self {
@@ -108,6 +121,8 @@ impl CliArgs {
             user,
             password,
             query,
+            file,
+            schema_table,
             list_tables,
             format,
         })
@@ -169,7 +184,28 @@ pub async fn run_cli(args: CliArgs) -> Result<String, String> {
         return Ok(names.join("\n"));
     }
 
-    let sql = args.query.unwrap_or_default();
+    if let Some(table_name) = args.schema_table.as_deref() {
+        let cols = session
+            .list_columns(None, table_name)
+            .await
+            .map_err(|e| e.to_string())?;
+        let idxs = session
+            .list_indexes(None, table_name)
+            .await
+            .map_err(|e| e.to_string())?;
+        let fks = session
+            .list_foreign_keys(None, table_name)
+            .await
+            .map_err(|e| e.to_string())?;
+        return Ok(generate_table_ddl(&driver, None, table_name, &cols, &idxs, &fks));
+    }
+
+    let sql = match (args.file, args.query) {
+        (Some(path), _) => std::fs::read_to_string(&path)
+            .map_err(|e| format!("Falha ao ler arquivo '{path}': {e}"))?,
+        (None, Some(q)) => q,
+        (None, None) => String::new(),
+    };
     let stmts = parse_script(&sql, &driver).map_err(|e| e.to_string())?;
 
     let mut last_rs = None;
@@ -192,6 +228,7 @@ pub async fn run_cli(args: CliArgs) -> Result<String, String> {
             OutputFormat::Csv => Ok(export_csv(&rs)),
             OutputFormat::Json => export_json(&rs).map_err(|e| e.to_string()),
             OutputFormat::Sql => Ok(export_sql_inserts("query_result", &rs)),
+            OutputFormat::Markdown => Ok(export_markdown(&rs)),
         },
         None => Ok(format!("{affected} linhas afetadas.")),
     }
@@ -236,5 +273,30 @@ mod tests {
         assert_eq!(cfg.driver, DriverKind::PostgreSql);
         assert_eq!(cfg.port, Some(5433));
         assert_eq!(cfg.database.as_deref(), Some("app"));
+    }
+
+    #[tokio::test]
+    async fn inspects_schema_ddl_and_markdown_format() {
+        let args = CliArgs::parse([
+            "--sqlite".into(),
+            ":memory:".into(),
+            "--query".into(),
+            "CREATE TABLE items (id INTEGER PRIMARY KEY, name TEXT); INSERT INTO items VALUES (1, 'ok'); SELECT id, name FROM items;".into(),
+            "--format".into(),
+            "md".into(),
+        ])
+        .unwrap();
+
+        let out = run_cli(args).await.unwrap();
+        assert_eq!(out, "| id | name |\n| --- | --- |\n| 1 | ok |\n");
+
+        let schema_args = CliArgs::parse([
+            "--sqlite".into(),
+            ":memory:".into(),
+            "--schema".into(),
+            "missing_table".into(),
+        ])
+        .unwrap();
+        assert_eq!(schema_args.schema_table.as_deref(), Some("missing_table"));
     }
 }

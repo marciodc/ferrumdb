@@ -79,6 +79,15 @@ pub fn render_editor_panel(
                                 })),
                         )
                         .child(
+                            Button::new("import-csv-file")
+                                .icon(IconName::FileSpreadsheet)
+                                .tooltip("Importar arquivo .csv para SQL")
+                                .tooltip_placement(Placement::Right)
+                                .on_click(cx.listener(|this, _, window, cx| {
+                                    this.import_csv_file(window, cx);
+                                })),
+                        )
+                        .child(
                             Button::new("open-sql-file")
                                 .icon(IconName::FolderOpen)
                                 .tooltip("Abrir script .sql")
