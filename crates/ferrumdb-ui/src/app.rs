@@ -77,6 +77,7 @@ pub struct FerrumDbApp {
     pub(crate) next_tab_number: usize,
     pub(crate) result_table: Entity<TableState<QueryResultDelegate>>,
     pub(crate) max_rows: usize,
+    pub(crate) max_rows_input: Entity<InputState>,
     pub(crate) bottom_view: BottomViewMode,
     pub(crate) selected_structure: Option<TableStructure>,
     pub(crate) structure_section: StructureSection,
@@ -194,6 +195,16 @@ impl FerrumDbApp {
             cx.new(|cx| InputState::new(window, cx).placeholder("Filtrar histórico..."));
         let snippets_filter =
             cx.new(|cx| InputState::new(window, cx).placeholder("Filtrar snippets..."));
+        let max_rows_input = cx.new(|cx| {
+            let mut input = InputState::new(window, cx).placeholder("1000");
+            input.set_value("1000", window, cx);
+            input
+        });
+        let max_rows_focus = max_rows_input.read(cx).focus_handle(cx);
+        cx.on_blur(&max_rows_focus, window, |this, window, cx| {
+            this.apply_max_rows_from_input(window, cx);
+        })
+        .detach();
 
         let mut app = Self {
             rt,
@@ -219,6 +230,7 @@ impl FerrumDbApp {
             next_tab_number,
             result_table,
             max_rows: 1000,
+            max_rows_input,
             bottom_view: BottomViewMode::Data,
             selected_structure: None,
             structure_section: StructureSection::Columns,
@@ -332,6 +344,7 @@ impl Render for FerrumDbApp {
             &self.result_filter,
             self.pending_grid_sql.len() + usize::from(self.pending_new_row.is_some()),
             self.max_rows,
+            &self.max_rows_input,
             self.active_schema.as_deref(),
             self.selected_structure.as_ref(),
             self.structure_section,
@@ -461,6 +474,17 @@ impl Render for FerrumDbApp {
                         .is_focused(window)
                 {
                     this.apply_grid_filter(window, cx);
+                    return;
+                }
+                if !ctrl_or_cmd
+                    && event.keystroke.key == "enter"
+                    && this
+                        .max_rows_input
+                        .read(cx)
+                        .focus_handle(cx)
+                        .is_focused(window)
+                {
+                    this.apply_max_rows_from_input(window, cx);
                     return;
                 }
                 if !ctrl_or_cmd && event.keystroke.key == "f2" {

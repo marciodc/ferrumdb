@@ -11,7 +11,7 @@ use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::component::Sizable as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _, DropdownButton};
 use gpui_kit::component::input::{Input, InputState};
-use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenu, PopupMenuItem};
+use gpui_kit::component::menu::{ContextMenuExt as _, DropdownMenu as _, PopupMenu, PopupMenuItem};
 use gpui_kit::component::table::{DataTable, TableState};
 use gpui_kit::base::Disableable as _;
 use gpui_kit::prelude::FluentBuilder as _;
@@ -26,6 +26,7 @@ pub fn render_results_panel(
     result_filter: &Entity<InputState>,
     pending_changes: usize,
     max_rows: usize,
+    max_rows_input: &Entity<InputState>,
     active_schema: Option<&str>,
     selected_structure: Option<&TableStructure>,
     structure_section: StructureSection,
@@ -72,30 +73,34 @@ pub fn render_results_panel(
     .collect();
 
     let limit_app = cx.entity().clone();
-    let limit_selector = DropdownButton::new("row-limit-dropdown")
-        .small()
-        .button(
-            Button::new("row-limit-btn")
+    let limit_selector = div()
+        .flex()
+        .items_center()
+        .gap_0p5()
+        .child(div().w(px(58.)).child(Input::new(max_rows_input).small()))
+        .child(
+            Button::new("row-limit-menu")
+                .ghost()
                 .small()
-                .label(max_rows.to_string())
-                .tooltip("Limite máximo de linhas retornadas"),
-        )
-        .dropdown_menu(move |menu, _, _| {
-            let mut m = menu;
-            for limit in [100usize, 200, 500, 1000, 5000] {
-                let app_ref = limit_app.clone();
-                m = m.item(
-                    PopupMenuItem::new(format!("{limit} linhas"))
-                        .checked(max_rows == limit)
-                        .on_click(move |_, _, cx| {
-                            app_ref.update(cx, |app, cx| {
-                                app.set_max_rows(limit, cx);
-                            });
-                        }),
-                );
-            }
-            m
-        });
+                .icon(IconName::ChevronDown)
+                .tooltip("Escolher limite de linhas")
+                .dropdown_menu(move |menu, _, _| {
+                    let mut m = menu;
+                    for limit in [100usize, 200, 500, 1000, 5000] {
+                        let app_ref = limit_app.clone();
+                        m = m.item(
+                            PopupMenuItem::new(format!("{limit} linhas"))
+                                .checked(max_rows == limit)
+                                .on_click(move |_, window, cx| {
+                                    app_ref.update(cx, |app, cx| {
+                                        app.set_max_rows_with_input(limit, window, cx);
+                                    });
+                                }),
+                        );
+                    }
+                    m
+                }),
+        );
 
     let active_table = selected_structure.map(|s| s.table_name.as_str());
     let selected_cell = result_table.read(cx).selected_cell();

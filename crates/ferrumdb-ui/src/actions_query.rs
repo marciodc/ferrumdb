@@ -149,10 +149,40 @@ impl FerrumDbApp {
         cx.notify();
     }
 
-    pub fn set_max_rows(&mut self, max_rows: usize, cx: &mut Context<Self>) {
-        self.max_rows = max_rows;
-        self.status_message = format!("Limite de linhas ajustado para {max_rows}.");
-        cx.notify();
+    pub fn set_max_rows_with_input(
+        &mut self,
+        max_rows: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let clamped = max_rows.max(1);
+        self.max_rows = clamped;
+        self.max_rows_input.update(cx, |input, cx| {
+            input.set_value(clamped.to_string(), window, cx);
+        });
+        if self.selected_structure.is_some() {
+            self.refresh_grid_data(cx);
+        } else {
+            self.status_message = format!("Limite de linhas ajustado para {clamped}.");
+            cx.notify();
+        }
+    }
+
+    pub fn apply_max_rows_from_input(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let raw = self.max_rows_input.read(cx).value().trim().to_string();
+        if let Ok(parsed) = raw.parse::<usize>()
+            && parsed >= 1
+        {
+            if parsed != self.max_rows {
+                self.set_max_rows_with_input(parsed, window, cx);
+            }
+        } else {
+            let current = self.max_rows.to_string();
+            self.max_rows_input.update(cx, |input, cx| {
+                input.set_value(current, window, cx);
+            });
+            cx.notify();
+        }
     }
 
     pub fn set_result_filter(
