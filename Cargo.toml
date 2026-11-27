@@ -4,6 +4,7 @@ members = [
     "crates/ferrumdb-core",
     "crates/ferrumdb-sql",
     "crates/ferrumdb-drivers",
+    "crates/ferrumdb-cli",
     "crates/ferrumdb-ui",
 ]
 

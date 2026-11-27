@@ -95,6 +95,24 @@ pub fn render_editor_panel(
                                 .on_click(cx.listener(|this, _, window, cx| {
                                     this.save_sql_file(window, cx);
                                 })),
+                        )
+                        .child(
+                            Button::new("commit-tx")
+                                .icon(IconName::Check)
+                                .tooltip("Commit transação (COMMIT)")
+                                .tooltip_placement(Placement::Right)
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.commit_transaction(cx);
+                                })),
+                        )
+                        .child(
+                            Button::new("rollback-tx")
+                                .icon(IconName::Undo2)
+                                .tooltip("Rollback transação (ROLLBACK)")
+                                .tooltip_placement(Placement::Right)
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.rollback_transaction(cx);
+                                })),
                         ),
                 )
                 .child(

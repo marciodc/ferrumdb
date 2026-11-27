@@ -262,6 +262,23 @@ impl FerrumDbApp {
         cx.notify();
     }
 
+    pub fn commit_transaction(&mut self, cx: &mut Context<Self>) {
+        self.run_tx_command("COMMIT", "Transação confirmada (COMMIT).", cx);
+    }
+
+    pub fn rollback_transaction(&mut self, cx: &mut Context<Self>) {
+        self.run_tx_command("ROLLBACK", "Transação revertida (ROLLBACK).", cx);
+        self.refresh_tables();
+    }
+
+    fn run_tx_command(&mut self, sql: &str, ok_msg: &str, cx: &mut Context<Self>) {
+        match self.rt.block_on(self.session.execute(sql)) {
+            Ok(_) => self.status_message = ok_msg.to_string(),
+            Err(err) => self.status_message = format!("Erro em {sql}: {err}"),
+        }
+        cx.notify();
+    }
+
     pub fn persist_workspace(&self, cx: &App) {
         let tabs: Vec<SavedTab> = self
             .tabs

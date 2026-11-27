@@ -1783,6 +1783,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "ferrumdb-cli"
+version = "0.1.0"
+dependencies = [
+ "ferrumdb-core",
+ "ferrumdb-drivers",
+ "ferrumdb-sql",
+ "tokio",
+]
+
+[[package]]
 name = "ferrumdb-core"
 version = "0.1.0"
 dependencies = [
