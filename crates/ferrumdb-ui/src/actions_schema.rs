@@ -438,6 +438,7 @@ impl FerrumDbApp {
     }
 
     pub fn discard_grid_changes(&mut self, cx: &mut Context<Self>) {
+        self.cancel_inline_cell_edit(cx);
         self.pending_grid_sql.clear();
         self.pending_new_row = None;
         self.refresh_grid_data(cx);

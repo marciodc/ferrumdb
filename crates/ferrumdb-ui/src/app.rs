@@ -145,6 +145,13 @@ impl FerrumDbApp {
 
         let cell_edit_input =
             cx.new(|cx| InputState::new(window, cx).placeholder("Editar célula (ou NULL)..."));
+        let cell_edit_focus = cell_edit_input.read(cx).focus_handle(cx);
+        cx.on_blur(&cell_edit_focus, window, |this, window, cx| {
+            if this.result_table.read(cx).delegate().editing_cell().is_some() {
+                this.commit_inline_cell_edit(window, cx);
+            }
+        })
+        .detach();
 
         let result_table = cx.new(|cx| {
             TableState::new(

@@ -200,19 +200,35 @@ impl TableDelegate for QueryResultDelegate {
         cx: &mut Context<TableState<Self>>,
     ) -> impl IntoElement {
         if self.editing_cell == Some((row_ix, col_ix)) {
+            let theme = cx.theme();
+            let bg = theme.background;
+            let ring = theme.ring;
             return div()
                 .id(("grid-cell-edit", row_ix * 1024 + col_ix))
+                .relative()
                 .w_full()
                 .h_full()
-                .flex()
-                .items_center()
-                .px_2()
                 .child(
-                    Input::new(&self.inline_editor)
-                        .appearance(false)
-                        .bordered(false)
-                        .focus_bordered(false)
-                        .xsmall(),
+                    deferred(
+                        div()
+                            .w_full()
+                            .px_2()
+                            .py_0p5()
+                            .bg(bg)
+                            .border_1()
+                            .border_color(ring)
+                            .rounded_xs()
+                            .shadow_sm()
+                            .child(
+                                Input::new(&self.inline_editor)
+                                    .appearance(false)
+                                    .bordered(false)
+                                    .focus_bordered(false)
+                                    .xsmall()
+                                    .p_0(),
+                            ),
+                    )
+                    .with_priority(10),
                 )
                 .into_any_element();
         }
