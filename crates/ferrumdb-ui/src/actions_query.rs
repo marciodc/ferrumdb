@@ -26,6 +26,7 @@ impl FerrumDbApp {
         let completion_catalog = self.completion_catalog.clone();
         let editor = cx.new(|cx| {
             let mut ed = EditorState::new(window, cx).language("sql");
+            crate::sql_highlighter::install_sql_highlighter(&mut ed, cx);
             ed.lsp_mut().completion_provider =
                 Some(Rc::new(SqlCompletionProvider::new(completion_catalog)));
             ed
@@ -677,6 +678,7 @@ impl FerrumDbApp {
         let completion_catalog = self.completion_catalog.clone();
         let editor = cx.new(|cx| {
             let mut ed = EditorState::new(window, cx).language("sql");
+            crate::sql_highlighter::install_sql_highlighter(&mut ed, cx);
             ed.lsp_mut().completion_provider =
                 Some(Rc::new(SqlCompletionProvider::new(completion_catalog)));
             ed

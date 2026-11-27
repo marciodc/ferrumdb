@@ -1835,6 +1835,7 @@ dependencies = [
  "ferrumdb-sql",
  "gpui-kit",
  "lsp-types",
+ "ropey",
  "serde_json",
  "tokio",
 ]

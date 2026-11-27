@@ -14,6 +14,7 @@ mod result_table;
 mod results_panel;
 mod snippets_panel;
 mod sql_completion;
+mod sql_highlighter;
 mod structure_panel;
 mod tabs;
 mod toolbar;
