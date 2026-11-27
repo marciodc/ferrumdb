@@ -194,6 +194,14 @@ pub fn render_results_panel(
                         })),
                 )
                 .child(
+                    Button::new("export-ascii-table")
+                        .icon(IconName::Table)
+                        .tooltip("Copiar como tabela ASCII")
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.export_current_ascii_table(cx);
+                        })),
+                )
+                .child(
                     Button::new("save-markdown")
                         .icon(IconName::Download)
                         .label("MD")

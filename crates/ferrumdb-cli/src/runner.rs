@@ -30,6 +30,7 @@ pub struct CliArgs {
     pub import_table: Option<String>,
     pub schema_table: Option<String>,
     pub diff_sqlite: Option<String>,
+    pub diff_conn: Option<String>,
     pub conn_name: Option<String>,
     pub list_connections: bool,
     pub output_path: Option<String>,
@@ -57,6 +58,7 @@ impl CliArgs {
         let mut import_table = None;
         let mut schema_table = None;
         let mut diff_sqlite = None;
+        let mut diff_conn = None;
         let mut conn_name = None;
         let mut list_connections = false;
         let mut output_path = None;
@@ -112,6 +114,9 @@ impl CliArgs {
                 "--diff" => {
                     diff_sqlite = Some(args.next().ok_or("Faltou arquivo SQLite após --diff")?);
                 }
+                "--diff-conn" => {
+                    diff_conn = Some(args.next().ok_or("Faltou nome da conexão após --diff-conn")?);
+                }
                 "--conn" | "-c" => {
                     conn_name = Some(args.next().ok_or("Faltou nome da conexão após --conn")?);
                 }
@@ -159,11 +164,12 @@ impl CliArgs {
             && !list_connections
             && schema_table.is_none()
             && diff_sqlite.is_none()
+            && diff_conn.is_none()
             && import_csv.is_none()
             && file.is_none()
             && query.is_none()
         {
-            return Err("Informe --connections, --tables, --schema <tabela>, --diff <sqlite>, --import-csv <csv>, --file <arquivo.sql> ou --query <SQL>.".to_string());
+            return Err("Informe --connections, --tables, --schema <tabela>, --diff <sqlite>, --diff-conn <nome>, --import-csv <csv>, --file <arquivo.sql> ou --query <SQL>.".to_string());
         }
 
         Ok(Self {
@@ -180,6 +186,7 @@ impl CliArgs {
             import_table,
             schema_table,
             diff_sqlite,
+            diff_conn,
             conn_name,
             list_connections,
             output_path,
@@ -310,6 +317,19 @@ async fn run_cli_inner(args: CliArgs) -> Result<String, String> {
     if let Some(target_sqlite) = args.diff_sqlite.as_deref() {
         let left_snaps = snapshot_session(&*session).await?;
         let right_cfg = ConnectionConfig::sqlite_file("diff-target", target_sqlite);
+        let right_ds = registry.connect(right_cfg).await.map_err(|e| e.to_string())?;
+        let right_session = right_ds.open_session().await.map_err(|e| e.to_string())?;
+        let right_snaps = snapshot_session(&*right_session).await?;
+        let diffs = diff_schemas(&left_snaps, &right_snaps);
+        if args.format == OutputFormat::Sql {
+            return Ok(generate_diff_sql(&diffs, &right_snaps));
+        }
+        return Ok(format_diff_report(&diffs));
+    }
+
+    if let Some(target_conn_name) = args.diff_conn.as_deref() {
+        let left_snaps = snapshot_session(&*session).await?;
+        let right_cfg = resolve_named_connection(&store_path, target_conn_name)?;
         let right_ds = registry.connect(right_cfg).await.map_err(|e| e.to_string())?;
         let right_session = right_ds.open_session().await.map_err(|e| e.to_string())?;
         let right_snaps = snapshot_session(&*right_session).await?;

@@ -3,7 +3,8 @@ use crate::sql_completion::SqlCompletionProvider;
 use crate::tabs::QueryTab;
 use ferrumdb_core::{
     DriverKind, QueryHistoryEntry, ResultSet, SavedTab, SnippetId, SqlSnippet, WorkspaceSnapshot,
-    csv_to_sql_script, export_csv, export_json, export_markdown, export_sql_inserts,
+    csv_to_sql_script, export_ascii_table, export_csv, export_json, export_markdown,
+    export_sql_inserts,
 };
 use ferrumdb_sql::{StatementKind, format_sql, parse_script};
 use gpui_kit::component::input::EditorState;
@@ -429,6 +430,21 @@ impl FerrumDbApp {
             self.copy_text_to_clipboard(
                 md_text,
                 "Tabela Markdown copiada para a área de transferência",
+                cx,
+            );
+        }
+    }
+
+    pub fn export_current_ascii_table(&mut self, cx: &mut Context<Self>) {
+        let result = self.result_table.read(cx).delegate().result().clone();
+        let txt = export_ascii_table(&result);
+        if txt.is_empty() {
+            self.status_message = "Nenhum dado para exportar como tabela ASCII.".to_string();
+            cx.notify();
+        } else {
+            self.copy_text_to_clipboard(
+                txt,
+                "Tabela ASCII copiada para a área de transferência",
                 cx,
             );
         }
