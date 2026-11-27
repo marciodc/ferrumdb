@@ -1,21 +1,22 @@
 use crate::connection_dialog::{ConnectionFormState, render_connection_modal};
 use crate::demo::{INITIAL_SQL, setup_demo_session};
-use crate::erd_panel::{ErdTableNode, render_erd_panel};
+use crate::editor_panel::render_editor_panel;
+use crate::erd_panel::ErdTableNode;
 use crate::history_panel::render_history_panel;
 use crate::navigator::render_navigator;
 use crate::result_table::QueryResultDelegate;
+use crate::results_panel::render_results_panel;
 use crate::sql_completion::{CompletionCatalog, SqlCompletionProvider};
-use crate::structure_panel::{TableStructure, render_structure_panel};
-use crate::tabs::{QueryTab, render_tabs_bar};
+use crate::structure_panel::TableStructure;
+use crate::tabs::QueryTab;
 use crate::toolbar::render_toolbar;
-use crate::value_inspector::render_value_inspector;
 use ferrumdb_core::{
     ColumnInfo, ConnectionConfig, ConnectionId, ConnectionStore, DriverRegistry, QueryHistory,
     SchemaInfo, Session, TableInfo, WorkspaceStore,
 };
 use ferrumdb_drivers::register_builtin_drivers;
-use gpui_kit::component::input::{Editor, EditorState, Input, InputState};
-use gpui_kit::component::table::{DataTable, TableState};
+use gpui_kit::component::input::{EditorState, InputState};
+use gpui_kit::component::table::TableState;
 use gpui_kit::component::{ActiveTheme as _, TitleBar, h_resizable, resizable_panel, v_resizable};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -203,8 +204,23 @@ impl Render for FerrumDbApp {
             &self.expanded_columns,
             cx,
         );
-        let tabs_bar = render_tabs_bar(&self.tabs, self.active_tab, cx);
         let active_editor = self.tabs[self.active_tab].editor.clone();
+        let editor_pane = render_editor_panel(&self.tabs, self.active_tab, &active_editor, cx);
+
+        let result_filter_text = self.result_filter.read(cx).value().to_string();
+        self.result_table.update(cx, |table, _cx| {
+            table.delegate_mut().set_filter(&result_filter_text);
+        });
+        let results_pane = render_results_panel(
+            self.bottom_view,
+            &self.result_table,
+            &self.result_filter,
+            self.max_rows,
+            self.selected_structure.as_ref(),
+            &self.erd_nodes,
+            cx,
+        );
+
         let history_panel = if self.history_open {
             Some(render_history_panel(&self.history, cx))
         } else {
@@ -214,122 +230,6 @@ impl Render for FerrumDbApp {
             Some(render_connection_modal(&self.connection_form, cx))
         } else {
             None
-        };
-
-        let bottom_bar = div()
-            .flex()
-            .items_center()
-            .border_b_1()
-            .border_color(border_color)
-            .bg(sidebar_bg)
-            .children(
-                [
-                    ("Dados", BottomViewMode::Data),
-                    ("Estrutura", BottomViewMode::Structure),
-                    ("Diagrama ER", BottomViewMode::Erd),
-                ]
-                .into_iter()
-                .enumerate()
-                .map(|(idx, (label, mode))| {
-                    let active = self.bottom_view == mode;
-                    div()
-                        .id(("bottom-mode", idx))
-                        .px_3()
-                        .py_1()
-                        .text_xs()
-                        .border_r_1()
-                        .border_color(border_color)
-                        .cursor_pointer()
-                        .bg(if active { bg } else { sidebar_bg })
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            this.set_bottom_view(mode, cx);
-                        }))
-                        .child(label)
-                }),
-            );
-
-        let result_filter_text = self.result_filter.read(cx).value().to_string();
-        self.result_table.update(cx, |table, _cx| {
-            table.delegate_mut().set_filter(&result_filter_text);
-        });
-
-        let active_table = self
-            .selected_structure
-            .as_ref()
-            .map(|s| s.table_name.as_str());
-        let selected_cell = self.result_table.read(cx).selected_cell();
-        let result_snapshot = self.result_table.read(cx).delegate().result().clone();
-        let value_inspector = if self.bottom_view == BottomViewMode::Data {
-            render_value_inspector(&result_snapshot, selected_cell, active_table, cx)
-        } else {
-            None
-        };
-
-        let structure_view = if self.bottom_view == BottomViewMode::Structure {
-            Some(render_structure_panel(self.selected_structure.as_ref(), cx))
-        } else {
-            None
-        };
-
-        let limit_selector = div()
-            .flex()
-            .items_center()
-            .gap_1()
-            .child(div().text_xs().text_color(muted).child("Limite:"))
-            .children([100usize, 500, 1000, 5000].into_iter().map(|limit| {
-                let active = self.max_rows == limit;
-                div()
-                    .id(("row-limit", limit))
-                    .px_2()
-                    .py_0p5()
-                    .rounded_sm()
-                    .text_xs()
-                    .cursor_pointer()
-                    .border_1()
-                    .border_color(border_color)
-                    .bg(if active { bg } else { sidebar_bg })
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.set_max_rows(limit, cx);
-                    }))
-                    .child(limit.to_string())
-            }));
-
-        let bottom_content = match self.bottom_view {
-            BottomViewMode::Data => div()
-                .flex()
-                .flex_col()
-                .flex_1()
-                .overflow_hidden()
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .justify_between()
-                        .gap_2()
-                        .px_2()
-                        .pt_2()
-                        .child(div().w(px(280.)).child(Input::new(&self.result_filter)))
-                        .child(limit_selector),
-                )
-                .child(
-                    div().flex_1().p_2().child(
-                        DataTable::new(&self.result_table)
-                            .stripe(true)
-                            .bordered(true),
-                    ),
-                )
-                .when_some(value_inspector, |el, inspector| el.child(inspector))
-                .into_any_element(),
-            BottomViewMode::Structure => div()
-                .flex_1()
-                .overflow_hidden()
-                .when_some(structure_view, |el, view| el.child(view))
-                .into_any_element(),
-            BottomViewMode::Erd => div()
-                .flex_1()
-                .overflow_hidden()
-                .child(render_erd_panel(&self.erd_nodes, cx))
-                .into_any_element(),
         };
 
         div()
@@ -375,35 +275,9 @@ impl Render for FerrumDbApp {
                                         resizable_panel()
                                             .size(px(280.))
                                             .size_range(px(140.)..px(640.))
-                                            .child(
-                                                div()
-                                                    .flex()
-                                                    .flex_col()
-                                                    .size_full()
-                                                    .child(tabs_bar)
-                                                    .child(
-                                                        div()
-                                                            .flex_1()
-                                                            .h_full()
-                                                            .overflow_hidden()
-                                                            .p_2()
-                                                            .child(
-                                                                Editor::new(&active_editor)
-                                                                    .h(relative(1.)),
-                                                            ),
-                                                    ),
-                                            ),
+                                            .child(editor_pane),
                                     )
-                                    .child(
-                                        resizable_panel().child(
-                                            div()
-                                                .flex()
-                                                .flex_col()
-                                                .size_full()
-                                                .child(bottom_bar)
-                                                .child(bottom_content),
-                                        ),
-                                    ),
+                                    .child(resizable_panel().child(results_pane)),
                             ),
                         ),
                 ),
@@ -415,6 +289,7 @@ impl Render for FerrumDbApp {
                     .py_1()
                     .border_t_1()
                     .border_color(border_color)
+                    .bg(sidebar_bg)
                     .text_xs()
                     .text_color(muted)
                     .child(self.status_message.clone()),

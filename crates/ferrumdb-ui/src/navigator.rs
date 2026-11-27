@@ -1,13 +1,13 @@
 use crate::app::FerrumDbApp;
 use ferrumdb_core::{ColumnInfo, ConnectionConfig, ConnectionId, SchemaInfo, TableInfo};
 use gpui_kit::component::ActiveTheme as _;
+use gpui_kit::component::StyledExt as _;
 use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use std::collections::HashMap;
 
-/// Renders the left-hand Database Navigator sidebar with saved connections,
-/// schema selector, and expandable table columns.
+/// Renders the left-hand DBeaver-style Database Navigator tree.
 pub fn render_navigator(
     connections: &[ConnectionConfig],
     active_connection: ConnectionId,
@@ -25,74 +25,6 @@ pub fn render_navigator(
     let hover_bg = theme.accent;
     let active_bg = theme.accent;
     let border_color = theme.border;
-
-    let connection_items: Vec<_> = connections
-        .iter()
-        .enumerate()
-        .map(|(idx, conn)| {
-            let is_active = conn.id == active_connection;
-            let conn_id = conn.id;
-            let is_demo =
-                conn.name == "FerrumDB Demo" && conn.file_path.as_deref() == Some(":memory:");
-            let label = format!("{} ({})", conn.name, conn.driver.display_name());
-
-            div()
-                .id(("nav-conn", idx))
-                .flex()
-                .items_center()
-                .justify_between()
-                .gap_1()
-                .px_2()
-                .py_1()
-                .rounded_sm()
-                .text_sm()
-                .cursor_pointer()
-                .when(is_active, |el| el.bg(active_bg))
-                .hover(move |s| s.bg(hover_bg))
-                .on_click(cx.listener(move |this, _, window, cx| {
-                    this.switch_connection(conn_id, window, cx);
-                }))
-                .child(div().flex_1().truncate().child(label))
-                .when(!is_demo, |el| {
-                    el.child(
-                        div()
-                            .id(("del-conn", idx))
-                            .text_xs()
-                            .text_color(muted)
-                            .px_1()
-                            .rounded_sm()
-                            .on_click(cx.listener(move |this, _, window, cx| {
-                                cx.stop_propagation();
-                                this.delete_connection(conn_id, window, cx);
-                            }))
-                            .child("×"),
-                    )
-                })
-        })
-        .collect();
-
-    let schema_items: Vec<_> = schemas
-        .iter()
-        .enumerate()
-        .map(|(idx, sch)| {
-            let name = sch.name.clone();
-            let select_name = name.clone();
-            let is_active = active_schema == Some(name.as_str());
-            div()
-                .id(("nav-schema", idx))
-                .px_2()
-                .py_0p5()
-                .rounded_sm()
-                .text_xs()
-                .cursor_pointer()
-                .when(is_active, |el| el.bg(active_bg))
-                .hover(move |s| s.bg(hover_bg))
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.select_schema(select_name.clone(), cx);
-                }))
-                .child(name)
-        })
-        .collect();
 
     let filter_lower = filter_text.trim().to_lowercase();
     let table_items: Vec<_> = tables
@@ -122,7 +54,7 @@ pub fn render_navigator(
                         .items_center()
                         .gap_1()
                         .px_2()
-                        .py_1()
+                        .py_0p5()
                         .rounded_sm()
                         .hover(move |s| s.bg(hover_bg))
                         .child(
@@ -141,7 +73,7 @@ pub fn render_navigator(
                             div()
                                 .id(("nav-table", idx))
                                 .flex_1()
-                                .text_sm()
+                                .text_xs()
                                 .cursor_pointer()
                                 .on_click(cx.listener(move |this, _, window, cx| {
                                     this.open_table_preview(query_for_table.clone(), window, cx);
@@ -177,11 +109,125 @@ pub fn render_navigator(
         })
         .collect();
 
+    let schema_items: Vec<_> = schemas
+        .iter()
+        .enumerate()
+        .map(|(idx, sch)| {
+            let name = sch.name.clone();
+            let select_name = name.clone();
+            let is_active = active_schema == Some(name.as_str());
+            div()
+                .id(("nav-schema", idx))
+                .px_2()
+                .py_0p5()
+                .rounded_sm()
+                .text_xs()
+                .cursor_pointer()
+                .when(is_active, |el| el.bg(active_bg))
+                .hover(move |s| s.bg(hover_bg))
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.select_schema(select_name.clone(), cx);
+                }))
+                .child(format!("▾ {name}"))
+        })
+        .collect();
+
+    let mut schema_items_opt = Some(schema_items);
+    let mut table_items_opt = Some(table_items);
+
+    let connection_items: Vec<_> = connections
+        .iter()
+        .enumerate()
+        .map(|(idx, conn)| {
+            let is_active = conn.id == active_connection;
+            let conn_id = conn.id;
+            let is_demo =
+                conn.name == "FerrumDB Demo" && conn.file_path.as_deref() == Some(":memory:");
+            let prefix = if is_active { "▾ ●" } else { "▸ ○" };
+            let label = format!("{prefix} {} ({})", conn.name, conn.driver.display_name());
+            let active_schemas = if is_active {
+                schema_items_opt.take()
+            } else {
+                None
+            };
+            let active_tables = if is_active {
+                table_items_opt.take()
+            } else {
+                None
+            };
+
+            div()
+                .flex()
+                .items_center()
+                .flex_col()
+                .child(
+                    div()
+                        .id(("nav-conn", idx))
+                        .w_full()
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .gap_1()
+                        .px_2()
+                        .py_1()
+                        .rounded_sm()
+                        .text_xs()
+                        .when(is_active, |el| el.font_semibold().bg(active_bg))
+                        .cursor_pointer()
+                        .hover(move |s| s.bg(hover_bg))
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            this.switch_connection(conn_id, window, cx);
+                        }))
+                        .child(div().flex_1().truncate().child(label))
+                        .when(!is_demo, |el| {
+                            el.child(
+                                div()
+                                    .id(("del-conn", idx))
+                                    .text_xs()
+                                    .text_color(muted)
+                                    .px_1()
+                                    .rounded_sm()
+                                    .on_click(cx.listener(move |this, _, window, cx| {
+                                        cx.stop_propagation();
+                                        this.delete_connection(conn_id, window, cx);
+                                    }))
+                                    .child("×"),
+                            )
+                        }),
+                )
+                .when_some(active_tables, |el, tbls| {
+                    let tbl_count = tbls.len();
+                    let sch_list = active_schemas.unwrap_or_default();
+                    let has_multi_schemas = sch_list.len() > 1;
+                    el.child(
+                        div()
+                            .w_full()
+                            .pl_3()
+                            .flex()
+                            .flex_col()
+                            .gap_0p5()
+                            .when(has_multi_schemas, |s| s.children(sch_list))
+                            .child(
+                                div()
+                                    .pl_2()
+                                    .text_xs()
+                                    .text_color(muted)
+                                    .py_0p5()
+                                    .child(format!("▾ Tabelas ({tbl_count})")),
+                            )
+                            .child(div().pl_2().flex().flex_col().children(tbls)),
+                    )
+                })
+        })
+        .collect();
+
     div()
         .flex()
         .flex_col()
         .size_full()
         .bg(bg_sidebar)
+        .border_r_1()
+        .border_color(border_color)
         .p_2()
         .gap_1()
         .child(
@@ -191,50 +237,23 @@ pub fn render_navigator(
                 .justify_between()
                 .px_2()
                 .py_1()
-                .child(div().text_xs().text_color(muted).child("CONEXÕES"))
                 .child(
                     div()
-                        .id("toggle-new-conn")
                         .text_xs()
+                        .font_semibold()
                         .text_color(muted)
-                        .px_1()
-                        .rounded_sm()
-                        .cursor_pointer()
-                        .hover(move |s| s.bg(hover_bg))
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.open_connection_form(cx);
-                        }))
-                        .child("+ Nova"),
+                        .child("Database Navigator"),
                 ),
         )
-        .children(connection_items)
-        .when(schemas.len() > 1, |el| {
-            el.child(
-                div()
-                    .mt_2()
-                    .pt_2()
-                    .border_t_1()
-                    .border_color(border_color)
-                    .text_xs()
-                    .text_color(muted)
-                    .px_2()
-                    .py_1()
-                    .child("SCHEMAS"),
-            )
-            .child(div().flex().flex_wrap().gap_1().px_1().children(schema_items))
-        })
+        .child(div().px_1().pb_1().child(Input::new(table_filter)))
         .child(
             div()
-                .mt_2()
-                .pt_2()
-                .border_t_1()
-                .border_color(border_color)
-                .text_xs()
-                .text_color(muted)
-                .px_2()
-                .py_1()
-                .child("TABELAS"),
+                .id("navigator-tree-scroll")
+                .flex_1()
+                .overflow_y_scroll()
+                .flex()
+                .flex_col()
+                .gap_0p5()
+                .children(connection_items),
         )
-        .child(div().px_1().pb_1().child(Input::new(table_filter)))
-        .children(table_items)
 }

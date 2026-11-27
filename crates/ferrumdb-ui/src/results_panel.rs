@@ -1,0 +1,200 @@
+use crate::app::{BottomViewMode, FerrumDbApp};
+use crate::erd_panel::{ErdTableNode, render_erd_panel};
+use crate::result_table::QueryResultDelegate;
+use crate::structure_panel::{TableStructure, render_structure_panel};
+use crate::value_inspector::render_value_inspector;
+use gpui_kit::component::ActiveTheme as _;
+use gpui_kit::component::button::Button;
+use gpui_kit::component::input::{Input, InputState};
+use gpui_kit::component::table::{DataTable, TableState};
+use gpui_kit::prelude::FluentBuilder as _;
+use gpui_kit::*;
+
+/// Renders the bottom workbench pane (`Dados` | `Estrutura` | `Diagrama ER`)
+/// with contextual Data Editor filter, limit, and export controls.
+pub fn render_results_panel(
+    bottom_view: BottomViewMode,
+    result_table: &Entity<TableState<QueryResultDelegate>>,
+    result_filter: &Entity<InputState>,
+    max_rows: usize,
+    selected_structure: Option<&TableStructure>,
+    erd_nodes: &[ErdTableNode],
+    cx: &mut Context<FerrumDbApp>,
+) -> impl IntoElement + use<> {
+    let theme = cx.theme();
+    let border_color = theme.border;
+    let bg = theme.background;
+    let sidebar_bg = theme.sidebar;
+    let muted = theme.muted_foreground;
+
+    let mode_tabs: Vec<_> = [
+        ("Dados", BottomViewMode::Data),
+        ("Estrutura", BottomViewMode::Structure),
+        ("Diagrama ER", BottomViewMode::Erd),
+    ]
+    .into_iter()
+    .enumerate()
+    .map(|(idx, (label, mode))| {
+        let active = bottom_view == mode;
+        div()
+            .id(("bottom-mode", idx))
+            .px_3()
+            .py_1()
+            .text_xs()
+            .border_r_1()
+            .border_color(border_color)
+            .cursor_pointer()
+            .bg(if active { bg } else { sidebar_bg })
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.set_bottom_view(mode, cx);
+            }))
+            .child(label)
+    })
+    .collect();
+
+    let limit_buttons: Vec<_> = [100usize, 500, 1000, 5000]
+        .into_iter()
+        .map(|limit| {
+            let active = max_rows == limit;
+            div()
+                .id(("row-limit", limit))
+                .px_1p5()
+                .py_0p5()
+                .rounded_sm()
+                .text_xs()
+                .cursor_pointer()
+                .border_1()
+                .border_color(border_color)
+                .bg(if active { bg } else { sidebar_bg })
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.set_max_rows(limit, cx);
+                }))
+                .child(limit.to_string())
+        })
+        .collect();
+
+    let limit_selector = div()
+        .flex()
+        .items_center()
+        .gap_1()
+        .child(div().text_xs().text_color(muted).child("Limite:"))
+        .children(limit_buttons);
+
+    let active_table = selected_structure.map(|s| s.table_name.as_str());
+    let selected_cell = result_table.read(cx).selected_cell();
+    let result_snapshot = result_table.read(cx).delegate().result().clone();
+    let value_inspector = if bottom_view == BottomViewMode::Data {
+        render_value_inspector(&result_snapshot, selected_cell, active_table, cx)
+    } else {
+        None
+    };
+
+    let structure_view = if bottom_view == BottomViewMode::Structure {
+        Some(render_structure_panel(selected_structure, cx))
+    } else {
+        None
+    };
+
+    let data_toolbar = div()
+        .flex()
+        .items_center()
+        .justify_between()
+        .gap_2()
+        .px_2()
+        .py_1()
+        .border_b_1()
+        .border_color(border_color)
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .gap_2()
+                .child(div().w(px(220.)).child(Input::new(result_filter)))
+                .child(limit_selector),
+        )
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .gap_1()
+                .child(
+                    Button::new("export-csv")
+                        .label("CSV")
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.export_current_csv(cx);
+                        })),
+                )
+                .child(
+                    Button::new("save-csv")
+                        .label("Salvar CSV")
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.save_current_csv(cx);
+                        })),
+                )
+                .child(
+                    Button::new("export-json")
+                        .label("JSON")
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.export_current_json(cx);
+                        })),
+                )
+                .child(
+                    Button::new("save-json")
+                        .label("Salvar JSON")
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.save_current_json(cx);
+                        })),
+                )
+                .child(
+                    Button::new("export-sql")
+                        .label("SQL")
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.export_current_sql(cx);
+                        })),
+                ),
+        );
+
+    let table_entity = result_table.clone();
+    let body = match bottom_view {
+        BottomViewMode::Data => div()
+            .flex()
+            .flex_col()
+            .flex_1()
+            .overflow_hidden()
+            .child(data_toolbar)
+            .child(
+                div().flex_1().p_1().child(
+                    DataTable::new(&table_entity)
+                        .stripe(true)
+                        .bordered(true),
+                ),
+            )
+            .when_some(value_inspector, |el, inspector| el.child(inspector))
+            .into_any_element(),
+        BottomViewMode::Structure => div()
+            .flex_1()
+            .overflow_hidden()
+            .when_some(structure_view, |el, view| el.child(view))
+            .into_any_element(),
+        BottomViewMode::Erd => div()
+            .flex_1()
+            .overflow_hidden()
+            .child(render_erd_panel(erd_nodes, cx))
+            .into_any_element(),
+    };
+
+    div()
+        .flex()
+        .flex_col()
+        .size_full()
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .border_b_1()
+                .border_color(border_color)
+                .bg(sidebar_bg)
+                .children(mode_tabs),
+        )
+        .child(body)
+}
