@@ -46,6 +46,13 @@ pub enum SqlOpenMode {
     Console,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum SidebarTab {
+    #[default]
+    Connections,
+    Projects,
+}
+
 pub struct FerrumDbApp {
     pub(crate) rt: Arc<Runtime>,
     pub(crate) registry: DriverRegistry,
@@ -90,6 +97,7 @@ pub struct FerrumDbApp {
     pub(crate) sql_editor_open: bool,
     pub(crate) sql_results_visible: bool,
     pub(crate) default_sql_command: SqlOpenMode,
+    pub(crate) sidebar_tab: SidebarTab,
     pub(crate) status_message: String,
 }
 
@@ -231,6 +239,7 @@ impl FerrumDbApp {
             sql_editor_open: false,
             sql_results_visible: false,
             default_sql_command: SqlOpenMode::RecentScript,
+            sidebar_tab: SidebarTab::Connections,
             status_message:
                 "Nenhuma conexão ativa. Clique em '+' para conectar ou criar o banco de exemplo."
                     .to_string(),
@@ -281,6 +290,7 @@ impl Render for FerrumDbApp {
             cx,
         );
         let navigator = render_navigator(
+            self.sidebar_tab,
             &self.connections,
             self.active_connection_id,
             &self.schemas,

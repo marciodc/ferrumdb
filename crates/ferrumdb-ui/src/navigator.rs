@@ -1,7 +1,8 @@
-use crate::app::FerrumDbApp;
+use crate::app::{BottomViewMode, FerrumDbApp, SidebarTab};
 use ferrumdb_core::{ColumnInfo, ConnectionConfig, ConnectionId, SchemaInfo, TableInfo};
 use gpui_kit::assets::IconName;
-use gpui_kit::component::button::Button;
+use gpui_kit::component::Sizable as _;
+use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenuItem};
 use gpui_kit::component::{ActiveTheme as _, Icon, StyledExt as _};
@@ -12,6 +13,7 @@ use std::collections::HashMap;
 /// Renders the left-hand DBeaver-style Database Navigator tree.
 #[allow(clippy::too_many_arguments)]
 pub fn render_navigator(
+    sidebar_tab: SidebarTab,
     connections: &[ConnectionConfig],
     active_connection: ConnectionId,
     schemas: &[SchemaInfo],
@@ -493,6 +495,95 @@ pub fn render_navigator(
         })
         .collect();
 
+    let header_tab = |id: &'static str,
+                      tab: SidebarTab,
+                      icon: IconName,
+                      label: &'static str| {
+        let active = sidebar_tab == tab;
+        div()
+            .id(id)
+            .flex()
+            .items_center()
+            .gap_1()
+            .px_2p5()
+            .py_1()
+            .text_xs()
+            .cursor_pointer()
+            .border_b_2()
+            .border_color(if active {
+                theme.ring
+            } else {
+                gpui_kit::transparent_black()
+            })
+            .bg(if active { theme.background } else { bg_sidebar })
+            .when(active, |el| el.font_semibold())
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.sidebar_tab = tab;
+                cx.notify();
+            }))
+            .child(Icon::new(icon).size_3p5())
+            .child(label)
+    };
+
+    let projects_tree = {
+        let project_folders: [(&str, IconName, &str); 5] = [
+            ("proj-conn", IconName::Database, "Connections"),
+            ("proj-bm", IconName::Bookmark, "Bookmarks"),
+            ("proj-dash", IconName::Table, "Dashboards"),
+            ("proj-diag", IconName::GitBranch, "Diagrams"),
+            ("proj-scripts", IconName::FileText, "Scripts"),
+        ];
+        div()
+            .id("projects-tree-scroll")
+            .flex_1()
+            .overflow_y_scroll()
+            .p_1()
+            .flex()
+            .flex_col()
+            .gap_0p5()
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_1p5()
+                    .px_1p5()
+                    .py_1()
+                    .text_xs()
+                    .font_semibold()
+                    .child(div().text_color(muted).child("▾"))
+                    .child(Icon::new(IconName::Folder).size_3p5())
+                    .child("General"),
+            )
+            .children(project_folders.into_iter().map(|(id, icon, label)| {
+                div()
+                    .id(id)
+                    .pl_5()
+                    .pr_2()
+                    .py_1()
+                    .rounded_sm()
+                    .flex()
+                    .items_center()
+                    .gap_1p5()
+                    .text_xs()
+                    .cursor_pointer()
+                    .hover(move |s| s.bg(hover_bg))
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        match id {
+                            "proj-conn" => this.sidebar_tab = SidebarTab::Connections,
+                            "proj-bm" => this.toggle_snippets_panel(cx),
+                            "proj-dash" => this.set_bottom_view(BottomViewMode::Dashboard, cx),
+                            "proj-diag" => this.set_bottom_view(BottomViewMode::Erd, cx),
+                            "proj-scripts" => this.open_recent_sql_script(window, cx),
+                            _ => {}
+                        }
+                        cx.notify();
+                    }))
+                    .child(div().text_color(muted).child("▸"))
+                    .child(Icon::new(icon).size_3p5())
+                    .child(label)
+            }))
+    };
+
     div()
         .flex()
         .flex_col()
@@ -500,49 +591,92 @@ pub fn render_navigator(
         .bg(bg_sidebar)
         .border_r_1()
         .border_color(border_color)
-        .p_2()
-        .gap_1()
         .child(
             div()
                 .flex()
                 .items_center()
                 .justify_between()
-                .px_2()
-                .py_1()
                 .border_b_1()
                 .border_color(border_color)
+                .bg(bg_sidebar)
                 .child(
                     div()
-                        .text_xs()
-                        .font_semibold()
-                        .child("Conexões"),
-                ),
-        )
-        .child(
-            div()
-                .flex()
-                .items_center()
-                .gap_1()
-                .px_1()
-                .pb_1()
-                .child(div().flex_1().child(Input::new(table_filter)))
+                        .flex()
+                        .items_center()
+                        .child(header_tab(
+                            "nav-tab-connections",
+                            SidebarTab::Connections,
+                            IconName::Database,
+                            "Conexões",
+                        ))
+                        .child(header_tab(
+                            "nav-tab-projects",
+                            SidebarTab::Projects,
+                            IconName::Folder,
+                            "Projetos",
+                        )),
+                )
                 .child(
-                    Button::new("clear-table-filter")
-                        .icon(IconName::X)
-                        .tooltip("Limpar filtro de tabelas")
-                        .on_click(cx.listener(|this, _, window, cx| {
-                            this.clear_table_filter(window, cx);
-                        })),
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap_0p5()
+                        .pr_1()
+                        .child(
+                            Button::new("nav-new-conn")
+                                .ghost()
+                                .small()
+                                .icon(IconName::Plus)
+                                .tooltip("Nova Conexão")
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.open_connection_form(cx);
+                                })),
+                        )
+                        .child(
+                            Button::new("nav-refresh-conn")
+                                .ghost()
+                                .small()
+                                .icon(IconName::RefreshCw)
+                                .tooltip("Atualizar")
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.refresh_schema_action(cx);
+                                })),
+                        ),
                 ),
         )
-        .child(
-            div()
-                .id("navigator-tree-scroll")
-                .flex_1()
-                .overflow_y_scroll()
-                .flex()
-                .flex_col()
-                .gap_0p5()
-                .children(connection_items),
-        )
+        .when(sidebar_tab == SidebarTab::Connections, |el| {
+            el.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_1()
+                    .px_1p5()
+                    .py_1()
+                    .child(div().flex_1().child(Input::new(table_filter).small()))
+                    .child(
+                        Button::new("clear-table-filter")
+                            .ghost()
+                            .small()
+                            .icon(IconName::X)
+                            .tooltip("Limpar filtro")
+                            .on_click(cx.listener(|this, _, window, cx| {
+                                this.clear_table_filter(window, cx);
+                            })),
+                    ),
+            )
+            .child(
+                div()
+                    .id("navigator-tree-scroll")
+                    .flex_1()
+                    .px_1()
+                    .overflow_y_scroll()
+                    .flex()
+                    .flex_col()
+                    .gap_0p5()
+                    .children(connection_items),
+            )
+        })
+        .when(sidebar_tab == SidebarTab::Projects, |el| {
+            el.child(projects_tree)
+        })
 }
