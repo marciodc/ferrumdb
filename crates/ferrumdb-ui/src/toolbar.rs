@@ -46,9 +46,16 @@ pub fn render_toolbar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                 )
                 .child(
                     Button::new("export-csv")
-                        .label("Exportar CSV")
+                        .label("Copiar CSV")
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.export_current_csv(cx);
+                        })),
+                )
+                .child(
+                    Button::new("export-json")
+                        .label("Copiar JSON")
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.export_current_json(cx);
                         })),
                 ),
         )

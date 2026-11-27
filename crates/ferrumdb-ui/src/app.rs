@@ -1,13 +1,17 @@
 use crate::demo::{INITIAL_SQL, setup_demo_session};
 use crate::navigator::render_navigator;
 use crate::result_table::QueryResultDelegate;
+use crate::tabs::{QueryTab, render_tabs_bar};
 use crate::toolbar::render_toolbar;
-use ferrumdb_core::{DriverKind, ResultSet, Session, TableInfo, export_csv};
+use ferrumdb_core::{
+    ColumnInfo, DriverKind, ResultSet, Session, TableInfo, export_csv, export_json,
+};
 use ferrumdb_sql::{StatementKind, parse_script};
 use gpui_kit::component::input::{Editor, EditorState};
 use gpui_kit::component::table::{DataTable, TableState};
 use gpui_kit::component::{ActiveTheme as _, h_resizable, resizable_panel, v_resizable};
 use gpui_kit::*;
+use std::collections::HashMap;
 use std::sync::Arc;
 use tokio::runtime::Runtime;
 
@@ -15,10 +19,12 @@ pub struct FerrumDbApp {
     rt: Arc<Runtime>,
     session: Arc<dyn Session>,
     tables: Vec<TableInfo>,
-    sql_editor: Entity<EditorState>,
+    expanded_columns: HashMap<String, Vec<ColumnInfo>>,
+    tabs: Vec<QueryTab>,
+    active_tab: usize,
+    next_tab_number: usize,
     result_table: Entity<TableState<QueryResultDelegate>>,
     status_message: String,
-    last_csv_preview: Option<String>,
 }
 
 impl FerrumDbApp {
@@ -26,7 +32,12 @@ impl FerrumDbApp {
         let rt = Arc::new(Runtime::new().expect("tokio runtime"));
         let demo = setup_demo_session(&rt);
 
-        let sql_editor = cx.new(|cx| EditorState::new(window, cx).default_value(INITIAL_SQL));
+        let initial_editor = cx.new(|cx| EditorState::new(window, cx).default_value(INITIAL_SQL));
+        let tabs = vec![QueryTab {
+            title: "Query 1".to_string(),
+            editor: initial_editor,
+        }];
+
         let result_table = cx.new(|cx| {
             TableState::new(QueryResultDelegate::new(demo.initial_result), window, cx)
                 .cell_selectable(true)
@@ -37,11 +48,57 @@ impl FerrumDbApp {
             rt,
             session: demo.session,
             tables: demo.tables,
-            sql_editor,
+            expanded_columns: HashMap::new(),
+            tabs,
+            active_tab: 0,
+            next_tab_number: 2,
             result_table,
             status_message: demo.status_message,
-            last_csv_preview: None,
         }
+    }
+
+    pub fn select_tab(&mut self, idx: usize, cx: &mut Context<Self>) {
+        if idx < self.tabs.len() {
+            self.active_tab = idx;
+            cx.notify();
+        }
+    }
+
+    pub fn new_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let title = format!("Query {}", self.next_tab_number);
+        self.next_tab_number += 1;
+        let editor = cx.new(|cx| EditorState::new(window, cx));
+        self.tabs.push(QueryTab { title, editor });
+        self.active_tab = self.tabs.len() - 1;
+        cx.notify();
+    }
+
+    pub fn close_tab(&mut self, idx: usize, cx: &mut Context<Self>) {
+        if self.tabs.len() <= 1 || idx >= self.tabs.len() {
+            return;
+        }
+        self.tabs.remove(idx);
+        if self.active_tab >= self.tabs.len() {
+            self.active_tab = self.tabs.len() - 1;
+        }
+        cx.notify();
+    }
+
+    pub fn toggle_table_columns(&mut self, table_name: &str, cx: &mut Context<Self>) {
+        if self.expanded_columns.remove(table_name).is_some() {
+            cx.notify();
+            return;
+        }
+
+        match self.rt.block_on(self.session.list_columns(None, table_name)) {
+            Ok(cols) => {
+                self.expanded_columns.insert(table_name.to_string(), cols);
+            }
+            Err(err) => {
+                self.status_message = format!("Erro ao listar colunas de {table_name}: {err}");
+            }
+        }
+        cx.notify();
     }
 
     pub fn open_table_preview(
@@ -50,14 +107,19 @@ impl FerrumDbApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.sql_editor.update(cx, |editor, cx| {
-            editor.set_value(query, window, cx);
-        });
-        self.run_sql(window, cx);
+        if let Some(tab) = self.tabs.get(self.active_tab) {
+            tab.editor.update(cx, |editor, cx| {
+                editor.set_value(query, window, cx);
+            });
+            self.run_sql(window, cx);
+        }
     }
 
     pub fn run_sql(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
-        let sql = self.sql_editor.read(cx).value().to_string();
+        let Some(active) = self.tabs.get(self.active_tab) else {
+            return;
+        };
+        let sql = active.editor.read(cx).value().to_string();
         let parsed = match parse_script(&sql, &DriverKind::Sqlite) {
             Ok(stmts) if !stmts.is_empty() => stmts,
             Ok(_) => {
@@ -122,6 +184,7 @@ impl FerrumDbApp {
 
     pub fn refresh_schema_action(&mut self, cx: &mut Context<Self>) {
         self.refresh_tables();
+        self.expanded_columns.clear();
         self.status_message = format!("Schema atualizado ({} tabelas)", self.tables.len());
         cx.notify();
     }
@@ -130,8 +193,24 @@ impl FerrumDbApp {
         let result = self.result_table.read(cx).delegate().result().clone();
         let csv_text = export_csv(&result);
         let bytes = csv_text.len();
-        self.last_csv_preview = Some(csv_text);
-        self.status_message = format!("CSV gerado em memória ({bytes} bytes)");
+        cx.write_to_clipboard(ClipboardItem::new_string(csv_text));
+        self.status_message = format!("CSV copiado para a área de transferência ({bytes} bytes)");
+        cx.notify();
+    }
+
+    pub fn export_current_json(&mut self, cx: &mut Context<Self>) {
+        let result = self.result_table.read(cx).delegate().result().clone();
+        match export_json(&result) {
+            Ok(json_text) => {
+                let bytes = json_text.len();
+                cx.write_to_clipboard(ClipboardItem::new_string(json_text));
+                self.status_message =
+                    format!("JSON copiado para a área de transferência ({bytes} bytes)");
+            }
+            Err(err) => {
+                self.status_message = format!("Erro ao serializar JSON: {err}");
+            }
+        }
         cx.notify();
     }
 
@@ -151,7 +230,9 @@ impl Render for FerrumDbApp {
         let fg = theme.foreground;
 
         let toolbar = render_toolbar(cx);
-        let navigator = render_navigator(&self.tables, cx);
+        let navigator = render_navigator(&self.tables, &self.expanded_columns, cx);
+        let tabs_bar = render_tabs_bar(&self.tabs, self.active_tab, cx);
+        let active_editor = self.tabs[self.active_tab].editor.clone();
 
         div()
             .flex()
@@ -174,13 +255,20 @@ impl Render for FerrumDbApp {
                                 v_resizable("editor-results-split")
                                     .child(
                                         resizable_panel()
-                                            .size(px(220.))
+                                            .size(px(240.))
                                             .size_range(px(120.)..px(600.))
                                             .child(
                                                 div()
+                                                    .flex()
+                                                    .flex_col()
                                                     .size_full()
-                                                    .p_2()
-                                                    .child(Editor::new(&self.sql_editor)),
+                                                    .child(tabs_bar)
+                                                    .child(
+                                                        div()
+                                                            .flex_1()
+                                                            .p_2()
+                                                            .child(Editor::new(&active_editor)),
+                                                    ),
                                             ),
                                     )
                                     .child(

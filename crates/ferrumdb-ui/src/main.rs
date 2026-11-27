@@ -2,6 +2,7 @@ mod app;
 mod demo;
 mod navigator;
 mod result_table;
+mod tabs;
 mod toolbar;
 
 use app::FerrumDbApp;
