@@ -1,9 +1,11 @@
 mod app;
 mod connection_dialog;
 mod demo;
+mod erd_panel;
 mod history_panel;
 mod navigator;
 mod result_table;
+mod structure_panel;
 mod tabs;
 mod toolbar;
 

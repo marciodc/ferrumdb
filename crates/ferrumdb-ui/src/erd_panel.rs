@@ -1,0 +1,148 @@
+use ferrumdb_core::{ColumnInfo, ForeignKeyInfo};
+use gpui_kit::component::ActiveTheme as _;
+use gpui_kit::component::StyledExt as _;
+use gpui_kit::*;
+
+/// Entity node displayed in the ER Diagram view.
+#[derive(Debug, Clone)]
+pub struct ErdTableNode {
+    pub name: String,
+    pub columns: Vec<ColumnInfo>,
+    pub foreign_keys: Vec<ForeignKeyInfo>,
+}
+
+/// Renders an Entity-Relationship Diagram (ERD) overview of tables and their
+/// foreign-key relationships in the active schema.
+pub fn render_erd_panel(nodes: &[ErdTableNode], cx: &App) -> impl IntoElement + use<> {
+    let theme = cx.theme();
+    let border_color = theme.border;
+    let muted = theme.muted_foreground;
+    let bg_card = theme.sidebar;
+    let bg = theme.background;
+
+    if nodes.is_empty() {
+        return div()
+            .size_full()
+            .flex()
+            .items_center()
+            .justify_center()
+            .text_sm()
+            .text_color(muted)
+            .child("Nenhuma tabela encontrada no schema atual.")
+            .into_any_element();
+    }
+
+    let mut relations = Vec::new();
+    for node in nodes {
+        for fk in &node.foreign_keys {
+            relations.push(format!(
+                "{}.({}) ──▶ {}.({})",
+                node.name,
+                fk.columns.join(", "),
+                fk.referenced_table,
+                fk.referenced_columns.join(", ")
+            ));
+        }
+    }
+
+    let cards: Vec<_> = nodes
+        .iter()
+        .map(|node| {
+            let fk_cols: Vec<&str> = node
+                .foreign_keys
+                .iter()
+                .flat_map(|fk| fk.columns.iter().map(String::as_str))
+                .collect();
+
+            let col_items: Vec<_> = node
+                .columns
+                .iter()
+                .map(|col| {
+                    let badge = match (col.is_primary_key, fk_cols.contains(&col.name.as_str())) {
+                        (true, true) => "PK,FK ",
+                        (true, false) => "PK ",
+                        (false, true) => "FK ",
+                        (false, false) => "",
+                    };
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .gap_3()
+                        .px_2()
+                        .py_0p5()
+                        .text_xs()
+                        .child(format!("{badge}{}", col.name))
+                        .child(div().text_color(muted).child(col.type_name.clone()))
+                })
+                .collect();
+
+            div()
+                .w(px(240.))
+                .rounded_md()
+                .border_1()
+                .border_color(border_color)
+                .bg(bg)
+                .shadow_sm()
+                .overflow_hidden()
+                .child(
+                    div()
+                        .px_3()
+                        .py_1p5()
+                        .bg(bg_card)
+                        .border_b_1()
+                        .border_color(border_color)
+                        .text_sm()
+                        .font_semibold()
+                        .child(node.name.clone()),
+                )
+                .child(div().py_1().children(col_items))
+        })
+        .collect();
+
+    div()
+        .id("erd-scroll")
+        .size_full()
+        .overflow_y_scroll()
+        .flex()
+        .flex_col()
+        .gap_4()
+        .p_3()
+        .child(
+            div()
+                .flex()
+                .flex_wrap()
+                .gap_4()
+                .children(cards),
+        )
+        .child(
+            div()
+                .rounded_md()
+                .border_1()
+                .border_color(border_color)
+                .p_2()
+                .flex()
+                .flex_col()
+                .gap_1()
+                .child(
+                    div()
+                        .text_xs()
+                        .font_semibold()
+                        .text_color(muted)
+                        .child(format!("RELACIONAMENTOS ({})", relations.len())),
+                )
+                .children(if relations.is_empty() {
+                    vec![div()
+                        .text_xs()
+                        .text_color(muted)
+                        .child("Nenhuma chave estrangeira definida neste schema.")
+                        .into_any_element()]
+                } else {
+                    relations
+                        .into_iter()
+                        .map(|rel| div().text_xs().child(rel).into_any_element())
+                        .collect()
+                }),
+        )
+        .into_any_element()
+}

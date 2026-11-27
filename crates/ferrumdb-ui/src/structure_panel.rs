@@ -1,0 +1,176 @@
+use ferrumdb_core::{ColumnInfo, ForeignKeyInfo, IndexInfo};
+use gpui_kit::component::ActiveTheme as _;
+use gpui_kit::component::StyledExt as _;
+use gpui_kit::*;
+
+/// Full metadata snapshot for the selected table's Structure tab.
+#[derive(Debug, Clone)]
+pub struct TableStructure {
+    pub table_name: String,
+    pub columns: Vec<ColumnInfo>,
+    pub indexes: Vec<IndexInfo>,
+    pub foreign_keys: Vec<ForeignKeyInfo>,
+}
+
+/// Renders the Table Structure inspector (Columns, Indexes, Foreign Keys).
+pub fn render_structure_panel(
+    structure: Option<&TableStructure>,
+    cx: &App,
+) -> impl IntoElement + use<> {
+    let theme = cx.theme();
+    let border_color = theme.border;
+    let muted = theme.muted_foreground;
+    let bg_card = theme.sidebar;
+
+    let Some(info) = structure else {
+        return div()
+            .size_full()
+            .flex()
+            .items_center()
+            .justify_center()
+            .text_sm()
+            .text_color(muted)
+            .child("Selecione uma tabela no Navigator para inspecionar colunas, índices e chaves estrangeiras.")
+            .into_any_element();
+    };
+
+    let column_rows: Vec<_> = info
+        .columns
+        .iter()
+        .map(|col| {
+            let pk = if col.is_primary_key { "PK" } else { "" };
+            let nullable = if col.nullable { "NULL" } else { "NOT NULL" };
+            let default_str = col.default_value.as_deref().unwrap_or("-");
+
+            div()
+                .flex()
+                .items_center()
+                .gap_3()
+                .px_2()
+                .py_1()
+                .border_b_1()
+                .border_color(border_color)
+                .text_xs()
+                .child(div().w_8().text_color(muted).child(col.ordinal_position.to_string()))
+                .child(div().w_40().font_semibold().child(col.name.clone()))
+                .child(div().w_32().child(col.type_name.clone()))
+                .child(div().w_20().text_color(muted).child(nullable))
+                .child(div().w_12().font_semibold().child(pk))
+                .child(div().flex_1().text_color(muted).child(default_str.to_string()))
+        })
+        .collect();
+
+    let index_rows: Vec<_> = info
+        .indexes
+        .iter()
+        .map(|idx| {
+            let kind = if idx.unique { "UNIQUE" } else { "INDEX" };
+            div()
+                .flex()
+                .items_center()
+                .gap_3()
+                .px_2()
+                .py_1()
+                .border_b_1()
+                .border_color(border_color)
+                .text_xs()
+                .child(div().w_48().font_semibold().child(idx.name.clone()))
+                .child(div().w_20().text_color(muted).child(kind))
+                .child(div().flex_1().child(idx.columns.join(", ")))
+        })
+        .collect();
+
+    let fk_rows: Vec<_> = info
+        .foreign_keys
+        .iter()
+        .map(|fk| {
+            let mapping = format!(
+                "({}) → {} ({})",
+                fk.columns.join(", "),
+                fk.referenced_table,
+                fk.referenced_columns.join(", ")
+            );
+            div()
+                .flex()
+                .items_center()
+                .gap_3()
+                .px_2()
+                .py_1()
+                .border_b_1()
+                .border_color(border_color)
+                .text_xs()
+                .child(div().w_48().font_semibold().child(fk.name.clone()))
+                .child(div().flex_1().child(mapping))
+        })
+        .collect();
+
+    div()
+        .id("structure-scroll")
+        .size_full()
+        .overflow_y_scroll()
+        .flex()
+        .flex_col()
+        .gap_4()
+        .p_3()
+        .child(
+            div()
+                .text_sm()
+                .font_semibold()
+                .child(format!("Estrutura: {}", info.table_name)),
+        )
+        .child(
+            div()
+                .rounded_md()
+                .border_1()
+                .border_color(border_color)
+                .child(
+                    div()
+                        .px_2()
+                        .py_1()
+                        .bg(bg_card)
+                        .border_b_1()
+                        .border_color(border_color)
+                        .text_xs()
+                        .font_semibold()
+                        .child(format!("Colunas ({})", info.columns.len())),
+                )
+                .children(column_rows),
+        )
+        .child(
+            div()
+                .rounded_md()
+                .border_1()
+                .border_color(border_color)
+                .child(
+                    div()
+                        .px_2()
+                        .py_1()
+                        .bg(bg_card)
+                        .border_b_1()
+                        .border_color(border_color)
+                        .text_xs()
+                        .font_semibold()
+                        .child(format!("Índices ({})", info.indexes.len())),
+                )
+                .children(index_rows),
+        )
+        .child(
+            div()
+                .rounded_md()
+                .border_1()
+                .border_color(border_color)
+                .child(
+                    div()
+                        .px_2()
+                        .py_1()
+                        .bg(bg_card)
+                        .border_b_1()
+                        .border_color(border_color)
+                        .text_xs()
+                        .font_semibold()
+                        .child(format!("Chaves Estrangeiras ({})", info.foreign_keys.len())),
+                )
+                .children(fk_rows),
+        )
+        .into_any_element()
+}

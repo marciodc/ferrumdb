@@ -1,8 +1,10 @@
 use crate::connection_dialog::{ConnectionFormState, render_connection_modal};
 use crate::demo::{INITIAL_SQL, setup_demo_session};
+use crate::erd_panel::{ErdTableNode, render_erd_panel};
 use crate::history_panel::render_history_panel;
 use crate::navigator::render_navigator;
 use crate::result_table::QueryResultDelegate;
+use crate::structure_panel::{TableStructure, render_structure_panel};
 use crate::tabs::{QueryTab, render_tabs_bar};
 use crate::toolbar::render_toolbar;
 use ferrumdb_core::{
@@ -22,6 +24,13 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use tokio::runtime::Runtime;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BottomViewMode {
+    Data,
+    Structure,
+    Erd,
+}
+
 pub struct FerrumDbApp {
     rt: Arc<Runtime>,
     registry: DriverRegistry,
@@ -37,6 +46,9 @@ pub struct FerrumDbApp {
     active_tab: usize,
     next_tab_number: usize,
     result_table: Entity<TableState<QueryResultDelegate>>,
+    bottom_view: BottomViewMode,
+    selected_structure: Option<TableStructure>,
+    erd_nodes: Vec<ErdTableNode>,
     connection_form: ConnectionFormState,
     history: QueryHistory,
     history_open: bool,
@@ -93,6 +105,9 @@ impl FerrumDbApp {
             active_tab: 0,
             next_tab_number: 2,
             result_table,
+            bottom_view: BottomViewMode::Data,
+            selected_structure: None,
+            erd_nodes: Vec::new(),
             connection_form,
             history: QueryHistory::default(),
             history_open: false,
@@ -364,8 +379,63 @@ impl FerrumDbApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        // Extract table name when opening from navigator so Structure tab stays in sync.
+        if let Some(table_name) = query
+            .split('"')
+            .nth(1)
+            .map(ToString::to_string)
+        {
+            self.load_table_structure(&table_name);
+        }
         self.load_sql_into_active_tab(query, window, cx);
         self.run_sql(window, cx);
+    }
+
+    pub fn set_bottom_view(&mut self, mode: BottomViewMode, cx: &mut Context<Self>) {
+        self.bottom_view = mode;
+        if mode == BottomViewMode::Erd {
+            self.load_erd_diagram();
+        }
+        cx.notify();
+    }
+
+    fn load_table_structure(&mut self, table_name: &str) {
+        let schema = self.active_schema.as_deref();
+        if let Ok((columns, indexes, foreign_keys)) = self.rt.block_on(async {
+            let cols = self.session.list_columns(schema, table_name).await?;
+            let idxs = self.session.list_indexes(schema, table_name).await?;
+            let fks = self.session.list_foreign_keys(schema, table_name).await?;
+            Ok::<_, ferrumdb_core::DbError>((cols, idxs, fks))
+        }) {
+            self.selected_structure = Some(TableStructure {
+                table_name: table_name.to_string(),
+                columns,
+                indexes,
+                foreign_keys,
+            });
+        }
+    }
+
+    fn load_erd_diagram(&mut self) {
+        let schema = self.active_schema.as_deref();
+        let table_names: Vec<String> = self.tables.iter().map(|t| t.name.clone()).collect();
+        let mut nodes = Vec::with_capacity(table_names.len());
+        for name in table_names {
+            let cols = self
+                .rt
+                .block_on(self.session.list_columns(schema, &name))
+                .unwrap_or_default();
+            let fks = self
+                .rt
+                .block_on(self.session.list_foreign_keys(schema, &name))
+                .unwrap_or_default();
+            nodes.push(ErdTableNode {
+                name,
+                columns: cols,
+                foreign_keys: fks,
+            });
+        }
+        self.erd_nodes = nodes;
     }
 
     pub fn load_sql_into_active_tab(
@@ -579,6 +649,7 @@ impl Render for FerrumDbApp {
         let muted = theme.muted_foreground;
         let bg = theme.background;
         let fg = theme.foreground;
+        let sidebar_bg = theme.sidebar;
 
         let conn_label = self
             .active_connection()
@@ -606,6 +677,58 @@ impl Render for FerrumDbApp {
             Some(render_connection_modal(&self.connection_form, cx))
         } else {
             None
+        };
+
+        let bottom_bar = div()
+            .flex()
+            .items_center()
+            .border_b_1()
+            .border_color(border_color)
+            .bg(sidebar_bg)
+            .children([
+                ("Dados", BottomViewMode::Data),
+                ("Estrutura", BottomViewMode::Structure),
+                ("Diagrama ER", BottomViewMode::Erd),
+            ]
+            .into_iter()
+            .enumerate()
+            .map(|(idx, (label, mode))| {
+                let active = self.bottom_view == mode;
+                div()
+                    .id(("bottom-mode", idx))
+                    .px_3()
+                    .py_1()
+                    .text_xs()
+                    .border_r_1()
+                    .border_color(border_color)
+                    .cursor_pointer()
+                    .bg(if active { bg } else { sidebar_bg })
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.set_bottom_view(mode, cx);
+                    }))
+                    .child(label)
+            }));
+
+        let bottom_content = match self.bottom_view {
+            BottomViewMode::Data => div()
+                .flex_1()
+                .p_2()
+                .child(
+                    DataTable::new(&self.result_table)
+                        .stripe(true)
+                        .bordered(true),
+                )
+                .into_any_element(),
+            BottomViewMode::Structure => div()
+                .flex_1()
+                .overflow_hidden()
+                .child(render_structure_panel(self.selected_structure.as_ref(), cx))
+                .into_any_element(),
+            BottomViewMode::Erd => div()
+                .flex_1()
+                .overflow_hidden()
+                .child(render_erd_panel(&self.erd_nodes, cx))
+                .into_any_element(),
         };
 
         div()
@@ -666,11 +789,12 @@ impl Render for FerrumDbApp {
                                     )
                                     .child(
                                         resizable_panel().child(
-                                            div().size_full().p_2().child(
-                                                DataTable::new(&self.result_table)
-                                                    .stripe(true)
-                                                    .bordered(true),
-                                            ),
+                                            div()
+                                                .flex()
+                                                .flex_col()
+                                                .size_full()
+                                                .child(bottom_bar)
+                                                .child(bottom_content),
                                         ),
                                     ),
                             ),
