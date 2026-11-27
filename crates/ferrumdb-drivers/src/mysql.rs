@@ -2,10 +2,10 @@ use async_trait::async_trait;
 use ferrumdb_core::{
     ColumnInfo, ColumnMeta, ConnectionConfig, DataSource, DataType, DbError, DbResult, DbValue,
     DriverFactory, DriverKind, ExecutionStats, ForeignKeyInfo, IndexInfo, ResultSet, SchemaInfo,
-    Session, TableInfo,
+    Session, SslMode, TableInfo,
 };
 use mysql_async::{
-    OptsBuilder, Pool, Row, Value,
+    OptsBuilder, Pool, Row, SslOpts, Value,
     consts::ColumnType,
     prelude::Queryable as _,
 };
@@ -81,6 +81,16 @@ pub fn build_mysql_opts(config: &ConnectionConfig) -> DbResult<OptsBuilder> {
     }
     if let Some(password) = config.password.as_deref() {
         builder = builder.pass(Some(password));
+    }
+
+    match config.ssl_mode {
+        SslMode::Disable | SslMode::Prefer => {}
+        SslMode::Require => {
+            builder = builder.ssl_opts(Some(SslOpts::default().with_danger_accept_invalid_certs(true)));
+        }
+        SslMode::VerifyCa | SslMode::VerifyFull => {
+            builder = builder.ssl_opts(Some(SslOpts::default()));
+        }
     }
 
     Ok(builder)

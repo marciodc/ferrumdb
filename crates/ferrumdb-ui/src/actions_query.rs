@@ -144,6 +144,7 @@ impl FerrumDbApp {
             .active_connection()
             .map(|c| c.driver.clone())
             .unwrap_or(DriverKind::Sqlite);
+        let is_read_only = self.active_connection().is_some_and(|c| c.read_only);
 
         let parsed = match parse_script(&sql, &driver) {
             Ok(stmts) if !stmts.is_empty() => stmts,
@@ -167,6 +168,12 @@ impl FerrumDbApp {
 
         let limit = self.max_rows;
         for stmt in &parsed {
+            if is_read_only && matches!(stmt.kind, StatementKind::Dml | StatementKind::Ddl) {
+                self.status_message =
+                    "Conexão em modo somente leitura: comandos DML/DDL bloqueados.".to_string();
+                cx.notify();
+                return;
+            }
             if stmt.kind == StatementKind::Ddl {
                 ran_ddl = true;
             }

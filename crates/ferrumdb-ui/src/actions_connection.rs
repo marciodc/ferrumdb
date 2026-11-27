@@ -29,6 +29,7 @@ impl FerrumDbApp {
         self.connection_form.editing_id = Some(id);
         self.connection_form.driver = cfg.driver.clone();
         self.connection_form.ssl_mode = cfg.ssl_mode;
+        self.connection_form.read_only = cfg.read_only;
         self.connection_form.test_status = None;
 
         self.connection_form.name_input.update(cx, |i, cx| {
@@ -77,6 +78,11 @@ impl FerrumDbApp {
     pub fn set_form_ssl_mode(&mut self, ssl_mode: SslMode, cx: &mut Context<Self>) {
         self.connection_form.ssl_mode = ssl_mode;
         self.connection_form.test_status = None;
+        cx.notify();
+    }
+
+    pub fn toggle_form_read_only(&mut self, cx: &mut Context<Self>) {
+        self.connection_form.read_only = !self.connection_form.read_only;
         cx.notify();
     }
 
@@ -162,7 +168,7 @@ impl FerrumDbApp {
             trimmed_name
         };
 
-        let cfg = match self.connection_form.driver {
+        let mut cfg = match self.connection_form.driver {
             DriverKind::PostgreSql | DriverKind::MySql | DriverKind::MariaDb => {
                 let is_mysql = matches!(
                     self.connection_form.driver,
@@ -236,6 +242,7 @@ impl FerrumDbApp {
                 }
             }
         };
+        cfg.read_only = self.connection_form.read_only;
 
         Some(cfg)
     }

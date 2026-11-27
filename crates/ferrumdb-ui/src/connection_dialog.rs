@@ -14,6 +14,7 @@ pub struct ConnectionFormState {
     pub editing_id: Option<ConnectionId>,
     pub driver: DriverKind,
     pub ssl_mode: SslMode,
+    pub read_only: bool,
     pub name_input: Entity<InputState>,
     pub path_input: Entity<InputState>,
     pub host_input: Entity<InputState>,
@@ -32,6 +33,7 @@ impl ConnectionFormState {
             editing_id: None,
             driver: DriverKind::Sqlite,
             ssl_mode: SslMode::Prefer,
+            read_only: false,
             name_input: cx
                 .new(|cx| InputState::new(window, cx).placeholder("Nome da conexão")),
             path_input: cx
@@ -63,6 +65,7 @@ pub fn render_connection_modal(
     let is_sqlite = form.driver == DriverKind::Sqlite;
     let is_pg = form.driver == DriverKind::PostgreSql;
     let is_mysql = form.driver == DriverKind::MySql;
+    let is_read_only = form.read_only;
     let test_status = form.test_status.clone();
 
     div()
@@ -217,6 +220,23 @@ pub fn render_connection_modal(
                                 ),
                         )
                 })
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap_2()
+                        .child(
+                            Button::new("toggle-read-only")
+                                .label(if is_read_only {
+                                    "✓ Somente leitura (Produção)"
+                                } else {
+                                    "Somente leitura"
+                                })
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.toggle_form_read_only(cx);
+                                })),
+                        ),
+                )
                 .when_some(test_status, |el, (ok, msg)| {
                     el.child(
                         div()
