@@ -446,22 +446,10 @@ pub fn render_results_panel(
             div()
                 .flex()
                 .items_center()
-                .justify_between()
                 .border_b_1()
                 .border_color(border_color)
                 .bg(sidebar_bg)
-                .child(div().flex().items_center().children(mode_tabs))
-                .child(
-                    div().pr_2().child(
-                        Button::new("toggle-sql-editor")
-                            .icon(IconName::Code)
-                            .label("Mostrar SQL")
-                            .tooltip("Mostrar ou ocultar o editor SQL")
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.toggle_sql_editor(cx);
-                            })),
-                    ),
-                ),
+                .child(div().flex().items_center().children(mode_tabs)),
         )
         .child(body)
 }

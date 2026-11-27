@@ -619,11 +619,6 @@ impl FerrumDbApp {
         cx.notify();
     }
 
-    pub fn toggle_sql_editor(&mut self, cx: &mut Context<Self>) {
-        self.sql_editor_open = !self.sql_editor_open;
-        cx.notify();
-    }
-
     pub fn open_sql_script(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.open_sql_file(window, cx);
     }
