@@ -288,6 +288,14 @@ impl FerrumDbApp {
         cx.notify();
     }
 
+    pub fn begin_transaction(&mut self, cx: &mut Context<Self>) {
+        match self.rt.block_on(self.session.execute("BEGIN")) {
+            Ok(_) => self.status_message = "Transação iniciada (BEGIN).".to_string(),
+            Err(err) => self.status_message = format!("Erro no BEGIN: {err}"),
+        }
+        cx.notify();
+    }
+
     pub fn commit_transaction(&mut self, cx: &mut Context<Self>) {
         self.run_tx_command("COMMIT", "Transação confirmada (COMMIT).", cx);
     }

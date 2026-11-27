@@ -1,7 +1,8 @@
 use ferrumdb_core::{
-    ColumnDiff, ConnectionConfig, ConnectionStore, DriverKind, DriverRegistry, TableDiff,
-    TableSchemaSnapshot, csv_to_sql_script, diff_schemas, export_ascii_table, export_csv,
-    export_json, export_markdown, export_sql_inserts, generate_diff_sql,
+    ColumnDiff, ColumnMeta, ConnectionConfig, ConnectionStore, DataType, DbValue, DriverKind,
+    DriverRegistry, ExecutionStats, ResultSet, TableDiff, TableSchemaSnapshot, csv_to_sql_script,
+    diff_schemas, export_ascii_table, export_csv, export_json, export_markdown,
+    export_sql_inserts, generate_diff_sql,
 };
 use ferrumdb_drivers::register_builtin_drivers;
 use ferrumdb_sql::{StatementKind, generate_erd_mermaid, generate_table_ddl, parse_script};
@@ -37,6 +38,7 @@ pub struct CliArgs {
     pub list_tables: bool,
     pub erd_mermaid: bool,
     pub full_ddl: bool,
+    pub schema_stats: bool,
     pub validate_only: bool,
     pub limit: Option<usize>,
     pub format: OutputFormat,
@@ -67,6 +69,7 @@ impl CliArgs {
         let mut list_tables = false;
         let mut erd_mermaid = false;
         let mut full_ddl = false;
+        let mut schema_stats = false;
         let mut validate_only = false;
         let mut limit = None;
         let mut format = OutputFormat::Csv;
@@ -142,6 +145,9 @@ impl CliArgs {
                 "--ddl" => {
                     full_ddl = true;
                 }
+                "--stats" => {
+                    schema_stats = true;
+                }
                 "--validate" => {
                     validate_only = true;
                 }
@@ -174,6 +180,7 @@ impl CliArgs {
             && !list_connections
             && !erd_mermaid
             && !full_ddl
+            && !schema_stats
             && schema_table.is_none()
             && diff_sqlite.is_none()
             && diff_conn.is_none()
@@ -205,6 +212,7 @@ impl CliArgs {
             list_tables,
             erd_mermaid,
             full_ddl,
+            schema_stats,
             validate_only,
             limit,
             format,
@@ -329,6 +337,36 @@ async fn run_cli_inner(args: CliArgs) -> Result<String, String> {
         return Ok(generate_erd_mermaid(&nodes));
     }
 
+    if args.schema_stats {
+        let tables = session.list_tables(None).await.map_err(|e| e.to_string())?;
+        let mut rows = Vec::with_capacity(tables.len());
+        for tbl in tables {
+            let cols = session.list_columns(None, &tbl.name).await.map_err(|e| e.to_string())?;
+            let idxs = session.list_indexes(None, &tbl.name).await.map_err(|e| e.to_string())?;
+            let fks = session.list_foreign_keys(None, &tbl.name).await.map_err(|e| e.to_string())?;
+            rows.push(vec![
+                DbValue::Text(tbl.name),
+                DbValue::Text(if tbl.is_view { "VIEW".into() } else { "TABLE".into() }),
+                DbValue::Int(cols.len() as i64),
+                DbValue::Int(idxs.len() as i64),
+                DbValue::Int(fks.len() as i64),
+            ]);
+        }
+        let rs = ResultSet {
+            columns: vec![
+                ColumnMeta { name: "table".into(), data_type: DataType::Text, native_type: "TEXT".into(), nullable: false },
+                ColumnMeta { name: "kind".into(), data_type: DataType::Text, native_type: "TEXT".into(), nullable: false },
+                ColumnMeta { name: "columns".into(), data_type: DataType::Integer, native_type: "INT".into(), nullable: false },
+                ColumnMeta { name: "indexes".into(), data_type: DataType::Integer, native_type: "INT".into(), nullable: false },
+                ColumnMeta { name: "foreign_keys".into(), data_type: DataType::Integer, native_type: "INT".into(), nullable: false },
+            ],
+            rows,
+            stats: ExecutionStats::default(),
+            truncated: false,
+        };
+        return format_result_set(&rs, args.format);
+    }
+
     if args.full_ddl {
         let tables = session.list_tables(None).await.map_err(|e| e.to_string())?;
         let mut out = String::new();
@@ -414,14 +452,18 @@ async fn run_cli_inner(args: CliArgs) -> Result<String, String> {
     }
 
     match last_rs {
-        Some(rs) => match args.format {
-            OutputFormat::Csv => Ok(export_csv(&rs)),
-            OutputFormat::Json => export_json(&rs).map_err(|e| e.to_string()),
-            OutputFormat::Sql => Ok(export_sql_inserts("query_result", &rs)),
-            OutputFormat::Markdown => Ok(export_markdown(&rs)),
-            OutputFormat::Table => Ok(export_ascii_table(&rs)),
-        },
+        Some(rs) => format_result_set(&rs, args.format),
         None => Ok(format!("{affected} linhas afetadas.")),
+    }
+}
+
+fn format_result_set(rs: &ResultSet, format: OutputFormat) -> Result<String, String> {
+    match format {
+        OutputFormat::Csv => Ok(export_csv(rs)),
+        OutputFormat::Json => export_json(rs).map_err(|e| e.to_string()),
+        OutputFormat::Sql => Ok(export_sql_inserts("query_result", rs)),
+        OutputFormat::Markdown => Ok(export_markdown(rs)),
+        OutputFormat::Table => Ok(export_ascii_table(rs)),
     }
 }
 
@@ -789,6 +831,18 @@ mod tests {
         .unwrap();
         let ddl_out = run_cli(ddl_args).await.unwrap();
         assert!(ddl_out.contains("CREATE TABLE \"teams\""));
+
+        let stats_args = CliArgs::parse([
+            "--sqlite".into(),
+            db_path.to_string_lossy().into_owned(),
+            "--stats".into(),
+            "--format".into(),
+            "csv".into(),
+        ])
+        .unwrap();
+        let stats_out = run_cli(stats_args).await.unwrap();
+        assert!(stats_out.contains("table,kind,columns,indexes,foreign_keys"));
+        assert!(stats_out.contains("teams,TABLE,2,0,0"));
 
         let _ = std::fs::remove_dir_all(&dir);
     }
