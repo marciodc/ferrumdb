@@ -60,6 +60,13 @@ impl FerrumDbApp {
         cx.notify();
     }
 
+    pub fn inspect_table_structure(&mut self, table_name: &str, cx: &mut Context<Self>) {
+        self.load_table_structure(table_name);
+        self.bottom_view = BottomViewMode::Structure;
+        self.status_message = format!("Estrutura de '{table_name}' carregada.");
+        cx.notify();
+    }
+
     pub fn refresh_schema_action(&mut self, cx: &mut Context<Self>) {
         self.refresh_tables();
         self.expanded_columns.clear();
@@ -122,7 +129,7 @@ impl FerrumDbApp {
         }
     }
 
-    fn load_erd_diagram(&mut self) {
+    pub(crate) fn load_erd_diagram(&mut self) {
         let schema = self.active_schema.as_deref();
         let table_names: Vec<String> = self.tables.iter().map(|t| t.name.clone()).collect();
         let mut nodes = Vec::with_capacity(table_names.len());

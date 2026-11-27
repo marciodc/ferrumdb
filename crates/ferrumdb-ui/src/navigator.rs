@@ -36,6 +36,7 @@ pub fn render_navigator(
         .map(|(idx, tbl)| {
             let table_name = tbl.name.clone();
             let toggle_name = table_name.clone();
+            let inspect_name = table_name.clone();
             let query_for_table = match active_schema {
                 Some(s) if s != "main" => {
                     format!("SELECT * FROM \"{s}\".\"{table_name}\" LIMIT 100;")
@@ -90,6 +91,19 @@ pub fn render_navigator(
                                     .text_color(muted),
                                 )
                                 .child(table_name),
+                        )
+                        .child(
+                            div()
+                                .id(("nav-struct", idx))
+                                .px_1()
+                                .rounded_sm()
+                                .text_xs()
+                                .text_color(muted)
+                                .cursor_pointer()
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.inspect_table_structure(&inspect_name, cx);
+                                }))
+                                .child(Icon::new(IconName::Code)),
                         ),
                 )
                 .when_some(cols, |parent, column_list| {

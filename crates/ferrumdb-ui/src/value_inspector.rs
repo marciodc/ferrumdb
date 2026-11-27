@@ -23,7 +23,7 @@ pub fn render_value_inspector(
     let muted = theme.muted_foreground;
     let bg_card = theme.sidebar;
 
-    let display = val.display_string();
+    let display = format_cell_preview(val);
     let copy_text = display.clone();
     let header = format!("L{}, {} ({}):", row_ix + 1, col.name, col.native_type);
 
@@ -133,6 +133,23 @@ pub fn render_value_inspector(
                     ),
             ),
     )
+}
+
+fn format_cell_preview(val: &DbValue) -> String {
+    match val {
+        DbValue::Json(v) => serde_json::to_string_pretty(v).unwrap_or_else(|_| v.to_string()),
+        DbValue::Text(s) => {
+            let trimmed = s.trim();
+            if (trimmed.starts_with('{') || trimmed.starts_with('['))
+                && let Ok(parsed) = serde_json::from_str::<serde_json::Value>(trimmed)
+                && let Ok(pretty) = serde_json::to_string_pretty(&parsed)
+            {
+                return pretty;
+            }
+            s.clone()
+        }
+        other => other.display_string(),
+    }
 }
 
 fn format_where_literal(val: &DbValue) -> String {

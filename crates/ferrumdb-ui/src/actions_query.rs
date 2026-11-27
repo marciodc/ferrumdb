@@ -162,9 +162,13 @@ impl FerrumDbApp {
         let mut last_result: Option<ResultSet> = None;
         let mut total_affected = 0u64;
         let mut total_ms = 0u64;
+        let mut ran_ddl = false;
 
         let limit = self.max_rows;
         for stmt in &parsed {
+            if stmt.kind == StatementKind::Ddl {
+                ran_ddl = true;
+            }
             match stmt.kind {
                 StatementKind::Query => {
                     match self.rt.block_on(self.session.query(&stmt.sql, Some(limit))) {
@@ -236,7 +240,17 @@ impl FerrumDbApp {
         }
 
         self.refresh_tables();
+        if ran_ddl && self.bottom_view == crate::app::BottomViewMode::Erd {
+            self.load_erd_diagram();
+        }
         self.persist_workspace(cx);
+        cx.notify();
+    }
+
+    pub fn clear_history(&mut self, cx: &mut Context<Self>) {
+        self.history.clear();
+        let _ = self.history.save_to_path(&self.history_path);
+        self.status_message = "Histórico limpo.".to_string();
         cx.notify();
     }
 
