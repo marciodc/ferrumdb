@@ -1,4 +1,4 @@
-use crate::connection_dialog::ConnectionFormState;
+use crate::connection_dialog::{ConnectionFormState, render_connection_modal};
 use crate::demo::{INITIAL_SQL, setup_demo_session};
 use crate::history_panel::render_history_panel;
 use crate::navigator::render_navigator;
@@ -98,8 +98,13 @@ impl FerrumDbApp {
             .find(|c| c.id == self.active_connection_id)
     }
 
-    pub fn toggle_connection_form(&mut self, cx: &mut Context<Self>) {
-        self.connection_form.visible = !self.connection_form.visible;
+    pub fn open_connection_form(&mut self, cx: &mut Context<Self>) {
+        self.connection_form.visible = true;
+        cx.notify();
+    }
+
+    pub fn close_connection_form(&mut self, cx: &mut Context<Self>) {
+        self.connection_form.visible = false;
         cx.notify();
     }
 
@@ -486,7 +491,6 @@ impl Render for FerrumDbApp {
             self.active_connection_id,
             &self.tables,
             &self.expanded_columns,
-            &self.connection_form,
             cx,
         );
         let tabs_bar = render_tabs_bar(&self.tabs, self.active_tab, cx);
@@ -496,14 +500,24 @@ impl Render for FerrumDbApp {
         } else {
             None
         };
+        let connection_modal = if self.connection_form.visible {
+            Some(render_connection_modal(&self.connection_form, cx))
+        } else {
+            None
+        };
 
         div()
+            .relative()
             .flex()
             .flex_col()
             .size_full()
             .bg(bg)
             .text_color(fg)
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
+                if this.connection_form.visible && event.keystroke.key == "escape" {
+                    this.close_connection_form(cx);
+                    return;
+                }
                 let is_exec_chord = (event.keystroke.modifiers.control
                     || event.keystroke.modifiers.platform)
                     && event.keystroke.key == "enter";
@@ -566,6 +580,7 @@ impl Render for FerrumDbApp {
                     .text_color(muted)
                     .child(self.status_message.clone()),
             )
+            .when_some(connection_modal, |el, modal| el.child(modal))
     }
 }
 

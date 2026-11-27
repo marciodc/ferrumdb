@@ -1,12 +1,13 @@
 use crate::app::FerrumDbApp;
 use ferrumdb_core::DriverKind;
 use gpui_kit::component::ActiveTheme as _;
+use gpui_kit::component::StyledExt as _;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-/// State for the inline "New Connection" form supporting SQLite and PostgreSQL.
+/// State for the "New Connection" modal dialog supporting SQLite and PostgreSQL.
 pub struct ConnectionFormState {
     pub visible: bool,
     pub driver: DriverKind,
@@ -39,75 +40,123 @@ impl ConnectionFormState {
     }
 }
 
-/// Renders the new connection form panel when visible.
-pub fn render_connection_form(
+/// Renders the "New Connection" form as a centered modal overlay with backdrop.
+pub fn render_connection_modal(
     form: &ConnectionFormState,
     cx: &mut Context<FerrumDbApp>,
 ) -> impl IntoElement + use<> {
     let theme = cx.theme();
     let border_color = theme.border;
     let bg = theme.background;
+    let fg = theme.foreground;
     let muted = theme.muted_foreground;
     let is_pg = form.driver == DriverKind::PostgreSql;
 
     div()
+        .id("connection-modal-backdrop")
+        .absolute()
+        .inset_0()
         .flex()
-        .flex_col()
-        .gap_2()
-        .p_2()
-        .mb_2()
-        .rounded_md()
-        .border_1()
-        .border_color(border_color)
-        .bg(bg)
-        .child(div().text_xs().text_color(muted).child("NOVA CONEXÃO"))
+        .items_center()
+        .justify_center()
+        .bg(gpui_kit::black().opacity(0.45))
+        .occlude()
+        .on_click(cx.listener(|this, _, _, cx| {
+            this.close_connection_form(cx);
+        }))
         .child(
             div()
+                .id("connection-modal-card")
+                .w(px(440.))
                 .flex()
-                .items_center()
-                .gap_1()
+                .flex_col()
+                .gap_3()
+                .p_5()
+                .rounded_lg()
+                .border_1()
+                .border_color(border_color)
+                .bg(bg)
+                .text_color(fg)
+                .shadow_lg()
+                .on_click(|_, _, cx| {
+                    cx.stop_propagation();
+                })
                 .child(
-                    Button::new("driver-sqlite")
-                        .label(if !is_pg { "• SQLite" } else { "SQLite" })
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.set_form_driver(DriverKind::Sqlite, cx);
-                        })),
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .pb_2()
+                        .border_b_1()
+                        .border_color(border_color)
+                        .child(div().text_base().font_bold().child("Nova Conexão"))
+                        .child(
+                            div()
+                                .id("close-connection-modal")
+                                .text_sm()
+                                .text_color(muted)
+                                .px_2()
+                                .py_1()
+                                .rounded_sm()
+                                .cursor_pointer()
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.close_connection_form(cx);
+                                }))
+                                .child("×"),
+                        ),
                 )
                 .child(
-                    Button::new("driver-postgres")
-                        .label(if is_pg { "• PostgreSQL" } else { "PostgreSQL" })
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.set_form_driver(DriverKind::PostgreSql, cx);
-                        })),
-                ),
-        )
-        .child(Input::new(&form.name_input))
-        .when(!is_pg, |el| el.child(Input::new(&form.path_input)))
-        .when(is_pg, |el| {
-            el.child(Input::new(&form.host_input))
-                .child(Input::new(&form.port_input))
-                .child(Input::new(&form.database_input))
-                .child(Input::new(&form.user_input))
-                .child(Input::new(&form.password_input))
-        })
-        .child(
-            div()
-                .flex()
-                .items_center()
-                .gap_2()
-                .child(
-                    Button::new("create-connection")
-                        .label("Conectar")
-                        .on_click(cx.listener(|this, _, window, cx| {
-                            this.create_connection_from_form(window, cx);
-                        })),
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap_2()
+                        .child(
+                            Button::new("driver-sqlite")
+                                .label(if !is_pg { "• SQLite" } else { "SQLite" })
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.set_form_driver(DriverKind::Sqlite, cx);
+                                })),
+                        )
+                        .child(
+                            Button::new("driver-postgres")
+                                .label(if is_pg { "• PostgreSQL" } else { "PostgreSQL" })
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.set_form_driver(DriverKind::PostgreSql, cx);
+                                })),
+                        ),
                 )
+                .child(Input::new(&form.name_input))
+                .when(!is_pg, |el| el.child(Input::new(&form.path_input)))
+                .when(is_pg, |el| {
+                    el.child(Input::new(&form.host_input))
+                        .child(Input::new(&form.port_input))
+                        .child(Input::new(&form.database_input))
+                        .child(Input::new(&form.user_input))
+                        .child(Input::new(&form.password_input))
+                })
                 .child(
-                    Button::new("cancel-connection")
-                        .label("Cancelar")
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.toggle_connection_form(cx);
-                        })),
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_end()
+                        .gap_2()
+                        .pt_2()
+                        .border_t_1()
+                        .border_color(border_color)
+                        .child(
+                            Button::new("cancel-connection")
+                                .label("Cancelar")
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.close_connection_form(cx);
+                                })),
+                        )
+                        .child(
+                            Button::new("create-connection")
+                                .label("Conectar")
+                                .on_click(cx.listener(|this, _, window, cx| {
+                                    this.create_connection_from_form(window, cx);
+                                })),
+                        ),
                 ),
         )
 }

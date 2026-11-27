@@ -1,5 +1,4 @@
 use crate::app::FerrumDbApp;
-use crate::connection_dialog::{ConnectionFormState, render_connection_form};
 use ferrumdb_core::{ColumnInfo, ConnectionConfig, ConnectionId, TableInfo};
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::prelude::FluentBuilder as _;
@@ -13,7 +12,6 @@ pub fn render_navigator(
     active_connection: ConnectionId,
     tables: &[TableInfo],
     expanded_columns: &HashMap<String, Vec<ColumnInfo>>,
-    form: &ConnectionFormState,
     cx: &mut Context<FerrumDbApp>,
 ) -> impl IntoElement + use<> {
     let theme = cx.theme();
@@ -22,12 +20,6 @@ pub fn render_navigator(
     let hover_bg = theme.accent;
     let active_bg = theme.accent;
     let border_color = theme.border;
-
-    let form_panel = if form.visible {
-        Some(render_connection_form(form, cx))
-    } else {
-        None
-    };
 
     let connection_items: Vec<_> = connections
         .iter()
@@ -148,12 +140,11 @@ pub fn render_navigator(
                         .cursor_pointer()
                         .hover(move |s| s.bg(hover_bg))
                         .on_click(cx.listener(|this, _, _, cx| {
-                            this.toggle_connection_form(cx);
+                            this.open_connection_form(cx);
                         }))
                         .child("+ Nova"),
                 ),
         )
-        .when_some(form_panel, |el, panel| el.child(panel))
         .children(connection_items)
         .child(
             div()
