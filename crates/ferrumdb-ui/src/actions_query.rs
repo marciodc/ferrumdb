@@ -1,10 +1,12 @@
 use crate::app::FerrumDbApp;
 use crate::tabs::QueryTab;
 use ferrumdb_core::{
-    DriverKind, QueryHistoryEntry, ResultSet, export_csv, export_json, export_sql_inserts,
+    DriverKind, QueryHistoryEntry, ResultSet, csv_to_sql_script, export_csv, export_json,
+    export_sql_inserts,
 };
 use ferrumdb_sql::{StatementKind, format_sql, parse_script};
 use gpui_kit::component::input::EditorState;
+use gpui_kit::component::{ActiveTheme as _, Theme, ThemeMode};
 use gpui_kit::*;
 
 impl FerrumDbApp {
@@ -212,6 +214,47 @@ impl FerrumDbApp {
                 cx,
             );
         }
+    }
+
+    pub fn import_csv_from_clipboard(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(item) = cx.read_from_clipboard() else {
+            self.status_message = "Área de transferência vazia. Copie um CSV primeiro.".to_string();
+            cx.notify();
+            return;
+        };
+        let Some(csv_text) = item.text() else {
+            self.status_message = "Nenhum texto encontrado na área de transferência.".to_string();
+            cx.notify();
+            return;
+        };
+
+        match csv_to_sql_script("imported_csv", &csv_text) {
+            Ok(sql) => {
+                self.new_tab(window, cx);
+                self.load_sql_into_active_tab(sql, window, cx);
+                self.status_message =
+                    "Script SQL gerado a partir do CSV. Revise e clique em Executar SQL."
+                        .to_string();
+            }
+            Err(err) => {
+                self.status_message = format!("Falha ao importar CSV: {err}");
+            }
+        }
+        cx.notify();
+    }
+
+    pub fn toggle_theme(&mut self, cx: &mut Context<Self>) {
+        let next_mode = if cx.theme().mode.is_dark() {
+            ThemeMode::Light
+        } else {
+            ThemeMode::Dark
+        };
+        Theme::change(next_mode, None, cx);
+        self.status_message = match next_mode {
+            ThemeMode::Dark => "Tema alterado para Escuro.".to_string(),
+            ThemeMode::Light => "Tema alterado para Claro.".to_string(),
+        };
+        cx.notify();
     }
 
     fn record_history(

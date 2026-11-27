@@ -78,6 +78,20 @@ pub fn render_toolbar(
                         })),
                 )
                 .child(
+                    Button::new("import-csv")
+                        .label("Importar CSV")
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            this.import_csv_from_clipboard(window, cx);
+                        })),
+                )
+                .child(
+                    Button::new("toggle-theme")
+                        .label("Tema")
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.toggle_theme(cx);
+                        })),
+                )
+                .child(
                     Button::new("toggle-history")
                         .label(if history_open {
                             "Ocultar Histórico"

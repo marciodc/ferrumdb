@@ -9,6 +9,7 @@ pub mod datasource;
 pub mod error;
 pub mod export;
 pub mod history;
+pub mod import;
 pub mod schema;
 pub mod store;
 pub mod value;
@@ -18,6 +19,7 @@ pub use datasource::{DataSource, DriverFactory, DriverRegistry, Session};
 pub use error::{DbError, DbResult};
 pub use export::{export_csv, export_json, export_sql_inserts};
 pub use history::{QueryHistory, QueryHistoryEntry};
+pub use import::csv_to_sql_script;
 pub use schema::{
     CatalogInfo, ColumnInfo, DatabaseObject, ForeignKeyInfo, IndexInfo, ObjectKind, SchemaInfo,
     TableInfo,
