@@ -3,6 +3,7 @@ use ferrumdb_core::{ColumnInfo, ConnectionConfig, ConnectionId, SchemaInfo, Tabl
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::input::{Input, InputState};
+use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenuItem};
 use gpui_kit::component::{ActiveTheme as _, Icon, StyledExt as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -27,6 +28,7 @@ pub fn render_navigator(
     let hover_bg = theme.accent;
     let active_bg = theme.accent;
     let border_color = theme.border;
+    let app_entity = cx.entity().clone();
 
     let filter_lower = filter_text.trim().to_lowercase();
     let table_items: Vec<_> = tables
@@ -46,6 +48,9 @@ pub fn render_navigator(
                 _ => format!("SELECT * FROM \"{table_name}\" LIMIT 100;"),
             };
             let count_name = table_name.clone();
+            let menu_table = table_name.clone();
+            let menu_query = query_for_table.clone();
+            let menu_app = app_entity.clone();
             let cols = expanded_columns.get(&table_name).cloned();
             let is_expanded = cols.is_some();
 
@@ -95,6 +100,84 @@ pub fn render_navigator(
                                 )
                                 .child(table_name),
                         )
+                        .context_menu(move |menu, _window, _cx| {
+                            let tbl_view = menu_table.clone();
+                            let tbl_struct = menu_table.clone();
+                            let tbl_count = menu_table.clone();
+                            let tbl_sel = menu_table.clone();
+                            let tbl_ins = menu_table.clone();
+                            let tbl_copy = menu_table.clone();
+                            let q = menu_query.clone();
+                            let e1 = menu_app.clone();
+                            let e2 = menu_app.clone();
+                            let e3 = menu_app.clone();
+                            let e4 = menu_app.clone();
+                            let e5 = menu_app.clone();
+                            let e6 = menu_app.clone();
+                            menu.item(
+                                PopupMenuItem::new(format!("Ver Dados ({tbl_view})"))
+                                    .icon(IconName::Table)
+                                    .on_click(move |_, window, cx| {
+                                        e1.update(cx, |app, cx| {
+                                            app.open_table_preview(q.clone(), window, cx);
+                                        });
+                                    }),
+                            )
+                            .item(
+                                PopupMenuItem::new("Ver Estrutura / DDL")
+                                    .icon(IconName::Code)
+                                    .on_click(move |_, _, cx| {
+                                        e2.update(cx, |app, cx| {
+                                            app.inspect_table_structure(&tbl_struct, cx);
+                                        });
+                                    }),
+                            )
+                            .item(
+                                PopupMenuItem::new("Contar Registros (COUNT)")
+                                    .icon(IconName::Hash)
+                                    .on_click(move |_, _, cx| {
+                                        e3.update(cx, |app, cx| {
+                                            app.count_table_rows(&tbl_count, cx);
+                                        });
+                                    }),
+                            )
+                            .separator()
+                            .item(
+                                PopupMenuItem::new("Gerar SQL: SELECT")
+                                    .icon(IconName::Play)
+                                    .on_click(move |_, window, cx| {
+                                        e4.update(cx, |app, cx| {
+                                            app.open_table_sql_template_by_name(
+                                                &tbl_sel, false, window, cx,
+                                            );
+                                        });
+                                    }),
+                            )
+                            .item(
+                                PopupMenuItem::new("Gerar SQL: INSERT")
+                                    .icon(IconName::Plus)
+                                    .on_click(move |_, window, cx| {
+                                        e5.update(cx, |app, cx| {
+                                            app.open_table_sql_template_by_name(
+                                                &tbl_ins, true, window, cx,
+                                            );
+                                        });
+                                    }),
+                            )
+                            .item(
+                                PopupMenuItem::new("Copiar Nome")
+                                    .icon(IconName::Copy)
+                                    .on_click(move |_, _, cx| {
+                                        e6.update(cx, |app, cx| {
+                                            app.copy_text_to_clipboard(
+                                                tbl_copy.clone(),
+                                                "Nome da tabela copiado",
+                                                cx,
+                                            );
+                                        });
+                                    }),
+                            )
+                        })
                         .child(
                             div()
                                 .id(("nav-count", idx))
@@ -203,6 +286,7 @@ pub fn render_navigator(
             } else {
                 None
             };
+            let menu_app_conn = app_entity.clone();
             let active_schemas = if is_active {
                 schema_items_opt.take()
             } else {
@@ -251,6 +335,75 @@ pub fn render_navigator(
                                 )
                                 .child(div().flex_1().truncate().child(label)),
                         )
+                        .context_menu(move |menu, _window, _cx| {
+                            let e1 = menu_app_conn.clone();
+                            let e2 = menu_app_conn.clone();
+                            let e3 = menu_app_conn.clone();
+                            let e4 = menu_app_conn.clone();
+                            let e5 = menu_app_conn.clone();
+                            let e6 = menu_app_conn.clone();
+                            let mut m = menu
+                                .item(
+                                    PopupMenuItem::new("Conectar / Ativar")
+                                        .icon(IconName::Database)
+                                        .on_click(move |_, window, cx| {
+                                            e1.update(cx, |app, cx| {
+                                                app.switch_connection(conn_id, window, cx);
+                                            });
+                                        }),
+                                )
+                                .item(
+                                    PopupMenuItem::new("Novo Editor SQL")
+                                        .icon(IconName::Plus)
+                                        .on_click(move |_, window, cx| {
+                                            e2.update(cx, |app, cx| {
+                                                app.new_tab(window, cx);
+                                            });
+                                        }),
+                                )
+                                .separator()
+                                .item(
+                                    PopupMenuItem::new("Atualizar Schema")
+                                        .icon(IconName::RefreshCw)
+                                        .on_click(move |_, _, cx| {
+                                            e3.update(cx, |app, cx| {
+                                                app.refresh_schema_action(cx);
+                                            });
+                                        }),
+                                );
+                            if !is_demo {
+                                m = m
+                                    .item(
+                                        PopupMenuItem::new("Editar Conexão...")
+                                            .icon(IconName::Pencil)
+                                            .on_click(move |_, window, cx| {
+                                                e4.update(cx, |app, cx| {
+                                                    app.edit_connection(conn_id, window, cx);
+                                                });
+                                            }),
+                                    )
+                                    .item(
+                                        PopupMenuItem::new("Duplicar Conexão")
+                                            .icon(IconName::Copy)
+                                            .on_click(move |_, _, cx| {
+                                                e5.update(cx, |app, cx| {
+                                                    app.duplicate_connection(conn_id, cx);
+                                                });
+                                            }),
+                                    )
+                                    .separator()
+                                    .item(
+                                        PopupMenuItem::new("Excluir Conexão")
+                                            .icon(IconName::Trash)
+                                            .on_click(move |_, window, cx| {
+                                                e6.update(cx, |app, cx| {
+                                                    app.delete_connection(conn_id, window, cx);
+                                                });
+                                            }),
+                                    );
+                            }
+                            m
+                        })
                         .when(!is_demo, |el| {
                             el.child(
                                 div()

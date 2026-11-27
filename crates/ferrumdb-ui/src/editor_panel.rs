@@ -3,6 +3,7 @@ use crate::tabs::{QueryTab, render_tabs_bar};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::input::{Editor, EditorState};
+use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenuItem};
 use gpui_kit::component::{ActiveTheme as _, Placement};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -158,11 +159,83 @@ pub fn render_editor_panel(
                 )
                 .child(
                     div()
+                        .id("sql-editor-surface")
                         .flex_1()
                         .h_full()
                         .overflow_hidden()
                         .p_2()
-                        .child(Editor::new(&editor_entity).h(relative(1.))),
+                        .child(Editor::new(&editor_entity).h(relative(1.)))
+                        .context_menu({
+                            let app_entity = cx.entity().clone();
+                            move |menu, _window, _cx| {
+                                let e1 = app_entity.clone();
+                                let e2 = app_entity.clone();
+                                let e3 = app_entity.clone();
+                                let e4 = app_entity.clone();
+                                let e5 = app_entity.clone();
+                                let e6 = app_entity.clone();
+                                let e7 = app_entity.clone();
+                                menu.item(
+                                    PopupMenuItem::new("Executar SQL (Ctrl+Enter)")
+                                        .icon(IconName::Play)
+                                        .on_click(move |_, window, cx| {
+                                            e1.update(cx, |app, cx| app.run_sql(window, cx));
+                                        }),
+                                )
+                                .item(
+                                    PopupMenuItem::new("Explain Plan")
+                                        .icon(IconName::Zap)
+                                        .on_click(move |_, _, cx| {
+                                            e2.update(cx, |app, cx| app.explain_active_sql(cx));
+                                        }),
+                                )
+                                .item(
+                                    PopupMenuItem::new("Formatar SQL (Ctrl+Shift+F)")
+                                        .icon(IconName::Sparkles)
+                                        .on_click(move |_, window, cx| {
+                                            e3.update(cx, |app, cx| {
+                                                app.format_active_sql(window, cx);
+                                            });
+                                        }),
+                                )
+                                .separator()
+                                .item(
+                                    PopupMenuItem::new("Nova Aba (Ctrl+T)")
+                                        .icon(IconName::Plus)
+                                        .on_click(move |_, window, cx| {
+                                            e4.update(cx, |app, cx| app.new_tab(window, cx));
+                                        }),
+                                )
+                                .item(
+                                    PopupMenuItem::new("Duplicar Aba (Ctrl+D)")
+                                        .icon(IconName::Copy)
+                                        .on_click(move |_, window, cx| {
+                                            e5.update(cx, |app, cx| {
+                                                app.duplicate_active_tab(window, cx);
+                                            });
+                                        }),
+                                )
+                                .item(
+                                    PopupMenuItem::new("Salvar como Snippet")
+                                        .icon(IconName::Bookmark)
+                                        .on_click(move |_, _, cx| {
+                                            e6.update(cx, |app, cx| {
+                                                app.save_active_sql_as_snippet(cx);
+                                            });
+                                        }),
+                                )
+                                .separator()
+                                .item(
+                                    PopupMenuItem::new("Limpar Editor")
+                                        .icon(IconName::Trash)
+                                        .on_click(move |_, window, cx| {
+                                            e7.update(cx, |app, cx| {
+                                                app.clear_active_editor(window, cx);
+                                            });
+                                        }),
+                                )
+                            }
+                        }),
                 ),
         )
 }

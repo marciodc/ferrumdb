@@ -522,6 +522,25 @@ impl FerrumDbApp {
         cx.notify();
     }
 
+    pub fn open_table_sql_template_by_name(
+        &mut self,
+        table_name: &str,
+        is_insert: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let schema = self.active_schema.as_deref();
+        let cols = self
+            .rt
+            .block_on(self.session.list_columns(schema, table_name))
+            .unwrap_or_default();
+        if is_insert {
+            self.open_insert_template_for_table(table_name, &cols, window, cx);
+        } else {
+            self.open_select_template_for_table(table_name, &cols, window, cx);
+        }
+    }
+
     pub fn open_full_schema_ddl(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let driver = self
             .active_connection()

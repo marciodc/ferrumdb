@@ -10,6 +10,7 @@ use gpui_kit::assets::IconName;
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::input::{Input, InputState};
+use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenuItem};
 use gpui_kit::component::table::{DataTable, TableState};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -223,9 +224,82 @@ pub fn render_results_panel(
             .child(data_toolbar)
             .child(
                 div()
+                    .id("results-grid-surface")
                     .flex_1()
                     .p_1()
-                    .child(DataTable::new(&table_entity).stripe(true).bordered(true)),
+                    .child(DataTable::new(&table_entity).stripe(true).bordered(true))
+                    .context_menu({
+                        let app_entity = cx.entity().clone();
+                        move |menu, _window, _cx| {
+                            let e1 = app_entity.clone();
+                            let e2 = app_entity.clone();
+                            let e3 = app_entity.clone();
+                            let e4 = app_entity.clone();
+                            let e5 = app_entity.clone();
+                            let e6 = app_entity.clone();
+                            let e7 = app_entity.clone();
+                            let e8 = app_entity.clone();
+                            menu.item(
+                                PopupMenuItem::new("Copiar como CSV (Ctrl+Shift+C)")
+                                    .icon(IconName::FileSpreadsheet)
+                                    .on_click(move |_, _, cx| {
+                                        e1.update(cx, |app, cx| app.export_current_csv(cx));
+                                    }),
+                            )
+                            .item(
+                                PopupMenuItem::new("Copiar como JSON")
+                                    .icon(IconName::Braces)
+                                    .on_click(move |_, _, cx| {
+                                        e2.update(cx, |app, cx| app.export_current_json(cx));
+                                    }),
+                            )
+                            .item(
+                                PopupMenuItem::new("Copiar como Markdown")
+                                    .icon(IconName::FileText)
+                                    .on_click(move |_, _, cx| {
+                                        e3.update(cx, |app, cx| app.export_current_markdown(cx));
+                                    }),
+                            )
+                            .item(
+                                PopupMenuItem::new("Copiar como Tabela ASCII")
+                                    .icon(IconName::Table)
+                                    .on_click(move |_, _, cx| {
+                                        e4.update(cx, |app, cx| {
+                                            app.export_current_ascii_table(cx);
+                                        });
+                                    }),
+                            )
+                            .item(
+                                PopupMenuItem::new("Copiar como SQL INSERTs")
+                                    .icon(IconName::Code)
+                                    .on_click(move |_, _, cx| {
+                                        e5.update(cx, |app, cx| app.export_current_sql(cx));
+                                    }),
+                            )
+                            .separator()
+                            .item(
+                                PopupMenuItem::new("Salvar CSV em Downloads")
+                                    .icon(IconName::Download)
+                                    .on_click(move |_, _, cx| {
+                                        e6.update(cx, |app, cx| app.save_current_csv(cx));
+                                    }),
+                            )
+                            .item(
+                                PopupMenuItem::new("Salvar JSON em Downloads")
+                                    .icon(IconName::Save)
+                                    .on_click(move |_, _, cx| {
+                                        e7.update(cx, |app, cx| app.save_current_json(cx));
+                                    }),
+                            )
+                            .item(
+                                PopupMenuItem::new("Salvar Markdown em Downloads")
+                                    .icon(IconName::Download)
+                                    .on_click(move |_, _, cx| {
+                                        e8.update(cx, |app, cx| app.save_current_markdown(cx));
+                                    }),
+                            )
+                        }
+                    }),
             )
             .when_some(value_inspector, |el, inspector| el.child(inspector))
             .into_any_element(),
