@@ -16,6 +16,7 @@ use gpui_kit::*;
 
 /// Renders the bottom workbench pane (`Dados` | `Estrutura` | `Diagrama ER`)
 /// with contextual Data Editor filter, limit, and export controls.
+#[allow(clippy::too_many_arguments)]
 pub fn render_results_panel(
     bottom_view: BottomViewMode,
     result_table: &Entity<TableState<QueryResultDelegate>>,

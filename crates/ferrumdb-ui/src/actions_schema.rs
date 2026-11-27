@@ -236,15 +236,11 @@ impl FerrumDbApp {
             total_fks += fks.len();
             table_column_counts.push((tbl.name.clone(), cols.len()));
         }
-        table_column_counts.sort_by(|a, b| b.1.cmp(&a.1));
+        table_column_counts.sort_by_key(|a| std::cmp::Reverse(a.1));
 
         let queries_run = self.history.entries().len();
         let successes = self.history.entries().iter().filter(|e| e.success).count();
-        let success_rate_pct = if queries_run == 0 {
-            100
-        } else {
-            (successes * 100) / queries_run
-        };
+        let success_rate_pct = (successes * 100).checked_div(queries_run).unwrap_or(100);
         let total_ms: u64 = self.history.entries().iter().map(|e| e.elapsed_ms).sum();
         let avg_elapsed_ms = if queries_run == 0 {
             0

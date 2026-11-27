@@ -9,6 +9,7 @@ use gpui_kit::*;
 use std::collections::HashMap;
 
 /// Renders the left-hand DBeaver-style Database Navigator tree.
+#[allow(clippy::too_many_arguments)]
 pub fn render_navigator(
     connections: &[ConnectionConfig],
     active_connection: ConnectionId,

@@ -6,7 +6,7 @@ use ferrumdb_core::{
     csv_to_sql_script, export_ascii_table, export_csv, export_json, export_markdown,
     export_sql_inserts,
 };
-use ferrumdb_sql::{StatementKind, format_sql, parse_script};
+use ferrumdb_sql::{StatementKind, explain_prefix_for_driver, format_sql, parse_script};
 use gpui_kit::component::input::EditorState;
 use gpui_kit::component::{ActiveTheme as _, Theme, ThemeMode};
 use gpui_kit::*;
@@ -100,10 +100,7 @@ impl FerrumDbApp {
             return;
         };
 
-        let explain_sql = match driver {
-            DriverKind::Sqlite => format!("EXPLAIN QUERY PLAN {}", query_stmt.sql),
-            _ => format!("EXPLAIN {}", query_stmt.sql),
-        };
+        let explain_sql = format!("{} {}", explain_prefix_for_driver(&driver), query_stmt.sql);
 
         match self
             .rt

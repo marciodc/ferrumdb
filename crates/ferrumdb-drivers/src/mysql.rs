@@ -407,7 +407,7 @@ fn map_mysql_value(val: Option<&Value>) -> DbValue {
         }
         Some(Value::Time(neg, d, h, min, s, _)) => {
             let sign = if *neg { "-" } else { "" };
-            let total_hours = u32::from(*d) * 24 + u32::from(*h);
+            let total_hours = (*d) * 24 + u32::from(*h);
             DbValue::Text(format!("{sign}{total_hours:02}:{min:02}:{s:02}"))
         }
     }

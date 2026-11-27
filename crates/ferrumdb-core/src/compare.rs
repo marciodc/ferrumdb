@@ -46,7 +46,7 @@ pub fn diff_schemas(
 
     let mut diffs = Vec::new();
 
-    for (name, _) in &left_map {
+    for name in left_map.keys() {
         if !right_map.contains_key(name) {
             diffs.push(TableDiff::Removed((*name).to_string()));
         }
@@ -78,7 +78,7 @@ fn diff_columns(left: &[ColumnInfo], right: &[ColumnInfo]) -> Vec<ColumnDiff> {
 
     let mut diffs = Vec::new();
 
-    for (name, _) in &left_map {
+    for name in left_map.keys() {
         if !right_map.contains_key(name) {
             diffs.push(ColumnDiff::Removed((*name).to_string()));
         }
