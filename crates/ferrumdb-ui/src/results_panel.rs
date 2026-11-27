@@ -12,6 +12,7 @@ use gpui_kit::component::button::Button;
 use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenuItem};
 use gpui_kit::component::table::{DataTable, TableState};
+use gpui_kit::base::Disableable as _;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
@@ -22,7 +23,6 @@ pub fn render_results_panel(
     bottom_view: BottomViewMode,
     result_table: &Entity<TableState<QueryResultDelegate>>,
     result_filter: &Entity<InputState>,
-    cell_edit_input: &Entity<InputState>,
     pending_changes: usize,
     max_rows: usize,
     selected_structure: Option<&TableStructure>,
@@ -108,13 +108,7 @@ pub fn render_results_panel(
         format!("{shown_rows} / {total_rows} linhas")
     };
     let value_inspector = if bottom_view == BottomViewMode::Data {
-        render_value_inspector(
-            &result_snapshot,
-            selected_cell,
-            active_table,
-            cell_edit_input,
-            cx,
-        )
+        render_value_inspector(&result_snapshot, selected_cell, active_table, cx)
     } else {
         None
     };
@@ -159,17 +153,50 @@ pub fn render_results_panel(
                 .child(
                     Button::new("refresh-grid-data")
                         .icon(IconName::RefreshCw)
+                        .label("Atualizar")
                         .tooltip("Atualizar dados da tabela")
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.refresh_grid_data(cx);
                         })),
                 )
                 .child(
+                    Button::new("save-grid-changes")
+                        .icon(IconName::Save)
+                        .label(if pending_changes > 0 {
+                            format!("Save ({pending_changes})")
+                        } else {
+                            "Save".to_string()
+                        })
+                        .disabled(pending_changes == 0)
+                        .tooltip("Gravar alterações do grid no banco")
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            this.commit_grid_changes(window, cx);
+                        })),
+                )
+                .child(
+                    Button::new("cancel-grid-changes")
+                        .icon(IconName::Undo2)
+                        .label("Revert")
+                        .disabled(pending_changes == 0)
+                        .tooltip("Reverter alterações pendentes do grid")
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.discard_grid_changes(cx);
+                        })),
+                )
+                .child(
+                    Button::new("edit-grid-cell")
+                        .icon(IconName::Pencil)
+                        .tooltip("Editar célula selecionada no grid (Duplo clique ou F2)")
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            this.start_inline_cell_edit(window, cx);
+                        })),
+                )
+                .child(
                     Button::new("add-grid-row")
                         .icon(IconName::Plus)
                         .tooltip("Incluir nova linha no grid")
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.add_grid_row(cx);
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            this.add_grid_row(window, cx);
                         })),
                 )
                 .child(
@@ -180,26 +207,6 @@ pub fn render_results_panel(
                             this.delete_selected_grid_row(cx);
                         })),
                 )
-                .when(pending_changes > 0, |el| {
-                    el.child(
-                        Button::new("save-grid-changes")
-                            .icon(IconName::Check)
-                            .label(format!("Salvar ({pending_changes})"))
-                            .tooltip("Gravar alterações do grid no banco")
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.commit_grid_changes(cx);
-                            })),
-                    )
-                    .child(
-                        Button::new("cancel-grid-changes")
-                            .icon(IconName::X)
-                            .label("Cancelar")
-                            .tooltip("Descartar alterações pendentes do grid")
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.discard_grid_changes(cx);
-                            })),
-                    )
-                })
                 .child(
                     Button::new("export-csv")
                         .icon(IconName::FileSpreadsheet)

@@ -141,10 +141,17 @@ impl FerrumDbApp {
             (loaded_tabs, active, next_num)
         };
 
+        let cell_edit_input =
+            cx.new(|cx| InputState::new(window, cx).placeholder("Editar célula (ou NULL)..."));
+
         let result_table = cx.new(|cx| {
-            TableState::new(QueryResultDelegate::new(ResultSet::default()), window, cx)
-                .cell_selectable(true)
-                .row_selectable(true)
+            TableState::new(
+                QueryResultDelegate::new(ResultSet::default(), cell_edit_input.clone()),
+                window,
+                cx,
+            )
+            .cell_selectable(true)
+            .row_selectable(true)
         });
 
         let connection_form = ConnectionFormState::new(window, cx);
@@ -152,8 +159,6 @@ impl FerrumDbApp {
             cx.new(|cx| InputState::new(window, cx).placeholder("Filtrar tabelas..."));
         let result_filter =
             cx.new(|cx| InputState::new(window, cx).placeholder("Filtrar resultados..."));
-        let cell_edit_input =
-            cx.new(|cx| InputState::new(window, cx).placeholder("Editar célula (ou NULL)..."));
         let history_filter =
             cx.new(|cx| InputState::new(window, cx).placeholder("Filtrar histórico..."));
         let snippets_filter =
@@ -278,7 +283,6 @@ impl Render for FerrumDbApp {
             self.bottom_view,
             &self.result_table,
             &self.result_filter,
-            &self.cell_edit_input,
             self.pending_grid_sql.len() + usize::from(self.pending_new_row.is_some()),
             self.max_rows,
             self.selected_structure.as_ref(),
@@ -374,6 +378,20 @@ impl Render for FerrumDbApp {
                 }
                 let ctrl_or_cmd =
                     event.keystroke.modifiers.control || event.keystroke.modifiers.platform;
+                if this.result_table.read(cx).delegate().editing_cell().is_some() {
+                    if !ctrl_or_cmd && event.keystroke.key == "enter" {
+                        this.commit_inline_cell_edit(window, cx);
+                        return;
+                    }
+                    if event.keystroke.key == "escape" {
+                        this.cancel_inline_cell_edit(cx);
+                        return;
+                    }
+                }
+                if !ctrl_or_cmd && event.keystroke.key == "f2" {
+                    this.start_inline_cell_edit(window, cx);
+                    return;
+                }
                 if ctrl_or_cmd && event.keystroke.key == "enter" {
                     this.run_sql(window, cx);
                 } else if ctrl_or_cmd && event.keystroke.key == "t" {

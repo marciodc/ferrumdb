@@ -1,5 +1,6 @@
 use ferrumdb_core::{DbValue, ResultSet};
 use gpui_kit::component::ActiveTheme as _;
+use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::component::table::{Column, ColumnSort, TableDelegate, TableState};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -10,10 +11,12 @@ pub struct QueryResultDelegate {
     original_rows: Vec<Vec<DbValue>>,
     filter_query: String,
     columns: Vec<Column>,
+    editing_cell: Option<(usize, usize)>,
+    inline_editor: Entity<InputState>,
 }
 
 impl QueryResultDelegate {
-    pub fn new(result: ResultSet) -> Self {
+    pub fn new(result: ResultSet, inline_editor: Entity<InputState>) -> Self {
         let columns = build_columns(&result);
         let original_rows = result.rows.clone();
         Self {
@@ -21,16 +24,55 @@ impl QueryResultDelegate {
             original_rows,
             filter_query: String::new(),
             columns,
+            editing_cell: None,
+            inline_editor,
         }
     }
 
     pub fn set_result(&mut self, result: ResultSet) {
         self.columns = build_columns(&result);
         self.original_rows = result.rows.clone();
+        self.editing_cell = None;
         self.result = result;
         if !self.filter_query.is_empty() {
             self.apply_filter();
         }
+    }
+
+    pub fn editing_cell(&self) -> Option<(usize, usize)> {
+        self.editing_cell
+    }
+
+    pub fn start_edit(
+        &mut self,
+        row_ix: usize,
+        col_ix: usize,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        let current = self
+            .result
+            .rows
+            .get(row_ix)
+            .and_then(|r| r.get(col_ix))
+            .map(|v| {
+                if v.is_null() {
+                    String::new()
+                } else {
+                    v.display_string()
+                }
+            })
+            .unwrap_or_default();
+        self.editing_cell = Some((row_ix, col_ix));
+        self.inline_editor.update(cx, |input, cx| {
+            input.set_value(current, window, cx);
+        });
+        let handle = self.inline_editor.read(cx).focus_handle(cx);
+        window.focus(&handle, cx);
+    }
+
+    pub fn cancel_edit(&mut self) {
+        self.editing_cell = None;
     }
 
     pub fn set_filter(&mut self, query: &str) {
@@ -156,6 +198,15 @@ impl TableDelegate for QueryResultDelegate {
         _window: &mut Window,
         cx: &mut Context<TableState<Self>>,
     ) -> impl IntoElement {
+        if self.editing_cell == Some((row_ix, col_ix)) {
+            return div()
+                .id(("grid-cell-edit", row_ix * 1024 + col_ix))
+                .w_full()
+                .px_1()
+                .child(Input::new(&self.inline_editor))
+                .into_any_element();
+        }
+
         let text = self
             .result
             .rows
@@ -172,9 +223,17 @@ impl TableDelegate for QueryResultDelegate {
             .is_some_and(|val| val.is_null());
 
         div()
+            .id(("grid-cell", row_ix * 1024 + col_ix))
             .px_2()
             .text_sm()
             .when(is_null, |el| el.text_color(cx.theme().muted_foreground))
+            .on_click(cx.listener(move |table, event: &ClickEvent, window, cx| {
+                if event.click_count() >= 2 {
+                    table.delegate_mut().start_edit(row_ix, col_ix, window, cx);
+                    cx.notify();
+                }
+            }))
             .child(text)
+            .into_any_element()
     }
 }
