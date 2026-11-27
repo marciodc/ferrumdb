@@ -1,0 +1,11 @@
+[package]
+name = "dbcraft-drivers"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+async-trait.workspace = true
+dbcraft-core = { path = "../dbcraft-core" }
+rusqlite.workspace = true
+tokio.workspace = true
