@@ -2,7 +2,9 @@ use crate::app::{BottomViewMode, FerrumDbApp};
 use crate::dashboard_panel::DashboardMetrics;
 use crate::erd_panel::ErdTableNode;
 use crate::structure_panel::TableStructure;
-use ferrumdb_core::DriverKind;
+use ferrumdb_core::{
+    ColumnDiff, DriverKind, TableDiff, TableSchemaSnapshot, diff_schemas,
+};
 use ferrumdb_sql::generate_table_ddl;
 use gpui_kit::*;
 
@@ -59,6 +61,8 @@ impl FerrumDbApp {
             self.load_erd_diagram();
         } else if mode == BottomViewMode::Dashboard {
             self.load_dashboard_metrics();
+        } else if mode == BottomViewMode::Compare && self.compare_baseline.is_some() {
+            self.refresh_compare_diffs();
         }
         cx.notify();
     }
@@ -230,5 +234,118 @@ impl FerrumDbApp {
             success_rate_pct,
             avg_elapsed_ms,
         });
+    }
+
+    fn current_compare_label(&self) -> String {
+        let conn_name = self
+            .active_connection()
+            .map(|c| c.name.as_str())
+            .unwrap_or("Conexão");
+        match self.active_schema.as_deref() {
+            Some(schema) => format!("{conn_name} ({schema})"),
+            None => conn_name.to_string(),
+        }
+    }
+
+    fn capture_current_schema_snapshots(&self) -> Vec<TableSchemaSnapshot> {
+        let schema = self.active_schema.as_deref();
+        self.tables
+            .iter()
+            .filter(|t| !t.is_view)
+            .map(|tbl| {
+                let columns = self
+                    .rt
+                    .block_on(self.session.list_columns(schema, &tbl.name))
+                    .unwrap_or_default();
+                TableSchemaSnapshot {
+                    name: tbl.name.clone(),
+                    columns,
+                }
+            })
+            .collect()
+    }
+
+    fn refresh_compare_diffs(&mut self) {
+        if let Some((_, base_snaps)) = &self.compare_baseline {
+            let current_snaps = self.capture_current_schema_snapshots();
+            self.compare_diffs = diff_schemas(base_snaps, &current_snaps);
+            self.compare_target_label = Some(self.current_compare_label());
+        }
+    }
+
+    pub fn capture_compare_baseline(&mut self, cx: &mut Context<Self>) {
+        let label = self.current_compare_label();
+        let snapshots = self.capture_current_schema_snapshots();
+        let count = snapshots.len();
+        self.compare_baseline = Some((label.clone(), snapshots));
+        self.compare_target_label = Some(label.clone());
+        self.compare_diffs.clear();
+        self.status_message = format!("Baseline capturado: {label} ({count} tabelas).");
+        cx.notify();
+    }
+
+    pub fn run_compare_against_baseline(&mut self, cx: &mut Context<Self>) {
+        if self.compare_baseline.is_none() {
+            self.status_message = "Capture um baseline primeiro para comparar.".to_string();
+            cx.notify();
+            return;
+        }
+        self.refresh_compare_diffs();
+        let base_label = self
+            .compare_baseline
+            .as_ref()
+            .map(|(l, _)| l.as_str())
+            .unwrap_or("baseline");
+        self.status_message = format!(
+            "Comparação com '{base_label}': {} diferença(s).",
+            self.compare_diffs.len()
+        );
+        cx.notify();
+    }
+
+    pub fn copy_compare_summary(&mut self, cx: &mut Context<Self>) {
+        let Some((base_label, _)) = &self.compare_baseline else {
+            self.status_message = "Nenhum baseline capturado para copiar.".to_string();
+            cx.notify();
+            return;
+        };
+
+        let target_label = self.compare_target_label.as_deref().unwrap_or("-");
+        let mut out = format!("Schema Diff: {base_label} -> {target_label}\n");
+        if self.compare_diffs.is_empty() {
+            out.push_str("Nenhuma diferença estrutural.\n");
+        } else {
+            for diff in &self.compare_diffs {
+                match diff {
+                    TableDiff::Added(name) => out.push_str(&format!("+ Tabela: {name}\n")),
+                    TableDiff::Removed(name) => out.push_str(&format!("- Tabela: {name}\n")),
+                    TableDiff::Modified {
+                        table,
+                        column_diffs,
+                    } => {
+                        out.push_str(&format!("~ Tabela: {table}\n"));
+                        for cd in column_diffs {
+                            match cd {
+                                ColumnDiff::Added(c) => out.push_str(&format!("  + {c}\n")),
+                                ColumnDiff::Removed(c) => out.push_str(&format!("  - {c}\n")),
+                                ColumnDiff::Modified {
+                                    column,
+                                    left_type,
+                                    right_type,
+                                    left_nullable,
+                                    right_nullable,
+                                } => out.push_str(&format!(
+                                    "  ~ {column}: {left_type} (null={left_nullable}) -> {right_type} (null={right_nullable})\n"
+                                )),
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        cx.write_to_clipboard(ClipboardItem::new_string(out));
+        self.status_message = "Relatório de Schema Diff copiado.".to_string();
+        cx.notify();
     }
 }

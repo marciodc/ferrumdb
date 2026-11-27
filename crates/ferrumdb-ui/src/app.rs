@@ -13,7 +13,7 @@ use crate::tabs::QueryTab;
 use crate::toolbar::render_toolbar;
 use ferrumdb_core::{
     ColumnInfo, ConnectionConfig, ConnectionId, ConnectionStore, DriverRegistry, QueryHistory,
-    SchemaInfo, Session, TableInfo, WorkspaceStore,
+    SchemaInfo, Session, TableDiff, TableInfo, TableSchemaSnapshot, WorkspaceStore,
 };
 use ferrumdb_drivers::register_builtin_drivers;
 use gpui_kit::component::input::{EditorState, InputState};
@@ -33,6 +33,7 @@ pub enum BottomViewMode {
     Structure,
     Erd,
     Dashboard,
+    Compare,
 }
 
 pub struct FerrumDbApp {
@@ -59,6 +60,9 @@ pub struct FerrumDbApp {
     pub(crate) selected_structure: Option<TableStructure>,
     pub(crate) erd_nodes: Vec<ErdTableNode>,
     pub(crate) dashboard_metrics: Option<DashboardMetrics>,
+    pub(crate) compare_baseline: Option<(String, Vec<TableSchemaSnapshot>)>,
+    pub(crate) compare_diffs: Vec<TableDiff>,
+    pub(crate) compare_target_label: Option<String>,
     pub(crate) connection_form: ConnectionFormState,
     pub(crate) history: QueryHistory,
     pub(crate) history_path: PathBuf,
@@ -170,6 +174,9 @@ impl FerrumDbApp {
             selected_structure: None,
             erd_nodes: Vec::new(),
             dashboard_metrics: None,
+            compare_baseline: None,
+            compare_diffs: Vec::new(),
+            compare_target_label: None,
             connection_form,
             history,
             history_path,
@@ -226,6 +233,9 @@ impl Render for FerrumDbApp {
             self.selected_structure.as_ref(),
             &self.erd_nodes,
             self.dashboard_metrics.as_ref(),
+            self.compare_baseline.as_ref().map(|(label, _)| label.as_str()),
+            self.compare_target_label.as_deref(),
+            &self.compare_diffs,
             cx,
         );
 

@@ -2,6 +2,7 @@ mod actions_connection;
 mod actions_query;
 mod actions_schema;
 mod app;
+mod compare_panel;
 mod connection_dialog;
 mod dashboard_panel;
 mod demo;

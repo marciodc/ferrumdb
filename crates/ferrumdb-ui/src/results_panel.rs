@@ -1,9 +1,11 @@
 use crate::app::{BottomViewMode, FerrumDbApp};
+use crate::compare_panel::render_compare_panel;
 use crate::dashboard_panel::{DashboardMetrics, render_dashboard_panel};
 use crate::erd_panel::{ErdTableNode, render_erd_panel};
 use crate::result_table::QueryResultDelegate;
 use crate::structure_panel::{TableStructure, render_structure_panel};
 use crate::value_inspector::render_value_inspector;
+use ferrumdb_core::TableDiff;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::component::button::Button;
@@ -22,6 +24,9 @@ pub fn render_results_panel(
     selected_structure: Option<&TableStructure>,
     erd_nodes: &[ErdTableNode],
     dashboard_metrics: Option<&DashboardMetrics>,
+    compare_baseline_label: Option<&str>,
+    compare_target_label: Option<&str>,
+    compare_diffs: &[TableDiff],
     cx: &mut Context<FerrumDbApp>,
 ) -> impl IntoElement + use<> {
     let theme = cx.theme();
@@ -35,6 +40,7 @@ pub fn render_results_panel(
         ("Estrutura", BottomViewMode::Structure),
         ("Diagrama ER", BottomViewMode::Erd),
         ("Dashboard", BottomViewMode::Dashboard),
+        ("Comparar", BottomViewMode::Compare),
     ]
     .into_iter()
     .enumerate()
@@ -203,6 +209,16 @@ pub fn render_results_panel(
             .flex_1()
             .overflow_hidden()
             .child(render_dashboard_panel(dashboard_metrics, cx))
+            .into_any_element(),
+        BottomViewMode::Compare => div()
+            .flex_1()
+            .overflow_hidden()
+            .child(render_compare_panel(
+                compare_baseline_label,
+                compare_target_label,
+                compare_diffs,
+                cx,
+            ))
             .into_any_element(),
     };
 
