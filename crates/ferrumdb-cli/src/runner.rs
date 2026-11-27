@@ -340,8 +340,38 @@ async fn run_cli_inner(args: CliArgs) -> Result<String, String> {
 
     if args.list_tables {
         let tables = session.list_tables(None).await.map_err(|e| e.to_string())?;
-        let names: Vec<String> = tables.into_iter().map(|t| t.name).collect();
-        return Ok(names.join("\n"));
+        if args.format == OutputFormat::Csv {
+            let names: Vec<String> = tables.into_iter().map(|t| t.name).collect();
+            return Ok(names.join("\n"));
+        }
+        let rs = ResultSet {
+            columns: vec![
+                ColumnMeta {
+                    name: "table".into(),
+                    data_type: DataType::Text,
+                    native_type: "TEXT".into(),
+                    nullable: false,
+                },
+                ColumnMeta {
+                    name: "kind".into(),
+                    data_type: DataType::Text,
+                    native_type: "TEXT".into(),
+                    nullable: false,
+                },
+            ],
+            rows: tables
+                .into_iter()
+                .map(|t| {
+                    vec![
+                        DbValue::Text(t.name),
+                        DbValue::Text(if t.is_view { "VIEW".into() } else { "TABLE".into() }),
+                    ]
+                })
+                .collect(),
+            stats: ExecutionStats::default(),
+            truncated: false,
+        };
+        return format_result_set(&rs, args.format);
     }
 
     if args.erd_mermaid {
@@ -915,6 +945,17 @@ mod tests {
         let ver_args = CliArgs::parse(["--version".into()]).unwrap();
         let ver_out = run_cli(ver_args).await.unwrap();
         assert!(ver_out.starts_with("ferrumdb-cli "));
+
+        let tbl_json = CliArgs::parse([
+            "--sqlite".into(),
+            db_path.to_string_lossy().into_owned(),
+            "--tables".into(),
+            "--format".into(),
+            "json".into(),
+        ])
+        .unwrap();
+        let tbl_out = run_cli(tbl_json).await.unwrap();
+        assert!(tbl_out.contains("\"table\": \"teams\""));
 
         let _ = std::fs::remove_dir_all(&dir);
     }

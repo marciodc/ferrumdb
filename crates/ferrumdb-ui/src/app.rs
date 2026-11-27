@@ -327,6 +327,11 @@ impl Render for FerrumDbApp {
                     && event.keystroke.key.eq_ignore_ascii_case("f")
                 {
                     this.format_active_sql(window, cx);
+                } else if ctrl_or_cmd
+                    && event.keystroke.modifiers.shift
+                    && event.keystroke.key.eq_ignore_ascii_case("c")
+                {
+                    this.export_current_csv(cx);
                 }
             }))
             .child(TitleBar::new().child(div().text_sm().child("FerrumDB")))
