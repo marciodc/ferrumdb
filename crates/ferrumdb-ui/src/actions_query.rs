@@ -25,7 +25,7 @@ impl FerrumDbApp {
         self.next_tab_number += 1;
         let completion_catalog = self.completion_catalog.clone();
         let editor = cx.new(|cx| {
-            let mut ed = EditorState::new(window, cx);
+            let mut ed = EditorState::new(window, cx).language("sql");
             ed.lsp_mut().completion_provider =
                 Some(Rc::new(SqlCompletionProvider::new(completion_catalog)));
             ed
@@ -676,7 +676,7 @@ impl FerrumDbApp {
     pub fn open_sql_console(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let completion_catalog = self.completion_catalog.clone();
         let editor = cx.new(|cx| {
-            let mut ed = EditorState::new(window, cx);
+            let mut ed = EditorState::new(window, cx).language("sql");
             ed.lsp_mut().completion_provider =
                 Some(Rc::new(SqlCompletionProvider::new(completion_catalog)));
             ed

@@ -126,7 +126,7 @@ impl FerrumDbApp {
         let saved_ws = workspace_store.load().unwrap_or_default();
         let (tabs, active_tab, next_tab_number) = if saved_ws.tabs.is_empty() {
             let initial_editor = cx.new(|cx| {
-                let mut ed = EditorState::new(window, cx);
+                let mut ed = EditorState::new(window, cx).language("sql");
                 ed.lsp_mut().completion_provider = Some(Rc::new(SqlCompletionProvider::new(
                     completion_catalog.clone(),
                 )));
@@ -147,7 +147,9 @@ impl FerrumDbApp {
                 .map(|saved| {
                     let catalog = completion_catalog.clone();
                     let editor = cx.new(|cx| {
-                        let mut ed = EditorState::new(window, cx).default_value(saved.sql);
+                        let mut ed = EditorState::new(window, cx)
+                            .language("sql")
+                            .default_value(saved.sql);
                         ed.lsp_mut().completion_provider =
                             Some(Rc::new(SqlCompletionProvider::new(catalog)));
                         ed
