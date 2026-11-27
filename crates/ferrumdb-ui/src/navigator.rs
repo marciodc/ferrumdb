@@ -1,6 +1,7 @@
 use crate::app::FerrumDbApp;
 use ferrumdb_core::{ColumnInfo, ConnectionConfig, ConnectionId, SchemaInfo, TableInfo};
 use gpui_kit::component::ActiveTheme as _;
+use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use std::collections::HashMap;
@@ -13,6 +14,8 @@ pub fn render_navigator(
     schemas: &[SchemaInfo],
     active_schema: Option<&str>,
     tables: &[TableInfo],
+    table_filter: &Entity<InputState>,
+    filter_text: &str,
     expanded_columns: &HashMap<String, Vec<ColumnInfo>>,
     cx: &mut Context<FerrumDbApp>,
 ) -> impl IntoElement + use<> {
@@ -91,9 +94,13 @@ pub fn render_navigator(
         })
         .collect();
 
+    let filter_lower = filter_text.trim().to_lowercase();
     let table_items: Vec<_> = tables
         .iter()
         .enumerate()
+        .filter(|(_, tbl)| {
+            filter_lower.is_empty() || tbl.name.to_lowercase().contains(&filter_lower)
+        })
         .map(|(idx, tbl)| {
             let table_name = tbl.name.clone();
             let toggle_name = table_name.clone();
@@ -224,5 +231,6 @@ pub fn render_navigator(
                 .py_1()
                 .child("TABELAS"),
         )
+        .child(div().px_1().pb_1().child(Input::new(table_filter)))
         .children(table_items)
 }

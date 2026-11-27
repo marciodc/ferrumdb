@@ -13,8 +13,8 @@ use ferrumdb_core::{
     export_json, export_sql_inserts,
 };
 use ferrumdb_drivers::register_builtin_drivers;
-use ferrumdb_sql::{StatementKind, parse_script};
-use gpui_kit::component::input::{Editor, EditorState};
+use ferrumdb_sql::{StatementKind, generate_table_ddl, parse_script};
+use gpui_kit::component::input::{Editor, EditorState, InputState};
 use gpui_kit::component::table::{DataTable, TableState};
 use gpui_kit::component::{ActiveTheme as _, TitleBar, h_resizable, resizable_panel, v_resizable};
 use gpui_kit::prelude::FluentBuilder as _;
@@ -41,6 +41,7 @@ pub struct FerrumDbApp {
     schemas: Vec<SchemaInfo>,
     active_schema: Option<String>,
     tables: Vec<TableInfo>,
+    table_filter: Entity<InputState>,
     expanded_columns: HashMap<String, Vec<ColumnInfo>>,
     tabs: Vec<QueryTab>,
     active_tab: usize,
@@ -86,6 +87,7 @@ impl FerrumDbApp {
         });
 
         let connection_form = ConnectionFormState::new(window, cx);
+        let table_filter = cx.new(|cx| InputState::new(window, cx).placeholder("Filtrar tabelas..."));
 
         Self {
             rt,
@@ -100,6 +102,7 @@ impl FerrumDbApp {
             }],
             active_schema: Some("main".to_string()),
             tables: demo.tables,
+            table_filter,
             expanded_columns: HashMap::new(),
             tabs,
             active_tab: 0,
@@ -400,6 +403,10 @@ impl FerrumDbApp {
     }
 
     fn load_table_structure(&mut self, table_name: &str) {
+        let driver = self
+            .active_connection()
+            .map(|c| c.driver.clone())
+            .unwrap_or(DriverKind::Sqlite);
         let schema = self.active_schema.as_deref();
         if let Ok((columns, indexes, foreign_keys)) = self.rt.block_on(async {
             let cols = self.session.list_columns(schema, table_name).await?;
@@ -407,11 +414,20 @@ impl FerrumDbApp {
             let fks = self.session.list_foreign_keys(schema, table_name).await?;
             Ok::<_, ferrumdb_core::DbError>((cols, idxs, fks))
         }) {
+            let ddl = generate_table_ddl(
+                &driver,
+                schema,
+                table_name,
+                &columns,
+                &indexes,
+                &foreign_keys,
+            );
             self.selected_structure = Some(TableStructure {
                 table_name: table_name.to_string(),
                 columns,
                 indexes,
                 foreign_keys,
+                ddl,
             });
         }
     }
@@ -656,6 +672,7 @@ impl Render for FerrumDbApp {
             .map(|c| format!("{} ({})", c.name, c.driver.display_name()))
             .unwrap_or_else(|| "Sem conexão".to_string());
 
+        let filter_text = self.table_filter.read(cx).value().to_string();
         let toolbar = render_toolbar(&conn_label, self.history_open, cx);
         let navigator = render_navigator(
             &self.connections,
@@ -663,6 +680,8 @@ impl Render for FerrumDbApp {
             &self.schemas,
             self.active_schema.as_deref(),
             &self.tables,
+            &self.table_filter,
+            &filter_text,
             &self.expanded_columns,
             cx,
         );

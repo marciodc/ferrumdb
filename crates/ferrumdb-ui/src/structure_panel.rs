@@ -10,6 +10,7 @@ pub struct TableStructure {
     pub columns: Vec<ColumnInfo>,
     pub indexes: Vec<IndexInfo>,
     pub foreign_keys: Vec<ForeignKeyInfo>,
+    pub ddl: String,
 }
 
 /// Renders the Table Structure inspector (Columns, Indexes, Foreign Keys).
@@ -171,6 +172,24 @@ pub fn render_structure_panel(
                         .child(format!("Chaves Estrangeiras ({})", info.foreign_keys.len())),
                 )
                 .children(fk_rows),
+        )
+        .child(
+            div()
+                .rounded_md()
+                .border_1()
+                .border_color(border_color)
+                .child(
+                    div()
+                        .px_2()
+                        .py_1()
+                        .bg(bg_card)
+                        .border_b_1()
+                        .border_color(border_color)
+                        .text_xs()
+                        .font_semibold()
+                        .child("DDL"),
+                )
+                .child(div().p_2().text_xs().child(info.ddl.clone())),
         )
         .into_any_element()
 }

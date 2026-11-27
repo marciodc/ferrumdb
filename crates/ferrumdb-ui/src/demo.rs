@@ -36,8 +36,11 @@ pub fn setup_demo_session(rt: &Runtime) -> DemoSession {
             .await;
         let _ = session
             .execute(
-                "CREATE TABLE orders (id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, amount REAL NOT NULL)",
+                "CREATE TABLE orders (id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id), amount REAL NOT NULL)",
             )
+            .await;
+        let _ = session
+            .execute("CREATE INDEX idx_orders_user_id ON orders(user_id)")
             .await;
         let _ = session
             .execute(
