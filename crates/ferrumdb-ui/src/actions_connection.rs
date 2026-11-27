@@ -15,6 +15,9 @@ impl FerrumDbApp {
     pub fn open_connection_form(&mut self, cx: &mut Context<Self>) {
         self.connection_form.visible = true;
         self.connection_form.editing_id = None;
+        self.connection_form.read_only = false;
+        self.connection_form.is_production = false;
+        self.connection_form.auto_begin_transaction = false;
         self.connection_form.test_status = None;
         cx.notify();
     }
@@ -32,6 +35,8 @@ impl FerrumDbApp {
         self.connection_form.driver = cfg.driver.clone();
         self.connection_form.ssl_mode = cfg.ssl_mode;
         self.connection_form.read_only = cfg.read_only;
+        self.connection_form.is_production = cfg.is_production;
+        self.connection_form.auto_begin_transaction = cfg.auto_begin_transaction;
         self.connection_form.test_status = None;
 
         self.connection_form.name_input.update(cx, |i, cx| {
@@ -85,6 +90,16 @@ impl FerrumDbApp {
 
     pub fn toggle_form_read_only(&mut self, cx: &mut Context<Self>) {
         self.connection_form.read_only = !self.connection_form.read_only;
+        cx.notify();
+    }
+
+    pub fn toggle_form_production(&mut self, cx: &mut Context<Self>) {
+        self.connection_form.is_production = !self.connection_form.is_production;
+        cx.notify();
+    }
+
+    pub fn toggle_form_auto_begin(&mut self, cx: &mut Context<Self>) {
+        self.connection_form.auto_begin_transaction = !self.connection_form.auto_begin_transaction;
         cx.notify();
     }
 
@@ -245,6 +260,8 @@ impl FerrumDbApp {
             }
         };
         cfg.read_only = self.connection_form.read_only;
+        cfg.is_production = self.connection_form.is_production;
+        cfg.auto_begin_transaction = self.connection_form.auto_begin_transaction;
 
         Some(cfg)
     }
@@ -276,9 +293,13 @@ impl FerrumDbApp {
             return;
         }
 
+        let auto_begin = cfg.auto_begin_transaction;
         match self.rt.block_on(async {
             let ds = self.registry.connect(cfg.clone()).await?;
             let session = ds.open_session().await?;
+            if auto_begin {
+                session.execute("BEGIN").await?;
+            }
             let schemas = session.list_schemas().await.unwrap_or_default();
             let default_schema = schemas.first().map(|s| s.name.clone());
             let tables = session.list_tables(default_schema.as_deref()).await?;
@@ -292,8 +313,12 @@ impl FerrumDbApp {
                 self.sync_completion_catalog();
                 self.active_connection_id = id;
                 self.expanded_columns.clear();
-                self.status_message =
-                    format!("Conectado a '{}' ({} tabelas)", cfg.name, self.tables.len());
+                let tx_note = if auto_begin { " • transação aberta" } else { "" };
+                self.status_message = format!(
+                    "Conectado a '{}' ({} tabelas){tx_note}",
+                    cfg.name,
+                    self.tables.len()
+                );
             }
             Err(err) => {
                 self.status_message = format!("Falha ao conectar em '{}': {err}", cfg.name);

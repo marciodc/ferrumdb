@@ -291,14 +291,6 @@ impl FerrumDbApp {
         cx.notify();
     }
 
-    pub fn begin_transaction(&mut self, cx: &mut Context<Self>) {
-        match self.rt.block_on(self.session.execute("BEGIN")) {
-            Ok(_) => self.status_message = "Transação iniciada (BEGIN).".to_string(),
-            Err(err) => self.status_message = format!("Erro no BEGIN: {err}"),
-        }
-        cx.notify();
-    }
-
     pub fn commit_transaction(&mut self, cx: &mut Context<Self>) {
         self.run_tx_command("COMMIT", "Transação confirmada (COMMIT).", cx);
     }
@@ -309,8 +301,18 @@ impl FerrumDbApp {
     }
 
     fn run_tx_command(&mut self, sql: &str, ok_msg: &str, cx: &mut Context<Self>) {
+        let auto_begin = self
+            .active_connection()
+            .is_some_and(|c| c.auto_begin_transaction);
         match self.rt.block_on(self.session.execute(sql)) {
-            Ok(_) => self.status_message = ok_msg.to_string(),
+            Ok(_) => {
+                if auto_begin {
+                    let _ = self.rt.block_on(self.session.execute("BEGIN"));
+                    self.status_message = format!("{ok_msg} Nova transação iniciada.");
+                } else {
+                    self.status_message = ok_msg.to_string();
+                }
+            }
             Err(err) => self.status_message = format!("Erro em {sql}: {err}"),
         }
         cx.notify();

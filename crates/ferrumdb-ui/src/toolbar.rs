@@ -7,6 +7,8 @@ use gpui_kit::*;
 /// Renders the compact top workbench toolbar (DBeaver-style global icon actions).
 pub fn render_toolbar(
     connection_label: &str,
+    is_read_only: bool,
+    is_production: bool,
     history_open: bool,
     snippets_open: bool,
     cx: &mut Context<FerrumDbApp>,
@@ -17,6 +19,13 @@ pub fn render_toolbar(
     let bg_bar = theme.sidebar;
     let is_dark = theme.mode.is_dark();
     let label = connection_label.to_string();
+    let badge_color = if is_production {
+        Some(rgb(0xdc2626))
+    } else if is_read_only {
+        Some(rgb(0x2563eb))
+    } else {
+        None
+    };
 
     div()
         .flex()
@@ -48,7 +57,18 @@ pub fn render_toolbar(
                             this.refresh_schema_action(cx);
                         })),
                 )
-                .child(div().text_xs().text_color(muted).pl_2().child(label)),
+                .child(match badge_color {
+                    Some(color) => div()
+                        .text_xs()
+                        .px_2()
+                        .py_0p5()
+                        .rounded_sm()
+                        .border_1()
+                        .border_color(color)
+                        .text_color(color)
+                        .child(label),
+                    None => div().text_xs().text_color(muted).pl_2().child(label),
+                }),
         )
         .child(
             div()

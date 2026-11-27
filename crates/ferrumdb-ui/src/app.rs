@@ -215,16 +215,27 @@ impl Render for FerrumDbApp {
         let fg = theme.foreground;
         let sidebar_bg = theme.sidebar;
 
-        let conn_label = self
-            .active_connection()
+        let active_conn = self.active_connection();
+        let active_ro = active_conn.is_some_and(|c| c.read_only);
+        let active_prod = active_conn.is_some_and(|c| c.is_production);
+        let conn_label = active_conn
             .map(|c| {
+                let prod = if c.is_production { " [PROD]" } else { "" };
                 let ro = if c.read_only { " [RO]" } else { "" };
-                format!("{} ({}){ro}", c.name, c.driver.display_name())
+                let tx = if c.auto_begin_transaction { " [TX]" } else { "" };
+                format!("{} ({}){prod}{ro}{tx}", c.name, c.driver.display_name())
             })
             .unwrap_or_else(|| "Sem conexão".to_string());
 
         let filter_text = self.table_filter.read(cx).value().to_string();
-        let toolbar = render_toolbar(&conn_label, self.history_open, self.snippets_open, cx);
+        let toolbar = render_toolbar(
+            &conn_label,
+            active_ro,
+            active_prod,
+            self.history_open,
+            self.snippets_open,
+            cx,
+        );
         let navigator = render_navigator(
             &self.connections,
             self.active_connection_id,

@@ -97,6 +97,10 @@ pub struct ConnectionConfig {
     pub ssl_mode: SslMode,
     pub ssh_tunnel: Option<SshTunnelConfig>,
     pub read_only: bool,
+    #[serde(default)]
+    pub is_production: bool,
+    #[serde(default)]
+    pub auto_begin_transaction: bool,
     pub properties: HashMap<String, String>,
 }
 
@@ -115,6 +119,8 @@ impl ConnectionConfig {
             ssl_mode: SslMode::Disable,
             ssh_tunnel: None,
             read_only: false,
+            is_production: false,
+            auto_begin_transaction: false,
             properties: HashMap::new(),
         }
     }
@@ -146,6 +152,8 @@ impl ConnectionConfig {
             ssl_mode: SslMode::Prefer,
             ssh_tunnel: None,
             read_only: false,
+            is_production: false,
+            auto_begin_transaction: false,
             properties: HashMap::new(),
         }
     }
@@ -172,6 +180,8 @@ impl ConnectionConfig {
             ssl_mode: SslMode::Disable,
             ssh_tunnel: None,
             read_only: false,
+            is_production: false,
+            auto_begin_transaction: false,
             properties: HashMap::new(),
         }
     }

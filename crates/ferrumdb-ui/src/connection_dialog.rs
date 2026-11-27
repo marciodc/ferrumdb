@@ -15,6 +15,8 @@ pub struct ConnectionFormState {
     pub driver: DriverKind,
     pub ssl_mode: SslMode,
     pub read_only: bool,
+    pub is_production: bool,
+    pub auto_begin_transaction: bool,
     pub name_input: Entity<InputState>,
     pub path_input: Entity<InputState>,
     pub host_input: Entity<InputState>,
@@ -34,6 +36,8 @@ impl ConnectionFormState {
             driver: DriverKind::Sqlite,
             ssl_mode: SslMode::Prefer,
             read_only: false,
+            is_production: false,
+            auto_begin_transaction: false,
             name_input: cx
                 .new(|cx| InputState::new(window, cx).placeholder("Nome da conexão")),
             path_input: cx
@@ -66,6 +70,8 @@ pub fn render_connection_modal(
     let is_pg = form.driver == DriverKind::PostgreSql;
     let is_mysql = form.driver == DriverKind::MySql;
     let is_read_only = form.read_only;
+    let is_production = form.is_production;
+    let auto_begin = form.auto_begin_transaction;
     let test_status = form.test_status.clone();
 
     div()
@@ -223,17 +229,40 @@ pub fn render_connection_modal(
                 .child(
                     div()
                         .flex()
+                        .flex_wrap()
                         .items_center()
                         .gap_2()
                         .child(
                             Button::new("toggle-read-only")
                                 .label(if is_read_only {
-                                    "✓ Somente leitura (Produção)"
+                                    "✓ Somente leitura"
                                 } else {
                                     "Somente leitura"
                                 })
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.toggle_form_read_only(cx);
+                                })),
+                        )
+                        .child(
+                            Button::new("toggle-production")
+                                .label(if is_production {
+                                    "✓ Produção"
+                                } else {
+                                    "Produção"
+                                })
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.toggle_form_production(cx);
+                                })),
+                        )
+                        .child(
+                            Button::new("toggle-auto-begin")
+                                .label(if auto_begin {
+                                    "✓ Auto-BEGIN"
+                                } else {
+                                    "Auto-BEGIN"
+                                })
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.toggle_form_auto_begin(cx);
                                 })),
                         ),
                 )

@@ -190,7 +190,19 @@ pub fn render_navigator(
                 conn.name == "FerrumDB Demo" && conn.file_path.as_deref() == Some(":memory:");
             let chevron = if is_active { "▾" } else { "▸" };
             let ro_tag = if conn.read_only { " [RO]" } else { "" };
-            let label = format!("{} ({}){ro_tag}", conn.name, conn.driver.display_name());
+            let prod_tag = if conn.is_production { " [PROD]" } else { "" };
+            let label = format!(
+                "{} ({}){prod_tag}{ro_tag}",
+                conn.name,
+                conn.driver.display_name()
+            );
+            let conn_tint = if conn.is_production {
+                Some(rgb(0xdc2626))
+            } else if conn.read_only {
+                Some(rgb(0x2563eb))
+            } else {
+                None
+            };
             let active_schemas = if is_active {
                 schema_items_opt.take()
             } else {
@@ -221,6 +233,7 @@ pub fn render_navigator(
                         .when(is_active, |el| el.font_semibold().bg(active_bg))
                         .cursor_pointer()
                         .hover(move |s| s.bg(hover_bg))
+                        .when_some(conn_tint, |el, color| el.text_color(color))
                         .on_click(cx.listener(move |this, _, window, cx| {
                             this.switch_connection(conn_id, window, cx);
                         }))
@@ -232,7 +245,10 @@ pub fn render_navigator(
                                 .gap_1p5()
                                 .overflow_hidden()
                                 .child(div().text_color(muted).child(chevron))
-                                .child(Icon::new(IconName::Database).text_color(muted))
+                                .child(
+                                    Icon::new(IconName::Database)
+                                        .text_color(conn_tint.unwrap_or(muted.into())),
+                                )
                                 .child(div().flex_1().truncate().child(label)),
                         )
                         .when(!is_demo, |el| {
