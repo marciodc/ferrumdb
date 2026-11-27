@@ -161,7 +161,7 @@ impl CliArgs {
                 "--continue-on-error" => {
                     continue_on_error = true;
                 }
-                "--validate" => {
+                "--validate" | "--dry-run" => {
                     validate_only = true;
                 }
                 "--limit" | "-n" => {
@@ -181,7 +181,7 @@ impl CliArgs {
                 }
                 "--help" | "-h" => {
                     return Err(
-                        "Uso: ferrumdb-cli [--conn <nome> | --sqlite <arquivo> | --postgres | --mysql] [--host <h>] [--port <p>] [--db <d>] [--user <u>] [--password <pw>] [--connections] [--tables] [--schema <tabela>] [--ddl] [--erd] [--stats] [--diff <sqlite>] [--diff-conn <nome>] [--import-csv <csv> [--table <nome>]] [--validate] [--explain] [--file <arquivo.sql>] [--query <SQL>] [--limit <N>] [--output <arquivo>] [--format csv|json|sql|md|table] [--version]"
+                        "Uso: ferrumdb-cli [--conn <nome> | --sqlite <arquivo> | --postgres | --mysql] [--host <h>] [--port <p>] [--db <d>] [--user <u>] [--password <pw>] [--connections] [--tables] [--schema <tabela>] [--ddl] [--erd] [--stats] [--diff <sqlite>] [--diff-conn <nome>] [--import-csv <csv> [--table <nome>]] [--validate|--dry-run] [--explain] [--continue-on-error] [--file <arquivo.sql>] [--query <SQL>] [--limit <N>] [--output <arquivo>] [--format csv|json|sql|md|table] [--version]"
                             .to_string(),
                     );
                 }

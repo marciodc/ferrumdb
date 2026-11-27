@@ -72,6 +72,7 @@ pub struct FerrumDbApp {
     pub(crate) history_open: bool,
     pub(crate) snippet_store: SnippetStore,
     pub(crate) snippets: Vec<SqlSnippet>,
+    pub(crate) snippets_filter: Entity<InputState>,
     pub(crate) snippets_open: bool,
     pub(crate) status_message: String,
 }
@@ -156,6 +157,8 @@ impl FerrumDbApp {
             cx.new(|cx| InputState::new(window, cx).placeholder("Filtrar resultados..."));
         let history_filter =
             cx.new(|cx| InputState::new(window, cx).placeholder("Filtrar histórico..."));
+        let snippets_filter =
+            cx.new(|cx| InputState::new(window, cx).placeholder("Filtrar snippets..."));
 
         let app = Self {
             rt,
@@ -194,6 +197,7 @@ impl FerrumDbApp {
             history_open: false,
             snippet_store,
             snippets,
+            snippets_filter,
             snippets_open: false,
             status_message: demo.status_message,
         };
@@ -271,8 +275,14 @@ impl Render for FerrumDbApp {
         } else {
             None
         };
+        let snippets_filter_text = self.snippets_filter.read(cx).value().to_string();
         let snippets_panel = if self.snippets_open {
-            Some(render_snippets_panel(&self.snippets, cx))
+            Some(render_snippets_panel(
+                &self.snippets,
+                &self.snippets_filter,
+                &snippets_filter_text,
+                cx,
+            ))
         } else {
             None
         };
@@ -306,6 +316,10 @@ impl Render for FerrumDbApp {
                     this.save_sql_file(window, cx);
                 } else if ctrl_or_cmd && event.keystroke.key == "o" {
                     this.open_sql_file(window, cx);
+                } else if ctrl_or_cmd && event.keystroke.key == "h" {
+                    this.toggle_history_panel(cx);
+                } else if ctrl_or_cmd && event.keystroke.key == "b" {
+                    this.toggle_snippets_panel(cx);
                 } else if ctrl_or_cmd
                     && event.keystroke.modifiers.shift
                     && event.keystroke.key.eq_ignore_ascii_case("f")
