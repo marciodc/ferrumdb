@@ -1,7 +1,7 @@
 use ferrumdb_core::{
     ColumnDiff, ConnectionConfig, ConnectionStore, DriverKind, DriverRegistry, TableDiff,
-    TableSchemaSnapshot, diff_schemas, export_ascii_table, export_csv, export_json,
-    export_markdown, export_sql_inserts, generate_diff_sql,
+    TableSchemaSnapshot, csv_to_sql_script, diff_schemas, export_ascii_table, export_csv,
+    export_json, export_markdown, export_sql_inserts, generate_diff_sql,
 };
 use ferrumdb_drivers::register_builtin_drivers;
 use ferrumdb_sql::{StatementKind, generate_table_ddl, parse_script};
@@ -26,6 +26,8 @@ pub struct CliArgs {
     pub password: Option<String>,
     pub query: Option<String>,
     pub file: Option<String>,
+    pub import_csv: Option<String>,
+    pub import_table: Option<String>,
     pub schema_table: Option<String>,
     pub diff_sqlite: Option<String>,
     pub conn_name: Option<String>,
@@ -51,6 +53,8 @@ impl CliArgs {
         let mut password = None;
         let mut query = None;
         let mut file = None;
+        let mut import_csv = None;
+        let mut import_table = None;
         let mut schema_table = None;
         let mut diff_sqlite = None;
         let mut conn_name = None;
@@ -96,6 +100,12 @@ impl CliArgs {
                 "--file" | "-F" => {
                     file = Some(args.next().ok_or("Faltou caminho após --file")?);
                 }
+                "--import-csv" => {
+                    import_csv = Some(args.next().ok_or("Faltou caminho após --import-csv")?);
+                }
+                "--table" => {
+                    import_table = Some(args.next().ok_or("Faltou nome da tabela após --table")?);
+                }
                 "--schema" => {
                     schema_table = Some(args.next().ok_or("Faltou nome da tabela após --schema")?);
                 }
@@ -137,7 +147,7 @@ impl CliArgs {
                 }
                 "--help" | "-h" => {
                     return Err(
-                        "Uso: ferrumdb-cli [--sqlite <arquivo> | --postgres | --mysql] [--host <h>] [--port <p>] [--db <d>] [--user <u>] [--password <pw>] [--tables] [--schema <tabela>] [--file <arquivo.sql>] [--query <SQL>] [--format csv|json|sql|md]"
+                        "Uso: ferrumdb-cli [--conn <nome> | --sqlite <arquivo> | --postgres | --mysql] [--host <h>] [--port <p>] [--db <d>] [--user <u>] [--password <pw>] [--connections] [--tables] [--schema <tabela>] [--diff <sqlite>] [--import-csv <csv> [--table <nome>]] [--validate] [--file <arquivo.sql>] [--query <SQL>] [--limit <N>] [--output <arquivo>] [--format csv|json|sql|md|table] [--version]"
                             .to_string(),
                     );
                 }
@@ -149,10 +159,11 @@ impl CliArgs {
             && !list_connections
             && schema_table.is_none()
             && diff_sqlite.is_none()
+            && import_csv.is_none()
             && file.is_none()
             && query.is_none()
         {
-            return Err("Informe --connections, --tables, --schema <tabela>, --diff <sqlite>, --file <arquivo.sql> ou --query <SQL>.".to_string());
+            return Err("Informe --connections, --tables, --schema <tabela>, --diff <sqlite>, --import-csv <csv>, --file <arquivo.sql> ou --query <SQL>.".to_string());
         }
 
         Ok(Self {
@@ -165,6 +176,8 @@ impl CliArgs {
             password,
             query,
             file,
+            import_csv,
+            import_table,
             schema_table,
             diff_sqlite,
             conn_name,
@@ -307,11 +320,24 @@ async fn run_cli_inner(args: CliArgs) -> Result<String, String> {
         return Ok(format_diff_report(&diffs));
     }
 
-    let sql = match (args.file, args.query) {
-        (Some(path), _) => std::fs::read_to_string(&path)
-            .map_err(|e| format!("Falha ao ler arquivo '{path}': {e}"))?,
-        (None, Some(q)) => q,
-        (None, None) => String::new(),
+    let sql = if let Some(csv_path) = args.import_csv.as_deref() {
+        let csv_text = std::fs::read_to_string(csv_path)
+            .map_err(|e| format!("Falha ao ler CSV '{csv_path}': {e}"))?;
+        let tbl = args.import_table.unwrap_or_else(|| {
+            std::path::Path::new(csv_path)
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .unwrap_or("imported_csv")
+                .to_string()
+        });
+        csv_to_sql_script(&tbl, &csv_text).map_err(|e| e.to_string())?
+    } else {
+        match (args.file, args.query) {
+            (Some(path), _) => std::fs::read_to_string(&path)
+                .map_err(|e| format!("Falha ao ler arquivo '{path}': {e}"))?,
+            (None, Some(q)) => q,
+            (None, None) => String::new(),
+        }
     };
     let stmts = parse_script(&sql, &driver).map_err(|e| e.to_string())?;
 
@@ -608,5 +634,44 @@ mod tests {
         assert!(out.contains("| 1 |"));
         assert!(out.contains("| 2 |"));
         assert!(!out.contains("| 3 |"));
+    }
+
+    #[tokio::test]
+    async fn imports_csv_into_sqlite_and_queries_back() {
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let dir = std::env::temp_dir().join(format!("ferrumdb-cli-csv-{nanos}"));
+        std::fs::create_dir_all(&dir).unwrap();
+        let db_path = dir.join("imported.db");
+        let csv_path = dir.join("people.csv");
+        std::fs::write(&csv_path, "id,name\n1,Ana\n2,Bruno\n").unwrap();
+
+        let import_args = CliArgs::parse([
+            "--sqlite".into(),
+            db_path.to_string_lossy().into_owned(),
+            "--import-csv".into(),
+            csv_path.to_string_lossy().into_owned(),
+            "--table".into(),
+            "people".into(),
+        ])
+        .unwrap();
+        let import_out = run_cli(import_args).await.unwrap();
+        assert!(import_out.contains("2 linhas afetadas."));
+
+        let query_args = CliArgs::parse([
+            "--sqlite".into(),
+            db_path.to_string_lossy().into_owned(),
+            "--query".into(),
+            "SELECT id, name FROM people ORDER BY id;".into(),
+            "--format".into(),
+            "csv".into(),
+        ])
+        .unwrap();
+        let query_out = run_cli(query_args).await.unwrap();
+        assert_eq!(query_out, "id,name\n1,Ana\n2,Bruno\n");
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
