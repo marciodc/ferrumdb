@@ -18,6 +18,8 @@ pub struct ConnectionFormState {
     pub database_input: Entity<InputState>,
     pub user_input: Entity<InputState>,
     pub password_input: Entity<InputState>,
+    /// Result of the last "Testar" check: `Some((success, message))`.
+    pub test_status: Option<(bool, String)>,
 }
 
 impl ConnectionFormState {
@@ -36,6 +38,7 @@ impl ConnectionFormState {
                 .new(|cx| InputState::new(window, cx).placeholder("Database")),
             user_input: cx.new(|cx| InputState::new(window, cx).placeholder("Usuário")),
             password_input: cx.new(|cx| InputState::new(window, cx).placeholder("Senha")),
+            test_status: None,
         }
     }
 }
@@ -50,7 +53,10 @@ pub fn render_connection_modal(
     let bg = theme.background;
     let fg = theme.foreground;
     let muted = theme.muted_foreground;
+    let success_color = theme.success;
+    let danger_color = theme.danger;
     let is_pg = form.driver == DriverKind::PostgreSql;
+    let test_status = form.test_status.clone();
 
     div()
         .id("connection-modal-backdrop")
@@ -89,7 +95,7 @@ pub fn render_connection_modal(
                         .pb_2()
                         .border_b_1()
                         .border_color(border_color)
-                        .child(div().text_base().font_bold().child("Nova Conexão"))
+                        .child(div().text_base().font_semibold().child("Nova Conexão"))
                         .child(
                             div()
                                 .id("close-connection-modal")
@@ -134,28 +140,53 @@ pub fn render_connection_modal(
                         .child(Input::new(&form.user_input))
                         .child(Input::new(&form.password_input))
                 })
+                .when_some(test_status, |el, (ok, msg)| {
+                    el.child(
+                        div()
+                            .px_2()
+                            .py_1()
+                            .rounded_sm()
+                            .border_1()
+                            .border_color(if ok { success_color } else { danger_color })
+                            .text_xs()
+                            .text_color(if ok { success_color } else { danger_color })
+                            .child(msg),
+                    )
+                })
                 .child(
                     div()
                         .flex()
                         .items_center()
-                        .justify_end()
-                        .gap_2()
+                        .justify_between()
                         .pt_2()
                         .border_t_1()
                         .border_color(border_color)
                         .child(
-                            Button::new("cancel-connection")
-                                .label("Cancelar")
+                            Button::new("test-connection")
+                                .label("Testar")
                                 .on_click(cx.listener(|this, _, _, cx| {
-                                    this.close_connection_form(cx);
+                                    this.test_connection_from_form(cx);
                                 })),
                         )
                         .child(
-                            Button::new("create-connection")
-                                .label("Conectar")
-                                .on_click(cx.listener(|this, _, window, cx| {
-                                    this.create_connection_from_form(window, cx);
-                                })),
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap_2()
+                                .child(
+                                    Button::new("cancel-connection")
+                                        .label("Cancelar")
+                                        .on_click(cx.listener(|this, _, _, cx| {
+                                            this.close_connection_form(cx);
+                                        })),
+                                )
+                                .child(
+                                    Button::new("create-connection")
+                                        .label("Conectar")
+                                        .on_click(cx.listener(|this, _, window, cx| {
+                                            this.create_connection_from_form(window, cx);
+                                        })),
+                                ),
                         ),
                 ),
         )

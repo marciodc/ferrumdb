@@ -8,17 +8,24 @@ mod tabs;
 mod toolbar;
 
 use app::FerrumDbApp;
-use gpui_kit::component::Root;
+use gpui_kit::component::{Root, TitleBar};
 use gpui_kit::*;
 
 fn main() {
-    gpui_kit::application().run(|cx| {
-        gpui_kit::init(cx);
+    gpui_kit::application()
+        .with_assets(gpui_kit::assets::Assets)
+        .run(|cx| {
+            gpui_kit::init(cx);
 
-        gpui_kit::open_window(WindowOptions::default(), cx, |window, cx| {
-            let app = cx.new(|cx| FerrumDbApp::new(window, cx));
-            cx.new(|cx| Root::new(app, window, cx))
-        })
-        .expect("failed to open FerrumDB window");
-    });
+            let options = WindowOptions {
+                window_min_size: Some(size(px(800.), px(560.))),
+                ..TitleBar::window_options()
+            };
+
+            gpui_kit::open_window(options, cx, |window, cx| {
+                let app = cx.new(|cx| FerrumDbApp::new(window, cx));
+                cx.new(|cx| Root::new(app, window, cx))
+            })
+            .expect("failed to open FerrumDB window");
+        });
 }

@@ -13,7 +13,7 @@ use ferrumdb_drivers::register_builtin_drivers;
 use ferrumdb_sql::{StatementKind, parse_script};
 use gpui_kit::component::input::{Editor, EditorState};
 use gpui_kit::component::table::{DataTable, TableState};
-use gpui_kit::component::{ActiveTheme as _, h_resizable, resizable_panel, v_resizable};
+use gpui_kit::component::{ActiveTheme as _, TitleBar, h_resizable, resizable_panel, v_resizable};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use std::collections::HashMap;
@@ -100,27 +100,69 @@ impl FerrumDbApp {
 
     pub fn open_connection_form(&mut self, cx: &mut Context<Self>) {
         self.connection_form.visible = true;
+        self.connection_form.test_status = None;
         cx.notify();
     }
 
     pub fn close_connection_form(&mut self, cx: &mut Context<Self>) {
         self.connection_form.visible = false;
+        self.connection_form.test_status = None;
         cx.notify();
     }
 
     pub fn set_form_driver(&mut self, driver: DriverKind, cx: &mut Context<Self>) {
         self.connection_form.driver = driver;
+        self.connection_form.test_status = None;
+        cx.notify();
+    }
+
+    pub fn test_connection_from_form(&mut self, cx: &mut Context<Self>) {
+        let Some(cfg) = self.build_config_from_form(false, cx) else {
+            return;
+        };
+
+        let result = self.rt.block_on(async {
+            let ds = self.registry.connect(cfg).await?;
+            ds.test_connection().await
+        });
+
+        self.connection_form.test_status = Some(match result {
+            Ok(()) => (true, "Conexão testada com sucesso!".to_string()),
+            Err(err) => (false, format!("Falha ao testar: {err}")),
+        });
         cx.notify();
     }
 
     pub fn create_connection_from_form(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(cfg) = self.build_config_from_form(true, cx) else {
+            return;
+        };
+
+        let id = cfg.id;
+        self.connections.push(cfg);
+        self.persist_connections();
+        self.connection_form.visible = false;
+        self.connection_form.test_status = None;
+        self.switch_connection(id, window, cx);
+    }
+
+    fn build_config_from_form(
+        &mut self,
+        require_name: bool,
+        cx: &Context<Self>,
+    ) -> Option<ConnectionConfig> {
         let name = self.connection_form.name_input.read(cx).value().to_string();
         let trimmed_name = name.trim();
-        if trimmed_name.is_empty() {
-            self.status_message = "Informe um nome para a conexão.".to_string();
-            cx.notify();
-            return;
+        if require_name && trimmed_name.is_empty() {
+            self.connection_form.test_status =
+                Some((false, "Informe um nome para a conexão.".to_string()));
+            return None;
         }
+        let effective_name = if trimmed_name.is_empty() {
+            "Teste"
+        } else {
+            trimmed_name
+        };
 
         let cfg = match self.connection_form.driver {
             DriverKind::PostgreSql => {
@@ -158,7 +200,7 @@ impl FerrumDbApp {
                 };
 
                 ConnectionConfig::postgres(
-                    trimmed_name,
+                    effective_name,
                     host_val,
                     port,
                     database.trim(),
@@ -170,18 +212,14 @@ impl FerrumDbApp {
                 let path = self.connection_form.path_input.read(cx).value().to_string();
                 let trimmed_path = path.trim();
                 if trimmed_path.is_empty() || trimmed_path == ":memory:" {
-                    ConnectionConfig::sqlite_in_memory(trimmed_name)
+                    ConnectionConfig::sqlite_in_memory(effective_name)
                 } else {
-                    ConnectionConfig::sqlite_file(trimmed_name, trimmed_path)
+                    ConnectionConfig::sqlite_file(effective_name, trimmed_path)
                 }
             }
         };
 
-        let id = cfg.id;
-        self.connections.push(cfg);
-        self.persist_connections();
-        self.connection_form.visible = false;
-        self.switch_connection(id, window, cx);
+        Some(cfg)
     }
 
     pub fn switch_connection(
@@ -525,6 +563,7 @@ impl Render for FerrumDbApp {
                     this.run_sql(window, cx);
                 }
             }))
+            .child(TitleBar::new().child(div().text_sm().child("FerrumDB")))
             .child(toolbar)
             .child(
                 div().flex_1().overflow_hidden().child(
