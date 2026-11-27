@@ -173,7 +173,8 @@ pub fn render_navigator(
             let is_demo =
                 conn.name == "FerrumDB Demo" && conn.file_path.as_deref() == Some(":memory:");
             let chevron = if is_active { "▾" } else { "▸" };
-            let label = format!("{} ({})", conn.name, conn.driver.display_name());
+            let ro_tag = if conn.read_only { " [RO]" } else { "" };
+            let label = format!("{} ({}){ro_tag}", conn.name, conn.driver.display_name());
             let active_schemas = if is_active {
                 schema_items_opt.take()
             } else {

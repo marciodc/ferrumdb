@@ -188,7 +188,10 @@ impl Render for FerrumDbApp {
 
         let conn_label = self
             .active_connection()
-            .map(|c| format!("{} ({})", c.name, c.driver.display_name()))
+            .map(|c| {
+                let ro = if c.read_only { " [RO]" } else { "" };
+                format!("{} ({}){ro}", c.name, c.driver.display_name())
+            })
             .unwrap_or_else(|| "Sem conexão".to_string());
 
         let filter_text = self.table_filter.read(cx).value().to_string();

@@ -61,6 +61,10 @@ impl QueryResultDelegate {
     pub fn result(&self) -> &ResultSet {
         &self.result
     }
+
+    pub fn total_rows(&self) -> usize {
+        self.original_rows.len()
+    }
 }
 
 fn build_columns(result: &ResultSet) -> Vec<Column> {

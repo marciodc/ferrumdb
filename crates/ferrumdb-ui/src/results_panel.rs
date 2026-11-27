@@ -83,7 +83,15 @@ pub fn render_results_panel(
 
     let active_table = selected_structure.map(|s| s.table_name.as_str());
     let selected_cell = result_table.read(cx).selected_cell();
-    let result_snapshot = result_table.read(cx).delegate().result().clone();
+    let table_read = result_table.read(cx).delegate();
+    let result_snapshot = table_read.result().clone();
+    let total_rows = table_read.total_rows();
+    let shown_rows = result_snapshot.row_count();
+    let rows_badge = if shown_rows == total_rows {
+        format!("{total_rows} linhas")
+    } else {
+        format!("{shown_rows} / {total_rows} linhas")
+    };
     let value_inspector = if bottom_view == BottomViewMode::Data {
         render_value_inspector(&result_snapshot, selected_cell, active_table, cx)
     } else {
@@ -111,7 +119,8 @@ pub fn render_results_panel(
                 .items_center()
                 .gap_2()
                 .child(div().w(px(220.)).child(Input::new(result_filter)))
-                .child(limit_selector),
+                .child(limit_selector)
+                .child(div().text_xs().text_color(muted).child(rows_badge)),
         )
         .child(
             div()
