@@ -1,6 +1,7 @@
 use ferrumdb_core::{
-    ColumnDiff, ConnectionConfig, DriverKind, DriverRegistry, TableDiff, TableSchemaSnapshot,
-    diff_schemas, export_csv, export_json, export_markdown, export_sql_inserts, generate_diff_sql,
+    ColumnDiff, ConnectionConfig, ConnectionStore, DriverKind, DriverRegistry, TableDiff,
+    TableSchemaSnapshot, diff_schemas, export_csv, export_json, export_markdown,
+    export_sql_inserts, generate_diff_sql,
 };
 use ferrumdb_drivers::register_builtin_drivers;
 use ferrumdb_sql::{StatementKind, generate_table_ddl, parse_script};
@@ -26,6 +27,8 @@ pub struct CliArgs {
     pub file: Option<String>,
     pub schema_table: Option<String>,
     pub diff_sqlite: Option<String>,
+    pub conn_name: Option<String>,
+    pub list_connections: bool,
     pub output_path: Option<String>,
     pub list_tables: bool,
     pub validate_only: bool,
@@ -48,6 +51,8 @@ impl CliArgs {
         let mut file = None;
         let mut schema_table = None;
         let mut diff_sqlite = None;
+        let mut conn_name = None;
+        let mut list_connections = false;
         let mut output_path = None;
         let mut list_tables = false;
         let mut validate_only = false;
@@ -94,6 +99,12 @@ impl CliArgs {
                 "--diff" => {
                     diff_sqlite = Some(args.next().ok_or("Faltou arquivo SQLite após --diff")?);
                 }
+                "--conn" | "-c" => {
+                    conn_name = Some(args.next().ok_or("Faltou nome da conexão após --conn")?);
+                }
+                "--connections" => {
+                    list_connections = true;
+                }
                 "--output" | "-o" => {
                     output_path = Some(args.next().ok_or("Faltou caminho após --output")?);
                 }
@@ -127,12 +138,13 @@ impl CliArgs {
         }
 
         if !list_tables
+            && !list_connections
             && schema_table.is_none()
             && diff_sqlite.is_none()
             && file.is_none()
             && query.is_none()
         {
-            return Err("Informe --tables, --schema <tabela>, --diff <sqlite>, --file <arquivo.sql> ou --query <SQL>.".to_string());
+            return Err("Informe --connections, --tables, --schema <tabela>, --diff <sqlite>, --file <arquivo.sql> ou --query <SQL>.".to_string());
         }
 
         Ok(Self {
@@ -147,6 +159,8 @@ impl CliArgs {
             file,
             schema_table,
             diff_sqlite,
+            conn_name,
+            list_connections,
             output_path,
             list_tables,
             validate_only,
@@ -228,7 +242,23 @@ async fn run_cli_inner(args: CliArgs) -> Result<String, String> {
     let mut registry = DriverRegistry::new();
     register_builtin_drivers(&mut registry);
 
-    let cfg = args.to_connection_config()?;
+    let store_path = default_connections_path();
+    if args.list_connections {
+        let conns = ConnectionStore::new(&store_path)
+            .load()
+            .map_err(|e| e.to_string())?;
+        let lines: Vec<String> = conns
+            .into_iter()
+            .map(|c| format!("{} ({})", c.name, c.driver.display_name()))
+            .collect();
+        return Ok(lines.join("\n"));
+    }
+
+    let cfg = if let Some(name) = args.conn_name.as_deref() {
+        resolve_named_connection(&store_path, name)?
+    } else {
+        args.to_connection_config()?
+    };
     let driver = cfg.driver.clone();
     let ds = registry.connect(cfg).await.map_err(|e| e.to_string())?;
     let session = ds.open_session().await.map_err(|e| e.to_string())?;
@@ -351,6 +381,27 @@ fn format_diff_report(diffs: &[TableDiff]) -> String {
         }
     }
     out
+}
+
+fn default_connections_path() -> std::path::PathBuf {
+    if let Ok(home) = std::env::var("HOME") {
+        std::path::PathBuf::from(home)
+            .join(".config")
+            .join("ferrumdb")
+            .join("connections.json")
+    } else {
+        std::path::PathBuf::from("connections.json")
+    }
+}
+
+fn resolve_named_connection(path: &std::path::Path, name: &str) -> Result<ConnectionConfig, String> {
+    let conns = ConnectionStore::new(path)
+        .load()
+        .map_err(|e| e.to_string())?;
+    conns
+        .into_iter()
+        .find(|c| c.name == name)
+        .ok_or_else(|| format!("Conexão '{name}' não encontrada em {}", path.display()))
 }
 
 #[cfg(test)]
@@ -506,5 +557,25 @@ mod tests {
         ])
         .unwrap();
         assert!(run_cli(bad_args).await.is_err());
+    }
+
+    #[test]
+    fn resolves_named_connection_from_store() {
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let dir = std::env::temp_dir().join(format!("ferrumdb-cli-conn-{nanos}"));
+        let path = dir.join("connections.json");
+        let store = ConnectionStore::new(&path);
+        store
+            .save(&[ConnectionConfig::sqlite_file("LocalApp", "/tmp/app.db")])
+            .unwrap();
+
+        let found = resolve_named_connection(&path, "LocalApp").unwrap();
+        assert_eq!(found.file_path.as_deref(), Some("/tmp/app.db"));
+        assert!(resolve_named_connection(&path, "Missing").is_err());
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
