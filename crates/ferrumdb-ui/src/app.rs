@@ -218,6 +218,7 @@ impl Render for FerrumDbApp {
         let active_conn = self.active_connection();
         let active_ro = active_conn.is_some_and(|c| c.read_only);
         let active_prod = active_conn.is_some_and(|c| c.is_production);
+        let active_auto_tx = active_conn.is_some_and(|c| c.auto_begin_transaction);
         let conn_label = active_conn
             .map(|c| {
                 let prod = if c.is_production { " [PROD]" } else { "" };
@@ -248,7 +249,13 @@ impl Render for FerrumDbApp {
             cx,
         );
         let active_editor = self.tabs[self.active_tab].editor.clone();
-        let editor_pane = render_editor_panel(&self.tabs, self.active_tab, &active_editor, cx);
+        let editor_pane = render_editor_panel(
+            &self.tabs,
+            self.active_tab,
+            &active_editor,
+            active_auto_tx,
+            cx,
+        );
 
         let result_filter_text = self.result_filter.read(cx).value().to_string();
         self.result_table.update(cx, |table, _cx| {
@@ -377,7 +384,13 @@ impl Render for FerrumDbApp {
                     .px_3()
                     .py_1()
                     .border_t_1()
-                    .border_color(border_color)
+                    .border_color(if active_prod {
+                        rgb(0xdc2626).into()
+                    } else if active_ro {
+                        rgb(0x2563eb).into()
+                    } else {
+                        border_color
+                    })
                     .bg(sidebar_bg)
                     .text_xs()
                     .text_color(muted)

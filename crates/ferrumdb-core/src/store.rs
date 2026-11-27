@@ -58,16 +58,22 @@ mod tests {
 
         assert!(store.load().unwrap().is_empty());
 
+        let mut prod_cfg = ConnectionConfig::sqlite_file("Local DB", "/tmp/local.db");
+        prod_cfg.is_production = true;
+        prod_cfg.auto_begin_transaction = true;
         let configs = vec![
             ConnectionConfig::sqlite_in_memory("Scratchpad"),
-            ConnectionConfig::sqlite_file("Local DB", "/tmp/local.db"),
+            prod_cfg,
         ];
         store.save(&configs).unwrap();
 
         let loaded = store.load().unwrap();
         assert_eq!(loaded.len(), 2);
         assert_eq!(loaded[0].name, "Scratchpad");
+        assert!(!loaded[0].is_production);
         assert_eq!(loaded[1].file_path.as_deref(), Some("/tmp/local.db"));
+        assert!(loaded[1].is_production);
+        assert!(loaded[1].auto_begin_transaction);
 
         let _ = fs::remove_file(&path);
     }

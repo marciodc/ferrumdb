@@ -4,6 +4,7 @@ use gpui_kit::assets::IconName;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::input::{Editor, EditorState};
 use gpui_kit::component::{ActiveTheme as _, Placement};
+use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 /// Renders the SQL Editor pane with tabs on top and a DBeaver-style vertical
@@ -12,6 +13,7 @@ pub fn render_editor_panel(
     tabs: &[QueryTab],
     active_tab: usize,
     active_editor: &Entity<EditorState>,
+    auto_begin_tx: bool,
     cx: &mut Context<FerrumDbApp>,
 ) -> impl IntoElement + use<> {
     let theme = cx.theme();
@@ -123,24 +125,26 @@ pub fn render_editor_panel(
                                     this.save_active_sql_as_snippet(cx);
                                 })),
                         )
-                        .child(
-                            Button::new("commit-tx")
-                                .icon(IconName::Check)
-                                .tooltip("Commit transação (COMMIT)")
-                                .tooltip_placement(Placement::Right)
-                                .on_click(cx.listener(|this, _, _, cx| {
-                                    this.commit_transaction(cx);
-                                })),
-                        )
-                        .child(
-                            Button::new("rollback-tx")
-                                .icon(IconName::Undo2)
-                                .tooltip("Rollback transação (ROLLBACK)")
-                                .tooltip_placement(Placement::Right)
-                                .on_click(cx.listener(|this, _, _, cx| {
-                                    this.rollback_transaction(cx);
-                                })),
-                        ),
+                        .when(auto_begin_tx, |el| {
+                            el.child(
+                                Button::new("commit-tx")
+                                    .icon(IconName::Check)
+                                    .tooltip("Commit transação (COMMIT)")
+                                    .tooltip_placement(Placement::Right)
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.commit_transaction(cx);
+                                    })),
+                            )
+                            .child(
+                                Button::new("rollback-tx")
+                                    .icon(IconName::Undo2)
+                                    .tooltip("Rollback transação (ROLLBACK)")
+                                    .tooltip_placement(Placement::Right)
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.rollback_transaction(cx);
+                                    })),
+                            )
+                        }),
                 )
                 .child(
                     div()
