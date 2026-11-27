@@ -345,6 +345,17 @@ impl FerrumDbApp {
         }
     }
 
+    pub fn save_current_markdown(&mut self, cx: &mut Context<Self>) {
+        let result = self.result_table.read(cx).delegate().result().clone();
+        let md_text = export_markdown(&result);
+        if md_text.is_empty() {
+            self.status_message = "Nenhum dado para salvar como Markdown.".to_string();
+            cx.notify();
+        } else {
+            self.save_export_file("ferrumdb_export.md", &md_text, "Markdown", cx);
+        }
+    }
+
     fn save_export_file(
         &mut self,
         filename: &str,

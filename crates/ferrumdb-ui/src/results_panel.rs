@@ -128,6 +128,14 @@ pub fn render_results_panel(
                 .items_center()
                 .gap_2()
                 .child(div().w(px(220.)).child(Input::new(result_filter)))
+                .child(
+                    Button::new("clear-result-filter")
+                        .icon(IconName::X)
+                        .tooltip("Limpar filtro")
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            this.set_result_filter(String::new(), window, cx);
+                        })),
+                )
                 .child(limit_selector)
                 .child(div().text_xs().text_color(muted).child(rows_badge)),
         )
@@ -182,6 +190,15 @@ pub fn render_results_panel(
                         .tooltip("Copiar como tabela Markdown")
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.export_current_markdown(cx);
+                        })),
+                )
+                .child(
+                    Button::new("save-markdown")
+                        .icon(IconName::Download)
+                        .label("MD")
+                        .tooltip("Salvar Markdown em Downloads")
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.save_current_markdown(cx);
                         })),
                 ),
         );

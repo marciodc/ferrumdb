@@ -26,6 +26,7 @@ pub struct CliArgs {
     pub file: Option<String>,
     pub schema_table: Option<String>,
     pub diff_sqlite: Option<String>,
+    pub output_path: Option<String>,
     pub list_tables: bool,
     pub format: OutputFormat,
 }
@@ -46,6 +47,7 @@ impl CliArgs {
         let mut file = None;
         let mut schema_table = None;
         let mut diff_sqlite = None;
+        let mut output_path = None;
         let mut list_tables = false;
         let mut format = OutputFormat::Csv;
 
@@ -89,6 +91,12 @@ impl CliArgs {
                 }
                 "--diff" => {
                     diff_sqlite = Some(args.next().ok_or("Faltou arquivo SQLite após --diff")?);
+                }
+                "--output" | "-o" => {
+                    output_path = Some(args.next().ok_or("Faltou caminho após --output")?);
+                }
+                "--version" | "-V" => {
+                    return Err(format!("ferrumdb-cli {}", env!("CARGO_PKG_VERSION")));
                 }
                 "--tables" => {
                     list_tables = true;
@@ -134,6 +142,7 @@ impl CliArgs {
             file,
             schema_table,
             diff_sqlite,
+            output_path,
             list_tables,
             format,
         })
@@ -181,6 +190,17 @@ impl CliArgs {
 }
 
 pub async fn run_cli(args: CliArgs) -> Result<String, String> {
+    let output_path = args.output_path.clone();
+    let result = run_cli_inner(args).await?;
+    if let Some(path) = output_path {
+        std::fs::write(&path, &result)
+            .map_err(|e| format!("Falha ao gravar saída em '{path}': {e}"))?;
+        return Ok(format!("Saída gravada em {path}"));
+    }
+    Ok(result)
+}
+
+async fn run_cli_inner(args: CliArgs) -> Result<String, String> {
     let mut registry = DriverRegistry::new();
     register_builtin_drivers(&mut registry);
 
@@ -425,6 +445,20 @@ mod tests {
         let out = run_cli(args).await.unwrap();
         assert!(out.contains("CREATE TABLE \"audit\""));
         assert!(out.contains("ALTER TABLE \"users\" ADD COLUMN \"email\" TEXT;"));
+
+        let out_file = dir.join("out.csv");
+        let file_args = CliArgs::parse([
+            "--sqlite".into(),
+            left_path.to_string_lossy().into_owned(),
+            "--query".into(),
+            "SELECT name FROM sqlite_master WHERE type='table';".into(),
+            "--output".into(),
+            out_file.to_string_lossy().into_owned(),
+        ])
+        .unwrap();
+        let msg = run_cli(file_args).await.unwrap();
+        assert!(msg.contains("Saída gravada em"));
+        assert!(std::fs::read_to_string(&out_file).unwrap().contains("users"));
 
         let _ = std::fs::remove_dir_all(&dir);
     }
