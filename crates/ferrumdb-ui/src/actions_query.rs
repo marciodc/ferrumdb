@@ -32,6 +32,7 @@ impl FerrumDbApp {
         });
         self.tabs.push(QueryTab { title, editor });
         self.active_tab = self.tabs.len() - 1;
+        self.sql_editor_open = true;
         self.persist_workspace(cx);
         cx.notify();
     }
@@ -67,6 +68,9 @@ impl FerrumDbApp {
         cx: &mut Context<Self>,
     ) {
         if let Some(tab) = self.tabs.get(self.active_tab) {
+            if !sql.is_empty() {
+                self.sql_editor_open = true;
+            }
             tab.editor.update(cx, |editor, cx| {
                 editor.set_value(sql, window, cx);
             });

@@ -120,6 +120,7 @@ pub fn render_navigator(
                             let e4 = menu_app.clone();
                             let e5 = menu_app.clone();
                             let e6 = menu_app.clone();
+                            let e7 = menu_app.clone();
                             menu.item(
                                 PopupMenuItem::new(format!("Ver Dados ({tbl_view})"))
                                     .icon(IconName::Table)
@@ -131,6 +132,15 @@ pub fn render_navigator(
                                                 window,
                                                 cx,
                                             );
+                                        });
+                                    }),
+                            )
+                            .item(
+                                PopupMenuItem::new("Editor SQL (Novo script)")
+                                    .icon(IconName::Code)
+                                    .on_click(move |_, window, cx| {
+                                        e7.update(cx, |app, cx| {
+                                            app.new_tab(window, cx);
                                         });
                                     }),
                             )

@@ -208,7 +208,7 @@ impl FerrumDbApp {
             snippets,
             snippets_filter,
             snippets_open: false,
-            sql_editor_open: true,
+            sql_editor_open: false,
             status_message: "Nenhuma conexão ativa. Clique em '+' para conectar ou criar o banco de exemplo.".to_string(),
         };
         if let Some(conn_id) = first_connection_id {
