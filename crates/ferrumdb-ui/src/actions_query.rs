@@ -65,7 +65,8 @@ impl FerrumDbApp {
         let Some(active) = self.tabs.get(self.active_tab) else {
             return;
         };
-        let sql = active.editor.read(cx).value().to_string();
+        let editor_ref = active.editor.read(cx);
+        let sql = active_sql_or_selection(editor_ref);
         let driver = self
             .active_connection()
             .map(|c| c.driver.clone())
@@ -134,7 +135,7 @@ impl FerrumDbApp {
         let Some(active) = self.tabs.get(self.active_tab) else {
             return;
         };
-        let sql = active.editor.read(cx).value().to_string();
+        let sql = active_sql_or_selection(active.editor.read(cx));
         let conn_name = self
             .active_connection()
             .map(|c| c.name.clone())
@@ -476,5 +477,14 @@ impl FerrumDbApp {
             error,
         });
         let _ = self.history.save_to_path(&self.history_path);
+    }
+}
+
+fn active_sql_or_selection(editor: &EditorState) -> String {
+    let selected = editor.selected_text().to_string();
+    if selected.trim().is_empty() {
+        editor.value().to_string()
+    } else {
+        selected
     }
 }

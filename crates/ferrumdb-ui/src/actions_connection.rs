@@ -1,6 +1,6 @@
 use crate::app::FerrumDbApp;
 use crate::demo::setup_demo_session;
-use ferrumdb_core::{ConnectionConfig, ConnectionId, DriverKind, SchemaInfo};
+use ferrumdb_core::{ConnectionConfig, ConnectionId, DriverKind, SchemaInfo, SslMode};
 use gpui_kit::*;
 
 impl FerrumDbApp {
@@ -28,6 +28,7 @@ impl FerrumDbApp {
         };
         self.connection_form.editing_id = Some(id);
         self.connection_form.driver = cfg.driver.clone();
+        self.connection_form.ssl_mode = cfg.ssl_mode;
         self.connection_form.test_status = None;
 
         self.connection_form.name_input.update(cx, |i, cx| {
@@ -69,6 +70,12 @@ impl FerrumDbApp {
 
     pub fn set_form_driver(&mut self, driver: DriverKind, cx: &mut Context<Self>) {
         self.connection_form.driver = driver;
+        self.connection_form.test_status = None;
+        cx.notify();
+    }
+
+    pub fn set_form_ssl_mode(&mut self, ssl_mode: SslMode, cx: &mut Context<Self>) {
+        self.connection_form.ssl_mode = ssl_mode;
         self.connection_form.test_status = None;
         cx.notify();
     }
@@ -196,7 +203,7 @@ impl FerrumDbApp {
                     Some(password)
                 };
 
-                if is_mysql {
+                let mut conn_cfg = if is_mysql {
                     ConnectionConfig::mysql(
                         effective_name,
                         self.connection_form.driver.clone(),
@@ -215,7 +222,9 @@ impl FerrumDbApp {
                         user_val,
                         pass_opt,
                     )
-                }
+                };
+                conn_cfg.ssl_mode = self.connection_form.ssl_mode;
+                conn_cfg
             }
             _ => {
                 let path = self.connection_form.path_input.read(cx).value().to_string();

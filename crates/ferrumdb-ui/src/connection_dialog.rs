@@ -1,5 +1,5 @@
 use crate::app::FerrumDbApp;
-use ferrumdb_core::{ConnectionId, DriverKind};
+use ferrumdb_core::{ConnectionId, DriverKind, SslMode};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::component::StyledExt as _;
@@ -13,6 +13,7 @@ pub struct ConnectionFormState {
     pub visible: bool,
     pub editing_id: Option<ConnectionId>,
     pub driver: DriverKind,
+    pub ssl_mode: SslMode,
     pub name_input: Entity<InputState>,
     pub path_input: Entity<InputState>,
     pub host_input: Entity<InputState>,
@@ -30,6 +31,7 @@ impl ConnectionFormState {
             visible: false,
             editing_id: None,
             driver: DriverKind::Sqlite,
+            ssl_mode: SslMode::Prefer,
             name_input: cx
                 .new(|cx| InputState::new(window, cx).placeholder("Nome da conexão")),
             path_input: cx
@@ -168,11 +170,52 @@ pub fn render_connection_modal(
                     )
                 })
                 .when(!is_sqlite, |el| {
+                    let ssl = form.ssl_mode;
                     el.child(Input::new(&form.host_input))
                         .child(Input::new(&form.port_input))
                         .child(Input::new(&form.database_input))
                         .child(Input::new(&form.user_input))
                         .child(Input::new(&form.password_input))
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap_1()
+                                .child(div().text_xs().text_color(muted).pr_1().child("SSL:"))
+                                .child(
+                                    Button::new("ssl-disable")
+                                        .label(if ssl == SslMode::Disable {
+                                            "• Disable"
+                                        } else {
+                                            "Disable"
+                                        })
+                                        .on_click(cx.listener(|this, _, _, cx| {
+                                            this.set_form_ssl_mode(SslMode::Disable, cx);
+                                        })),
+                                )
+                                .child(
+                                    Button::new("ssl-prefer")
+                                        .label(if ssl == SslMode::Prefer {
+                                            "• Prefer"
+                                        } else {
+                                            "Prefer"
+                                        })
+                                        .on_click(cx.listener(|this, _, _, cx| {
+                                            this.set_form_ssl_mode(SslMode::Prefer, cx);
+                                        })),
+                                )
+                                .child(
+                                    Button::new("ssl-require")
+                                        .label(if ssl == SslMode::Require {
+                                            "• Require"
+                                        } else {
+                                            "Require"
+                                        })
+                                        .on_click(cx.listener(|this, _, _, cx| {
+                                            this.set_form_ssl_mode(SslMode::Require, cx);
+                                        })),
+                                ),
+                        )
                 })
                 .when_some(test_status, |el, (ok, msg)| {
                     el.child(
