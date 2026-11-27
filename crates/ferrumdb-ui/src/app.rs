@@ -37,6 +37,15 @@ pub enum BottomViewMode {
     Compare,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum SqlOpenMode {
+    OpenScript,
+    #[default]
+    RecentScript,
+    NewScript,
+    Console,
+}
+
 pub struct FerrumDbApp {
     pub(crate) rt: Arc<Runtime>,
     pub(crate) registry: DriverRegistry,
@@ -79,6 +88,7 @@ pub struct FerrumDbApp {
     pub(crate) snippets_filter: Entity<InputState>,
     pub(crate) snippets_open: bool,
     pub(crate) sql_editor_open: bool,
+    pub(crate) default_sql_command: SqlOpenMode,
     pub(crate) status_message: String,
 }
 
@@ -218,6 +228,7 @@ impl FerrumDbApp {
             snippets_filter,
             snippets_open: false,
             sql_editor_open: false,
+            default_sql_command: SqlOpenMode::RecentScript,
             status_message:
                 "Nenhuma conexão ativa. Clique em '+' para conectar ou criar o banco de exemplo."
                     .to_string(),
@@ -262,6 +273,7 @@ impl Render for FerrumDbApp {
             active_prod,
             active_auto_tx,
             self.sql_editor_open,
+            self.default_sql_command,
             self.history_open,
             self.snippets_open,
             cx,

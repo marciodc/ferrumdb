@@ -1,8 +1,45 @@
-use crate::app::FerrumDbApp;
+use crate::app::{FerrumDbApp, SqlOpenMode};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::ActiveTheme as _;
-use gpui_kit::component::button::Button;
+use gpui_kit::component::button::{Button, DropdownButton};
+use gpui_kit::component::menu::{PopupMenu, PopupMenuItem};
 use gpui_kit::*;
+
+/// Adds the 4 DBeaver-style SQL editor open items to a popup menu.
+pub fn add_sql_open_menu_items(menu: PopupMenu, app: Entity<FerrumDbApp>) -> PopupMenu {
+    let e1 = app.clone();
+    let e2 = app.clone();
+    let e3 = app.clone();
+    let e4 = app;
+    menu.item(
+        PopupMenuItem::new("Abrir script SQL")
+            .icon(IconName::FileText)
+            .on_click(move |_, window, cx| {
+                e1.update(cx, |app, cx| app.open_sql_script(window, cx));
+            }),
+    )
+    .item(
+        PopupMenuItem::new("Script SQL recente")
+            .icon(IconName::Clock)
+            .on_click(move |_, window, cx| {
+                e2.update(cx, |app, cx| app.open_recent_sql_script(window, cx));
+            }),
+    )
+    .item(
+        PopupMenuItem::new("Novo script SQL")
+            .icon(IconName::Plus)
+            .on_click(move |_, window, cx| {
+                e3.update(cx, |app, cx| app.new_sql_script(window, cx));
+            }),
+    )
+    .item(
+        PopupMenuItem::new("Abrir console SQL")
+            .icon(IconName::Terminal)
+            .on_click(move |_, window, cx| {
+                e4.update(cx, |app, cx| app.open_sql_console(window, cx));
+            }),
+    )
+}
 
 /// Renders the DBeaver-style top workbench toolbar.
 #[allow(clippy::too_many_arguments)]
@@ -12,6 +49,7 @@ pub fn render_toolbar(
     is_production: bool,
     auto_begin_tx: bool,
     sql_editor_open: bool,
+    default_sql_command: SqlOpenMode,
     history_open: bool,
     snippets_open: bool,
     cx: &mut Context<FerrumDbApp>,
@@ -60,23 +98,117 @@ pub fn render_toolbar(
                             this.refresh_schema_action(cx);
                         })),
                 )
-                .child(
-                    Button::new("new-sql-toolbar")
-                        .icon(IconName::Code)
-                        .label("SQL")
-                        .tooltip(if sql_editor_open {
-                            "Nova Aba SQL (Ctrl+T)"
-                        } else {
-                            "Mostrar Editor SQL"
-                        })
-                        .on_click(cx.listener(|this, _, window, cx| {
-                            if !this.sql_editor_open {
-                                this.toggle_sql_editor(cx);
+                .child({
+                    let app_entity = cx.entity().clone();
+                    let default_tooltip = match default_sql_command {
+                        SqlOpenMode::OpenScript => "Abrir script SQL (F3)",
+                        SqlOpenMode::RecentScript => {
+                            if sql_editor_open {
+                                "Script SQL recente (ou ocultar/alternar)"
                             } else {
-                                this.new_tab(window, cx);
+                                "Script SQL recente"
                             }
-                        })),
-                )
+                        }
+                        SqlOpenMode::NewScript => "Novo script SQL (Ctrl+])",
+                        SqlOpenMode::Console => "Abrir console SQL",
+                    };
+                    DropdownButton::new("sql-dropdown-toolbar")
+                        .button(
+                            Button::new("new-sql-toolbar")
+                                .icon(IconName::Code)
+                                .label("SQL")
+                                .tooltip(default_tooltip)
+                                .on_click(cx.listener(|this, _, window, cx| {
+                                    this.run_default_sql_command(window, cx);
+                                })),
+                        )
+                        .dropdown_menu(move |menu, window, cx| {
+                            let e_scripts = app_entity.clone();
+                            let e_search = app_entity.clone();
+                            let e_def = app_entity.clone();
+                            add_sql_open_menu_items(menu, app_entity.clone())
+                                .separator()
+                                .item(
+                                    PopupMenuItem::new("Exibir scripts")
+                                        .icon(IconName::Folder)
+                                        .on_click(move |_, _, cx| {
+                                            e_scripts.update(cx, |app, cx| {
+                                                app.toggle_snippets_panel(cx);
+                                            });
+                                        }),
+                                )
+                                .item(
+                                    PopupMenuItem::new("Quick Search")
+                                        .icon(IconName::Search)
+                                        .on_click(move |_, window, cx| {
+                                            e_search.update(cx, |app, cx| {
+                                                app.open_quick_search(window, cx);
+                                            });
+                                        }),
+                                )
+                                .separator()
+                                .submenu("Comando padrão", window, cx, move |sub, _, _| {
+                                    let d1 = e_def.clone();
+                                    let d2 = e_def.clone();
+                                    let d3 = e_def.clone();
+                                    let d4 = e_def.clone();
+                                    sub.item(
+                                        PopupMenuItem::new("Abrir script SQL")
+                                            .checked(
+                                                default_sql_command == SqlOpenMode::OpenScript,
+                                            )
+                                            .on_click(move |_, _, cx| {
+                                                d1.update(cx, |app, cx| {
+                                                    app.set_default_sql_command(
+                                                        SqlOpenMode::OpenScript,
+                                                        cx,
+                                                    );
+                                                });
+                                            }),
+                                    )
+                                    .item(
+                                        PopupMenuItem::new("Script SQL recente")
+                                            .checked(
+                                                default_sql_command == SqlOpenMode::RecentScript,
+                                            )
+                                            .on_click(move |_, _, cx| {
+                                                d2.update(cx, |app, cx| {
+                                                    app.set_default_sql_command(
+                                                        SqlOpenMode::RecentScript,
+                                                        cx,
+                                                    );
+                                                });
+                                            }),
+                                    )
+                                    .item(
+                                        PopupMenuItem::new("Novo script SQL")
+                                            .checked(
+                                                default_sql_command == SqlOpenMode::NewScript,
+                                            )
+                                            .on_click(move |_, _, cx| {
+                                                d3.update(cx, |app, cx| {
+                                                    app.set_default_sql_command(
+                                                        SqlOpenMode::NewScript,
+                                                        cx,
+                                                    );
+                                                });
+                                            }),
+                                    )
+                                    .item(
+                                        PopupMenuItem::new("Abrir console SQL")
+                                            .checked(default_sql_command == SqlOpenMode::Console)
+                                            .on_click(move |_, _, cx| {
+                                                d4.update(cx, |app, cx| {
+                                                    app.set_default_sql_command(
+                                                        SqlOpenMode::Console,
+                                                        cx,
+                                                    );
+                                                });
+                                            }),
+                                    )
+                                })
+                        })
+                })
                 .child(
                     Button::new("toolbar-commit")
                         .icon(IconName::Check)

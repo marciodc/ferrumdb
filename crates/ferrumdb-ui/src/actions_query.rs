@@ -1,4 +1,4 @@
-use crate::app::FerrumDbApp;
+use crate::app::{FerrumDbApp, SqlOpenMode};
 use crate::sql_completion::SqlCompletionProvider;
 use crate::tabs::QueryTab;
 use ferrumdb_core::{
@@ -615,6 +615,78 @@ impl FerrumDbApp {
 
     pub fn toggle_sql_editor(&mut self, cx: &mut Context<Self>) {
         self.sql_editor_open = !self.sql_editor_open;
+        cx.notify();
+    }
+
+    pub fn open_sql_script(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.open_sql_file(window, cx);
+    }
+
+    pub fn open_recent_sql_script(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.sql_editor_open = true;
+        if let Some(tab) = self.tabs.get(self.active_tab) {
+            let is_empty = tab.editor.read(cx).value().trim().is_empty();
+            if is_empty && let Some(last) = self.history.entries().front() {
+                let sql = last.sql.clone();
+                self.load_sql_into_active_tab(sql, window, cx);
+            }
+        }
+        self.status_message = "Script SQL recente exibido no editor.".to_string();
+        cx.notify();
+    }
+
+    pub fn new_sql_script(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.new_tab(window, cx);
+        self.status_message = "Novo script SQL criado.".to_string();
+        cx.notify();
+    }
+
+    pub fn open_sql_console(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let completion_catalog = self.completion_catalog.clone();
+        let editor = cx.new(|cx| {
+            let mut ed = EditorState::new(window, cx);
+            ed.lsp_mut().completion_provider =
+                Some(Rc::new(SqlCompletionProvider::new(completion_catalog)));
+            ed
+        });
+        let console_num = self.next_tab_number;
+        self.next_tab_number += 1;
+        self.tabs.push(QueryTab {
+            title: format!("Console {console_num}"),
+            editor,
+        });
+        self.active_tab = self.tabs.len() - 1;
+        self.sql_editor_open = true;
+        self.persist_workspace(cx);
+        self.status_message = "Console SQL aberto.".to_string();
+        cx.notify();
+    }
+
+    pub fn set_default_sql_command(&mut self, mode: SqlOpenMode, cx: &mut Context<Self>) {
+        self.default_sql_command = mode;
+        cx.notify();
+    }
+
+    pub fn run_default_sql_command(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        match self.default_sql_command {
+            SqlOpenMode::OpenScript => self.open_sql_script(window, cx),
+            SqlOpenMode::RecentScript => self.open_recent_sql_script(window, cx),
+            SqlOpenMode::NewScript => self.new_sql_script(window, cx),
+            SqlOpenMode::Console => self.open_sql_console(window, cx),
+        }
+    }
+
+    pub fn open_quick_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        use gpui_kit::Focusable as _;
+        if self.bottom_view == crate::app::BottomViewMode::Data {
+            let handle = self.result_filter.read(cx).focus_handle(cx);
+            window.focus(&handle, cx);
+            self.status_message = "Pesquisa rápida focada no grid.".to_string();
+        } else {
+            self.history_open = true;
+            let handle = self.history_filter.read(cx).focus_handle(cx);
+            window.focus(&handle, cx);
+        }
         cx.notify();
     }
 

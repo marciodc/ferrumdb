@@ -106,7 +106,7 @@ pub fn render_navigator(
                                 )
                                 .child(table_name),
                         )
-                        .context_menu(move |menu, _window, _cx| {
+                        .context_menu(move |menu, window, cx| {
                             let tbl_view = menu_table.clone();
                             let tbl_struct = menu_table.clone();
                             let tbl_count = menu_table.clone();
@@ -135,14 +135,14 @@ pub fn render_navigator(
                                         });
                                     }),
                             )
-                            .item(
-                                PopupMenuItem::new("Editor SQL (Novo script)")
-                                    .icon(IconName::Code)
-                                    .on_click(move |_, window, cx| {
-                                        e7.update(cx, |app, cx| {
-                                            app.new_tab(window, cx);
-                                        });
-                                    }),
+                            .submenu_with_icon(
+                                Some(Icon::new(IconName::Code)),
+                                "Editor SQL",
+                                window,
+                                cx,
+                                move |sub, _, _| {
+                                    crate::toolbar::add_sql_open_menu_items(sub, e7.clone())
+                                },
                             )
                             .item(
                                 PopupMenuItem::new("Ver Estrutura / DDL")
@@ -356,7 +356,7 @@ pub fn render_navigator(
                                 )
                                 .child(div().flex_1().truncate().child(label)),
                         )
-                        .context_menu(move |menu, _window, _cx| {
+                        .context_menu(move |menu, window, cx| {
                             let e1 = menu_app_conn.clone();
                             let e2 = menu_app_conn.clone();
                             let e3 = menu_app_conn.clone();
@@ -373,14 +373,14 @@ pub fn render_navigator(
                                             });
                                         }),
                                 )
-                                .item(
-                                    PopupMenuItem::new("Novo Editor SQL")
-                                        .icon(IconName::Plus)
-                                        .on_click(move |_, window, cx| {
-                                            e2.update(cx, |app, cx| {
-                                                app.new_tab(window, cx);
-                                            });
-                                        }),
+                                .submenu_with_icon(
+                                    Some(Icon::new(IconName::Code)),
+                                    "Editor SQL",
+                                    window,
+                                    cx,
+                                    move |sub, _, _| {
+                                        crate::toolbar::add_sql_open_menu_items(sub, e2.clone())
+                                    },
                                 )
                                 .separator()
                                 .item(
