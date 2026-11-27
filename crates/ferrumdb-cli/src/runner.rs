@@ -45,6 +45,7 @@ pub struct CliArgs {
     pub explain_only: bool,
     pub validate_only: bool,
     pub continue_on_error: bool,
+    pub help_or_version: Option<String>,
     pub limit: Option<usize>,
     pub format: OutputFormat,
 }
@@ -78,6 +79,7 @@ impl CliArgs {
         let mut explain_only = false;
         let mut validate_only = false;
         let mut continue_on_error = false;
+        let mut help_or_version = None;
         let mut limit = None;
         let mut format = OutputFormat::Csv;
 
@@ -141,7 +143,8 @@ impl CliArgs {
                     output_path = Some(args.next().ok_or("Faltou caminho após --output")?);
                 }
                 "--version" | "-V" => {
-                    return Err(format!("ferrumdb-cli {}", env!("CARGO_PKG_VERSION")));
+                    help_or_version = Some(format!("ferrumdb-cli {}", env!("CARGO_PKG_VERSION")));
+                    break;
                 }
                 "--tables" => {
                     list_tables = true;
@@ -180,16 +183,18 @@ impl CliArgs {
                     };
                 }
                 "--help" | "-h" => {
-                    return Err(
+                    help_or_version = Some(
                         "Uso: ferrumdb-cli [--conn <nome> | --sqlite <arquivo> | --postgres | --mysql] [--host <h>] [--port <p>] [--db <d>] [--user <u>] [--password <pw>] [--connections] [--tables] [--schema <tabela>] [--ddl] [--erd] [--stats] [--diff <sqlite>] [--diff-conn <nome>] [--import-csv <csv> [--table <nome>]] [--validate|--dry-run] [--explain] [--continue-on-error] [--file <arquivo.sql>] [--query <SQL>] [--limit <N>] [--output <arquivo>] [--format csv|json|sql|md|table] [--version]"
                             .to_string(),
                     );
+                    break;
                 }
                 other => return Err(format!("Argumento desconhecido: {other}")),
             }
         }
 
-        if !list_tables
+        if help_or_version.is_none()
+            && !list_tables
             && !list_connections
             && !erd_mermaid
             && !full_ddl
@@ -201,7 +206,7 @@ impl CliArgs {
             && file.is_none()
             && query.is_none()
         {
-            return Err("Informe --connections, --tables, --schema <tabela>, --diff <sqlite>, --diff-conn <nome>, --import-csv <csv>, --file <arquivo.sql> ou --query <SQL>.".to_string());
+            return Err("Informe --connections, --tables, --schema <tabela>, --ddl, --erd, --stats, --diff <sqlite>, --diff-conn <nome>, --import-csv <csv>, --file <arquivo.sql> ou --query <SQL>.".to_string());
         }
 
         Ok(Self {
@@ -229,6 +234,7 @@ impl CliArgs {
             explain_only,
             validate_only,
             continue_on_error,
+            help_or_version,
             limit,
             format,
         })
@@ -287,6 +293,9 @@ pub async fn run_cli(args: CliArgs) -> Result<String, String> {
 }
 
 async fn run_cli_inner(args: CliArgs) -> Result<String, String> {
+    if let Some(msg) = args.help_or_version {
+        return Ok(msg);
+    }
     if args.validate_only {
         let sql = match (args.file, args.query) {
             (Some(path), _) => std::fs::read_to_string(&path)
