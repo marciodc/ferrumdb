@@ -55,7 +55,9 @@ pub fn render_connection_modal(
     let muted = theme.muted_foreground;
     let success_color = theme.success;
     let danger_color = theme.danger;
+    let is_sqlite = form.driver == DriverKind::Sqlite;
     let is_pg = form.driver == DriverKind::PostgreSql;
+    let is_mysql = form.driver == DriverKind::MySql;
     let test_status = form.test_status.clone();
 
     div()
@@ -118,7 +120,7 @@ pub fn render_connection_modal(
                         .gap_2()
                         .child(
                             Button::new("driver-sqlite")
-                                .label(if !is_pg { "• SQLite" } else { "SQLite" })
+                                .label(if is_sqlite { "• SQLite" } else { "SQLite" })
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.set_form_driver(DriverKind::Sqlite, cx);
                                 })),
@@ -129,11 +131,18 @@ pub fn render_connection_modal(
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.set_form_driver(DriverKind::PostgreSql, cx);
                                 })),
+                        )
+                        .child(
+                            Button::new("driver-mysql")
+                                .label(if is_mysql { "• MySQL" } else { "MySQL" })
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.set_form_driver(DriverKind::MySql, cx);
+                                })),
                         ),
                 )
                 .child(Input::new(&form.name_input))
-                .when(!is_pg, |el| el.child(Input::new(&form.path_input)))
-                .when(is_pg, |el| {
+                .when(is_sqlite, |el| el.child(Input::new(&form.path_input)))
+                .when(!is_sqlite, |el| {
                     el.child(Input::new(&form.host_input))
                         .child(Input::new(&form.port_input))
                         .child(Input::new(&form.database_input))

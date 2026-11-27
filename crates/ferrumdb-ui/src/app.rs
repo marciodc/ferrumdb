@@ -192,7 +192,11 @@ impl FerrumDbApp {
         };
 
         let cfg = match self.connection_form.driver {
-            DriverKind::PostgreSql => {
+            DriverKind::PostgreSql | DriverKind::MySql | DriverKind::MariaDb => {
+                let is_mysql = matches!(
+                    self.connection_form.driver,
+                    DriverKind::MySql | DriverKind::MariaDb
+                );
                 let host = self.connection_form.host_input.read(cx).value().to_string();
                 let port_str = self.connection_form.port_input.read(cx).value().to_string();
                 let database = self
@@ -209,14 +213,16 @@ impl FerrumDbApp {
                     .value()
                     .to_string();
 
-                let port = port_str.trim().parse::<u16>().unwrap_or(5432);
+                let default_port = if is_mysql { 3306 } else { 5432 };
+                let default_user = if is_mysql { "root" } else { "postgres" };
+                let port = port_str.trim().parse::<u16>().unwrap_or(default_port);
                 let host_val = if host.trim().is_empty() {
                     "localhost"
                 } else {
                     host.trim()
                 };
                 let user_val = if user.trim().is_empty() {
-                    "postgres"
+                    default_user
                 } else {
                     user.trim()
                 };
@@ -226,14 +232,26 @@ impl FerrumDbApp {
                     Some(password)
                 };
 
-                ConnectionConfig::postgres(
-                    effective_name,
-                    host_val,
-                    port,
-                    database.trim(),
-                    user_val,
-                    pass_opt,
-                )
+                if is_mysql {
+                    ConnectionConfig::mysql(
+                        effective_name,
+                        self.connection_form.driver.clone(),
+                        host_val,
+                        port,
+                        database.trim(),
+                        user_val,
+                        pass_opt,
+                    )
+                } else {
+                    ConnectionConfig::postgres(
+                        effective_name,
+                        host_val,
+                        port,
+                        database.trim(),
+                        user_val,
+                        pass_opt,
+                    )
+                }
             }
             _ => {
                 let path = self.connection_form.path_input.read(cx).value().to_string();

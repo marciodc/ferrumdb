@@ -1,0 +1,442 @@
+use async_trait::async_trait;
+use ferrumdb_core::{
+    ColumnInfo, ColumnMeta, ConnectionConfig, DataSource, DataType, DbError, DbResult, DbValue,
+    DriverFactory, DriverKind, ExecutionStats, ForeignKeyInfo, IndexInfo, ResultSet, SchemaInfo,
+    Session, TableInfo,
+};
+use mysql_async::{
+    OptsBuilder, Pool, Row, Value,
+    consts::ColumnType,
+    prelude::Queryable as _,
+};
+use std::sync::Arc;
+use std::time::Instant;
+
+pub struct MysqlDriverFactory {
+    kind: DriverKind,
+}
+
+impl MysqlDriverFactory {
+    pub fn mysql() -> Self {
+        Self {
+            kind: DriverKind::MySql,
+        }
+    }
+
+    pub fn mariadb() -> Self {
+        Self {
+            kind: DriverKind::MariaDb,
+        }
+    }
+}
+
+#[async_trait]
+impl DriverFactory for MysqlDriverFactory {
+    fn kind(&self) -> DriverKind {
+        self.kind.clone()
+    }
+
+    async fn connect(&self, config: ConnectionConfig) -> DbResult<Arc<dyn DataSource>> {
+        let opts = build_mysql_opts(&config)?;
+        let pool = Pool::new(opts);
+        // Verify connectivity eagerly so `connect` surfaces auth/network errors immediately.
+        let mut conn = pool
+            .get_conn()
+            .await
+            .map_err(|e| DbError::ConnectionFailed(e.to_string()))?;
+        conn.ping()
+            .await
+            .map_err(|e| DbError::ConnectionFailed(e.to_string()))?;
+        drop(conn);
+
+        let session = Arc::new(MysqlSession {
+            pool: pool.clone(),
+            default_schema: config.database.clone(),
+        });
+
+        Ok(Arc::new(MysqlDataSource { config, session }))
+    }
+}
+
+pub fn build_mysql_opts(config: &ConnectionConfig) -> DbResult<OptsBuilder> {
+    let host = config
+        .host
+        .as_deref()
+        .filter(|s| !s.is_empty())
+        .unwrap_or("localhost");
+    let port = config.port.unwrap_or(3306);
+    let database = config
+        .database
+        .as_deref()
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| DbError::InvalidConfig("MySQL database name is required".into()))?;
+
+    let mut builder = OptsBuilder::default()
+        .ip_or_hostname(host)
+        .tcp_port(port)
+        .db_name(Some(database));
+
+    if let Some(user) = config.username.as_deref().filter(|s| !s.is_empty()) {
+        builder = builder.user(Some(user));
+    }
+    if let Some(password) = config.password.as_deref() {
+        builder = builder.pass(Some(password));
+    }
+
+    Ok(builder)
+}
+
+pub struct MysqlDataSource {
+    config: ConnectionConfig,
+    session: Arc<MysqlSession>,
+}
+
+#[async_trait]
+impl DataSource for MysqlDataSource {
+    fn config(&self) -> &ConnectionConfig {
+        &self.config
+    }
+
+    async fn open_session(&self) -> DbResult<Arc<dyn Session>> {
+        Ok(self.session.clone())
+    }
+}
+
+pub struct MysqlSession {
+    pool: Pool,
+    default_schema: Option<String>,
+}
+
+#[async_trait]
+impl Session for MysqlSession {
+    async fn query(&self, sql: &str, max_rows: Option<usize>) -> DbResult<ResultSet> {
+        let started = Instant::now();
+        let mut conn = self
+            .pool
+            .get_conn()
+            .await
+            .map_err(|e| DbError::ConnectionFailed(e.to_string()))?;
+
+        let rows_raw: Vec<Row> = conn
+            .query(sql)
+            .await
+            .map_err(|e| DbError::QueryError(e.to_string()))?;
+
+        let columns: Vec<ColumnMeta> = rows_raw
+            .first()
+            .map(|first| {
+                first
+                    .columns_ref()
+                    .iter()
+                    .map(|col| ColumnMeta {
+                        name: col.name_str().into_owned(),
+                        data_type: map_mysql_type(col.column_type()),
+                        native_type: format!("{:?}", col.column_type()),
+                        nullable: true,
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+
+        let total = rows_raw.len();
+        let limit = max_rows.unwrap_or(total);
+        let truncated = total > limit;
+
+        let rows = rows_raw
+            .iter()
+            .take(limit)
+            .map(|row| (0..row.len()).map(|i| map_mysql_value(row.as_ref(i))).collect())
+            .collect();
+
+        Ok(ResultSet {
+            columns,
+            rows,
+            stats: ExecutionStats {
+                rows_affected: 0,
+                elapsed_ms: started.elapsed().as_millis() as u64,
+            },
+            truncated,
+        })
+    }
+
+    async fn execute(&self, sql: &str) -> DbResult<ExecutionStats> {
+        let started = Instant::now();
+        let mut conn = self
+            .pool
+            .get_conn()
+            .await
+            .map_err(|e| DbError::ConnectionFailed(e.to_string()))?;
+
+        conn.query_drop(sql)
+            .await
+            .map_err(|e| DbError::QueryError(e.to_string()))?;
+
+        let affected = conn.affected_rows();
+        Ok(ExecutionStats {
+            rows_affected: affected,
+            elapsed_ms: started.elapsed().as_millis() as u64,
+        })
+    }
+
+    async fn list_schemas(&self) -> DbResult<Vec<SchemaInfo>> {
+        let mut conn = self
+            .pool
+            .get_conn()
+            .await
+            .map_err(|e| DbError::ConnectionFailed(e.to_string()))?;
+        let names: Vec<String> = conn
+            .query(
+                "SELECT schema_name FROM information_schema.schemata \
+                 WHERE schema_name NOT IN ('information_schema', 'mysql', 'performance_schema', 'sys') \
+                 ORDER BY schema_name",
+            )
+            .await
+            .map_err(|e| DbError::MetadataError(e.to_string()))?;
+
+        Ok(names
+            .into_iter()
+            .map(|name| SchemaInfo {
+                name,
+                catalog: None,
+            })
+            .collect())
+    }
+
+    async fn list_tables(&self, schema: Option<&str>) -> DbResult<Vec<TableInfo>> {
+        let schema_name = schema
+            .or(self.default_schema.as_deref())
+            .ok_or_else(|| DbError::MetadataError("no active schema".into()))?;
+        let mut conn = self
+            .pool
+            .get_conn()
+            .await
+            .map_err(|e| DbError::ConnectionFailed(e.to_string()))?;
+
+        let rows: Vec<(String, String)> = conn
+            .exec(
+                "SELECT table_name, table_type FROM information_schema.tables \
+                 WHERE table_schema = ? ORDER BY table_name",
+                (schema_name,),
+            )
+            .await
+            .map_err(|e| DbError::MetadataError(e.to_string()))?;
+
+        Ok(rows
+            .into_iter()
+            .map(|(name, table_type)| TableInfo {
+                name,
+                schema: Some(schema_name.to_string()),
+                is_view: table_type.eq_ignore_ascii_case("VIEW"),
+                row_estimate: None,
+                comment: None,
+            })
+            .collect())
+    }
+
+    async fn list_columns(&self, schema: Option<&str>, table: &str) -> DbResult<Vec<ColumnInfo>> {
+        let schema_name = schema
+            .or(self.default_schema.as_deref())
+            .ok_or_else(|| DbError::MetadataError("no active schema".into()))?;
+        let mut conn = self
+            .pool
+            .get_conn()
+            .await
+            .map_err(|e| DbError::ConnectionFailed(e.to_string()))?;
+
+        let rows: Vec<(u32, String, String, String, Option<String>, String)> = conn
+            .exec(
+                "SELECT ordinal_position, column_name, column_type, is_nullable, column_default, column_key \
+                 FROM information_schema.columns \
+                 WHERE table_schema = ? AND table_name = ? \
+                 ORDER BY ordinal_position",
+                (schema_name, table),
+            )
+            .await
+            .map_err(|e| DbError::MetadataError(e.to_string()))?;
+
+        Ok(rows
+            .into_iter()
+            .map(
+                |(ordinal_position, name, type_name, nullable, default_value, key)| ColumnInfo {
+                    name,
+                    ordinal_position,
+                    type_name,
+                    nullable: nullable.eq_ignore_ascii_case("YES"),
+                    default_value,
+                    is_primary_key: key == "PRI",
+                    comment: None,
+                },
+            )
+            .collect())
+    }
+
+    async fn list_indexes(&self, schema: Option<&str>, table: &str) -> DbResult<Vec<IndexInfo>> {
+        let schema_name = schema
+            .or(self.default_schema.as_deref())
+            .ok_or_else(|| DbError::MetadataError("no active schema".into()))?;
+        let mut conn = self
+            .pool
+            .get_conn()
+            .await
+            .map_err(|e| DbError::ConnectionFailed(e.to_string()))?;
+
+        let rows: Vec<(String, i32, String)> = conn
+            .exec(
+                "SELECT index_name, non_unique, column_name \
+                 FROM information_schema.statistics \
+                 WHERE table_schema = ? AND table_name = ? \
+                 ORDER BY index_name, seq_in_index",
+                (schema_name, table),
+            )
+            .await
+            .map_err(|e| DbError::MetadataError(e.to_string()))?;
+
+        let mut grouped: Vec<IndexInfo> = Vec::new();
+        for (name, non_unique, col) in rows {
+            if let Some(existing) = grouped.iter_mut().find(|i| i.name == name) {
+                existing.columns.push(col);
+            } else {
+                grouped.push(IndexInfo {
+                    name,
+                    unique: non_unique == 0,
+                    columns: vec![col],
+                });
+            }
+        }
+        Ok(grouped)
+    }
+
+    async fn list_foreign_keys(
+        &self,
+        schema: Option<&str>,
+        table: &str,
+    ) -> DbResult<Vec<ForeignKeyInfo>> {
+        let schema_name = schema
+            .or(self.default_schema.as_deref())
+            .ok_or_else(|| DbError::MetadataError("no active schema".into()))?;
+        let mut conn = self
+            .pool
+            .get_conn()
+            .await
+            .map_err(|e| DbError::ConnectionFailed(e.to_string()))?;
+
+        let rows: Vec<(String, String, String, String)> = conn
+            .exec(
+                "SELECT constraint_name, column_name, referenced_table_name, referenced_column_name \
+                 FROM information_schema.key_column_usage \
+                 WHERE table_schema = ? AND table_name = ? AND referenced_table_name IS NOT NULL \
+                 ORDER BY constraint_name, ordinal_position",
+                (schema_name, table),
+            )
+            .await
+            .map_err(|e| DbError::MetadataError(e.to_string()))?;
+
+        let mut grouped: Vec<ForeignKeyInfo> = Vec::new();
+        for (name, col, ref_table, ref_col) in rows {
+            if let Some(existing) = grouped.iter_mut().find(|fk| fk.name == name) {
+                existing.columns.push(col);
+                existing.referenced_columns.push(ref_col);
+            } else {
+                grouped.push(ForeignKeyInfo {
+                    name,
+                    columns: vec![col],
+                    referenced_table: ref_table,
+                    referenced_columns: vec![ref_col],
+                });
+            }
+        }
+        Ok(grouped)
+    }
+
+    async fn ping(&self) -> DbResult<()> {
+        let mut conn = self
+            .pool
+            .get_conn()
+            .await
+            .map_err(|e| DbError::ConnectionFailed(e.to_string()))?;
+        conn.ping()
+            .await
+            .map_err(|e| DbError::ConnectionFailed(e.to_string()))
+    }
+}
+
+fn map_mysql_type(ty: ColumnType) -> DataType {
+    match ty {
+        ColumnType::MYSQL_TYPE_TINY
+        | ColumnType::MYSQL_TYPE_SHORT
+        | ColumnType::MYSQL_TYPE_LONG
+        | ColumnType::MYSQL_TYPE_LONGLONG
+        | ColumnType::MYSQL_TYPE_INT24 => DataType::Integer,
+        ColumnType::MYSQL_TYPE_FLOAT | ColumnType::MYSQL_TYPE_DOUBLE => DataType::Float,
+        ColumnType::MYSQL_TYPE_DECIMAL | ColumnType::MYSQL_TYPE_NEWDECIMAL => DataType::Decimal,
+        ColumnType::MYSQL_TYPE_DATE => DataType::Date,
+        ColumnType::MYSQL_TYPE_TIME => DataType::Time,
+        ColumnType::MYSQL_TYPE_DATETIME | ColumnType::MYSQL_TYPE_TIMESTAMP => DataType::Timestamp,
+        ColumnType::MYSQL_TYPE_JSON => DataType::Json,
+        ColumnType::MYSQL_TYPE_BLOB
+        | ColumnType::MYSQL_TYPE_TINY_BLOB
+        | ColumnType::MYSQL_TYPE_MEDIUM_BLOB
+        | ColumnType::MYSQL_TYPE_LONG_BLOB => DataType::Blob,
+        _ => DataType::Text,
+    }
+}
+
+fn map_mysql_value(val: Option<&Value>) -> DbValue {
+    match val {
+        None | Some(Value::NULL) => DbValue::Null,
+        Some(Value::Int(i)) => DbValue::Int(*i),
+        Some(Value::UInt(u)) => DbValue::Int(*u as i64),
+        Some(Value::Float(f)) => DbValue::Float(f64::from(*f)),
+        Some(Value::Double(d)) => DbValue::Float(*d),
+        Some(Value::Bytes(bytes)) => match std::str::from_utf8(bytes) {
+            Ok(s) => DbValue::Text(s.to_string()),
+            Err(_) => DbValue::Bytes(bytes.clone()),
+        },
+        Some(Value::Date(y, m, d, h, min, s, _)) => {
+            DbValue::Text(format!("{y:04}-{m:02}-{d:02} {h:02}:{min:02}:{s:02}"))
+        }
+        Some(Value::Time(neg, d, h, min, s, _)) => {
+            let sign = if *neg { "-" } else { "" };
+            let total_hours = u32::from(*d) * 24 + u32::from(*h);
+            DbValue::Text(format!("{sign}{total_hours:02}:{min:02}:{s:02}"))
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn builds_mysql_opts_from_connection_config() {
+        let cfg = ConnectionConfig::mysql(
+            "Local MySQL",
+            DriverKind::MySql,
+            "127.0.0.1",
+            3306,
+            "shop",
+            "root",
+            Some("pw".into()),
+        );
+        let opts = build_mysql_opts(&cfg).expect("valid mysql opts");
+        let built = mysql_async::Opts::from(opts);
+        assert_eq!(built.db_name(), Some("shop"));
+        assert_eq!(built.tcp_port(), 3306);
+    }
+
+    #[test]
+    fn rejects_missing_mysql_database() {
+        let mut cfg = ConnectionConfig::mysql(
+            "Bad MySQL",
+            DriverKind::MySql,
+            "localhost",
+            3306,
+            "",
+            "root",
+            None,
+        );
+        cfg.database = None;
+        let err = build_mysql_opts(&cfg).unwrap_err();
+        assert!(matches!(err, DbError::InvalidConfig(_)));
+    }
+}

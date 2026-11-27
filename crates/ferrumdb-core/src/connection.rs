@@ -149,4 +149,30 @@ impl ConnectionConfig {
             properties: HashMap::new(),
         }
     }
+
+    pub fn mysql(
+        name: impl Into<String>,
+        driver: DriverKind,
+        host: impl Into<String>,
+        port: u16,
+        database: impl Into<String>,
+        username: impl Into<String>,
+        password: Option<String>,
+    ) -> Self {
+        Self {
+            id: ConnectionId::new(),
+            name: name.into(),
+            driver,
+            host: Some(host.into()),
+            port: Some(port),
+            database: Some(database.into()),
+            username: Some(username.into()),
+            password,
+            file_path: None,
+            ssl_mode: SslMode::Disable,
+            ssh_tunnel: None,
+            read_only: false,
+            properties: HashMap::new(),
+        }
+    }
 }
