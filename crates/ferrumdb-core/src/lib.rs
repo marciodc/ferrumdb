@@ -7,14 +7,18 @@
 pub mod connection;
 pub mod datasource;
 pub mod error;
+pub mod export;
 pub mod schema;
+pub mod store;
 pub mod value;
 
 pub use connection::{ConnectionConfig, ConnectionId, DriverKind, SshTunnelConfig, SslMode};
 pub use datasource::{DataSource, DriverFactory, DriverRegistry, Session};
 pub use error::{DbError, DbResult};
+pub use export::{export_csv, export_json};
 pub use schema::{
     CatalogInfo, ColumnInfo, DatabaseObject, ForeignKeyInfo, IndexInfo, ObjectKind, SchemaInfo,
     TableInfo,
 };
+pub use store::ConnectionStore;
 pub use value::{ColumnMeta, DataType, DbValue, ExecutionStats, ResultSet};

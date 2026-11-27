@@ -7,4 +7,6 @@ license.workspace = true
 [dependencies]
 ferrumdb-core = { path = "../ferrumdb-core" }
 ferrumdb-drivers = { path = "../ferrumdb-drivers" }
+ferrumdb-sql = { path = "../ferrumdb-sql" }
 gpui-kit.workspace = true
+tokio.workspace = true

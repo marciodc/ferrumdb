@@ -1620,7 +1620,9 @@ version = "0.1.0"
 dependencies = [
  "ferrumdb-core",
  "ferrumdb-drivers",
+ "ferrumdb-sql",
  "gpui-kit",
+ "tokio",
 ]
 
 [[package]]
