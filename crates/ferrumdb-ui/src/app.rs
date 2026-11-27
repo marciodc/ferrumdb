@@ -1,22 +1,32 @@
+use crate::connection_dialog::ConnectionFormState;
 use crate::demo::{INITIAL_SQL, setup_demo_session};
+use crate::history_panel::render_history_panel;
 use crate::navigator::render_navigator;
 use crate::result_table::QueryResultDelegate;
 use crate::tabs::{QueryTab, render_tabs_bar};
 use crate::toolbar::render_toolbar;
 use ferrumdb_core::{
-    ColumnInfo, DriverKind, ResultSet, Session, TableInfo, export_csv, export_json,
+    ColumnInfo, ConnectionConfig, ConnectionId, ConnectionStore, DriverKind, DriverRegistry,
+    QueryHistory, QueryHistoryEntry, ResultSet, Session, TableInfo, export_csv, export_json,
 };
+use ferrumdb_drivers::register_builtin_drivers;
 use ferrumdb_sql::{StatementKind, parse_script};
 use gpui_kit::component::input::{Editor, EditorState};
 use gpui_kit::component::table::{DataTable, TableState};
 use gpui_kit::component::{ActiveTheme as _, h_resizable, resizable_panel, v_resizable};
+use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use std::collections::HashMap;
+use std::path::PathBuf;
 use std::sync::Arc;
 use tokio::runtime::Runtime;
 
 pub struct FerrumDbApp {
     rt: Arc<Runtime>,
+    registry: DriverRegistry,
+    store: ConnectionStore,
+    connections: Vec<ConnectionConfig>,
+    active_connection_id: ConnectionId,
     session: Arc<dyn Session>,
     tables: Vec<TableInfo>,
     expanded_columns: HashMap<String, Vec<ColumnInfo>>,
@@ -24,13 +34,29 @@ pub struct FerrumDbApp {
     active_tab: usize,
     next_tab_number: usize,
     result_table: Entity<TableState<QueryResultDelegate>>,
+    connection_form: ConnectionFormState,
+    history: QueryHistory,
+    history_open: bool,
     status_message: String,
 }
 
 impl FerrumDbApp {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let rt = Arc::new(Runtime::new().expect("tokio runtime"));
+        let mut registry = DriverRegistry::new();
+        register_builtin_drivers(&mut registry);
+
+        let store = ConnectionStore::new(default_connections_path());
+        let mut connections = store.load().unwrap_or_default();
+
         let demo = setup_demo_session(&rt);
+        let demo_cfg = ConnectionConfig::sqlite_in_memory("FerrumDB Demo");
+        let active_connection_id = demo_cfg.id;
+        if connections.is_empty() {
+            connections.push(demo_cfg);
+        } else {
+            connections.insert(0, demo_cfg);
+        }
 
         let initial_editor = cx.new(|cx| EditorState::new(window, cx).default_value(INITIAL_SQL));
         let tabs = vec![QueryTab {
@@ -44,8 +70,14 @@ impl FerrumDbApp {
                 .row_selectable(true)
         });
 
+        let connection_form = ConnectionFormState::new(window, cx);
+
         Self {
             rt,
+            registry,
+            store,
+            connections,
+            active_connection_id,
             session: demo.session,
             tables: demo.tables,
             expanded_columns: HashMap::new(),
@@ -53,8 +85,89 @@ impl FerrumDbApp {
             active_tab: 0,
             next_tab_number: 2,
             result_table,
+            connection_form,
+            history: QueryHistory::default(),
+            history_open: false,
             status_message: demo.status_message,
         }
+    }
+
+    pub fn active_connection(&self) -> Option<&ConnectionConfig> {
+        self.connections
+            .iter()
+            .find(|c| c.id == self.active_connection_id)
+    }
+
+    pub fn toggle_connection_form(&mut self, cx: &mut Context<Self>) {
+        self.connection_form.visible = !self.connection_form.visible;
+        cx.notify();
+    }
+
+    pub fn create_sqlite_connection(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let name = self.connection_form.name_input.read(cx).value().to_string();
+        let path = self.connection_form.path_input.read(cx).value().to_string();
+
+        let trimmed_name = name.trim();
+        let trimmed_path = path.trim();
+        if trimmed_name.is_empty() {
+            self.status_message = "Informe um nome para a conexão.".to_string();
+            cx.notify();
+            return;
+        }
+
+        let cfg = if trimmed_path.is_empty() || trimmed_path == ":memory:" {
+            ConnectionConfig::sqlite_in_memory(trimmed_name)
+        } else {
+            ConnectionConfig::sqlite_file(trimmed_name, trimmed_path)
+        };
+
+        let id = cfg.id;
+        self.connections.push(cfg);
+        self.persist_connections();
+        self.connection_form.visible = false;
+        self.switch_connection(id, window, cx);
+    }
+
+    pub fn switch_connection(
+        &mut self,
+        id: ConnectionId,
+        _window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(cfg) = self.connections.iter().find(|c| c.id == id).cloned() else {
+            return;
+        };
+
+        if cfg.name == "FerrumDB Demo" && cfg.file_path.as_deref() == Some(":memory:") {
+            let demo = setup_demo_session(&self.rt);
+            self.session = demo.session;
+            self.tables = demo.tables;
+            self.active_connection_id = id;
+            self.expanded_columns.clear();
+            self.status_message = demo.status_message;
+            cx.notify();
+            return;
+        }
+
+        match self.rt.block_on(async {
+            let ds = self.registry.connect(cfg.clone()).await?;
+            let session = ds.open_session().await?;
+            let tables = session.list_tables(None).await?;
+            Ok::<_, ferrumdb_core::DbError>((session, tables))
+        }) {
+            Ok((session, tables)) => {
+                self.session = session;
+                self.tables = tables;
+                self.active_connection_id = id;
+                self.expanded_columns.clear();
+                self.status_message =
+                    format!("Conectado a '{}' ({} tabelas)", cfg.name, self.tables.len());
+            }
+            Err(err) => {
+                self.status_message = format!("Falha ao conectar em '{}': {err}", cfg.name);
+            }
+        }
+        cx.notify();
     }
 
     pub fn select_tab(&mut self, idx: usize, cx: &mut Context<Self>) {
@@ -107,11 +220,21 @@ impl FerrumDbApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.load_sql_into_active_tab(query, window, cx);
+        self.run_sql(window, cx);
+    }
+
+    pub fn load_sql_into_active_tab(
+        &mut self,
+        sql: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if let Some(tab) = self.tabs.get(self.active_tab) {
             tab.editor.update(cx, |editor, cx| {
-                editor.set_value(query, window, cx);
+                editor.set_value(sql, window, cx);
             });
-            self.run_sql(window, cx);
+            cx.notify();
         }
     }
 
@@ -120,7 +243,16 @@ impl FerrumDbApp {
             return;
         };
         let sql = active.editor.read(cx).value().to_string();
-        let parsed = match parse_script(&sql, &DriverKind::Sqlite) {
+        let conn_name = self
+            .active_connection()
+            .map(|c| c.name.clone())
+            .unwrap_or_else(|| "Unknown".to_string());
+        let driver = self
+            .active_connection()
+            .map(|c| c.driver.clone())
+            .unwrap_or(DriverKind::Sqlite);
+
+        let parsed = match parse_script(&sql, &driver) {
             Ok(stmts) if !stmts.is_empty() => stmts,
             Ok(_) => {
                 self.status_message = "Nenhum comando SQL encontrado.".to_string();
@@ -128,6 +260,7 @@ impl FerrumDbApp {
                 return;
             }
             Err(err) => {
+                self.record_history(&conn_name, &sql, 0, 0, false, Some(err.to_string()));
                 self.status_message = format!("Erro de sintaxe: {err}");
                 cx.notify();
                 return;
@@ -147,6 +280,14 @@ impl FerrumDbApp {
                             last_result = Some(rs);
                         }
                         Err(err) => {
+                            self.record_history(
+                                &conn_name,
+                                &sql,
+                                total_ms,
+                                0,
+                                false,
+                                Some(err.to_string()),
+                            );
                             self.status_message = format!("Erro na consulta: {err}");
                             cx.notify();
                             return;
@@ -159,6 +300,14 @@ impl FerrumDbApp {
                         total_ms += stats.elapsed_ms;
                     }
                     Err(err) => {
+                        self.record_history(
+                            &conn_name,
+                            &sql,
+                            total_ms,
+                            0,
+                            false,
+                            Some(err.to_string()),
+                        );
                         self.status_message = format!("Erro ao executar: {err}");
                         cx.notify();
                         return;
@@ -169,16 +318,30 @@ impl FerrumDbApp {
 
         if let Some(rs) = last_result {
             let rows = rs.row_count();
+            self.record_history(&conn_name, &sql, total_ms, rows, true, None);
             self.result_table.update(cx, |table, cx| {
                 table.delegate_mut().set_result(rs);
                 table.refresh(cx);
             });
             self.status_message = format!("{rows} linhas retornadas em {total_ms} ms");
         } else {
+            self.record_history(
+                &conn_name,
+                &sql,
+                total_ms,
+                total_affected as usize,
+                true,
+                None,
+            );
             self.status_message = format!("{total_affected} linhas afetadas em {total_ms} ms");
         }
 
         self.refresh_tables();
+        cx.notify();
+    }
+
+    pub fn toggle_history_panel(&mut self, cx: &mut Context<Self>) {
+        self.history_open = !self.history_open;
         cx.notify();
     }
 
@@ -214,10 +377,39 @@ impl FerrumDbApp {
         cx.notify();
     }
 
+    fn record_history(
+        &mut self,
+        connection_name: &str,
+        sql: &str,
+        elapsed_ms: u64,
+        rows_count: usize,
+        success: bool,
+        error: Option<String>,
+    ) {
+        self.history.push(QueryHistoryEntry {
+            connection_name: connection_name.to_string(),
+            sql: sql.to_string(),
+            elapsed_ms,
+            rows_count,
+            success,
+            error,
+        });
+    }
+
     fn refresh_tables(&mut self) {
         if let Ok(tables) = self.rt.block_on(self.session.list_tables(None)) {
             self.tables = tables;
         }
+    }
+
+    fn persist_connections(&self) {
+        let to_save: Vec<ConnectionConfig> = self
+            .connections
+            .iter()
+            .filter(|c| !(c.name == "FerrumDB Demo" && c.file_path.as_deref() == Some(":memory:")))
+            .cloned()
+            .collect();
+        let _ = self.store.save(&to_save);
     }
 }
 
@@ -229,10 +421,27 @@ impl Render for FerrumDbApp {
         let bg = theme.background;
         let fg = theme.foreground;
 
-        let toolbar = render_toolbar(cx);
-        let navigator = render_navigator(&self.tables, &self.expanded_columns, cx);
+        let conn_label = self
+            .active_connection()
+            .map(|c| format!("{} ({})", c.name, c.driver.display_name()))
+            .unwrap_or_else(|| "Sem conexão".to_string());
+
+        let toolbar = render_toolbar(&conn_label, self.history_open, cx);
+        let navigator = render_navigator(
+            &self.connections,
+            self.active_connection_id,
+            &self.tables,
+            &self.expanded_columns,
+            &self.connection_form,
+            cx,
+        );
         let tabs_bar = render_tabs_bar(&self.tabs, self.active_tab, cx);
         let active_editor = self.tabs[self.active_tab].editor.clone();
+        let history_panel = if self.history_open {
+            Some(render_history_panel(&self.history, cx))
+        } else {
+            None
+        };
 
         div()
             .flex()
@@ -240,14 +449,22 @@ impl Render for FerrumDbApp {
             .size_full()
             .bg(bg)
             .text_color(fg)
+            .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
+                let is_exec_chord = (event.keystroke.modifiers.control
+                    || event.keystroke.modifiers.platform)
+                    && event.keystroke.key == "enter";
+                if is_exec_chord {
+                    this.run_sql(window, cx);
+                }
+            }))
             .child(toolbar)
             .child(
                 div().flex_1().overflow_hidden().child(
                     h_resizable("main-split")
                         .child(
                             resizable_panel()
-                                .size(px(240.))
-                                .size_range(px(160.)..px(420.))
+                                .size(px(260.))
+                                .size_range(px(180.)..px(440.))
                                 .child(navigator),
                         )
                         .child(
@@ -284,6 +501,7 @@ impl Render for FerrumDbApp {
                         ),
                 ),
             )
+            .when_some(history_panel, |el, panel| el.child(panel))
             .child(
                 div()
                     .px_3()
@@ -294,5 +512,16 @@ impl Render for FerrumDbApp {
                     .text_color(muted)
                     .child(self.status_message.clone()),
             )
+    }
+}
+
+fn default_connections_path() -> PathBuf {
+    if let Ok(home) = std::env::var("HOME") {
+        PathBuf::from(home)
+            .join(".config")
+            .join("ferrumdb")
+            .join("connections.json")
+    } else {
+        PathBuf::from("ferrumdb_connections.json")
     }
 }

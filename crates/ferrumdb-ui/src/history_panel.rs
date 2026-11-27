@@ -1,0 +1,69 @@
+use crate::app::FerrumDbApp;
+use ferrumdb_core::QueryHistory;
+use gpui_kit::component::ActiveTheme as _;
+use gpui_kit::*;
+
+/// Renders the collapsible SQL execution history panel.
+pub fn render_history_panel(
+    history: &QueryHistory,
+    cx: &mut Context<FerrumDbApp>,
+) -> impl IntoElement + use<> {
+    let theme = cx.theme();
+    let border_color = theme.border;
+    let muted = theme.muted_foreground;
+    let bg_sidebar = theme.sidebar;
+    let hover_bg = theme.accent;
+
+    let items = history.entries().iter().enumerate().map(|(idx, entry)| {
+        let sql_to_load = entry.sql.clone();
+        let preview: String = entry
+            .sql
+            .lines()
+            .next()
+            .unwrap_or("")
+            .chars()
+            .take(64)
+            .collect();
+        let status_badge = if entry.success {
+            format!("{}ms • {}L", entry.elapsed_ms, entry.rows_count)
+        } else {
+            "ERRO".to_string()
+        };
+
+        div()
+            .id(("history-item", idx))
+            .flex()
+            .items_center()
+            .justify_between()
+            .gap_2()
+            .px_2()
+            .py_1()
+            .rounded_sm()
+            .cursor_pointer()
+            .hover(move |s| s.bg(hover_bg))
+            .on_click(cx.listener(move |this, _, window, cx| {
+                this.load_sql_into_active_tab(sql_to_load.clone(), window, cx);
+            }))
+            .child(div().text_xs().child(preview))
+            .child(div().text_xs().text_color(muted).child(status_badge))
+    });
+
+    div()
+        .flex()
+        .flex_col()
+        .h_40()
+        .border_t_1()
+        .border_color(border_color)
+        .bg(bg_sidebar)
+        .p_2()
+        .gap_1()
+        .overflow_hidden()
+        .child(
+            div()
+                .text_xs()
+                .text_color(muted)
+                .px_2()
+                .child(format!("HISTÓRICO ({})", history.entries().len())),
+        )
+        .children(items)
+}

@@ -4,10 +4,15 @@ use gpui_kit::component::button::Button;
 use gpui_kit::*;
 
 /// Renders the top workbench toolbar with query execution and export actions.
-pub fn render_toolbar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<> {
+pub fn render_toolbar(
+    connection_label: &str,
+    history_open: bool,
+    cx: &mut Context<FerrumDbApp>,
+) -> impl IntoElement + use<> {
     let theme = cx.theme();
     let border_color = theme.border;
     let muted = theme.muted_foreground;
+    let label = connection_label.to_string();
 
     div()
         .flex()
@@ -23,7 +28,7 @@ pub fn render_toolbar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                 .items_center()
                 .gap_2()
                 .child("FerrumDB")
-                .child(div().text_sm().text_color(muted).child("SQLite :memory:")),
+                .child(div().text_sm().text_color(muted).child(label)),
         )
         .child(
             div()
@@ -32,7 +37,7 @@ pub fn render_toolbar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                 .gap_2()
                 .child(
                     Button::new("run-sql")
-                        .label("Executar SQL")
+                        .label("Executar SQL (Ctrl+Enter)")
                         .on_click(cx.listener(|this, _, window, cx| {
                             this.run_sql(window, cx);
                         })),
@@ -56,6 +61,17 @@ pub fn render_toolbar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                         .label("Copiar JSON")
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.export_current_json(cx);
+                        })),
+                )
+                .child(
+                    Button::new("toggle-history")
+                        .label(if history_open {
+                            "Ocultar Histórico"
+                        } else {
+                            "Histórico"
+                        })
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.toggle_history_panel(cx);
                         })),
                 ),
         )

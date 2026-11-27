@@ -1,5 +1,7 @@
 mod app;
+mod connection_dialog;
 mod demo;
+mod history_panel;
 mod navigator;
 mod result_table;
 mod tabs;
