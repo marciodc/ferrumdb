@@ -4,7 +4,7 @@ use crate::erd_panel::{ErdTableNode, render_erd_panel};
 use crate::history_panel::render_history_panel;
 use crate::navigator::render_navigator;
 use crate::result_table::QueryResultDelegate;
-use crate::sql_completion::SqlCompletionProvider;
+use crate::sql_completion::{CompletionCatalog, SqlCompletionProvider};
 use crate::structure_panel::{TableStructure, render_structure_panel};
 use crate::tabs::{QueryTab, render_tabs_bar};
 use crate::toolbar::render_toolbar;
@@ -14,7 +14,7 @@ use ferrumdb_core::{
     SchemaInfo, Session, TableInfo,
 };
 use ferrumdb_drivers::register_builtin_drivers;
-use gpui_kit::component::input::{Editor, EditorState, InputState};
+use gpui_kit::component::input::{Editor, EditorState, Input, InputState};
 use gpui_kit::component::table::{DataTable, TableState};
 use gpui_kit::component::{ActiveTheme as _, TitleBar, h_resizable, resizable_panel, v_resizable};
 use gpui_kit::prelude::FluentBuilder as _;
@@ -42,8 +42,9 @@ pub struct FerrumDbApp {
     pub(crate) schemas: Vec<SchemaInfo>,
     pub(crate) active_schema: Option<String>,
     pub(crate) tables: Vec<TableInfo>,
-    pub(crate) completion_tables: Arc<RwLock<Vec<String>>>,
+    pub(crate) completion_catalog: Arc<RwLock<CompletionCatalog>>,
     pub(crate) table_filter: Entity<InputState>,
+    pub(crate) result_filter: Entity<InputState>,
     pub(crate) expanded_columns: HashMap<String, Vec<ColumnInfo>>,
     pub(crate) tabs: Vec<QueryTab>,
     pub(crate) active_tab: usize,
@@ -76,13 +77,14 @@ impl FerrumDbApp {
             connections.insert(0, demo_cfg);
         }
 
-        let completion_tables = Arc::new(RwLock::new(
-            demo.tables.iter().map(|t| t.name.clone()).collect(),
-        ));
+        let completion_catalog = Arc::new(RwLock::new(CompletionCatalog {
+            tables: demo.tables.iter().map(|t| t.name.clone()).collect(),
+            columns: Vec::new(),
+        }));
         let initial_editor = cx.new(|cx| {
             let mut ed = EditorState::new(window, cx).default_value(INITIAL_SQL);
             ed.lsp_mut().completion_provider =
-                Some(Rc::new(SqlCompletionProvider::new(completion_tables.clone())));
+                Some(Rc::new(SqlCompletionProvider::new(completion_catalog.clone())));
             ed
         });
         let tabs = vec![QueryTab {
@@ -99,8 +101,10 @@ impl FerrumDbApp {
         let connection_form = ConnectionFormState::new(window, cx);
         let table_filter =
             cx.new(|cx| InputState::new(window, cx).placeholder("Filtrar tabelas..."));
+        let result_filter =
+            cx.new(|cx| InputState::new(window, cx).placeholder("Filtrar resultados..."));
 
-        Self {
+        let app = Self {
             rt,
             registry,
             store,
@@ -113,8 +117,9 @@ impl FerrumDbApp {
             }],
             active_schema: Some("main".to_string()),
             tables: demo.tables,
-            completion_tables,
+            completion_catalog,
             table_filter,
+            result_filter,
             expanded_columns: HashMap::new(),
             tabs,
             active_tab: 0,
@@ -127,7 +132,9 @@ impl FerrumDbApp {
             history: QueryHistory::default(),
             history_open: false,
             status_message: demo.status_message,
-        }
+        };
+        app.sync_completion_catalog();
+        app
     }
 }
 
@@ -203,6 +210,11 @@ impl Render for FerrumDbApp {
                 }),
             );
 
+        let result_filter_text = self.result_filter.read(cx).value().to_string();
+        self.result_table.update(cx, |table, _cx| {
+            table.delegate_mut().set_filter(&result_filter_text);
+        });
+
         let selected_cell = self.result_table.read(cx).selected_cell();
         let result_snapshot = self.result_table.read(cx).delegate().result().clone();
         let value_inspector = if self.bottom_view == BottomViewMode::Data {
@@ -223,6 +235,13 @@ impl Render for FerrumDbApp {
                 .flex_col()
                 .flex_1()
                 .overflow_hidden()
+                .child(
+                    div()
+                        .px_2()
+                        .pt_2()
+                        .w(px(280.))
+                        .child(Input::new(&self.result_filter)),
+                )
                 .child(
                     div().flex_1().p_2().child(
                         DataTable::new(&self.result_table)
@@ -256,11 +275,17 @@ impl Render for FerrumDbApp {
                     this.close_connection_form(cx);
                     return;
                 }
-                let is_exec_chord = (event.keystroke.modifiers.control
-                    || event.keystroke.modifiers.platform)
-                    && event.keystroke.key == "enter";
-                if is_exec_chord {
+                let ctrl_or_cmd =
+                    event.keystroke.modifiers.control || event.keystroke.modifiers.platform;
+                if ctrl_or_cmd && event.keystroke.key == "enter" {
                     this.run_sql(window, cx);
+                } else if ctrl_or_cmd && event.keystroke.key == "t" {
+                    this.new_tab(window, cx);
+                } else if ctrl_or_cmd
+                    && event.keystroke.modifiers.shift
+                    && event.keystroke.key.eq_ignore_ascii_case("f")
+                {
+                    this.format_active_sql(window, cx);
                 }
             }))
             .child(TitleBar::new().child(div().text_sm().child("FerrumDB")))

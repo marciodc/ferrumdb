@@ -8,6 +8,7 @@ use gpui_kit::*;
 pub struct QueryResultDelegate {
     result: ResultSet,
     original_rows: Vec<Vec<DbValue>>,
+    filter_query: String,
     columns: Vec<Column>,
 }
 
@@ -18,6 +19,7 @@ impl QueryResultDelegate {
         Self {
             result,
             original_rows,
+            filter_query: String::new(),
             columns,
         }
     }
@@ -26,6 +28,34 @@ impl QueryResultDelegate {
         self.columns = build_columns(&result);
         self.original_rows = result.rows.clone();
         self.result = result;
+        if !self.filter_query.is_empty() {
+            self.apply_filter();
+        }
+    }
+
+    pub fn set_filter(&mut self, query: &str) {
+        if self.filter_query == query {
+            return;
+        }
+        self.filter_query = query.to_string();
+        self.apply_filter();
+    }
+
+    fn apply_filter(&mut self) {
+        let needle = self.filter_query.trim().to_ascii_lowercase();
+        if needle.is_empty() {
+            self.result.rows = self.original_rows.clone();
+            return;
+        }
+        self.result.rows = self
+            .original_rows
+            .iter()
+            .filter(|row| {
+                row.iter()
+                    .any(|cell| cell.display_string().to_ascii_lowercase().contains(&needle))
+            })
+            .cloned()
+            .collect();
     }
 
     pub fn result(&self) -> &ResultSet {
@@ -66,7 +96,7 @@ impl TableDelegate for QueryResultDelegate {
     ) {
         match sort {
             ColumnSort::Default => {
-                self.result.rows = self.original_rows.clone();
+                self.apply_filter();
             }
             ColumnSort::Ascending => {
                 self.result.rows.sort_by(|a, b| {

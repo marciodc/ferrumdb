@@ -40,14 +40,22 @@ const SQL_KEYWORDS: &[&str] = &[
     "PRIMARY KEY",
 ];
 
-/// Provides SQL keyword and active-schema table name completions for `EditorState`.
+/// Shared schema catalog used by `SqlCompletionProvider`.
+#[derive(Default)]
+pub struct CompletionCatalog {
+    pub tables: Vec<String>,
+    /// `(table_name, column_name, type_name)`
+    pub columns: Vec<(String, String, String)>,
+}
+
+/// Provides SQL keyword, table name, and column name completions for `EditorState`.
 pub struct SqlCompletionProvider {
-    table_names: Arc<RwLock<Vec<String>>>,
+    catalog: Arc<RwLock<CompletionCatalog>>,
 }
 
 impl SqlCompletionProvider {
-    pub fn new(table_names: Arc<RwLock<Vec<String>>>) -> Self {
-        Self { table_names }
+    pub fn new(catalog: Arc<RwLock<CompletionCatalog>>) -> Self {
+        Self { catalog }
     }
 }
 
@@ -65,8 +73,8 @@ impl CompletionProvider for SqlCompletionProvider {
 
         let mut items = Vec::new();
 
-        if let Ok(tables) = self.table_names.read() {
-            for table in tables.iter() {
+        if let Ok(catalog) = self.catalog.read() {
+            for table in &catalog.tables {
                 if prefix_lower.is_empty() || table.to_ascii_lowercase().starts_with(&prefix_lower)
                 {
                     items.push(CompletionItem {
@@ -74,6 +82,18 @@ impl CompletionProvider for SqlCompletionProvider {
                         kind: Some(CompletionItemKind::STRUCT),
                         detail: Some("Table".to_string()),
                         insert_text: Some(table.clone()),
+                        ..Default::default()
+                    });
+                }
+            }
+
+            for (table, col, col_type) in &catalog.columns {
+                if prefix_lower.is_empty() || col.to_ascii_lowercase().starts_with(&prefix_lower) {
+                    items.push(CompletionItem {
+                        label: col.clone(),
+                        kind: Some(CompletionItemKind::FIELD),
+                        detail: Some(format!("{table}.{col} ({col_type})")),
+                        insert_text: Some(col.clone()),
                         ..Default::default()
                     });
                 }

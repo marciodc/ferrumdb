@@ -70,10 +70,25 @@ impl FerrumDbApp {
     pub(crate) fn refresh_tables(&mut self) {
         let schema = self.active_schema.as_deref();
         if let Ok(tables) = self.rt.block_on(self.session.list_tables(schema)) {
-            if let Ok(mut shared) = self.completion_tables.write() {
-                *shared = tables.iter().map(|t| t.name.clone()).collect();
-            }
             self.tables = tables;
+            self.sync_completion_catalog();
+        }
+    }
+
+    pub(crate) fn sync_completion_catalog(&self) {
+        let schema = self.active_schema.as_deref();
+        let table_names: Vec<String> = self.tables.iter().map(|t| t.name.clone()).collect();
+        let mut columns = Vec::new();
+        for tbl in &table_names {
+            if let Ok(cols) = self.rt.block_on(self.session.list_columns(schema, tbl)) {
+                for c in cols {
+                    columns.push((tbl.clone(), c.name, c.type_name));
+                }
+            }
+        }
+        if let Ok(mut shared) = self.completion_catalog.write() {
+            shared.tables = table_names;
+            shared.columns = columns;
         }
     }
 

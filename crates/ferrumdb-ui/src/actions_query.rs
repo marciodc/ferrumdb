@@ -22,11 +22,11 @@ impl FerrumDbApp {
     pub fn new_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let title = format!("Query {}", self.next_tab_number);
         self.next_tab_number += 1;
-        let completion_tables = self.completion_tables.clone();
+        let completion_catalog = self.completion_catalog.clone();
         let editor = cx.new(|cx| {
             let mut ed = EditorState::new(window, cx);
             ed.lsp_mut().completion_provider =
-                Some(Rc::new(SqlCompletionProvider::new(completion_tables)));
+                Some(Rc::new(SqlCompletionProvider::new(completion_catalog)));
             ed
         });
         self.tabs.push(QueryTab { title, editor });
@@ -89,7 +89,10 @@ impl FerrumDbApp {
             _ => format!("EXPLAIN {}", query_stmt.sql),
         };
 
-        match self.rt.block_on(self.session.query(&explain_sql, Some(500))) {
+        match self
+            .rt
+            .block_on(self.session.query(&explain_sql, Some(500)))
+        {
             Ok(rs) => {
                 let rows = rs.row_count();
                 let ms = rs.stats.elapsed_ms;
