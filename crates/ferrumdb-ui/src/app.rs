@@ -11,7 +11,7 @@ use crate::toolbar::render_toolbar;
 use crate::value_inspector::render_value_inspector;
 use ferrumdb_core::{
     ColumnInfo, ConnectionConfig, ConnectionId, ConnectionStore, DriverRegistry, QueryHistory,
-    SchemaInfo, Session, TableInfo,
+    SchemaInfo, Session, TableInfo, WorkspaceStore,
 };
 use ferrumdb_drivers::register_builtin_drivers;
 use gpui_kit::component::input::{Editor, EditorState, Input, InputState};
@@ -36,6 +36,7 @@ pub struct FerrumDbApp {
     pub(crate) rt: Arc<Runtime>,
     pub(crate) registry: DriverRegistry,
     pub(crate) store: ConnectionStore,
+    pub(crate) workspace_store: WorkspaceStore,
     pub(crate) connections: Vec<ConnectionConfig>,
     pub(crate) active_connection_id: ConnectionId,
     pub(crate) session: Arc<dyn Session>,
@@ -67,6 +68,7 @@ impl FerrumDbApp {
         register_builtin_drivers(&mut registry);
 
         let store = ConnectionStore::new(default_connections_path());
+        let workspace_store = WorkspaceStore::new(default_workspace_path());
         let mut connections = store.load().unwrap_or_default();
 
         let demo = setup_demo_session(&rt);
@@ -82,16 +84,45 @@ impl FerrumDbApp {
             tables: demo.tables.iter().map(|t| t.name.clone()).collect(),
             columns: Vec::new(),
         }));
-        let initial_editor = cx.new(|cx| {
-            let mut ed = EditorState::new(window, cx).default_value(INITIAL_SQL);
-            ed.lsp_mut().completion_provider =
-                Some(Rc::new(SqlCompletionProvider::new(completion_catalog.clone())));
-            ed
-        });
-        let tabs = vec![QueryTab {
-            title: "Query 1".to_string(),
-            editor: initial_editor,
-        }];
+
+        let saved_ws = workspace_store.load().unwrap_or_default();
+        let (tabs, active_tab, next_tab_number) = if saved_ws.tabs.is_empty() {
+            let initial_editor = cx.new(|cx| {
+                let mut ed = EditorState::new(window, cx).default_value(INITIAL_SQL);
+                ed.lsp_mut().completion_provider =
+                    Some(Rc::new(SqlCompletionProvider::new(completion_catalog.clone())));
+                ed
+            });
+            (
+                vec![QueryTab {
+                    title: "Query 1".to_string(),
+                    editor: initial_editor,
+                }],
+                0,
+                2,
+            )
+        } else {
+            let loaded_tabs: Vec<QueryTab> = saved_ws
+                .tabs
+                .into_iter()
+                .map(|saved| {
+                    let catalog = completion_catalog.clone();
+                    let editor = cx.new(|cx| {
+                        let mut ed = EditorState::new(window, cx).default_value(saved.sql);
+                        ed.lsp_mut().completion_provider =
+                            Some(Rc::new(SqlCompletionProvider::new(catalog)));
+                        ed
+                    });
+                    QueryTab {
+                        title: saved.title,
+                        editor,
+                    }
+                })
+                .collect();
+            let active = saved_ws.active_tab.min(loaded_tabs.len().saturating_sub(1));
+            let next_num = loaded_tabs.len() + 1;
+            (loaded_tabs, active, next_num)
+        };
 
         let result_table = cx.new(|cx| {
             TableState::new(QueryResultDelegate::new(demo.initial_result), window, cx)
@@ -109,6 +140,7 @@ impl FerrumDbApp {
             rt,
             registry,
             store,
+            workspace_store,
             connections,
             active_connection_id,
             session: demo.session,
@@ -123,8 +155,8 @@ impl FerrumDbApp {
             result_filter,
             expanded_columns: HashMap::new(),
             tabs,
-            active_tab: 0,
-            next_tab_number: 2,
+            active_tab,
+            next_tab_number,
             result_table,
             max_rows: 1000,
             bottom_view: BottomViewMode::Data,
@@ -217,10 +249,14 @@ impl Render for FerrumDbApp {
             table.delegate_mut().set_filter(&result_filter_text);
         });
 
+        let active_table = self
+            .selected_structure
+            .as_ref()
+            .map(|s| s.table_name.as_str());
         let selected_cell = self.result_table.read(cx).selected_cell();
         let result_snapshot = self.result_table.read(cx).delegate().result().clone();
         let value_inspector = if self.bottom_view == BottomViewMode::Data {
-            render_value_inspector(&result_snapshot, selected_cell, cx)
+            render_value_inspector(&result_snapshot, selected_cell, active_table, cx)
         } else {
             None
         };
@@ -384,12 +420,17 @@ impl Render for FerrumDbApp {
 }
 
 fn default_connections_path() -> PathBuf {
+    config_dir().join("connections.json")
+}
+
+fn default_workspace_path() -> PathBuf {
+    config_dir().join("workspace.json")
+}
+
+fn config_dir() -> PathBuf {
     if let Ok(home) = std::env::var("HOME") {
-        PathBuf::from(home)
-            .join(".config")
-            .join("ferrumdb")
-            .join("connections.json")
+        PathBuf::from(home).join(".config").join("ferrumdb")
     } else {
-        PathBuf::from("ferrumdb_connections.json")
+        PathBuf::from(".")
     }
 }

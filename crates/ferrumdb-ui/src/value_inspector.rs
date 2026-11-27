@@ -9,6 +9,7 @@ use gpui_kit::*;
 pub fn render_value_inspector(
     result: &ResultSet,
     selected_cell: Option<(usize, usize)>,
+    active_table: Option<&str>,
     cx: &mut Context<FerrumDbApp>,
 ) -> Option<impl IntoElement + use<>> {
     let (row_ix, col_ix) = selected_cell?;
@@ -33,14 +34,20 @@ pub fn render_value_inspector(
     };
     let row_json = export_json(&single_row_rs).unwrap_or_default();
 
+    let table_ident = active_table.unwrap_or("table_name").replace('"', "\"\"");
     let key_col = result.columns.first().map(|c| c.name.as_str()).unwrap_or("id");
     let key_val = row.first().map(format_where_literal).unwrap_or_else(|| "NULL".to_string());
     let update_template = format!(
-        "UPDATE \"table_name\" SET \"{}\" = {} WHERE \"{}\" = {};",
+        "UPDATE \"{}\" SET \"{}\" = {} WHERE \"{}\" = {};",
+        table_ident,
         col.name,
         format_where_literal(val),
         key_col,
         key_val
+    );
+    let delete_template = format!(
+        "DELETE FROM \"{}\" WHERE \"{}\" = {};",
+        table_ident, key_col, key_val
     );
 
     Some(
@@ -103,6 +110,17 @@ pub fn render_value_inspector(
                             .on_click(cx.listener(move |this, _, window, cx| {
                                 this.load_sql_into_active_tab(
                                     update_template.clone(),
+                                    window,
+                                    cx,
+                                );
+                            })),
+                    )
+                    .child(
+                        Button::new("gen-delete-sql")
+                            .label("Gerar DELETE")
+                            .on_click(cx.listener(move |this, _, window, cx| {
+                                this.load_sql_into_active_tab(
+                                    delete_template.clone(),
                                     window,
                                     cx,
                                 );

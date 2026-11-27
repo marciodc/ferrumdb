@@ -1,0 +1,93 @@
+use crate::error::{DbError, DbResult};
+use serde::{Deserialize, Serialize};
+use std::fs;
+use std::path::{Path, PathBuf};
+
+/// Serializable snapshot of an open SQL editor tab.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SavedTab {
+    pub title: String,
+    pub sql: String,
+}
+
+/// Serializable workbench session state (open tabs and active index).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WorkspaceSnapshot {
+    pub tabs: Vec<SavedTab>,
+    pub active_tab: usize,
+}
+
+/// Persists open SQL tabs to disk so work survives restarts.
+#[derive(Debug, Clone)]
+pub struct WorkspaceStore {
+    path: PathBuf,
+}
+
+impl WorkspaceStore {
+    pub fn new(path: impl Into<PathBuf>) -> Self {
+        Self { path: path.into() }
+    }
+
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
+    pub fn load(&self) -> DbResult<WorkspaceSnapshot> {
+        if !self.path.exists() {
+            return Ok(WorkspaceSnapshot::default());
+        }
+        let raw = fs::read_to_string(&self.path)
+            .map_err(|e| DbError::Internal(format!("failed to read workspace: {e}")))?;
+        serde_json::from_str(&raw)
+            .map_err(|e| DbError::InvalidConfig(format!("invalid workspace file: {e}")))
+    }
+
+    pub fn save(&self, snapshot: &WorkspaceSnapshot) -> DbResult<()> {
+        if let Some(parent) = self.path.parent()
+            && !parent.as_os_str().is_empty()
+        {
+            fs::create_dir_all(parent)
+                .map_err(|e| DbError::Internal(format!("failed to create config dir: {e}")))?;
+        }
+        let json = serde_json::to_string_pretty(snapshot)
+            .map_err(|e| DbError::Internal(format!("failed to serialize workspace: {e}")))?;
+        fs::write(&self.path, json)
+            .map_err(|e| DbError::Internal(format!("failed to write workspace: {e}")))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    #[test]
+    fn roundtrips_workspace_snapshot() {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let path = std::env::temp_dir().join(format!("ferrumdb_ws_{nanos}.json"));
+        let store = WorkspaceStore::new(&path);
+
+        let snap = WorkspaceSnapshot {
+            tabs: vec![
+                SavedTab {
+                    title: "Query 1".into(),
+                    sql: "SELECT 1;".into(),
+                },
+                SavedTab {
+                    title: "Query 2".into(),
+                    sql: "SELECT * FROM users;".into(),
+                },
+            ],
+            active_tab: 1,
+        };
+        store.save(&snap).unwrap();
+
+        let loaded = store.load().unwrap();
+        assert_eq!(loaded, snap);
+
+        let _ = fs::remove_file(&path);
+    }
+}

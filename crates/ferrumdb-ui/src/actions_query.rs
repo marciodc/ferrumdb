@@ -2,8 +2,8 @@ use crate::app::FerrumDbApp;
 use crate::sql_completion::SqlCompletionProvider;
 use crate::tabs::QueryTab;
 use ferrumdb_core::{
-    DriverKind, QueryHistoryEntry, ResultSet, csv_to_sql_script, export_csv, export_json,
-    export_sql_inserts,
+    DriverKind, QueryHistoryEntry, ResultSet, SavedTab, WorkspaceSnapshot, csv_to_sql_script,
+    export_csv, export_json, export_sql_inserts,
 };
 use ferrumdb_sql::{StatementKind, format_sql, parse_script};
 use gpui_kit::component::input::EditorState;
@@ -31,6 +31,7 @@ impl FerrumDbApp {
         });
         self.tabs.push(QueryTab { title, editor });
         self.active_tab = self.tabs.len() - 1;
+        self.persist_workspace(cx);
         cx.notify();
     }
 
@@ -42,6 +43,7 @@ impl FerrumDbApp {
         if self.active_tab >= self.tabs.len() {
             self.active_tab = self.tabs.len() - 1;
         }
+        self.persist_workspace(cx);
         cx.notify();
     }
 
@@ -234,7 +236,24 @@ impl FerrumDbApp {
         }
 
         self.refresh_tables();
+        self.persist_workspace(cx);
         cx.notify();
+    }
+
+    pub fn persist_workspace(&self, cx: &App) {
+        let tabs: Vec<SavedTab> = self
+            .tabs
+            .iter()
+            .map(|t| SavedTab {
+                title: t.title.clone(),
+                sql: t.editor.read(cx).value().to_string(),
+            })
+            .collect();
+        let snap = WorkspaceSnapshot {
+            tabs,
+            active_tab: self.active_tab,
+        };
+        let _ = self.workspace_store.save(&snap);
     }
 
     pub fn toggle_history_panel(&mut self, cx: &mut Context<Self>) {
@@ -296,7 +315,12 @@ impl FerrumDbApp {
 
     pub fn export_current_sql(&mut self, cx: &mut Context<Self>) {
         let result = self.result_table.read(cx).delegate().result().clone();
-        let sql_text = export_sql_inserts("exported_table", &result);
+        let table_name = self
+            .selected_structure
+            .as_ref()
+            .map(|s| s.table_name.as_str())
+            .unwrap_or("exported_table");
+        let sql_text = export_sql_inserts(table_name, &result);
         if sql_text.is_empty() {
             self.status_message = "Nenhum dado para exportar como SQL.".to_string();
             cx.notify();

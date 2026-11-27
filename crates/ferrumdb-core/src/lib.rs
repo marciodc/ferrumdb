@@ -13,6 +13,7 @@ pub mod import;
 pub mod schema;
 pub mod store;
 pub mod value;
+pub mod workspace;
 
 pub use connection::{ConnectionConfig, ConnectionId, DriverKind, SshTunnelConfig, SslMode};
 pub use datasource::{DataSource, DriverFactory, DriverRegistry, Session};
@@ -26,3 +27,4 @@ pub use schema::{
 };
 pub use store::ConnectionStore;
 pub use value::{ColumnMeta, DataType, DbValue, ExecutionStats, ResultSet};
+pub use workspace::{SavedTab, WorkspaceSnapshot, WorkspaceStore};
