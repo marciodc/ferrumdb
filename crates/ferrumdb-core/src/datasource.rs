@@ -42,6 +42,42 @@ pub trait Session: Send + Sync {
     async fn ping(&self) -> DbResult<()>;
 }
 
+/// No-op session used when no database connection is currently active.
+pub struct DisconnectedSession;
+
+#[async_trait]
+impl Session for DisconnectedSession {
+    async fn query(&self, _sql: &str, _max_rows: Option<usize>) -> DbResult<ResultSet> {
+        Err(DbError::ConnectionFailed(
+            "Nenhuma conexão ativa. Clique em '+' para conectar.".to_string(),
+        ))
+    }
+
+    async fn execute(&self, _sql: &str) -> DbResult<ExecutionStats> {
+        Err(DbError::ConnectionFailed(
+            "Nenhuma conexão ativa. Clique em '+' para conectar.".to_string(),
+        ))
+    }
+
+    async fn list_schemas(&self) -> DbResult<Vec<SchemaInfo>> {
+        Ok(Vec::new())
+    }
+
+    async fn list_tables(&self, _schema: Option<&str>) -> DbResult<Vec<TableInfo>> {
+        Ok(Vec::new())
+    }
+
+    async fn list_columns(&self, _schema: Option<&str>, _table: &str) -> DbResult<Vec<ColumnInfo>> {
+        Ok(Vec::new())
+    }
+
+    async fn ping(&self) -> DbResult<()> {
+        Err(DbError::ConnectionFailed(
+            "Nenhuma conexão ativa.".to_string(),
+        ))
+    }
+}
+
 /// Configured data source capable of opening sessions (mirrors `DBPDataSource`).
 #[async_trait]
 pub trait DataSource: Send + Sync {

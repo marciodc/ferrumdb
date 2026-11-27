@@ -1,6 +1,5 @@
 use crate::connection_dialog::{ConnectionFormState, render_connection_modal};
 use crate::dashboard_panel::DashboardMetrics;
-use crate::demo::{INITIAL_SQL, setup_demo_session};
 use crate::editor_panel::render_editor_panel;
 use crate::erd_panel::ErdTableNode;
 use crate::history_panel::render_history_panel;
@@ -13,9 +12,9 @@ use crate::structure_panel::TableStructure;
 use crate::tabs::QueryTab;
 use crate::toolbar::render_toolbar;
 use ferrumdb_core::{
-    ColumnInfo, ConnectionConfig, ConnectionId, ConnectionStore, DriverRegistry, QueryHistory,
-    SchemaInfo, Session, SnippetStore, SqlSnippet, TableDiff, TableInfo, TableSchemaSnapshot,
-    WorkspaceStore,
+    ColumnInfo, ConnectionConfig, ConnectionId, ConnectionStore, DisconnectedSession,
+    DriverRegistry, QueryHistory, ResultSet, SchemaInfo, Session, SnippetStore, SqlSnippet,
+    TableDiff, TableInfo, TableSchemaSnapshot, WorkspaceStore,
 };
 use ferrumdb_drivers::register_builtin_drivers;
 use gpui_kit::component::input::{EditorState, InputState};
@@ -89,26 +88,19 @@ impl FerrumDbApp {
         let history = QueryHistory::load_from_path(&history_path, 200).unwrap_or_default();
         let snippet_store = SnippetStore::new(default_snippets_path());
         let snippets = snippet_store.load().unwrap_or_default();
-        let mut connections = store.load().unwrap_or_default();
-
-        let demo = setup_demo_session(&rt);
-        let demo_cfg = ConnectionConfig::sqlite_in_memory("FerrumDB Demo");
-        let active_connection_id = demo_cfg.id;
-        if connections.is_empty() {
-            connections.push(demo_cfg);
-        } else {
-            connections.insert(0, demo_cfg);
-        }
+        let connections = store.load().unwrap_or_default();
+        let first_connection_id = connections.first().map(|c| c.id);
+        let active_connection_id = first_connection_id.unwrap_or_default();
 
         let completion_catalog = Arc::new(RwLock::new(CompletionCatalog {
-            tables: demo.tables.iter().map(|t| t.name.clone()).collect(),
+            tables: Vec::new(),
             columns: Vec::new(),
         }));
 
         let saved_ws = workspace_store.load().unwrap_or_default();
         let (tabs, active_tab, next_tab_number) = if saved_ws.tabs.is_empty() {
             let initial_editor = cx.new(|cx| {
-                let mut ed = EditorState::new(window, cx).default_value(INITIAL_SQL);
+                let mut ed = EditorState::new(window, cx);
                 ed.lsp_mut().completion_provider =
                     Some(Rc::new(SqlCompletionProvider::new(completion_catalog.clone())));
                 ed
@@ -145,7 +137,7 @@ impl FerrumDbApp {
         };
 
         let result_table = cx.new(|cx| {
-            TableState::new(QueryResultDelegate::new(demo.initial_result), window, cx)
+            TableState::new(QueryResultDelegate::new(ResultSet::default()), window, cx)
                 .cell_selectable(true)
                 .row_selectable(true)
         });
@@ -160,20 +152,17 @@ impl FerrumDbApp {
         let snippets_filter =
             cx.new(|cx| InputState::new(window, cx).placeholder("Filtrar snippets..."));
 
-        let app = Self {
+        let mut app = Self {
             rt,
             registry,
             store,
             workspace_store,
             connections,
             active_connection_id,
-            session: demo.session,
-            schemas: vec![SchemaInfo {
-                name: "main".to_string(),
-                catalog: None,
-            }],
-            active_schema: Some("main".to_string()),
-            tables: demo.tables,
+            session: Arc::new(DisconnectedSession),
+            schemas: Vec::new(),
+            active_schema: None,
+            tables: Vec::new(),
             completion_catalog,
             table_filter,
             result_filter,
@@ -199,9 +188,11 @@ impl FerrumDbApp {
             snippets,
             snippets_filter,
             snippets_open: false,
-            status_message: demo.status_message,
+            status_message: "Nenhuma conexão ativa. Clique em '+' para conectar ou criar o banco de exemplo.".to_string(),
         };
-        app.sync_completion_catalog();
+        if let Some(conn_id) = first_connection_id {
+            app.switch_connection(conn_id, window, cx);
+        }
         app
     }
 }

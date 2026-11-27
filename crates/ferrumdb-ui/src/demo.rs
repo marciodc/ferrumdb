@@ -1,4 +1,4 @@
-use ferrumdb_core::{ConnectionConfig, DriverRegistry, ResultSet, Session, TableInfo};
+use ferrumdb_core::{ConnectionConfig, DriverRegistry, Session, TableInfo};
 use ferrumdb_drivers::register_builtin_drivers;
 use std::sync::Arc;
 use tokio::runtime::Runtime;
@@ -12,7 +12,6 @@ ORDER BY u.id;";
 pub struct DemoSession {
     pub session: Arc<dyn Session>,
     pub tables: Vec<TableInfo>,
-    pub initial_result: ResultSet,
     pub status_message: String,
 }
 
@@ -54,20 +53,14 @@ pub fn setup_demo_session(rt: &Runtime) -> DemoSession {
             .await;
 
         let tables = session.list_tables(None).await.unwrap_or_default();
-        let initial_result = session
-            .query(INITIAL_SQL, Some(500))
-            .await
-            .unwrap_or_else(|_| ResultSet::default());
         let status_message = format!(
-            "Conectado (SQLite :memory:) • {} linhas em {} ms",
-            initial_result.row_count(),
-            initial_result.stats.elapsed_ms
+            "Conectado ao Banco Demo (SQLite :memory:) • {} tabelas",
+            tables.len()
         );
 
         DemoSession {
             session,
             tables,
-            initial_result,
             status_message,
         }
     })

@@ -288,11 +288,26 @@ pub fn render_connection_modal(
                         .border_t_1()
                         .border_color(border_color)
                         .child(
-                            Button::new("test-connection")
-                                .label("Testar")
-                                .on_click(cx.listener(|this, _, _, cx| {
-                                    this.test_connection_from_form(cx);
-                                })),
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap_2()
+                                .child(
+                                    Button::new("test-connection")
+                                        .label("Testar")
+                                        .on_click(cx.listener(|this, _, _, cx| {
+                                            this.test_connection_from_form(cx);
+                                        })),
+                                )
+                                .child(
+                                    Button::new("create-demo-connection")
+                                        .icon(IconName::Database)
+                                        .label("Banco Demo")
+                                        .tooltip("Criar conexão de exemplo em memória (SQLite)")
+                                        .on_click(cx.listener(|this, _, window, cx| {
+                                            this.create_demo_connection(window, cx);
+                                        })),
+                                ),
                         )
                         .child(
                             div()

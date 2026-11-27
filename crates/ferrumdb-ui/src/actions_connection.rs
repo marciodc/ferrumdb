@@ -1,5 +1,5 @@
 use crate::app::FerrumDbApp;
-use crate::demo::setup_demo_session;
+use crate::demo::{INITIAL_SQL, setup_demo_session};
 use ferrumdb_core::{
     ConnectionConfig, ConnectionId, DriverKind, SchemaInfo, SslMode,
 };
@@ -74,6 +74,32 @@ impl FerrumDbApp {
         self.connection_form.editing_id = None;
         self.connection_form.test_status = None;
         cx.notify();
+    }
+
+    pub fn create_demo_connection(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let existing_id = self
+            .connections
+            .iter()
+            .find(|c| c.name == "FerrumDB Demo" && c.file_path.as_deref() == Some(":memory:"))
+            .map(|c| c.id);
+        let demo_id = match existing_id {
+            Some(id) => id,
+            None => {
+                let demo_cfg = ConnectionConfig::sqlite_in_memory("FerrumDB Demo");
+                let id = demo_cfg.id;
+                self.connections.insert(0, demo_cfg);
+                id
+            }
+        };
+        self.connection_form.visible = false;
+        self.connection_form.editing_id = None;
+        self.connection_form.test_status = None;
+        self.switch_connection(demo_id, window, cx);
+        if let Some(tab) = self.tabs.get(self.active_tab)
+            && tab.editor.read(cx).value().trim().is_empty()
+        {
+            self.load_sql_into_active_tab(INITIAL_SQL.to_string(), window, cx);
+        }
     }
 
     pub fn set_form_driver(&mut self, driver: DriverKind, cx: &mut Context<Self>) {
