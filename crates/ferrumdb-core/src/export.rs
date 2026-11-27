@@ -136,6 +136,65 @@ pub fn export_markdown(result: &ResultSet) -> String {
     out
 }
 
+/// Exports a `ResultSet` as an aligned ASCII table for terminal output.
+pub fn export_ascii_table(result: &ResultSet) -> String {
+    if result.columns.is_empty() {
+        return String::new();
+    }
+
+    let mut widths: Vec<usize> = result.columns.iter().map(|c| c.name.chars().count()).collect();
+    let formatted_rows: Vec<Vec<String>> = result
+        .rows
+        .iter()
+        .map(|row| {
+            (0..result.columns.len())
+                .map(|idx| {
+                    let s = row
+                        .get(idx)
+                        .map(|v| match v {
+                            DbValue::Null => "NULL".to_string(),
+                            other => other.display_string(),
+                        })
+                        .unwrap_or_else(|| "NULL".to_string());
+                    let w = s.chars().count();
+                    if w > widths[idx] {
+                        widths[idx] = w;
+                    }
+                    s
+                })
+                .collect()
+        })
+        .collect();
+
+    let border = || {
+        let mut line = String::from("+");
+        for w in &widths {
+            line.push_str(&"-".repeat(*w + 2));
+            line.push('+');
+        }
+        line.push('\n');
+        line
+    };
+
+    let mut out = border();
+    out.push('|');
+    for (idx, col) in result.columns.iter().enumerate() {
+        out.push_str(&format!(" {:width$} |", col.name, width = widths[idx]));
+    }
+    out.push('\n');
+    out.push_str(&border());
+
+    for row in formatted_rows {
+        out.push('|');
+        for (idx, cell) in row.iter().enumerate() {
+            out.push_str(&format!(" {:width$} |", cell, width = widths[idx]));
+        }
+        out.push('\n');
+    }
+    out.push_str(&border());
+    out
+}
+
 fn format_sql_literal(val: &DbValue) -> String {
     match val {
         DbValue::Null => "NULL".to_string(),
@@ -227,5 +286,13 @@ mod tests {
             md,
             "| id | note |\n| --- | --- |\n| 1 | hello, \"world\" |\n| 2 | NULL |\n"
         );
+    }
+
+    #[test]
+    fn exports_ascii_table_aligned() {
+        let txt = export_ascii_table(&sample_result());
+        assert!(txt.contains("+----+----------------+"));
+        assert!(txt.contains("| id | note           |"));
+        assert!(txt.contains("| 2  | NULL           |"));
     }
 }

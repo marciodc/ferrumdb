@@ -1,7 +1,7 @@
 use ferrumdb_core::{
     ColumnDiff, ConnectionConfig, ConnectionStore, DriverKind, DriverRegistry, TableDiff,
-    TableSchemaSnapshot, diff_schemas, export_csv, export_json, export_markdown,
-    export_sql_inserts, generate_diff_sql,
+    TableSchemaSnapshot, diff_schemas, export_ascii_table, export_csv, export_json,
+    export_markdown, export_sql_inserts, generate_diff_sql,
 };
 use ferrumdb_drivers::register_builtin_drivers;
 use ferrumdb_sql::{StatementKind, generate_table_ddl, parse_script};
@@ -12,6 +12,7 @@ pub enum OutputFormat {
     Json,
     Sql,
     Markdown,
+    Table,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -32,6 +33,7 @@ pub struct CliArgs {
     pub output_path: Option<String>,
     pub list_tables: bool,
     pub validate_only: bool,
+    pub limit: Option<usize>,
     pub format: OutputFormat,
 }
 
@@ -56,6 +58,7 @@ impl CliArgs {
         let mut output_path = None;
         let mut list_tables = false;
         let mut validate_only = false;
+        let mut limit = None;
         let mut format = OutputFormat::Csv;
 
         let mut args = iter.into_iter();
@@ -117,6 +120,10 @@ impl CliArgs {
                 "--validate" => {
                     validate_only = true;
                 }
+                "--limit" | "-n" => {
+                    let n = args.next().ok_or("Faltou número após --limit")?;
+                    limit = Some(n.parse::<usize>().map_err(|_| format!("Limite inválido: {n}"))?);
+                }
                 "--format" | "-f" => {
                     let fmt = args.next().ok_or("Faltou formato após --format")?;
                     format = match fmt.as_str() {
@@ -124,6 +131,7 @@ impl CliArgs {
                         "json" => OutputFormat::Json,
                         "sql" => OutputFormat::Sql,
                         "md" | "markdown" => OutputFormat::Markdown,
+                        "table" | "ascii" => OutputFormat::Table,
                         other => return Err(format!("Formato desconhecido: {other}")),
                     };
                 }
@@ -164,6 +172,7 @@ impl CliArgs {
             output_path,
             list_tables,
             validate_only,
+            limit,
             format,
         })
     }
@@ -311,7 +320,7 @@ async fn run_cli_inner(args: CliArgs) -> Result<String, String> {
     for stmt in stmts {
         if stmt.kind == StatementKind::Query {
             let rs = session
-                .query(&stmt.sql, None)
+                .query(&stmt.sql, args.limit)
                 .await
                 .map_err(|e| e.to_string())?;
             last_rs = Some(rs);
@@ -327,6 +336,7 @@ async fn run_cli_inner(args: CliArgs) -> Result<String, String> {
             OutputFormat::Json => export_json(&rs).map_err(|e| e.to_string()),
             OutputFormat::Sql => Ok(export_sql_inserts("query_result", &rs)),
             OutputFormat::Markdown => Ok(export_markdown(&rs)),
+            OutputFormat::Table => Ok(export_ascii_table(&rs)),
         },
         None => Ok(format!("{affected} linhas afetadas.")),
     }
@@ -577,5 +587,26 @@ mod tests {
         assert!(resolve_named_connection(&path, "Missing").is_err());
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn runs_cli_with_limit_and_table_format() {
+        let args = CliArgs::parse([
+            "--sqlite".into(),
+            ":memory:".into(),
+            "--query".into(),
+            "CREATE TABLE nums (n INT); INSERT INTO nums VALUES (1), (2), (3); SELECT n FROM nums ORDER BY n;".into(),
+            "--limit".into(),
+            "2".into(),
+            "--format".into(),
+            "table".into(),
+        ])
+        .unwrap();
+
+        let out = run_cli(args).await.unwrap();
+        assert!(out.contains("| n |"));
+        assert!(out.contains("| 1 |"));
+        assert!(out.contains("| 2 |"));
+        assert!(!out.contains("| 3 |"));
     }
 }

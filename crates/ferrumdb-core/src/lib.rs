@@ -21,7 +21,7 @@ pub use compare::{ColumnDiff, TableDiff, TableSchemaSnapshot, diff_schemas, gene
 pub use connection::{ConnectionConfig, ConnectionId, DriverKind, SshTunnelConfig, SslMode};
 pub use datasource::{DataSource, DriverFactory, DriverRegistry, Session};
 pub use error::{DbError, DbResult};
-pub use export::{export_csv, export_json, export_markdown, export_sql_inserts};
+pub use export::{export_ascii_table, export_csv, export_json, export_markdown, export_sql_inserts};
 pub use history::{QueryHistory, QueryHistoryEntry};
 pub use import::csv_to_sql_script;
 pub use schema::{
