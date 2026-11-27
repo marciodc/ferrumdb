@@ -49,12 +49,288 @@ impl FerrumDbApp {
         &mut self,
         table_name: String,
         query: String,
-        window: &mut Window,
+        _window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.pending_grid_sql.clear();
+        self.pending_new_row = None;
         self.load_table_structure(&table_name);
-        self.load_sql_into_active_tab(query, window, cx);
-        self.run_sql(window, cx);
+        self.bottom_view = BottomViewMode::Data;
+        self.run_internal_grid_query(&query, Some(&table_name), cx);
+    }
+
+    pub fn refresh_grid_data(&mut self, cx: &mut Context<Self>) {
+        let Some(tbl) = self
+            .selected_structure
+            .as_ref()
+            .map(|s| s.table_name.clone())
+        else {
+            self.status_message = "Nenhuma tabela selecionada para atualizar.".to_string();
+            cx.notify();
+            return;
+        };
+        let query = self.qualified_select_sql(&tbl);
+        self.pending_grid_sql.clear();
+        self.pending_new_row = None;
+        self.run_internal_grid_query(&query, Some(&tbl), cx);
+    }
+
+    fn qualified_select_sql(&self, table_name: &str) -> String {
+        let escaped = table_name.replace('"', "\"\"");
+        let qualified = match self.active_schema.as_deref() {
+            Some(s) if s != "main" => {
+                format!("\"{}\".\"{escaped}\"", s.replace('"', "\"\""))
+            }
+            _ => format!("\"{escaped}\""),
+        };
+        format!("SELECT * FROM {qualified} LIMIT {};", self.max_rows)
+    }
+
+    fn qualified_table_ident(&self, table_name: &str) -> String {
+        let escaped = table_name.replace('"', "\"\"");
+        match self.active_schema.as_deref() {
+            Some(s) if s != "main" => format!("\"{}\".\"{escaped}\"", s.replace('"', "\"\"")),
+            _ => format!("\"{escaped}\""),
+        }
+    }
+
+    fn run_internal_grid_query(
+        &mut self,
+        query: &str,
+        table_label: Option<&str>,
+        cx: &mut Context<Self>,
+    ) {
+        match self.rt.block_on(self.session.query(query, Some(self.max_rows))) {
+            Ok(rs) => {
+                let rows = rs.row_count();
+                let ms = rs.stats.elapsed_ms;
+                self.result_table.update(cx, |table, cx| {
+                    table.delegate_mut().set_result(rs);
+                    table.refresh(cx);
+                });
+                let target = table_label.unwrap_or("consulta");
+                self.status_message = format!("{rows} linhas de '{target}' em {ms} ms");
+            }
+            Err(err) => {
+                self.status_message = format!("Erro ao carregar dados: {err}");
+            }
+        }
+        cx.notify();
+    }
+
+    pub fn add_grid_row(&mut self, cx: &mut Context<Self>) {
+        if self.active_connection().is_some_and(|c| c.read_only) {
+            self.status_message = "Conexão em modo somente leitura: inclusão bloqueada.".to_string();
+            cx.notify();
+            return;
+        }
+        if self.selected_structure.is_none() {
+            self.status_message = "Selecione uma tabela para incluir registros.".to_string();
+            cx.notify();
+            return;
+        }
+        if self.pending_new_row.is_some() {
+            self.status_message = "Salve ou cancele a nova linha atual antes de incluir outra.".to_string();
+            cx.notify();
+            return;
+        }
+        let new_ix = self.result_table.update(cx, |table, cx| {
+            let ix = table.delegate_mut().insert_blank_row();
+            table.refresh(cx);
+            ix
+        });
+        self.pending_new_row = Some(new_ix);
+        self.status_message = "Nova linha adicionada ao grid. Edite as células e clique em Salvar.".to_string();
+        cx.notify();
+    }
+
+    pub fn apply_selected_cell_edit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.active_connection().is_some_and(|c| c.read_only) {
+            self.status_message = "Conexão em modo somente leitura: edição bloqueada.".to_string();
+            cx.notify();
+            return;
+        }
+        let Some((row_ix, col_ix)) = self.result_table.read(cx).selected_cell() else {
+            self.status_message = "Selecione uma célula no grid para editar.".to_string();
+            cx.notify();
+            return;
+        };
+        let Some(table_name) = self
+            .selected_structure
+            .as_ref()
+            .map(|s| s.table_name.clone())
+        else {
+            self.status_message = "Selecione uma tabela no Navigator para editar no grid.".to_string();
+            cx.notify();
+            return;
+        };
+
+        let raw_input = self.cell_edit_input.read(cx).value().to_string();
+        let new_val = parse_cell_input(&raw_input);
+
+        let sql_opt = {
+            let rs = self.result_table.read(cx).delegate().result();
+            let Some(col) = rs.columns.get(col_ix) else {
+                return;
+            };
+            let Some(row) = rs.rows.get(row_ix) else {
+                return;
+            };
+            if self.pending_new_row == Some(row_ix) {
+                None
+            } else {
+                let key_col = rs.columns.first().map(|c| c.name.as_str()).unwrap_or("id");
+                let key_val = row
+                    .first()
+                    .map(db_value_to_sql_literal)
+                    .unwrap_or_else(|| "NULL".to_string());
+                let qualified = self.qualified_table_ident(&table_name);
+                Some(format!(
+                    "UPDATE {qualified} SET \"{}\" = {} WHERE \"{}\" = {};",
+                    col.name.replace('"', "\"\""),
+                    db_value_to_sql_literal(&new_val),
+                    key_col.replace('"', "\"\""),
+                    key_val
+                ))
+            }
+        };
+
+        self.result_table.update(cx, |table, cx| {
+            table.delegate_mut().update_cell(row_ix, col_ix, new_val);
+            table.refresh(cx);
+        });
+        if let Some(sql) = sql_opt {
+            self.pending_grid_sql.push(sql);
+        }
+        self.cell_edit_input.update(cx, |input, cx| {
+            input.set_value(String::new(), window, cx);
+        });
+        self.status_message = "Alteração aplicada no grid. Clique em Salvar para gravar no banco.".to_string();
+        cx.notify();
+    }
+
+    pub fn delete_selected_grid_row(&mut self, cx: &mut Context<Self>) {
+        if self.active_connection().is_some_and(|c| c.read_only) {
+            self.status_message = "Conexão em modo somente leitura: exclusão bloqueada.".to_string();
+            cx.notify();
+            return;
+        }
+        let Some((row_ix, _)) = self.result_table.read(cx).selected_cell() else {
+            self.status_message = "Selecione uma linha no grid para excluir.".to_string();
+            cx.notify();
+            return;
+        };
+        if self.pending_new_row == Some(row_ix) {
+            self.pending_new_row = None;
+            self.result_table.update(cx, |table, cx| {
+                table.delegate_mut().remove_row(row_ix);
+                table.refresh(cx);
+            });
+            self.status_message = "Nova linha removida antes de salvar.".to_string();
+            cx.notify();
+            return;
+        }
+        let Some(table_name) = self
+            .selected_structure
+            .as_ref()
+            .map(|s| s.table_name.clone())
+        else {
+            self.status_message = "Selecione uma tabela no Navigator para excluir registros.".to_string();
+            cx.notify();
+            return;
+        };
+        let delete_sql = {
+            let rs = self.result_table.read(cx).delegate().result();
+            let Some(row) = rs.rows.get(row_ix) else {
+                return;
+            };
+            let key_col = rs.columns.first().map(|c| c.name.as_str()).unwrap_or("id");
+            let key_val = row
+                .first()
+                .map(db_value_to_sql_literal)
+                .unwrap_or_else(|| "NULL".to_string());
+            let qualified = self.qualified_table_ident(&table_name);
+            format!(
+                "DELETE FROM {qualified} WHERE \"{}\" = {};",
+                key_col.replace('"', "\"\""),
+                key_val
+            )
+        };
+        self.pending_grid_sql.push(delete_sql);
+        self.result_table.update(cx, |table, cx| {
+            table.delegate_mut().remove_row(row_ix);
+            table.refresh(cx);
+        });
+        self.status_message = "Exclusão marcada no grid. Clique em Salvar para confirmar.".to_string();
+        cx.notify();
+    }
+
+    pub fn commit_grid_changes(&mut self, cx: &mut Context<Self>) {
+        if self.active_connection().is_some_and(|c| c.read_only) {
+            self.status_message = "Conexão em modo somente leitura: alterações bloqueadas.".to_string();
+            cx.notify();
+            return;
+        }
+        let mut stmts = std::mem::take(&mut self.pending_grid_sql);
+        if let Some(new_row_ix) = self.pending_new_row.take()
+            && let Some(table_name) = self
+                .selected_structure
+                .as_ref()
+                .map(|s| s.table_name.clone())
+        {
+            let rs = self.result_table.read(cx).delegate().result();
+            if let Some(row) = rs.rows.get(new_row_ix) {
+                let mut cols = Vec::new();
+                let mut vals = Vec::new();
+                for (c, v) in rs.columns.iter().zip(row.iter()) {
+                    if *v != ferrumdb_core::DbValue::Null {
+                        cols.push(format!("\"{}\"", c.name.replace('"', "\"\"")));
+                        vals.push(db_value_to_sql_literal(v));
+                    }
+                }
+                if !cols.is_empty() {
+                    let qualified = self.qualified_table_ident(&table_name);
+                    stmts.push(format!(
+                        "INSERT INTO {qualified} ({}) VALUES ({});",
+                        cols.join(", "),
+                        vals.join(", ")
+                    ));
+                }
+            }
+        }
+
+        if stmts.is_empty() {
+            self.status_message = "Nenhuma alteração pendente no grid.".to_string();
+            cx.notify();
+            return;
+        }
+
+        let mut total_affected = 0u64;
+        for sql in &stmts {
+            match self.rt.block_on(self.session.execute(sql)) {
+                Ok(stats) => total_affected += stats.rows_affected,
+                Err(err) => {
+                    self.status_message = format!("Erro ao salvar alteração no grid: {err}");
+                    cx.notify();
+                    return;
+                }
+            }
+        }
+        self.refresh_grid_data(cx);
+        self.status_message = format!(
+            "Alterações salvas no banco ({} instrução(ões), {} linha(s) afetada(s)).",
+            stmts.len(),
+            total_affected
+        );
+        cx.notify();
+    }
+
+    pub fn discard_grid_changes(&mut self, cx: &mut Context<Self>) {
+        self.pending_grid_sql.clear();
+        self.pending_new_row = None;
+        self.refresh_grid_data(cx);
+        self.status_message = "Alterações pendentes do grid descartadas.".to_string();
+        cx.notify();
     }
 
     pub fn set_structure_section(
@@ -599,5 +875,37 @@ impl FerrumDbApp {
         self.load_sql_into_active_tab(script, window, cx);
         self.status_message = format!("DDL completo exportado ({count} tabelas) em nova aba.");
         cx.notify();
+    }
+}
+
+fn parse_cell_input(raw: &str) -> ferrumdb_core::DbValue {
+    let trimmed = raw.trim();
+    if trimmed.eq_ignore_ascii_case("NULL") {
+        ferrumdb_core::DbValue::Null
+    } else if trimmed.eq_ignore_ascii_case("TRUE") {
+        ferrumdb_core::DbValue::Bool(true)
+    } else if trimmed.eq_ignore_ascii_case("FALSE") {
+        ferrumdb_core::DbValue::Bool(false)
+    } else if let Ok(i) = trimmed.parse::<i64>() {
+        ferrumdb_core::DbValue::Int(i)
+    } else if let Ok(f) = trimmed.parse::<f64>() {
+        ferrumdb_core::DbValue::Float(f)
+    } else {
+        ferrumdb_core::DbValue::Text(raw.to_string())
+    }
+}
+
+fn db_value_to_sql_literal(val: &ferrumdb_core::DbValue) -> String {
+    match val {
+        ferrumdb_core::DbValue::Null => "NULL".to_string(),
+        ferrumdb_core::DbValue::Bool(b) => if *b { "TRUE" } else { "FALSE" }.to_string(),
+        ferrumdb_core::DbValue::Int(i) => i.to_string(),
+        ferrumdb_core::DbValue::Float(f) => f.to_string(),
+        ferrumdb_core::DbValue::Text(s) => format!("'{}'", s.replace('\'', "''")),
+        ferrumdb_core::DbValue::Bytes(b) => {
+            let hex: String = b.iter().map(|byte| format!("{byte:02x}")).collect();
+            format!("X'{hex}'")
+        }
+        ferrumdb_core::DbValue::Json(v) => format!("'{}'", v.to_string().replace('\'', "''")),
     }
 }

@@ -65,6 +65,35 @@ impl QueryResultDelegate {
     pub fn total_rows(&self) -> usize {
         self.original_rows.len()
     }
+
+    pub fn update_cell(&mut self, row_ix: usize, col_ix: usize, val: DbValue) {
+        if let Some(row) = self.result.rows.get_mut(row_ix)
+            && let Some(cell) = row.get_mut(col_ix)
+        {
+            *cell = val.clone();
+        }
+        if let Some(row) = self.original_rows.get_mut(row_ix)
+            && let Some(cell) = row.get_mut(col_ix)
+        {
+            *cell = val;
+        }
+    }
+
+    pub fn insert_blank_row(&mut self) -> usize {
+        let new_row = vec![DbValue::Null; self.result.columns.len()];
+        self.original_rows.push(new_row.clone());
+        self.result.rows.push(new_row);
+        self.result.rows.len().saturating_sub(1)
+    }
+
+    pub fn remove_row(&mut self, row_ix: usize) {
+        if row_ix < self.result.rows.len() {
+            self.result.rows.remove(row_ix);
+        }
+        if row_ix < self.original_rows.len() {
+            self.original_rows.remove(row_ix);
+        }
+    }
 }
 
 fn build_columns(result: &ResultSet) -> Vec<Column> {

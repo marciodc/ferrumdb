@@ -22,6 +22,8 @@ pub fn render_results_panel(
     bottom_view: BottomViewMode,
     result_table: &Entity<TableState<QueryResultDelegate>>,
     result_filter: &Entity<InputState>,
+    cell_edit_input: &Entity<InputState>,
+    pending_changes: usize,
     max_rows: usize,
     selected_structure: Option<&TableStructure>,
     structure_section: StructureSection,
@@ -106,7 +108,13 @@ pub fn render_results_panel(
         format!("{shown_rows} / {total_rows} linhas")
     };
     let value_inspector = if bottom_view == BottomViewMode::Data {
-        render_value_inspector(&result_snapshot, selected_cell, active_table, cx)
+        render_value_inspector(
+            &result_snapshot,
+            selected_cell,
+            active_table,
+            cell_edit_input,
+            cx,
+        )
     } else {
         None
     };
@@ -148,6 +156,50 @@ pub fn render_results_panel(
                 .flex()
                 .items_center()
                 .gap_1()
+                .child(
+                    Button::new("refresh-grid-data")
+                        .icon(IconName::RefreshCw)
+                        .tooltip("Atualizar dados da tabela")
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.refresh_grid_data(cx);
+                        })),
+                )
+                .child(
+                    Button::new("add-grid-row")
+                        .icon(IconName::Plus)
+                        .tooltip("Incluir nova linha no grid")
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.add_grid_row(cx);
+                        })),
+                )
+                .child(
+                    Button::new("del-grid-row")
+                        .icon(IconName::Trash)
+                        .tooltip("Excluir linha selecionada no grid")
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.delete_selected_grid_row(cx);
+                        })),
+                )
+                .when(pending_changes > 0, |el| {
+                    el.child(
+                        Button::new("save-grid-changes")
+                            .icon(IconName::Check)
+                            .label(format!("Salvar ({pending_changes})"))
+                            .tooltip("Gravar alterações do grid no banco")
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.commit_grid_changes(cx);
+                            })),
+                    )
+                    .child(
+                        Button::new("cancel-grid-changes")
+                            .icon(IconName::X)
+                            .label("Cancelar")
+                            .tooltip("Descartar alterações pendentes do grid")
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.discard_grid_changes(cx);
+                            })),
+                    )
+                })
                 .child(
                     Button::new("export-csv")
                         .icon(IconName::FileSpreadsheet)

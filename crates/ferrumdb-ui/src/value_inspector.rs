@@ -4,13 +4,15 @@ use gpui_kit::assets::IconName;
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::component::StyledExt as _;
 use gpui_kit::component::button::Button;
+use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::*;
 
-/// Renders a compact inspector strip for the currently selected cell in `DataTable`.
+/// Renders a compact inspector & inline editor strip for the currently selected cell in `DataTable`.
 pub fn render_value_inspector(
     result: &ResultSet,
     selected_cell: Option<(usize, usize)>,
     active_table: Option<&str>,
+    cell_edit_input: &Entity<InputState>,
     cx: &mut Context<FerrumDbApp>,
 ) -> Option<impl IntoElement + use<>> {
     let (row_ix, col_ix) = selected_cell?;
@@ -83,7 +85,17 @@ pub fn render_value_inspector(
                             .text_color(muted)
                             .child(header),
                     )
-                    .child(div().text_xs().truncate().child(display)),
+                    .child(div().text_xs().truncate().child(display))
+                    .child(div().w(px(220.)).child(Input::new(cell_edit_input)))
+                    .child(
+                        Button::new("apply-cell-edit")
+                            .icon(IconName::Check)
+                            .label("Aplicar")
+                            .tooltip("Aplicar novo valor nesta célula do grid")
+                            .on_click(cx.listener(move |this, _, window, cx| {
+                                this.apply_selected_cell_edit(window, cx);
+                            })),
+                    ),
             )
             .child(
                 div()

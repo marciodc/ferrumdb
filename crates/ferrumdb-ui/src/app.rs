@@ -51,6 +51,9 @@ pub struct FerrumDbApp {
     pub(crate) completion_catalog: Arc<RwLock<CompletionCatalog>>,
     pub(crate) table_filter: Entity<InputState>,
     pub(crate) result_filter: Entity<InputState>,
+    pub(crate) cell_edit_input: Entity<InputState>,
+    pub(crate) pending_grid_sql: Vec<String>,
+    pub(crate) pending_new_row: Option<usize>,
     pub(crate) expanded_columns: HashMap<String, Vec<ColumnInfo>>,
     pub(crate) tabs: Vec<QueryTab>,
     pub(crate) active_tab: usize,
@@ -149,6 +152,8 @@ impl FerrumDbApp {
             cx.new(|cx| InputState::new(window, cx).placeholder("Filtrar tabelas..."));
         let result_filter =
             cx.new(|cx| InputState::new(window, cx).placeholder("Filtrar resultados..."));
+        let cell_edit_input =
+            cx.new(|cx| InputState::new(window, cx).placeholder("Editar célula (ou NULL)..."));
         let history_filter =
             cx.new(|cx| InputState::new(window, cx).placeholder("Filtrar histórico..."));
         let snippets_filter =
@@ -168,6 +173,9 @@ impl FerrumDbApp {
             completion_catalog,
             table_filter,
             result_filter,
+            cell_edit_input,
+            pending_grid_sql: Vec::new(),
+            pending_new_row: None,
             expanded_columns: HashMap::new(),
             tabs,
             active_tab,
@@ -270,6 +278,8 @@ impl Render for FerrumDbApp {
             self.bottom_view,
             &self.result_table,
             &self.result_filter,
+            &self.cell_edit_input,
+            self.pending_grid_sql.len() + usize::from(self.pending_new_row.is_some()),
             self.max_rows,
             self.selected_structure.as_ref(),
             self.structure_section,
