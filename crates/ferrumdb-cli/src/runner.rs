@@ -908,6 +908,14 @@ mod tests {
         let cont_out = run_cli(cont_args).await.unwrap();
         assert_eq!(cont_out, "id\n42\n");
 
+        let help_args = CliArgs::parse(["--help".into()]).unwrap();
+        let help_out = run_cli(help_args).await.unwrap();
+        assert!(help_out.contains("Uso: ferrumdb-cli"));
+
+        let ver_args = CliArgs::parse(["--version".into()]).unwrap();
+        let ver_out = run_cli(ver_args).await.unwrap();
+        assert!(ver_out.starts_with("ferrumdb-cli "));
+
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -74,6 +74,12 @@ impl FerrumDbApp {
         }
     }
 
+    pub fn clear_active_editor(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.load_sql_into_active_tab(String::new(), window, cx);
+        self.status_message = "Editor limpo.".to_string();
+        cx.notify();
+    }
+
     pub fn explain_active_sql(&mut self, cx: &mut Context<Self>) {
         let Some(active) = self.tabs.get(self.active_tab) else {
             return;

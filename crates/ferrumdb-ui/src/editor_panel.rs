@@ -70,6 +70,15 @@ pub fn render_editor_panel(
                                 })),
                         )
                         .child(
+                            Button::new("clear-sql")
+                                .icon(IconName::Trash)
+                                .tooltip("Limpar editor atual")
+                                .tooltip_placement(Placement::Right)
+                                .on_click(cx.listener(|this, _, window, cx| {
+                                    this.clear_active_editor(window, cx);
+                                })),
+                        )
+                        .child(
                             Button::new("import-csv")
                                 .icon(IconName::FileUp)
                                 .tooltip("Importar CSV da área de transferência")
