@@ -1,5 +1,6 @@
 //! Built-in database driver implementations for FerrumDB.
 
+pub mod postgres;
 pub mod registry;
 pub mod sqlite;
 

@@ -103,22 +103,73 @@ impl FerrumDbApp {
         cx.notify();
     }
 
-    pub fn create_sqlite_connection(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let name = self.connection_form.name_input.read(cx).value().to_string();
-        let path = self.connection_form.path_input.read(cx).value().to_string();
+    pub fn set_form_driver(&mut self, driver: DriverKind, cx: &mut Context<Self>) {
+        self.connection_form.driver = driver;
+        cx.notify();
+    }
 
+    pub fn create_connection_from_form(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let name = self.connection_form.name_input.read(cx).value().to_string();
         let trimmed_name = name.trim();
-        let trimmed_path = path.trim();
         if trimmed_name.is_empty() {
             self.status_message = "Informe um nome para a conexão.".to_string();
             cx.notify();
             return;
         }
 
-        let cfg = if trimmed_path.is_empty() || trimmed_path == ":memory:" {
-            ConnectionConfig::sqlite_in_memory(trimmed_name)
-        } else {
-            ConnectionConfig::sqlite_file(trimmed_name, trimmed_path)
+        let cfg = match self.connection_form.driver {
+            DriverKind::PostgreSql => {
+                let host = self.connection_form.host_input.read(cx).value().to_string();
+                let port_str = self.connection_form.port_input.read(cx).value().to_string();
+                let database = self
+                    .connection_form
+                    .database_input
+                    .read(cx)
+                    .value()
+                    .to_string();
+                let user = self.connection_form.user_input.read(cx).value().to_string();
+                let password = self
+                    .connection_form
+                    .password_input
+                    .read(cx)
+                    .value()
+                    .to_string();
+
+                let port = port_str.trim().parse::<u16>().unwrap_or(5432);
+                let host_val = if host.trim().is_empty() {
+                    "localhost"
+                } else {
+                    host.trim()
+                };
+                let user_val = if user.trim().is_empty() {
+                    "postgres"
+                } else {
+                    user.trim()
+                };
+                let pass_opt = if password.is_empty() {
+                    None
+                } else {
+                    Some(password)
+                };
+
+                ConnectionConfig::postgres(
+                    trimmed_name,
+                    host_val,
+                    port,
+                    database.trim(),
+                    user_val,
+                    pass_opt,
+                )
+            }
+            _ => {
+                let path = self.connection_form.path_input.read(cx).value().to_string();
+                let trimmed_path = path.trim();
+                if trimmed_path.is_empty() || trimmed_path == ":memory:" {
+                    ConnectionConfig::sqlite_in_memory(trimmed_name)
+                } else {
+                    ConnectionConfig::sqlite_file(trimmed_name, trimmed_path)
+                }
+            }
         };
 
         let id = cfg.id;
@@ -203,7 +254,10 @@ impl FerrumDbApp {
             return;
         }
 
-        match self.rt.block_on(self.session.list_columns(None, table_name)) {
+        match self
+            .rt
+            .block_on(self.session.list_columns(None, table_name))
+        {
             Ok(cols) => {
                 self.expanded_columns.insert(table_name.to_string(), cols);
             }

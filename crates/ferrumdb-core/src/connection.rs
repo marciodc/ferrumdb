@@ -90,6 +90,8 @@ pub struct ConnectionConfig {
     pub port: Option<u16>,
     pub database: Option<String>,
     pub username: Option<String>,
+    #[serde(skip_serializing, default)]
+    pub password: Option<String>,
     /// Path for file-based databases (SQLite, DuckDB).
     pub file_path: Option<String>,
     pub ssl_mode: SslMode,
@@ -108,6 +110,7 @@ impl ConnectionConfig {
             port: None,
             database: None,
             username: None,
+            password: None,
             file_path: Some(":memory:".to_string()),
             ssl_mode: SslMode::Disable,
             ssh_tunnel: None,
@@ -120,5 +123,30 @@ impl ConnectionConfig {
         let mut cfg = Self::sqlite_in_memory(name);
         cfg.file_path = Some(path.into());
         cfg
+    }
+
+    pub fn postgres(
+        name: impl Into<String>,
+        host: impl Into<String>,
+        port: u16,
+        database: impl Into<String>,
+        username: impl Into<String>,
+        password: Option<String>,
+    ) -> Self {
+        Self {
+            id: ConnectionId::new(),
+            name: name.into(),
+            driver: DriverKind::PostgreSql,
+            host: Some(host.into()),
+            port: Some(port),
+            database: Some(database.into()),
+            username: Some(username.into()),
+            password,
+            file_path: None,
+            ssl_mode: SslMode::Prefer,
+            ssh_tunnel: None,
+            read_only: false,
+            properties: HashMap::new(),
+        }
     }
 }
