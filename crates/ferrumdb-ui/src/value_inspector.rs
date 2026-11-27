@@ -25,6 +25,7 @@ pub fn render_value_inspector(
 
     let display = format_cell_preview(val);
     let copy_text = display.clone();
+    let filter_text = val.display_string();
     let header = format!("L{}, {} ({}):", row_ix + 1, col.name, col.native_type);
 
     let single_row_rs = ResultSet {
@@ -49,6 +50,12 @@ pub fn render_value_inspector(
     let delete_template = format!(
         "DELETE FROM \"{}\" WHERE \"{}\" = {};",
         table_ident, key_col, key_val
+    );
+    let select_where_template = format!(
+        "SELECT * FROM \"{}\" WHERE \"{}\" = {};",
+        table_ident,
+        col.name.replace('"', "\"\""),
+        format_where_literal(val)
     );
 
     Some(
@@ -83,6 +90,26 @@ pub fn render_value_inspector(
                     .flex()
                     .items_center()
                     .gap_1()
+                    .child(
+                        Button::new("filter-by-cell")
+                            .icon(IconName::Search)
+                            .tooltip("Filtrar grade por este valor")
+                            .on_click(cx.listener(move |this, _, window, cx| {
+                                this.set_result_filter(filter_text.clone(), window, cx);
+                            })),
+                    )
+                    .child(
+                        Button::new("gen-select-where")
+                            .icon(IconName::Play)
+                            .tooltip("Gerar SELECT WHERE com este valor")
+                            .on_click(cx.listener(move |this, _, window, cx| {
+                                this.load_sql_into_active_tab(
+                                    select_where_template.clone(),
+                                    window,
+                                    cx,
+                                );
+                            })),
+                    )
                     .child(
                         Button::new("copy-cell-value")
                             .icon(IconName::Copy)

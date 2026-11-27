@@ -131,6 +131,19 @@ impl FerrumDbApp {
         cx.notify();
     }
 
+    pub fn set_result_filter(
+        &mut self,
+        filter_value: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.result_filter.update(cx, |input, cx| {
+            input.set_value(filter_value.clone(), window, cx);
+        });
+        self.status_message = format!("Filtro da grade: '{filter_value}'.");
+        cx.notify();
+    }
+
     pub fn run_sql(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
         let Some(active) = self.tabs.get(self.active_tab) else {
             return;
