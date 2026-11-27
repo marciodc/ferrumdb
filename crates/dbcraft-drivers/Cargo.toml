@@ -8,4 +8,6 @@ license.workspace = true
 async-trait.workspace = true
 dbcraft-core = { path = "../dbcraft-core" }
 rusqlite.workspace = true
+
+[dev-dependencies]
 tokio.workspace = true
