@@ -380,13 +380,10 @@ pub fn render_navigator(
     let mut table_items_opt = Some(table_items);
     let mut view_items_opt = Some(view_items);
 
-    let connection_items: Vec<_> = connections
-        .iter()
-        .filter(|c| c.project_name() == active_project)
-        .enumerate()
-        .map(|(idx, conn)| {
+    let mut build_conn_node = |idx: usize, conn: &ConnectionConfig, in_projects: bool| -> Div {
             let is_active = conn.id == active_connection;
             let conn_id = conn.id;
+            let conn_proj = conn.project_name().to_string();
             let is_demo =
                 conn.name == "FerrumDB Demo" && conn.file_path.as_deref() == Some(":memory:");
             let chevron = if is_active { "▾" } else { "▸" };
@@ -410,6 +407,11 @@ pub fn render_navigator(
                 None
             };
             let menu_app_conn = app_entity.clone();
+            let other_projects: Vec<String> = projects
+                .iter()
+                .filter(|p| p.as_str() != conn_proj.as_str())
+                .cloned()
+                .collect();
             let active_schemas = if is_active {
                 schema_items_opt.take()
             } else {
@@ -430,9 +432,10 @@ pub fn render_navigator(
                 .flex()
                 .items_center()
                 .flex_col()
+                .when(in_projects, |d| d.pl_5())
                 .child(
                     div()
-                        .id(("nav-conn", idx))
+                        .id((if in_projects { "proj-conn-node" } else { "nav-conn" }, idx))
                         .w_full()
                         .flex()
                         .items_center()
@@ -447,6 +450,9 @@ pub fn render_navigator(
                         .hover(move |s| s.bg(hover_bg))
                         .when_some(conn_tint, |el, color| el.text_color(color))
                         .on_click(cx.listener(move |this, _, window, cx| {
+                            if in_projects {
+                                this.set_active_project(conn_proj.clone(), window, cx);
+                            }
                             this.switch_connection(conn_id, window, cx);
                         }))
                         .child(
@@ -524,7 +530,38 @@ pub fn render_navigator(
                                                     app.duplicate_connection(conn_id, cx);
                                                 });
                                             }),
-                                    )
+                                    );
+                                if !other_projects.is_empty() {
+                                    let a_move = menu_app_conn.clone();
+                                    let projs_for_sub = other_projects.clone();
+                                    m = m.submenu_with_icon(
+                                        Some(Icon::new(IconName::Folder)),
+                                        "Mover para Projeto",
+                                        window,
+                                        cx,
+                                        move |mut sub, _, _| {
+                                            for dst in &projs_for_sub {
+                                                let a = a_move.clone();
+                                                let dst_name = dst.clone();
+                                                sub = sub.item(
+                                                    PopupMenuItem::new(dst.clone())
+                                                        .icon(IconName::Folder)
+                                                        .on_click(move |_, _, cx| {
+                                                            a.update(cx, |app, cx| {
+                                                                app.move_connection_to_project(
+                                                                    conn_id,
+                                                                    dst_name.clone(),
+                                                                    cx,
+                                                                );
+                                                            });
+                                                        }),
+                                                );
+                                            }
+                                            sub
+                                        },
+                                    );
+                                }
+                                m = m
                                     .separator()
                                     .item(
                                         PopupMenuItem::new("Excluir Conexão")
@@ -723,8 +760,18 @@ pub fn render_navigator(
                             ),
                     )
                 })
-        })
-        .collect();
+        };
+
+    let connection_items: Vec<_> = if sidebar_tab == SidebarTab::Connections {
+        connections
+            .iter()
+            .filter(|c| c.project_name() == active_project)
+            .enumerate()
+            .map(|(idx, conn)| build_conn_node(idx, conn, false))
+            .collect()
+    } else {
+        Vec::new()
+    };
 
     let header_tab = |id: &'static str,
                       tab: SidebarTab,
@@ -805,11 +852,17 @@ pub fn render_navigator(
                         .child(label)
                 };
 
-                let proj_conns: Vec<_> = connections
-                    .iter()
-                    .filter(|c| c.project_name() == proj)
-                    .cloned()
-                    .collect();
+                let proj_conn_items: Vec<_> = if sidebar_tab == SidebarTab::Projects && conn_expanded
+                {
+                    connections
+                        .iter()
+                        .filter(|c| c.project_name() == proj)
+                        .enumerate()
+                        .map(|(i, c)| build_conn_node(p_idx * 1000 + i, c, true))
+                        .collect()
+                } else {
+                    Vec::new()
+                };
 
                 let toggle_key = proj_key.clone();
                 let ctx_proj_activate = proj_name.clone();
@@ -934,80 +987,7 @@ pub fn render_navigator(
                                 )
                             }),
                         )
-                        .when(conn_expanded, |el| {
-                            el.children(proj_conns.iter().enumerate().map(|(i, c)| {
-                                let cid = c.id;
-                                let cname = c.name.clone();
-                                let target_proj = proj_name.clone();
-                                let item_app = app_entity.clone();
-                                let other_projects: Vec<String> = projects
-                                    .iter()
-                                    .filter(|p| p.as_str() != proj_name.as_str())
-                                    .cloned()
-                                    .collect();
-                                div()
-                                    .id(("proj-conn-item", p_idx * 1000 + i))
-                                    .pl_9()
-                                    .pr_2()
-                                    .py_0p5()
-                                    .rounded_sm()
-                                    .flex()
-                                    .items_center()
-                                    .gap_1p5()
-                                    .text_xs()
-                                    .cursor_pointer()
-                                    .hover(move |s| s.bg(hover_bg))
-                                    .on_click(cx.listener(move |this, _, window, cx| {
-                                        this.set_active_project(target_proj.clone(), window, cx);
-                                        this.switch_connection(cid, window, cx);
-                                    }))
-                                    .context_menu(move |menu, window, cx| {
-                                        let a_edit = item_app.clone();
-                                        let a_move = item_app.clone();
-                                        let mut m = menu.item(
-                                            PopupMenuItem::new("Editar Conexão...")
-                                                .icon(IconName::Pencil)
-                                                .on_click(move |_, window, cx| {
-                                                    a_edit.update(cx, |app, cx| {
-                                                        app.edit_connection(cid, window, cx);
-                                                    });
-                                                }),
-                                        );
-                                        if !other_projects.is_empty() {
-                                            let projs_for_sub = other_projects.clone();
-                                            m = m.submenu_with_icon(
-                                                Some(Icon::new(IconName::Folder)),
-                                                "Mover para Projeto",
-                                                window,
-                                                cx,
-                                                move |mut sub, _, _| {
-                                                    for dst in &projs_for_sub {
-                                                        let a = a_move.clone();
-                                                        let dst_name = dst.clone();
-                                                        sub = sub.item(
-                                                            PopupMenuItem::new(dst.clone())
-                                                                .icon(IconName::Folder)
-                                                                .on_click(move |_, _, cx| {
-                                                                    a.update(cx, |app, cx| {
-                                                                        app.move_connection_to_project(
-                                                                            cid,
-                                                                            dst_name.clone(),
-                                                                            cx,
-                                                                        );
-                                                                    });
-                                                                }),
-                                                        );
-                                                    }
-                                                    sub
-                                                },
-                                            );
-                                        }
-                                        m
-                                    })
-                                    .child(Icon::new(IconName::Database).size_3p5())
-                                    .child(cname)
-                            }))
-                        })
+                        .when(conn_expanded, |el| el.children(proj_conn_items))
                         .child(folder_row(
                             ("proj-bm", p_idx),
                             bm_key,
