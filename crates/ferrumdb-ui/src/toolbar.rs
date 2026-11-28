@@ -2,7 +2,8 @@ use crate::app::{FerrumDbApp, SqlOpenMode};
 use gpui_kit::assets::IconName;
 use gpui_kit::base::Disableable as _;
 use gpui_kit::component::ActiveTheme as _;
-use gpui_kit::component::button::{Button, DropdownButton};
+use gpui_kit::component::Sizable as _;
+use gpui_kit::component::button::{Button, ButtonVariants as _, DropdownButton};
 use gpui_kit::component::menu::{PopupMenu, PopupMenuItem};
 use gpui_kit::*;
 
@@ -85,6 +86,8 @@ pub fn render_toolbar(
                 .gap_1p5()
                 .child(
                     Button::new("new-conn-toolbar")
+                        .ghost()
+                        .small()
                         .icon(IconName::Plus)
                         .tooltip("Nova Conexão")
                         .on_click(cx.listener(|this, _, _, cx| {
@@ -93,6 +96,8 @@ pub fn render_toolbar(
                 )
                 .child(
                     Button::new("refresh-schema")
+                        .ghost()
+                        .small()
                         .icon(IconName::RefreshCw)
                         .tooltip("Atualizar Schema")
                         .on_click(cx.listener(|this, _, _, cx| {
@@ -114,8 +119,12 @@ pub fn render_toolbar(
                         SqlOpenMode::Console => "Abrir console SQL",
                     };
                     DropdownButton::new("sql-dropdown-toolbar")
+                        .ghost()
+                        .small()
                         .button(
                             Button::new("new-sql-toolbar")
+                                .ghost()
+                                .small()
                                 .icon(IconName::Code)
                                 .label("SQL")
                                 .tooltip(default_tooltip)
@@ -212,6 +221,8 @@ pub fn render_toolbar(
                 })
                 .child(
                     Button::new("toolbar-commit")
+                        .ghost()
+                        .small()
                         .icon(IconName::Check)
                         .label("Commit")
                         .disabled(!auto_begin_tx)
@@ -222,6 +233,8 @@ pub fn render_toolbar(
                 )
                 .child(
                     Button::new("toolbar-rollback")
+                        .ghost()
+                        .small()
                         .icon(IconName::Undo2)
                         .label("Rollback")
                         .disabled(!auto_begin_tx)
@@ -232,6 +245,7 @@ pub fn render_toolbar(
                 )
                 .child(
                     Button::new("toggle-auto-commit")
+                        .small()
                         .label(if auto_begin_tx { "Manual" } else { "Auto" })
                         .tooltip(if auto_begin_tx {
                             "Transação manual ativa — clique para voltar ao Auto-commit"
@@ -262,6 +276,8 @@ pub fn render_toolbar(
                 .gap_1p5()
                 .child(
                     Button::new("toolbar-quick-search")
+                        .ghost()
+                        .small()
                         .icon(IconName::Search)
                         .tooltip("Quick Search (Ctrl+K)")
                         .on_click(cx.listener(|this, _, window, cx| {
@@ -270,6 +286,8 @@ pub fn render_toolbar(
                 )
                 .child(
                     Button::new("toggle-snippets")
+                        .ghost()
+                        .small()
                         .icon(IconName::Bookmark)
                         .tooltip(if snippets_open {
                             "Ocultar Snippets"
@@ -282,6 +300,8 @@ pub fn render_toolbar(
                 )
                 .child(
                     Button::new("toggle-history")
+                        .ghost()
+                        .small()
                         .icon(IconName::Clock)
                         .tooltip(if history_open {
                             "Ocultar Histórico"
@@ -294,6 +314,8 @@ pub fn render_toolbar(
                 )
                 .child(
                     Button::new("toggle-theme")
+                        .ghost()
+                        .small()
                         .icon(if is_dark {
                             IconName::Sun
                         } else {

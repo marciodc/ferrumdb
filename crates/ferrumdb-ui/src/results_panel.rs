@@ -55,34 +55,45 @@ pub fn render_results_panel(
     let ring_color = theme.ring;
     let mono_font = theme.mono_font_family.clone();
 
-    let mode_tabs: Vec<_> = [
+    let mut visible_tabs: Vec<(&'static str, BottomViewMode)> = vec![
         ("Propriedades", BottomViewMode::Structure),
         ("Dados", BottomViewMode::Data),
-        ("Output", BottomViewMode::Output),
         ("Diagrama", BottomViewMode::Erd),
+    ];
+    if bottom_view == BottomViewMode::Output || !sql_output_log.is_empty() {
+        visible_tabs.insert(2, ("Output", BottomViewMode::Output));
+    }
+    for (label, mode) in [
         ("Dashboard", BottomViewMode::Dashboard),
         ("Comparar", BottomViewMode::Compare),
         ("Sessões", BottomViewMode::Sessions),
-    ]
-    .into_iter()
-    .enumerate()
-    .map(|(idx, (label, mode))| {
-        let active = bottom_view == mode;
-        div()
-            .id(("bottom-mode", idx))
-            .px_3()
-            .py_1()
-            .text_xs()
-            .border_r_1()
-            .border_color(border_color)
-            .cursor_pointer()
-            .bg(if active { bg } else { sidebar_bg })
-            .on_click(cx.listener(move |this, _, _, cx| {
-                this.set_bottom_view(mode, cx);
-            }))
-            .child(label)
-    })
-    .collect();
+    ] {
+        if bottom_view == mode {
+            visible_tabs.push((label, mode));
+        }
+    }
+
+    let mode_tabs: Vec<_> = visible_tabs
+        .into_iter()
+        .enumerate()
+        .map(|(idx, (label, mode))| {
+            let active = bottom_view == mode;
+            div()
+                .id(("bottom-mode", idx))
+                .px_3()
+                .py_1()
+                .text_xs()
+                .border_r_1()
+                .border_color(border_color)
+                .cursor_pointer()
+                .bg(if active { bg } else { sidebar_bg })
+                .when(active, |el| el.font_semibold())
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.set_bottom_view(mode, cx);
+                }))
+                .child(label)
+        })
+        .collect();
 
     let limit_app = cx.entity().clone();
     let limit_selector = div()

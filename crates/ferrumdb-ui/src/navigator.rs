@@ -435,6 +435,87 @@ pub fn render_navigator(
                                         crate::toolbar::add_sql_open_menu_items(sub, e2.clone())
                                     },
                                 )
+                                .submenu_with_icon(
+                                    Some(Icon::new(IconName::Plus)),
+                                    "Criar",
+                                    window,
+                                    cx,
+                                    {
+                                        let app_create = menu_app_conn.clone();
+                                        move |sub, _, _| {
+                                            let c1 = app_create.clone();
+                                            let c2 = app_create.clone();
+                                            sub.item(
+                                                PopupMenuItem::new("Nova Tabela...")
+                                                    .icon(IconName::Table)
+                                                    .on_click(move |_, window, cx| {
+                                                        c1.update(cx, |app, cx| {
+                                                            app.open_create_table_modal(window, cx);
+                                                        });
+                                                    }),
+                                            )
+                                            .item(
+                                                PopupMenuItem::new("Nova Conexão...")
+                                                    .icon(IconName::Database)
+                                                    .on_click(move |_, _, cx| {
+                                                        c2.update(cx, |app, cx| {
+                                                            app.open_connection_form(cx);
+                                                        });
+                                                    }),
+                                            )
+                                        }
+                                    },
+                                )
+                                .submenu_with_icon(
+                                    Some(Icon::new(IconName::Settings)),
+                                    "Ferramentas",
+                                    window,
+                                    cx,
+                                    {
+                                        let app_tools = menu_app_conn.clone();
+                                        move |sub, _, _| {
+                                            let t1 = app_tools.clone();
+                                            let t2 = app_tools.clone();
+                                            let t3 = app_tools.clone();
+                                            sub.item(
+                                                PopupMenuItem::new("Sessões & Locks")
+                                                    .icon(IconName::List)
+                                                    .on_click(move |_, _, cx| {
+                                                        t1.update(cx, |app, cx| {
+                                                            app.set_bottom_view(
+                                                                BottomViewMode::Sessions,
+                                                                cx,
+                                                            );
+                                                        });
+                                                    }),
+                                            )
+                                            .item(
+                                                PopupMenuItem::new("Dashboard")
+                                                    .icon(IconName::Table)
+                                                    .on_click(move |_, _, cx| {
+                                                        t2.update(cx, |app, cx| {
+                                                            app.set_bottom_view(
+                                                                BottomViewMode::Dashboard,
+                                                                cx,
+                                                            );
+                                                        });
+                                                    }),
+                                            )
+                                            .item(
+                                                PopupMenuItem::new("Comparar / Migrar")
+                                                    .icon(IconName::GitBranch)
+                                                    .on_click(move |_, _, cx| {
+                                                        t3.update(cx, |app, cx| {
+                                                            app.set_bottom_view(
+                                                                BottomViewMode::Compare,
+                                                                cx,
+                                                            );
+                                                        });
+                                                    }),
+                                            )
+                                        }
+                                    },
+                                )
                                 .separator()
                                 .item(
                                     PopupMenuItem::new("Atualizar Schema")
@@ -536,37 +617,20 @@ pub fn render_navigator(
                             .when(has_multi_schemas, |s| s.children(sch_list))
                             .child(
                                 div()
-                                    .flex()
-                                    .items_center()
-                                    .justify_between()
-                                    .pr_1()
-                                    .child(
-                                        div()
-                                            .id(("nav-folder-tables", idx))
-                                            .pl_2()
-                                            .text_xs()
-                                            .text_color(muted)
-                                            .py_0p5()
-                                            .cursor_pointer()
-                                            .on_click(cx.listener(|this, _, _, cx| {
-                                                this.nav_tables_expanded = !this.nav_tables_expanded;
-                                                cx.notify();
-                                            }))
-                                            .child(format!(
-                                                "{} Tabelas ({tbl_count})",
-                                                if nav_tables_expanded { "▾" } else { "▸" }
-                                            )),
-                                    )
-                                    .child(
-                                        Button::new(("nav-create-table", idx))
-                                            .ghost()
-                                            .small()
-                                            .icon(IconName::Plus)
-                                            .tooltip("Criar Nova Tabela")
-                                            .on_click(cx.listener(|this, _, window, cx| {
-                                                this.open_create_table_modal(window, cx);
-                                            })),
-                                    ),
+                                    .id(("nav-folder-tables", idx))
+                                    .pl_2()
+                                    .text_xs()
+                                    .text_color(muted)
+                                    .py_0p5()
+                                    .cursor_pointer()
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.nav_tables_expanded = !this.nav_tables_expanded;
+                                        cx.notify();
+                                    }))
+                                    .child(format!(
+                                        "{} Tabelas ({tbl_count})",
+                                        if nav_tables_expanded { "▾" } else { "▸" }
+                                    )),
                             )
                             .when(nav_tables_expanded, |d| {
                                 d.child(div().pl_2().flex().flex_col().children(tbls))
