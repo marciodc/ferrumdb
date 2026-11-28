@@ -141,6 +141,7 @@ impl FerrumDbApp {
         self.pending_new_row = None;
         self.grid_sql_filter_active = false;
         self.grid_offset = 0;
+        self.grid_order_by = None;
         self.load_table_structure(&table_name);
         self.bottom_view = BottomViewMode::Data;
         self.run_internal_grid_query(&query, Some(&table_name), cx);
@@ -234,13 +235,27 @@ impl FerrumDbApp {
         } else {
             trimmed
         };
+        let order_clause = self
+            .grid_order_by
+            .as_ref()
+            .map(|(col, asc)| {
+                format!(
+                    " ORDER BY \"{}\" {}",
+                    col.replace('"', "\"\""),
+                    if *asc { "ASC" } else { "DESC" }
+                )
+            })
+            .unwrap_or_default();
         if self.grid_offset > 0 {
             format!(
-                "SELECT * FROM {qualified} WHERE {clause} LIMIT {} OFFSET {};",
+                "SELECT * FROM {qualified} WHERE {clause}{order_clause} LIMIT {} OFFSET {};",
                 self.max_rows, self.grid_offset
             )
         } else {
-            format!("SELECT * FROM {qualified} WHERE {clause} LIMIT {};", self.max_rows)
+            format!(
+                "SELECT * FROM {qualified} WHERE {clause}{order_clause} LIMIT {};",
+                self.max_rows
+            )
         }
     }
 
@@ -252,14 +267,58 @@ impl FerrumDbApp {
             }
             _ => format!("\"{escaped}\""),
         };
+        let order_clause = self
+            .grid_order_by
+            .as_ref()
+            .map(|(col, asc)| {
+                format!(
+                    " ORDER BY \"{}\" {}",
+                    col.replace('"', "\"\""),
+                    if *asc { "ASC" } else { "DESC" }
+                )
+            })
+            .unwrap_or_default();
         if self.grid_offset > 0 {
             format!(
-                "SELECT * FROM {qualified} LIMIT {} OFFSET {};",
+                "SELECT * FROM {qualified}{order_clause} LIMIT {} OFFSET {};",
                 self.max_rows, self.grid_offset
             )
         } else {
-            format!("SELECT * FROM {qualified} LIMIT {};", self.max_rows)
+            format!("SELECT * FROM {qualified}{order_clause} LIMIT {};", self.max_rows)
         }
+    }
+
+    pub fn set_grid_order_by(&mut self, col_name: String, asc: bool, cx: &mut Context<Self>) {
+        if self.selected_structure.is_none() {
+            return;
+        }
+        let next = if self.grid_order_by.as_ref() == Some(&(col_name.clone(), asc)) {
+            None
+        } else {
+            Some((col_name, asc))
+        };
+        self.grid_order_by = next;
+        self.grid_offset = 0;
+        self.refresh_grid_data(cx);
+    }
+
+    pub fn filter_grid_by_cell_sql(
+        &mut self,
+        col_name: String,
+        sql_literal: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let col_ident = format!("\"{}\"", col_name.replace('"', "\"\""));
+        let expr = if sql_literal == "NULL" {
+            format!("{col_ident} IS NULL")
+        } else {
+            format!("{col_ident} = {sql_literal}")
+        };
+        self.result_filter.update(cx, |input, cx| {
+            input.set_value(expr, window, cx);
+        });
+        self.apply_grid_filter(window, cx);
     }
 
     pub fn grid_first_page(&mut self, cx: &mut Context<Self>) {

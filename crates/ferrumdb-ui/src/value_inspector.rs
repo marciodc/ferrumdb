@@ -2,8 +2,8 @@ use crate::app::FerrumDbApp;
 use ferrumdb_core::{DbValue, ResultSet, export_json};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::ActiveTheme as _;
-use gpui_kit::component::StyledExt as _;
-use gpui_kit::component::button::Button;
+use gpui_kit::component::{Sizable as _, StyledExt as _};
+use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::*;
 
 /// Renders a compact inspector strip for the currently selected cell in `DataTable`.
@@ -26,6 +26,12 @@ pub fn render_value_inspector(
     let display = format_cell_preview(val);
     let copy_text = display.clone();
     let filter_text = val.display_string();
+    let col_name_asc = col.name.clone();
+    let col_name_desc = col.name.clone();
+    let col_name_filter = col.name.clone();
+    let cell_sql_literal = format_where_literal(val);
+    let has_active_table = active_table.is_some();
+    let calc_summary = compute_column_calc(result, col_ix);
     let header = format!("L{}, {} ({}):", row_ix + 1, col.name, col.native_type);
 
     let single_row_rs = ResultSet {
@@ -83,7 +89,8 @@ pub fn render_value_inspector(
                             .text_color(muted)
                             .child(header),
                     )
-                    .child(div().text_xs().truncate().child(display)),
+                    .child(div().text_xs().truncate().child(display))
+                    .child(div().text_xs().text_color(muted).child(calc_summary)),
             )
             .child(
                 div()
@@ -91,11 +98,42 @@ pub fn render_value_inspector(
                     .items_center()
                     .gap_1()
                     .child(
-                        Button::new("filter-by-cell")
+                        Button::new("sort-col-asc")
+                            .ghost()
+                            .small()
+                            .icon(IconName::ArrowUp)
+                            .tooltip("Ordenar coluna ASC no servidor")
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.set_grid_order_by(col_name_asc.clone(), true, cx);
+                            })),
+                    )
+                    .child(
+                        Button::new("sort-col-desc")
+                            .ghost()
+                            .small()
+                            .icon(IconName::ArrowDown)
+                            .tooltip("Ordenar coluna DESC no servidor")
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.set_grid_order_by(col_name_desc.clone(), false, cx);
+                            })),
+                    )
+                    .child(
+                        Button::new("filter-by-cell-sql")
+                            .ghost()
+                            .small()
                             .icon(IconName::Search)
-                            .tooltip("Filtrar grade por este valor")
+                            .tooltip("Filtrar tabela por este valor (WHERE)")
                             .on_click(cx.listener(move |this, _, window, cx| {
-                                this.set_result_filter(filter_text.clone(), window, cx);
+                                if has_active_table {
+                                    this.filter_grid_by_cell_sql(
+                                        col_name_filter.clone(),
+                                        cell_sql_literal.clone(),
+                                        window,
+                                        cx,
+                                    );
+                                } else {
+                                    this.set_result_filter(filter_text.clone(), window, cx);
+                                }
                             })),
                     )
                     .child(
@@ -188,5 +226,30 @@ fn format_where_literal(val: &DbValue) -> String {
         DbValue::Text(s) => format!("'{}'", s.replace('\'', "''")),
         DbValue::Bytes(b) => format!("'<{} bytes>'", b.len()),
         DbValue::Json(v) => format!("'{}'", v.to_string().replace('\'', "''")),
+    }
+}
+
+fn compute_column_calc(result: &ResultSet, col_ix: usize) -> String {
+    let mut nulls = 0usize;
+    let mut num_count = 0usize;
+    let mut sum = 0.0f64;
+    for row in &result.rows {
+        match row.get(col_ix) {
+            None | Some(DbValue::Null) => nulls += 1,
+            Some(DbValue::Int(i)) => {
+                num_count += 1;
+                sum += *i as f64;
+            }
+            Some(DbValue::Float(f)) => {
+                num_count += 1;
+                sum += *f;
+            }
+            Some(_) => {}
+        }
+    }
+    if num_count > 0 {
+        format!("[nulos: {nulls}, soma: {sum:.2}]")
+    } else {
+        format!("[nulos: {nulls}]")
     }
 }
