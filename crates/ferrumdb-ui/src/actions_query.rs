@@ -71,6 +71,10 @@ impl FerrumDbApp {
                 Some(Rc::new(SqlCompletionProvider::new(completion_catalog)));
             ed
         });
+        cx.observe(&editor, |this, _, cx| {
+            this.persist_workspace(cx);
+        })
+        .detach();
         self.tabs.push(QueryTab::script(title, editor));
         self.active_tab = self.tabs.len() - 1;
         self.sql_editor_open = true;
@@ -143,6 +147,7 @@ impl FerrumDbApp {
             ed.update(cx, |editor, cx| {
                 editor.set_value(sql, window, cx);
             });
+            self.persist_workspace(cx);
             cx.notify();
         }
     }
@@ -1016,6 +1021,10 @@ impl FerrumDbApp {
         });
         let console_num = self.next_tab_number;
         self.next_tab_number += 1;
+        cx.observe(&editor, |this, _, cx| {
+            this.persist_workspace(cx);
+        })
+        .detach();
         self.tabs
             .push(QueryTab::script(format!("Console {console_num}"), editor));
         self.active_tab = self.tabs.len() - 1;

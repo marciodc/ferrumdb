@@ -348,7 +348,7 @@ impl FerrumDbApp {
             snippets_open: false,
             sql_editor_open: false,
             sql_results_visible: false,
-            default_sql_command: SqlOpenMode::NewScript,
+            default_sql_command: SqlOpenMode::RecentScript,
             sidebar_tab: SidebarTab::Connections,
             nav_tables_expanded: true,
             nav_views_expanded: false,
@@ -382,6 +382,14 @@ impl FerrumDbApp {
         };
         if let Some(conn_id) = first_connection_id {
             app.switch_connection(conn_id, window, cx);
+        }
+        for tab in &app.tabs {
+            if let Some(ed) = &tab.editor {
+                cx.observe(ed, |this, _, cx| {
+                    this.persist_workspace(cx);
+                })
+                .detach();
+            }
         }
         app
     }
