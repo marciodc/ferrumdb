@@ -1,6 +1,7 @@
 use crate::app::FerrumDbApp;
 use crate::tabs::{QueryTab, render_tabs_bar};
 use gpui_kit::assets::IconName;
+use gpui_kit::base::Disableable as _;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::input::{Editor, EditorState};
 use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenuItem};
@@ -10,6 +11,7 @@ use gpui_kit::*;
 
 /// Renders the SQL Editor pane with tabs on top and a DBeaver-style vertical
 /// icon action strip on the left side of the editor.
+#[allow(clippy::too_many_arguments)]
 pub fn render_editor_panel(
     tabs: &[QueryTab],
     active_tab: usize,
@@ -17,6 +19,7 @@ pub fn render_editor_panel(
     auto_begin_tx: bool,
     is_read_only: bool,
     is_production: bool,
+    query_running: bool,
     cx: &mut Context<FerrumDbApp>,
 ) -> impl IntoElement + use<> {
     let theme = cx.theme();
@@ -67,10 +70,21 @@ pub fn render_editor_panel(
                         .child(
                             Button::new("run-sql-script")
                                 .icon(IconName::ChevronsRight)
+                                .disabled(query_running)
                                 .tooltip("Executar script SQL completo (Alt+X)")
                                 .tooltip_placement(Placement::Right)
                                 .on_click(cx.listener(|this, _, window, cx| {
                                     this.run_sql_script(window, cx);
+                                })),
+                        )
+                        .child(
+                            Button::new("cancel-sql-run")
+                                .icon(IconName::Square)
+                                .disabled(!query_running)
+                                .tooltip("Cancelar consulta em execução")
+                                .tooltip_placement(Placement::Right)
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.cancel_running_query(cx);
                                 })),
                         )
                         .child(

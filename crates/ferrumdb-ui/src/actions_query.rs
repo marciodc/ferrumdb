@@ -12,6 +12,18 @@ use gpui_kit::component::{ActiveTheme as _, Theme, ThemeMode};
 use gpui_kit::*;
 use std::rc::Rc;
 
+struct AsyncSqlOutcome {
+    conn_name: String,
+    sql: String,
+    result_sets: Vec<(String, ResultSet)>,
+    logs: Vec<String>,
+    total_affected: u64,
+    total_ms: u64,
+    ran_ddl: bool,
+    error: Option<String>,
+    cancelled: bool,
+}
+
 impl FerrumDbApp {
     pub fn select_tab(&mut self, idx: usize, cx: &mut Context<Self>) {
         if idx < self.tabs.len() {
@@ -266,7 +278,22 @@ impl FerrumDbApp {
         self.execute_sql_resolved(resolved, cx);
     }
 
+    pub fn cancel_running_query(&mut self, cx: &mut Context<Self>) {
+        if let Some(tx) = self.query_cancel_tx.take() {
+            let _ = tx.send(());
+            self.query_running = false;
+            self.status_message = "Cancelando consulta...".to_string();
+            cx.notify();
+        }
+    }
+
     fn execute_sql_resolved(&mut self, sql: String, cx: &mut Context<Self>) {
+        if self.query_running {
+            self.status_message =
+                "Já existe uma consulta em execução. Cancele antes de executar outra.".to_string();
+            cx.notify();
+            return;
+        }
         let conn_name = self
             .active_connection()
             .map(|c| c.name.clone())
@@ -292,88 +319,169 @@ impl FerrumDbApp {
             }
         };
 
-        let mut result_sets: Vec<(String, ResultSet)> = Vec::new();
-        let mut total_affected = 0u64;
-        let mut total_ms = 0u64;
-        let mut ran_ddl = false;
-        self.sql_output_log.clear();
-
-        let limit = self.max_rows;
         for stmt in &parsed {
             if is_read_only && matches!(stmt.kind, StatementKind::Dml | StatementKind::Ddl) {
-                let msg = "Conexão em modo somente leitura: comandos DML/DDL bloqueados.".to_string();
+                let msg =
+                    "Conexão em modo somente leitura: comandos DML/DDL bloqueados.".to_string();
+                self.sql_output_log.clear();
                 self.sql_output_log.push(format!("[BLOQUEADO] {msg}"));
                 self.status_message = msg;
                 cx.notify();
                 return;
             }
-            if stmt.kind == StatementKind::Ddl {
-                ran_ddl = true;
-            }
-            match stmt.kind {
-                StatementKind::Query => {
-                    match self.rt.block_on(self.session.query(&stmt.sql, Some(limit))) {
-                        Ok(rs) => {
-                            let rows = rs.row_count();
-                            let ms = rs.stats.elapsed_ms;
-                            total_ms += ms;
-                            let idx = result_sets.len() + 1;
-                            self.sql_output_log.push(format!(
-                                "[OK] Consulta #{idx}: {rows} linha(s) em {ms} ms — {}",
-                                stmt.sql.lines().next().unwrap_or("")
-                            ));
-                            result_sets.push((format!("Resultado {idx}"), rs));
-                        }
-                        Err(err) => {
-                            self.sql_output_log.push(format!("[ERRO] {err}"));
-                            self.record_history(
-                                &conn_name,
-                                &sql,
-                                total_ms,
-                                0,
-                                false,
-                                Some(err.to_string()),
-                            );
-                            self.sql_results_visible = true;
-                            self.bottom_view = crate::app::BottomViewMode::Output;
-                            self.status_message = format!("Erro na consulta: {err}");
-                            cx.notify();
-                            return;
-                        }
-                    }
-                }
-                _ => match self.rt.block_on(self.session.execute(&stmt.sql)) {
-                    Ok(stats) => {
-                        total_affected += stats.rows_affected;
-                        total_ms += stats.elapsed_ms;
-                        self.sql_output_log.push(format!(
-                            "[OK] {} linha(s) afetada(s) em {} ms — {}",
-                            stats.rows_affected,
-                            stats.elapsed_ms,
-                            stmt.sql.lines().next().unwrap_or("")
-                        ));
-                    }
-                    Err(err) => {
-                        self.sql_output_log.push(format!("[ERRO] {err}"));
-                        self.record_history(
-                            &conn_name,
-                            &sql,
-                            total_ms,
-                            0,
-                            false,
-                            Some(err.to_string()),
-                        );
-                        self.sql_results_visible = true;
-                        self.bottom_view = crate::app::BottomViewMode::Output;
-                        self.status_message = format!("Erro ao executar: {err}");
-                        cx.notify();
-                        return;
-                    }
-                },
-            }
         }
 
-        self.query_result_sets = result_sets;
+        let session = self.session.clone();
+        let limit = self.max_rows;
+        let (cancel_tx, mut cancel_rx) = tokio::sync::oneshot::channel::<()>();
+        let (done_tx, done_rx) = tokio::sync::oneshot::channel::<AsyncSqlOutcome>();
+
+        self.query_running = true;
+        self.query_cancel_tx = Some(cancel_tx);
+        self.sql_output_log.clear();
+        self.status_message = "Executando SQL...".to_string();
+        cx.notify();
+
+        let sql_for_history = sql.clone();
+        self.rt.spawn(async move {
+            let work = async move {
+                let mut result_sets: Vec<(String, ResultSet)> = Vec::new();
+                let mut logs: Vec<String> = Vec::new();
+                let mut total_affected = 0u64;
+                let mut total_ms = 0u64;
+                let mut ran_ddl = false;
+
+                for stmt in parsed {
+                    if stmt.kind == StatementKind::Ddl {
+                        ran_ddl = true;
+                    }
+                    match stmt.kind {
+                        StatementKind::Query => match session.query(&stmt.sql, Some(limit)).await {
+                            Ok(rs) => {
+                                let rows = rs.row_count();
+                                let ms = rs.stats.elapsed_ms;
+                                total_ms += ms;
+                                let idx = result_sets.len() + 1;
+                                logs.push(format!(
+                                    "[OK] Consulta #{idx}: {rows} linha(s) em {ms} ms — {}",
+                                    stmt.sql.lines().next().unwrap_or("")
+                                ));
+                                result_sets.push((format!("Resultado {idx}"), rs));
+                            }
+                            Err(err) => {
+                                logs.push(format!("[ERRO] {err}"));
+                                return AsyncSqlOutcome {
+                                    conn_name,
+                                    sql: sql_for_history,
+                                    result_sets,
+                                    logs,
+                                    total_affected,
+                                    total_ms,
+                                    ran_ddl,
+                                    error: Some(format!("Erro na consulta: {err}")),
+                                    cancelled: false,
+                                };
+                            }
+                        },
+                        _ => match session.execute(&stmt.sql).await {
+                            Ok(stats) => {
+                                total_affected += stats.rows_affected;
+                                total_ms += stats.elapsed_ms;
+                                logs.push(format!(
+                                    "[OK] {} linha(s) afetada(s) em {} ms — {}",
+                                    stats.rows_affected,
+                                    stats.elapsed_ms,
+                                    stmt.sql.lines().next().unwrap_or("")
+                                ));
+                            }
+                            Err(err) => {
+                                logs.push(format!("[ERRO] {err}"));
+                                return AsyncSqlOutcome {
+                                    conn_name,
+                                    sql: sql_for_history,
+                                    result_sets,
+                                    logs,
+                                    total_affected,
+                                    total_ms,
+                                    ran_ddl,
+                                    error: Some(format!("Erro ao executar: {err}")),
+                                    cancelled: false,
+                                };
+                            }
+                        },
+                    }
+                }
+
+                AsyncSqlOutcome {
+                    conn_name,
+                    sql: sql_for_history,
+                    result_sets,
+                    logs,
+                    total_affected,
+                    total_ms,
+                    ran_ddl,
+                    error: None,
+                    cancelled: false,
+                }
+            };
+
+            let outcome = tokio::select! {
+                _ = &mut cancel_rx => AsyncSqlOutcome {
+                    conn_name: String::new(),
+                    sql: String::new(),
+                    result_sets: Vec::new(),
+                    logs: vec!["[CANCELADO] Consulta cancelada pelo usuário.".to_string()],
+                    total_affected: 0,
+                    total_ms: 0,
+                    ran_ddl: false,
+                    error: None,
+                    cancelled: true,
+                },
+                res = work => res,
+            };
+            let _ = done_tx.send(outcome);
+        });
+
+        cx.spawn(async move |this, cx| {
+            if let Ok(outcome) = done_rx.await {
+                let _ = this.update(cx, |app, cx| {
+                    app.finish_async_sql(outcome, cx);
+                });
+            }
+        })
+        .detach();
+    }
+
+    fn finish_async_sql(&mut self, outcome: AsyncSqlOutcome, cx: &mut Context<Self>) {
+        self.query_running = false;
+        self.query_cancel_tx = None;
+        self.sql_output_log = outcome.logs;
+
+        if outcome.cancelled {
+            self.sql_results_visible = true;
+            self.bottom_view = crate::app::BottomViewMode::Output;
+            self.status_message = "Consulta cancelada pelo usuário.".to_string();
+            cx.notify();
+            return;
+        }
+
+        if let Some(err_msg) = outcome.error {
+            self.record_history(
+                &outcome.conn_name,
+                &outcome.sql,
+                outcome.total_ms,
+                0,
+                false,
+                Some(err_msg.clone()),
+            );
+            self.sql_results_visible = true;
+            self.bottom_view = crate::app::BottomViewMode::Output;
+            self.status_message = err_msg;
+            cx.notify();
+            return;
+        }
+
+        self.query_result_sets = outcome.result_sets;
         self.active_result_tab = 0;
 
         if let Some((_, first_rs)) = self.query_result_sets.first().cloned() {
@@ -383,31 +491,43 @@ impl FerrumDbApp {
             } else {
                 String::new()
             };
-            self.record_history(&conn_name, &sql, total_ms, rows, true, None);
+            self.record_history(
+                &outcome.conn_name,
+                &outcome.sql,
+                outcome.total_ms,
+                rows,
+                true,
+                None,
+            );
             self.result_table.update(cx, |table, cx| {
                 table.delegate_mut().set_result(first_rs);
                 table.refresh(cx);
             });
             self.sql_results_visible = true;
             self.bottom_view = crate::app::BottomViewMode::Data;
-            self.status_message =
-                format!("{rows} linhas retornadas em {total_ms} ms{truncated_note}");
+            self.status_message = format!(
+                "{rows} linhas retornadas em {} ms{truncated_note}",
+                outcome.total_ms
+            );
         } else {
             self.record_history(
-                &conn_name,
-                &sql,
-                total_ms,
-                total_affected as usize,
+                &outcome.conn_name,
+                &outcome.sql,
+                outcome.total_ms,
+                outcome.total_affected as usize,
                 true,
                 None,
             );
             self.sql_results_visible = true;
             self.bottom_view = crate::app::BottomViewMode::Output;
-            self.status_message = format!("{total_affected} linhas afetadas em {total_ms} ms");
+            self.status_message = format!(
+                "{} linhas afetadas em {} ms",
+                outcome.total_affected, outcome.total_ms
+            );
         }
 
         self.refresh_tables();
-        if ran_ddl && self.bottom_view == crate::app::BottomViewMode::Erd {
+        if outcome.ran_ddl && self.bottom_view == crate::app::BottomViewMode::Erd {
             self.load_erd_diagram();
         }
         self.persist_workspace(cx);

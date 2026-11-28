@@ -6,7 +6,6 @@ use crate::history_panel::render_history_panel;
 use crate::navigator::render_navigator;
 use crate::param_dialog::render_param_dialog;
 use crate::quick_search::render_quick_search_modal;
-use crate::value_modal::render_value_modal;
 use crate::result_table::QueryResultDelegate;
 use crate::results_panel::render_results_panel;
 use crate::snippets_panel::render_snippets_panel;
@@ -14,6 +13,7 @@ use crate::sql_completion::{CompletionCatalog, SqlCompletionProvider};
 use crate::structure_panel::{StructureSection, TableStructure};
 use crate::tabs::QueryTab;
 use crate::toolbar::render_toolbar;
+use crate::value_modal::render_value_modal;
 use ferrumdb_core::{
     ColumnInfo, ConnectionConfig, ConnectionId, ConnectionStore, DisconnectedSession,
     DriverRegistry, QueryHistory, ResultSet, SchemaInfo, Session, SnippetStore, SqlSnippet,
@@ -142,6 +142,8 @@ pub struct FerrumDbApp {
     pub(crate) param_pending_sql: String,
     pub(crate) param_inputs: Vec<(String, Entity<InputState>)>,
     pub(crate) param_last_values: HashMap<String, String>,
+    pub(crate) query_running: bool,
+    pub(crate) query_cancel_tx: Option<tokio::sync::oneshot::Sender<()>>,
     pub(crate) status_message: String,
 }
 
@@ -330,6 +332,8 @@ impl FerrumDbApp {
             param_pending_sql: String::new(),
             param_inputs: Vec::new(),
             param_last_values: HashMap::new(),
+            query_running: false,
+            query_cancel_tx: None,
             status_message:
                 "Nenhuma conexão ativa. Clique em '+' para conectar ou criar o banco de exemplo."
                     .to_string(),
@@ -403,6 +407,7 @@ impl Render for FerrumDbApp {
             active_auto_tx,
             active_ro,
             active_prod,
+            self.query_running,
             cx,
         );
 
@@ -727,6 +732,14 @@ impl Render for FerrumDbApp {
                             .flex()
                             .items_center()
                             .gap_2()
+                            .when(self.query_running, |el| {
+                                el.child(
+                                    div()
+                                        .text_color(rgb(0x2563eb))
+                                        .child("Executando..."),
+                                )
+                                .child("|")
+                            })
                             .when_some(cursor_label, |el, pos| el.child(pos).child("|"))
                             .child(tx_label)
                             .child("|")
