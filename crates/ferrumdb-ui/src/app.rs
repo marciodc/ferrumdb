@@ -211,7 +211,14 @@ impl FerrumDbApp {
             let loaded_tabs: Vec<QueryTab> = saved_ws
                 .tabs
                 .into_iter()
-                .filter(|saved| !saved.sql.trim().is_empty())
+                .filter(|saved| {
+                    let t = saved.sql.trim();
+                    !t.is_empty()
+                        && !(saved.title == "Query 1"
+                            && t.starts_with("SELECT * FROM \"")
+                            && t.ends_with(" LIMIT 100;")
+                            && !t.contains('\n'))
+                })
                 .map(|saved| {
                     let catalog = completion_catalog.clone();
                     let editor = cx.new(|cx| {
