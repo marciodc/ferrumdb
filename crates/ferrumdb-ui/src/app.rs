@@ -22,7 +22,7 @@ use gpui_kit::component::table::TableState;
 use gpui_kit::component::{ActiveTheme as _, TitleBar, h_resizable, resizable_panel, v_resizable};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::{Arc, RwLock};
@@ -60,6 +60,14 @@ pub enum DataDisplayMode {
     Grid,
     Record,
     Text,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum NavObjectKind {
+    Indexes,
+    Sequences,
+    Functions,
+    Triggers,
 }
 
 pub struct FerrumDbApp {
@@ -116,6 +124,8 @@ pub struct FerrumDbApp {
     pub(crate) sidebar_tab: SidebarTab,
     pub(crate) nav_tables_expanded: bool,
     pub(crate) nav_views_expanded: bool,
+    pub(crate) nav_objects: HashMap<NavObjectKind, Vec<String>>,
+    pub(crate) nav_expanded: HashSet<NavObjectKind>,
     pub(crate) status_message: String,
 }
 
@@ -279,6 +289,8 @@ impl FerrumDbApp {
             sidebar_tab: SidebarTab::Connections,
             nav_tables_expanded: true,
             nav_views_expanded: false,
+            nav_objects: HashMap::new(),
+            nav_expanded: HashSet::new(),
             status_message:
                 "Nenhuma conexão ativa. Clique em '+' para conectar ou criar o banco de exemplo."
                     .to_string(),
@@ -332,6 +344,8 @@ impl Render for FerrumDbApp {
             self.sidebar_tab,
             self.nav_tables_expanded,
             self.nav_views_expanded,
+            &self.nav_objects,
+            &self.nav_expanded,
             &self.connections,
             self.active_connection_id,
             &self.schemas,

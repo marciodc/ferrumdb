@@ -12,9 +12,94 @@ use ferrumdb_sql::{
 use gpui_kit::*;
 
 impl FerrumDbApp {
+    pub fn toggle_nav_object_folder(
+        &mut self,
+        kind: crate::app::NavObjectKind,
+        cx: &mut Context<Self>,
+    ) {
+        if self.nav_expanded.contains(&kind) {
+            self.nav_expanded.remove(&kind);
+            cx.notify();
+            return;
+        }
+        self.nav_expanded.insert(kind);
+        if !self.nav_objects.contains_key(&kind) {
+            self.load_nav_object_folder(kind);
+        }
+        cx.notify();
+    }
+
+    fn load_nav_object_folder(&mut self, kind: crate::app::NavObjectKind) {
+        use crate::app::NavObjectKind;
+        let driver = self
+            .active_connection()
+            .map(|c| c.driver.clone())
+            .unwrap_or(ferrumdb_core::DriverKind::Sqlite);
+        let schema = self
+            .active_schema
+            .clone()
+            .unwrap_or_else(|| "public".to_string())
+            .replace('\'', "''");
+
+        let sql_opt = match driver {
+            ferrumdb_core::DriverKind::PostgreSql => Some(match kind {
+                NavObjectKind::Indexes => format!(
+                    "SELECT indexname FROM pg_indexes WHERE schemaname = '{schema}' ORDER BY indexname;"
+                ),
+                NavObjectKind::Sequences => format!(
+                    "SELECT sequence_name FROM information_schema.sequences WHERE sequence_schema = '{schema}' ORDER BY sequence_name;"
+                ),
+                NavObjectKind::Functions => format!(
+                    "SELECT routine_name FROM information_schema.routines WHERE routine_schema = '{schema}' ORDER BY routine_name;"
+                ),
+                NavObjectKind::Triggers => format!(
+                    "SELECT trigger_name FROM information_schema.triggers WHERE trigger_schema = '{schema}' ORDER BY trigger_name;"
+                ),
+            }),
+            ferrumdb_core::DriverKind::MySql | ferrumdb_core::DriverKind::MariaDb => match kind {
+                NavObjectKind::Indexes => Some(
+                    "SELECT DISTINCT index_name FROM information_schema.statistics WHERE table_schema = DATABASE() ORDER BY index_name;".to_string(),
+                ),
+                NavObjectKind::Sequences => None,
+                NavObjectKind::Functions => Some(
+                    "SELECT routine_name FROM information_schema.routines WHERE routine_schema = DATABASE() ORDER BY routine_name;".to_string(),
+                ),
+                NavObjectKind::Triggers => Some(
+                    "SELECT trigger_name FROM information_schema.triggers WHERE trigger_schema = DATABASE() ORDER BY trigger_name;".to_string(),
+                ),
+            },
+            ferrumdb_core::DriverKind::Sqlite => match kind {
+                NavObjectKind::Indexes => Some(
+                    "SELECT name FROM sqlite_master WHERE type = 'index' ORDER BY name;".to_string(),
+                ),
+                NavObjectKind::Triggers => Some(
+                    "SELECT name FROM sqlite_master WHERE type = 'trigger' ORDER BY name;".to_string(),
+                ),
+                NavObjectKind::Sequences | NavObjectKind::Functions => None,
+            },
+            _ => None,
+        };
+
+        let items = if let Some(sql) = sql_opt {
+            match self.rt.block_on(self.session.query(&sql, Some(500))) {
+                Ok(rs) => rs
+                    .rows
+                    .into_iter()
+                    .filter_map(|r| r.into_iter().next().map(|v| v.display_string()))
+                    .collect(),
+                Err(_) => Vec::new(),
+            }
+        } else {
+            Vec::new()
+        };
+        self.nav_objects.insert(kind, items);
+    }
+
     pub fn select_schema(&mut self, schema: String, cx: &mut Context<Self>) {
         self.active_schema = Some(schema);
         self.expanded_columns.clear();
+        self.nav_objects.clear();
+        self.nav_expanded.clear();
         self.refresh_tables();
         self.status_message = format!(
             "Schema '{}' ({} tabelas)",

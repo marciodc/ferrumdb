@@ -1,4 +1,4 @@
-use crate::app::{BottomViewMode, FerrumDbApp, SidebarTab};
+use crate::app::{BottomViewMode, FerrumDbApp, NavObjectKind, SidebarTab};
 use ferrumdb_core::{ColumnInfo, ConnectionConfig, ConnectionId, SchemaInfo, TableInfo};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::Sizable as _;
@@ -8,7 +8,7 @@ use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenuItem};
 use gpui_kit::component::{ActiveTheme as _, Icon, StyledExt as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 /// Renders the left-hand DBeaver-style Database Navigator tree.
 #[allow(clippy::too_many_arguments)]
@@ -16,6 +16,8 @@ pub fn render_navigator(
     sidebar_tab: SidebarTab,
     nav_tables_expanded: bool,
     nav_views_expanded: bool,
+    nav_objects: &HashMap<NavObjectKind, Vec<String>>,
+    nav_expanded: &HashSet<NavObjectKind>,
     connections: &[ConnectionConfig],
     active_connection: ConnectionId,
     schemas: &[SchemaInfo],
@@ -537,7 +539,59 @@ pub fn render_navigator(
                             )
                             .when(nav_views_expanded, |d| {
                                 d.child(div().pl_2().flex().flex_col().children(views))
-                            }),
+                            })
+                            .children(
+                                [
+                                    (NavObjectKind::Indexes, "Índices"),
+                                    (NavObjectKind::Functions, "Funções"),
+                                    (NavObjectKind::Sequences, "Sequências"),
+                                    (NavObjectKind::Triggers, "Triggers"),
+                                ]
+                                .into_iter()
+                                .map(|(kind, label)| {
+                                    let expanded = nav_expanded.contains(&kind);
+                                    let items = nav_objects.get(&kind).cloned().unwrap_or_default();
+                                    let count_suffix = if expanded {
+                                        format!(" ({})", items.len())
+                                    } else {
+                                        String::new()
+                                    };
+                                    div()
+                                        .flex()
+                                        .flex_col()
+                                        .child(
+                                            div()
+                                                .id((label, idx))
+                                                .pl_2()
+                                                .text_xs()
+                                                .text_color(muted)
+                                                .py_0p5()
+                                                .cursor_pointer()
+                                                .on_click(cx.listener(move |this, _, _, cx| {
+                                                    this.toggle_nav_object_folder(kind, cx);
+                                                }))
+                                                .child(format!(
+                                                    "{} {label}{count_suffix}",
+                                                    if expanded { "▾" } else { "▸" }
+                                                )),
+                                        )
+                                        .when(expanded, |d| {
+                                            d.child(
+                                                div().pl_5().flex().flex_col().children(
+                                                    items.into_iter().map(|name| {
+                                                        div()
+                                                            .px_2()
+                                                            .py_0p5()
+                                                            .text_xs()
+                                                            .text_color(muted)
+                                                            .truncate()
+                                                            .child(name)
+                                                    }),
+                                                ),
+                                            )
+                                        })
+                                }),
+                            ),
                     )
                 })
         })

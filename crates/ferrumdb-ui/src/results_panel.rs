@@ -7,13 +7,13 @@ use crate::structure_panel::{StructureSection, TableStructure, render_structure_
 use crate::value_inspector::render_value_inspector;
 use ferrumdb_core::{ConnectionId, ResultSet, TableDiff};
 use gpui_kit::assets::IconName;
+use gpui_kit::base::Disableable as _;
 use gpui_kit::component::ActiveTheme as _;
-use gpui_kit::component::{Sizable as _, StyledExt as _};
 use gpui_kit::component::button::{Button, ButtonVariants as _, DropdownButton};
 use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::component::menu::{ContextMenuExt as _, DropdownMenu as _, PopupMenu, PopupMenuItem};
 use gpui_kit::component::table::{DataTable, TableState};
-use gpui_kit::base::Disableable as _;
+use gpui_kit::component::{Sizable as _, StyledExt as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
@@ -129,7 +129,11 @@ pub fn render_results_panel(
     };
 
     let structure_view = if bottom_view == BottomViewMode::Structure {
-        Some(render_structure_panel(selected_structure, structure_section, cx))
+        Some(render_structure_panel(
+            selected_structure,
+            structure_section,
+            cx,
+        ))
     } else {
         None
     };
@@ -161,7 +165,12 @@ pub fn render_results_panel(
                 .child(gpui_kit::component::Icon::new(IconName::Table).size_3p5())
                 .child(div().font_family("monospace").child(where_prefix)),
         )
-        .child(div().flex_1().min_w(px(180.)).child(Input::new(result_filter)))
+        .child(
+            div()
+                .flex_1()
+                .min_w(px(180.))
+                .child(Input::new(result_filter)),
+        )
         .child(
             Button::new("apply-result-filter")
                 .icon(IconName::Play)
@@ -443,16 +452,11 @@ pub fn render_results_panel(
                                     cx.notify();
                                 })),
                         )
-                        .child(
-                            div()
-                                .text_xs()
-                                .font_semibold()
-                                .child(if shown_rows == 0 {
-                                    "Sem registros".to_string()
-                                } else {
-                                    format!("Registro {} de {shown_rows}", active_row + 1)
-                                }),
-                        )
+                        .child(div().text_xs().font_semibold().child(if shown_rows == 0 {
+                            "Sem registros".to_string()
+                        } else {
+                            format!("Registro {} de {shown_rows}", active_row + 1)
+                        }))
                         .child(
                             Button::new("rec-next")
                                 .ghost()
@@ -478,9 +482,8 @@ pub fn render_results_panel(
                                 .and_then(|r| r.get(i))
                                 .map(|v| v.display_string())
                                 .unwrap_or_default();
-                            let is_null = row_vals
-                                .and_then(|r| r.get(i))
-                                .is_some_and(|v| v.is_null());
+                            let is_null =
+                                row_vals.and_then(|r| r.get(i)).is_some_and(|v| v.is_null());
                             div()
                                 .flex()
                                 .items_center()
@@ -499,6 +502,7 @@ pub fn render_results_panel(
                                 .child(
                                     div()
                                         .flex_1()
+                                        .font_family("monospace")
                                         .font_family(mono_font.clone())
                                         .when(is_null, |el| el.text_color(muted))
                                         .child(val_str),
@@ -512,8 +516,10 @@ pub fn render_results_panel(
             div()
                 .id("text-view-scroll")
                 .flex_1()
+                .overflow_y_scroll()
                 .overflow_scroll()
                 .p_2()
+                .font_family("monospace")
                 .font_family(mono_font.clone())
                 .text_xs()
                 .whitespace_nowrap()
@@ -533,24 +539,29 @@ pub fn render_results_panel(
                 .bg(sidebar_bg)
                 .border_b_1()
                 .border_color(border_color)
-                .children(query_result_sets.iter().enumerate().map(|(idx, (title, rs))| {
-                    let active = idx == active_result_tab;
-                    div()
-                        .id(("result-set-tab", idx))
-                        .px_2()
-                        .py_0p5()
-                        .rounded_sm()
-                        .text_xs()
-                        .cursor_pointer()
-                        .border_1()
-                        .border_color(if active { ring_color } else { border_color })
-                        .bg(if active { bg } else { sidebar_bg })
-                        .when(active, |el| el.font_semibold())
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            this.select_result_tab(idx, cx);
-                        }))
-                        .child(format!("{title} ({})", rs.row_count()))
-                })),
+                .children(
+                    query_result_sets
+                        .iter()
+                        .enumerate()
+                        .map(|(idx, (title, rs))| {
+                            let active = idx == active_result_tab;
+                            div()
+                                .id(("result-set-tab", idx))
+                                .px_2()
+                                .py_0p5()
+                                .rounded_sm()
+                                .text_xs()
+                                .cursor_pointer()
+                                .border_1()
+                                .border_color(if active { ring_color } else { border_color })
+                                .bg(if active { bg } else { sidebar_bg })
+                                .when(active, |el| el.font_semibold())
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.select_result_tab(idx, cx);
+                                }))
+                                .child(format!("{title} ({})", rs.row_count()))
+                        }),
+                ),
         )
     } else {
         None
