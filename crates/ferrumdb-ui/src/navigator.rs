@@ -20,6 +20,7 @@ pub fn render_navigator(
     nav_views_expanded: bool,
     nav_objects: &HashMap<NavObjectKind, Vec<String>>,
     nav_expanded: &HashSet<NavObjectKind>,
+    nav_expanded_connections: &HashSet<ConnectionId>,
     projects: &[String],
     active_project: &str,
     projects_expanded: &HashSet<String>,
@@ -382,11 +383,12 @@ pub fn render_navigator(
 
     let mut build_conn_node = |idx: usize, conn: &ConnectionConfig, in_projects: bool| -> Div {
             let is_active = conn.id == active_connection;
+            let is_expanded = is_active && nav_expanded_connections.contains(&conn.id);
             let conn_id = conn.id;
             let conn_proj = conn.project_name().to_string();
             let is_demo =
                 conn.name == "FerrumDB Demo" && conn.file_path.as_deref() == Some(":memory:");
-            let chevron = if is_active { "▾" } else { "▸" };
+            let chevron = if is_expanded { "▾" } else { "▸" };
             let ro_tag = if conn.read_only { " [RO]" } else { "" };
             let prod_tag = if conn.is_production { " [PROD]" } else { "" };
             let conn_title = format!("{}{prod_tag}{ro_tag}", conn.name);
@@ -412,17 +414,17 @@ pub fn render_navigator(
                 .filter(|p| p.as_str() != conn_proj.as_str())
                 .cloned()
                 .collect();
-            let active_schemas = if is_active {
+            let active_schemas = if is_expanded {
                 schema_items_opt.take()
             } else {
                 None
             };
-            let active_tables = if is_active {
+            let active_tables = if is_expanded {
                 table_items_opt.take()
             } else {
                 None
             };
-            let active_views = if is_active {
+            let active_views = if is_expanded {
                 view_items_opt.take()
             } else {
                 None
@@ -453,7 +455,7 @@ pub fn render_navigator(
                             if in_projects {
                                 this.set_active_project(conn_proj.clone(), window, cx);
                             }
-                            this.switch_connection(conn_id, window, cx);
+                            this.toggle_connection_expand(conn_id, window, cx);
                         }))
                         .child(
                             div()
@@ -496,6 +498,7 @@ pub fn render_navigator(
                                     .icon(IconName::Database)
                                     .on_click(move |_, window, cx| {
                                         e1.update(cx, |app, cx| {
+                                            app.nav_expanded_connections.insert(conn_id);
                                             app.switch_connection(conn_id, window, cx);
                                         });
                                     }),

@@ -442,6 +442,24 @@ impl FerrumDbApp {
         Some(cfg)
     }
 
+    pub fn toggle_connection_expand(
+        &mut self,
+        id: ConnectionId,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.nav_expanded_connections.remove(&id) {
+            cx.notify();
+            return;
+        }
+        self.nav_expanded_connections.insert(id);
+        if self.active_connection_id != id || self.tables.is_empty() {
+            self.switch_connection(id, window, cx);
+        } else {
+            cx.notify();
+        }
+    }
+
     pub fn switch_connection(
         &mut self,
         id: ConnectionId,
