@@ -1148,24 +1148,17 @@ pub fn render_navigator(
                 div()
                     .flex()
                     .items_center()
-                    .justify_between()
+                    .justify_end()
                     .px_2()
-                    .py_1()
+                    .py_0p5()
                     .border_b_1()
                     .border_color(border_color)
-                    .child(
-                        div()
-                            .text_xs()
-                            .text_color(muted)
-                            .child(format!("Ativo: {active_project}")),
-                    )
                     .child(
                         Button::new("proj-new-project-btn")
                             .ghost()
                             .small()
                             .icon(IconName::Plus)
-                            .label("Novo Projeto")
-                            .tooltip("Criar novo projeto para agrupar conexões")
+                            .tooltip("Novo Projeto")
                             .on_click(cx.listener(|this, _, window, cx| {
                                 this.open_project_modal(window, cx);
                             })),
