@@ -51,6 +51,7 @@ pub fn render_results_panel(
     let muted = theme.muted_foreground;
     let accent_fg = theme.accent_foreground;
     let ring_color = theme.ring;
+    let mono_font = theme.mono_font_family.clone();
 
     let mode_tabs: Vec<_> = [
         ("Propriedades", BottomViewMode::Structure),
@@ -498,7 +499,7 @@ pub fn render_results_panel(
                                 .child(
                                     div()
                                         .flex_1()
-                                        .font_family("monospace")
+                                        .font_family(mono_font.clone())
                                         .when(is_null, |el| el.text_color(muted))
                                         .child(val_str),
                                 )
@@ -511,10 +512,11 @@ pub fn render_results_panel(
             div()
                 .id("text-view-scroll")
                 .flex_1()
-                .overflow_y_scroll()
+                .overflow_scroll()
                 .p_2()
-                .font_family("monospace")
+                .font_family(mono_font.clone())
                 .text_xs()
+                .whitespace_nowrap()
                 .child(ascii)
                 .into_any_element()
         }
