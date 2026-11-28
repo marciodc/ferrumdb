@@ -93,10 +93,18 @@ impl FerrumDbApp {
     }
 
     pub fn close_tab(&mut self, idx: usize, window: &mut Window, cx: &mut Context<Self>) {
-        if self.tabs.len() <= 1 || idx >= self.tabs.len() {
+        if idx >= self.tabs.len() {
             return;
         }
         self.tabs.remove(idx);
+        if self.tabs.is_empty() {
+            self.active_tab = 0;
+            self.sql_editor_open = false;
+            self.sql_results_visible = false;
+            self.persist_workspace(cx);
+            cx.notify();
+            return;
+        }
         if self.active_tab >= self.tabs.len() {
             self.active_tab = self.tabs.len() - 1;
         }

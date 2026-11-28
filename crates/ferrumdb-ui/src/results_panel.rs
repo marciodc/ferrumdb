@@ -154,10 +154,10 @@ pub fn render_results_panel(
 
     let where_prefix = match active_table {
         Some(tbl) => match active_schema {
-            Some(s) if s != "main" => format!("SELECT * FROM {s}.{tbl} WHERE"),
-            _ => format!("SELECT * FROM {tbl} WHERE"),
+            Some(s) if s != "main" => format!("{s}.{tbl} — WHERE"),
+            _ => format!("{tbl} — WHERE"),
         },
-        None => "Pesquisar / Filtrar:".to_string(),
+        None => "Filtro WHERE:".to_string(),
     };
 
     let search_bar = div()

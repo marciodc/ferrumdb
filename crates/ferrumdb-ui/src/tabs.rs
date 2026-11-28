@@ -53,7 +53,7 @@ pub fn render_tabs_bar(
     let inactive_bg = theme.sidebar;
     let muted = theme.muted_foreground;
     let hover_bg = theme.accent;
-    let show_close = tabs.len() > 1;
+    let show_close = true;
 
     let tab_buttons = tabs.iter().enumerate().map(|(idx, tab)| {
         let is_active = idx == active_ix;

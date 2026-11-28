@@ -206,22 +206,12 @@ impl FerrumDbApp {
             columns: Vec::new(),
         }));
         let (tabs, active_tab, next_tab_number) = if saved_ws.tabs.is_empty() {
-            let initial_editor = cx.new(|cx| {
-                let mut ed = EditorState::new(window, cx).language("sql");
-                ed.lsp_mut().completion_provider = Some(Rc::new(SqlCompletionProvider::new(
-                    completion_catalog.clone(),
-                )));
-                ed
-            });
-            (
-                vec![QueryTab::script("Query 1", initial_editor)],
-                0,
-                2,
-            )
+            (Vec::new(), 0, 1)
         } else {
             let loaded_tabs: Vec<QueryTab> = saved_ws
                 .tabs
                 .into_iter()
+                .filter(|saved| !saved.sql.trim().is_empty())
                 .map(|saved| {
                     let catalog = completion_catalog.clone();
                     let editor = cx.new(|cx| {
@@ -457,7 +447,7 @@ impl Render for FerrumDbApp {
             &self.expanded_columns,
             cx,
         );
-        let active_tab_is_script = self.tabs.get(self.active_tab).is_none_or(|t| t.is_script());
+        let active_tab_is_script = self.tabs.get(self.active_tab).is_some_and(|t| t.is_script());
         let active_editor = self
             .tabs
             .get(self.active_tab)
@@ -614,9 +604,26 @@ impl Render for FerrumDbApp {
         };
 
         let tabs_bar = render_tabs_bar(&self.tabs, self.active_tab, cx);
-        let show_tabs_bar =
-            self.sql_editor_open || !active_tab_is_script || self.tabs.len() > 1;
-        let right_workbench_body = if active_tab_is_script && self.sql_editor_open {
+        let show_tabs_bar = !self.tabs.is_empty();
+        let right_workbench_body = if self.tabs.is_empty()
+            && self.bottom_view == BottomViewMode::Data
+            && self.selected_structure.is_none()
+        {
+            div()
+                .flex()
+                .flex_col()
+                .items_center()
+                .justify_center()
+                .size_full()
+                .gap_2()
+                .text_color(muted)
+                .child(
+                    div()
+                        .text_sm()
+                        .child("Selecione uma tabela no navegador ou abra um Editor SQL"),
+                )
+                .into_any_element()
+        } else if active_tab_is_script && self.sql_editor_open {
             if let Some(ep) = editor_pane {
                 if self.sql_results_visible {
                     v_resizable("editor-results-split")
