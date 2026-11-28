@@ -518,17 +518,9 @@ impl FerrumDbApp {
         cx.notify();
     }
 
-    pub fn commit_grid_changes(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.active_connection().is_some_and(|c| c.read_only) {
-            self.status_message = "Conexão em modo somente leitura: alterações bloqueadas.".to_string();
-            cx.notify();
-            return;
-        }
-        if self.result_table.read(cx).delegate().editing_cell().is_some() {
-            self.commit_inline_cell_edit(window, cx);
-        }
-        let mut stmts = std::mem::take(&mut self.pending_grid_sql);
-        if let Some(new_row_ix) = self.pending_new_row.take()
+    fn collect_pending_grid_statements(&self, cx: &App) -> Vec<String> {
+        let mut stmts = self.pending_grid_sql.clone();
+        if let Some(new_row_ix) = self.pending_new_row
             && let Some(table_name) = self
                 .selected_structure
                 .as_ref()
@@ -554,6 +546,38 @@ impl FerrumDbApp {
                 }
             }
         }
+        stmts
+    }
+
+    pub fn preview_pending_grid_sql(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.result_table.read(cx).delegate().editing_cell().is_some() {
+            self.commit_inline_cell_edit(window, cx);
+        }
+        let stmts = self.collect_pending_grid_statements(cx);
+        if stmts.is_empty() {
+            self.status_message = "Nenhuma alteração pendente para gerar SQL.".to_string();
+            cx.notify();
+            return;
+        }
+        let sql_text = stmts.join("\n");
+        self.new_tab(window, cx);
+        self.load_sql_into_active_tab(sql_text, window, cx);
+        self.status_message = format!("SQL pendente aberto ({} instrução(ões)).", stmts.len());
+        cx.notify();
+    }
+
+    pub fn commit_grid_changes(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.active_connection().is_some_and(|c| c.read_only) {
+            self.status_message = "Conexão em modo somente leitura: alterações bloqueadas.".to_string();
+            cx.notify();
+            return;
+        }
+        if self.result_table.read(cx).delegate().editing_cell().is_some() {
+            self.commit_inline_cell_edit(window, cx);
+        }
+        let stmts = self.collect_pending_grid_statements(cx);
+        self.pending_grid_sql.clear();
+        self.pending_new_row = None;
 
         if stmts.is_empty() {
             self.status_message = "Nenhuma alteração pendente no grid.".to_string();

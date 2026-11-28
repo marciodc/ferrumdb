@@ -14,6 +14,8 @@ use std::collections::HashMap;
 #[allow(clippy::too_many_arguments)]
 pub fn render_navigator(
     sidebar_tab: SidebarTab,
+    nav_tables_expanded: bool,
+    nav_views_expanded: bool,
     connections: &[ConnectionConfig],
     active_connection: ConnectionId,
     schemas: &[SchemaInfo],
@@ -33,13 +35,16 @@ pub fn render_navigator(
     let app_entity = cx.entity().clone();
 
     let filter_lower = filter_text.trim().to_lowercase();
-    let table_items: Vec<_> = tables
+    let mut table_items = Vec::new();
+    let mut view_items = Vec::new();
+    for (idx, tbl) in tables
         .iter()
         .enumerate()
         .filter(|(_, tbl)| {
             filter_lower.is_empty() || tbl.name.to_lowercase().contains(&filter_lower)
         })
-        .map(|(idx, tbl)| {
+    {
+        let is_view = tbl.is_view;
             let table_name = tbl.name.clone();
             let toggle_name = table_name.clone();
             let inspect_name = table_name.clone();
@@ -57,7 +62,7 @@ pub fn render_navigator(
             let cols = expanded_columns.get(&table_name).cloned();
             let is_expanded = cols.is_some();
 
-            div()
+            let item = div()
                 .flex()
                 .flex_col()
                 .child(
@@ -256,9 +261,13 @@ pub fn render_navigator(
                                     .child(col.type_name)
                             })),
                     )
-                })
-        })
-        .collect();
+                });
+        if is_view {
+            view_items.push(item);
+        } else {
+            table_items.push(item);
+        }
+    }
 
     let schema_items: Vec<_> = schemas
         .iter()
@@ -285,6 +294,7 @@ pub fn render_navigator(
 
     let mut schema_items_opt = Some(schema_items);
     let mut table_items_opt = Some(table_items);
+    let mut view_items_opt = Some(view_items);
 
     let connection_items: Vec<_> = connections
         .iter()
@@ -317,6 +327,11 @@ pub fn render_navigator(
             };
             let active_tables = if is_active {
                 table_items_opt.take()
+            } else {
+                None
+            };
+            let active_views = if is_active {
+                view_items_opt.take()
             } else {
                 None
             };
@@ -471,6 +486,8 @@ pub fn render_navigator(
                 )
                 .when_some(active_tables, |el, tbls| {
                     let tbl_count = tbls.len();
+                    let views = active_views.unwrap_or_default();
+                    let view_count = views.len();
                     let sch_list = active_schemas.unwrap_or_default();
                     let has_multi_schemas = sch_list.len() > 1;
                     el.child(
@@ -483,13 +500,44 @@ pub fn render_navigator(
                             .when(has_multi_schemas, |s| s.children(sch_list))
                             .child(
                                 div()
+                                    .id(("nav-folder-tables", idx))
                                     .pl_2()
                                     .text_xs()
                                     .text_color(muted)
                                     .py_0p5()
-                                    .child(format!("▾ Tabelas ({tbl_count})")),
+                                    .cursor_pointer()
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.nav_tables_expanded = !this.nav_tables_expanded;
+                                        cx.notify();
+                                    }))
+                                    .child(format!(
+                                        "{} Tabelas ({tbl_count})",
+                                        if nav_tables_expanded { "▾" } else { "▸" }
+                                    )),
                             )
-                            .child(div().pl_2().flex().flex_col().children(tbls)),
+                            .when(nav_tables_expanded, |d| {
+                                d.child(div().pl_2().flex().flex_col().children(tbls))
+                            })
+                            .child(
+                                div()
+                                    .id(("nav-folder-views", idx))
+                                    .pl_2()
+                                    .text_xs()
+                                    .text_color(muted)
+                                    .py_0p5()
+                                    .cursor_pointer()
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.nav_views_expanded = !this.nav_views_expanded;
+                                        cx.notify();
+                                    }))
+                                    .child(format!(
+                                        "{} Views ({view_count})",
+                                        if nav_views_expanded { "▾" } else { "▸" }
+                                    )),
+                            )
+                            .when(nav_views_expanded, |d| {
+                                d.child(div().pl_2().flex().flex_col().children(views))
+                            }),
                     )
                 })
         })

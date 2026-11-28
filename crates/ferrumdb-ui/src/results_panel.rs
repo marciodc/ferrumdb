@@ -237,6 +237,17 @@ pub fn render_results_panel(
                             this.discard_grid_changes(cx);
                         })),
                 )
+                .child(
+                    Button::new("preview-grid-sql")
+                        .ghost()
+                        .small()
+                        .icon(IconName::Code)
+                        .disabled(pending_changes == 0)
+                        .tooltip("Visualizar SQL das alterações pendentes")
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            this.preview_pending_grid_sql(window, cx);
+                        })),
+                )
                 .child(v_sep())
                 .child(
                     Button::new("edit-grid-cell")

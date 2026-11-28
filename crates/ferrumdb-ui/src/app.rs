@@ -100,6 +100,8 @@ pub struct FerrumDbApp {
     pub(crate) sql_results_visible: bool,
     pub(crate) default_sql_command: SqlOpenMode,
     pub(crate) sidebar_tab: SidebarTab,
+    pub(crate) nav_tables_expanded: bool,
+    pub(crate) nav_views_expanded: bool,
     pub(crate) status_message: String,
 }
 
@@ -256,6 +258,8 @@ impl FerrumDbApp {
             sql_results_visible: false,
             default_sql_command: SqlOpenMode::RecentScript,
             sidebar_tab: SidebarTab::Connections,
+            nav_tables_expanded: true,
+            nav_views_expanded: false,
             status_message:
                 "Nenhuma conexão ativa. Clique em '+' para conectar ou criar o banco de exemplo."
                     .to_string(),
@@ -307,6 +311,8 @@ impl Render for FerrumDbApp {
         );
         let navigator = render_navigator(
             self.sidebar_tab,
+            self.nav_tables_expanded,
+            self.nav_views_expanded,
             &self.connections,
             self.active_connection_id,
             &self.schemas,
