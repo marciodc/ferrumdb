@@ -1,5 +1,7 @@
 use crate::app::{BottomViewMode, FerrumDbApp, NavObjectKind, SidebarTab};
-use ferrumdb_core::{ColumnInfo, ConnectionConfig, ConnectionId, SchemaInfo, TableInfo};
+use ferrumdb_core::{
+    ColumnInfo, ConnectionConfig, ConnectionId, SchemaInfo, SqlSnippet, TableInfo,
+};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::Sizable as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
@@ -18,6 +20,9 @@ pub fn render_navigator(
     nav_views_expanded: bool,
     nav_objects: &HashMap<NavObjectKind, Vec<String>>,
     nav_expanded: &HashSet<NavObjectKind>,
+    projects_expanded: &HashSet<&'static str>,
+    snippets: &[SqlSnippet],
+    script_titles: &[String],
     connections: &[ConnectionConfig],
     active_connection: ConnectionId,
     schemas: &[SchemaInfo],
@@ -749,13 +754,37 @@ pub fn render_navigator(
     };
 
     let projects_tree = {
-        let project_folders: [(&str, IconName, &str); 5] = [
-            ("proj-conn", IconName::Database, "Connections"),
-            ("proj-bm", IconName::Bookmark, "Bookmarks"),
-            ("proj-dash", IconName::Table, "Dashboards"),
-            ("proj-diag", IconName::GitBranch, "Diagrams"),
-            ("proj-scripts", IconName::FileText, "Scripts"),
-        ];
+        let general_expanded = projects_expanded.contains("general");
+        let conn_expanded = projects_expanded.contains("proj-conn");
+        let bm_expanded = projects_expanded.contains("proj-bm");
+        let dash_expanded = projects_expanded.contains("proj-dash");
+        let diag_expanded = projects_expanded.contains("proj-diag");
+        let scripts_expanded = projects_expanded.contains("proj-scripts");
+
+        let folder_row = |id: &'static str, icon: IconName, label: &'static str, expanded: bool| {
+            div()
+                .id(id)
+                .pl_5()
+                .pr_2()
+                .py_1()
+                .rounded_sm()
+                .flex()
+                .items_center()
+                .gap_1p5()
+                .text_xs()
+                .cursor_pointer()
+                .hover(move |s| s.bg(hover_bg))
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    if !this.projects_expanded.remove(id) {
+                        this.projects_expanded.insert(id);
+                    }
+                    cx.notify();
+                }))
+                .child(div().text_color(muted).child(if expanded { "▾" } else { "▸" }))
+                .child(Icon::new(icon).size_3p5())
+                .child(label)
+        };
+
         div()
             .id("projects-tree-scroll")
             .flex_1()
@@ -766,45 +795,206 @@ pub fn render_navigator(
             .gap_0p5()
             .child(
                 div()
+                    .id("proj-general")
                     .flex()
                     .items_center()
                     .gap_1p5()
                     .px_1p5()
                     .py_1()
+                    .rounded_sm()
                     .text_xs()
                     .font_semibold()
-                    .child(div().text_color(muted).child("▾"))
-                    .child(Icon::new(IconName::Folder).size_3p5())
-                    .child("General"),
-            )
-            .children(project_folders.into_iter().map(|(id, icon, label)| {
-                div()
-                    .id(id)
-                    .pl_5()
-                    .pr_2()
-                    .py_1()
-                    .rounded_sm()
-                    .flex()
-                    .items_center()
-                    .gap_1p5()
-                    .text_xs()
                     .cursor_pointer()
                     .hover(move |s| s.bg(hover_bg))
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        match id {
-                            "proj-conn" => this.sidebar_tab = SidebarTab::Connections,
-                            "proj-bm" => this.toggle_snippets_panel(cx),
-                            "proj-dash" => this.set_bottom_view(BottomViewMode::Dashboard, cx),
-                            "proj-diag" => this.set_bottom_view(BottomViewMode::Erd, cx),
-                            "proj-scripts" => this.open_recent_sql_script(window, cx),
-                            _ => {}
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        if !this.projects_expanded.remove("general") {
+                            this.projects_expanded.insert("general");
                         }
                         cx.notify();
                     }))
-                    .child(div().text_color(muted).child("▸"))
-                    .child(Icon::new(icon).size_3p5())
-                    .child(label)
-            }))
+                    .child(div().text_color(muted).child(if general_expanded { "▾" } else { "▸" }))
+                    .child(Icon::new(IconName::Folder).size_3p5())
+                    .child("General"),
+            )
+            .when(general_expanded, |tree| {
+                tree.child(
+                    folder_row("proj-conn", IconName::Database, "Connections", conn_expanded)
+                        .context_menu({
+                            let app_c = app_entity.clone();
+                            move |menu, _, _| {
+                                let a = app_c.clone();
+                                menu.item(
+                                    PopupMenuItem::new("Nova Conexão...")
+                                        .icon(IconName::Plus)
+                                        .on_click(move |_, _, cx| {
+                                            a.update(cx, |app, cx| app.open_connection_form(cx));
+                                        }),
+                                )
+                            }
+                        }),
+                )
+                .when(conn_expanded, |el| {
+                    el.children(connections.iter().enumerate().map(|(i, c)| {
+                        let cid = c.id;
+                        let cname = c.name.clone();
+                        div()
+                            .id(("proj-conn-item", i))
+                            .pl_9()
+                            .pr_2()
+                            .py_0p5()
+                            .rounded_sm()
+                            .flex()
+                            .items_center()
+                            .gap_1p5()
+                            .text_xs()
+                            .cursor_pointer()
+                            .hover(move |s| s.bg(hover_bg))
+                            .on_click(cx.listener(move |this, _, window, cx| {
+                                this.switch_connection(cid, window, cx);
+                            }))
+                            .child(Icon::new(IconName::Database).size_3p5())
+                            .child(cname)
+                    }))
+                })
+                .child(folder_row(
+                    "proj-bm",
+                    IconName::Bookmark,
+                    "Bookmarks",
+                    bm_expanded,
+                ))
+                .when(bm_expanded, |el| {
+                    el.children(snippets.iter().enumerate().map(|(i, sn)| {
+                        let sql = sn.sql.clone();
+                        let title = sn.title.clone();
+                        div()
+                            .id(("proj-bm-item", i))
+                            .pl_9()
+                            .pr_2()
+                            .py_0p5()
+                            .rounded_sm()
+                            .flex()
+                            .items_center()
+                            .gap_1p5()
+                            .text_xs()
+                            .cursor_pointer()
+                            .hover(move |s| s.bg(hover_bg))
+                            .on_click(cx.listener(move |this, _, window, cx| {
+                                this.new_tab(window, cx);
+                                this.load_sql_into_active_tab(sql.clone(), window, cx);
+                            }))
+                            .child(Icon::new(IconName::Bookmark).size_3p5())
+                            .child(title)
+                    }))
+                })
+                .child(folder_row(
+                    "proj-dash",
+                    IconName::Table,
+                    "Dashboards",
+                    dash_expanded,
+                ))
+                .when(dash_expanded, |el| {
+                    el.child(
+                        div()
+                            .id("proj-dash-default")
+                            .pl_9()
+                            .pr_2()
+                            .py_0p5()
+                            .rounded_sm()
+                            .flex()
+                            .items_center()
+                            .gap_1p5()
+                            .text_xs()
+                            .cursor_pointer()
+                            .hover(move |s| s.bg(hover_bg))
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.set_bottom_view(BottomViewMode::Dashboard, cx);
+                            }))
+                            .child(Icon::new(IconName::Table).size_3p5())
+                            .child("Dashboard da Conexão"),
+                    )
+                })
+                .child(folder_row(
+                    "proj-diag",
+                    IconName::GitBranch,
+                    "Diagrams",
+                    diag_expanded,
+                ))
+                .when(diag_expanded, |el| {
+                    el.child(
+                        div()
+                            .id("proj-diag-erd")
+                            .pl_9()
+                            .pr_2()
+                            .py_0p5()
+                            .rounded_sm()
+                            .flex()
+                            .items_center()
+                            .gap_1p5()
+                            .text_xs()
+                            .cursor_pointer()
+                            .hover(move |s| s.bg(hover_bg))
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.set_bottom_view(BottomViewMode::Erd, cx);
+                            }))
+                            .child(Icon::new(IconName::GitBranch).size_3p5())
+                            .child("Diagrama ER"),
+                    )
+                })
+                .child(
+                    folder_row(
+                        "proj-scripts",
+                        IconName::FileText,
+                        "Scripts",
+                        scripts_expanded,
+                    )
+                    .context_menu({
+                        let app_s = app_entity.clone();
+                        move |menu, _, _| {
+                            let s1 = app_s.clone();
+                            let s2 = app_s.clone();
+                            menu.item(
+                                PopupMenuItem::new("Novo Script SQL")
+                                    .icon(IconName::Plus)
+                                    .on_click(move |_, window, cx| {
+                                        s1.update(cx, |app, cx| app.new_sql_script(window, cx));
+                                    }),
+                            )
+                            .item(
+                                PopupMenuItem::new("Abrir Script SQL...")
+                                    .icon(IconName::FolderOpen)
+                                    .on_click(move |_, window, cx| {
+                                        s2.update(cx, |app, cx| app.open_sql_script(window, cx));
+                                    }),
+                            )
+                        }
+                    }),
+                )
+                .when(scripts_expanded, |el| {
+                    el.children(script_titles.iter().enumerate().map(|(i, title)| {
+                        let tname = title.clone();
+                        div()
+                            .id(("proj-script-item", i))
+                            .pl_9()
+                            .pr_2()
+                            .py_0p5()
+                            .rounded_sm()
+                            .flex()
+                            .items_center()
+                            .gap_1p5()
+                            .text_xs()
+                            .cursor_pointer()
+                            .hover(move |s| s.bg(hover_bg))
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.active_tab = i;
+                                this.sql_editor_open = true;
+                                this.sql_results_visible = false;
+                                cx.notify();
+                            }))
+                            .child(Icon::new(IconName::FileText).size_3p5())
+                            .child(tname)
+                    }))
+                })
+            })
     };
 
     div()

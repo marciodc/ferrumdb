@@ -134,6 +134,7 @@ pub struct FerrumDbApp {
     pub(crate) nav_views_expanded: bool,
     pub(crate) nav_objects: HashMap<NavObjectKind, Vec<String>>,
     pub(crate) nav_expanded: HashSet<NavObjectKind>,
+    pub(crate) projects_expanded: HashSet<&'static str>,
     pub(crate) quick_search_open: bool,
     pub(crate) quick_search_input: Entity<InputState>,
     pub(crate) value_modal_open: bool,
@@ -330,6 +331,7 @@ impl FerrumDbApp {
             nav_views_expanded: false,
             nav_objects: HashMap::new(),
             nav_expanded: HashSet::new(),
+            projects_expanded: HashSet::from(["general"]),
             quick_search_open: false,
             quick_search_input,
             value_modal_open: false,
@@ -394,12 +396,16 @@ impl Render for FerrumDbApp {
             self.snippets_open,
             cx,
         );
+        let script_titles: Vec<String> = self.tabs.iter().map(|t| t.title.clone()).collect();
         let navigator = render_navigator(
             self.sidebar_tab,
             self.nav_tables_expanded,
             self.nav_views_expanded,
             &self.nav_objects,
             &self.nav_expanded,
+            &self.projects_expanded,
+            &self.snippets,
+            &script_titles,
             &self.connections,
             self.active_connection_id,
             &self.schemas,
