@@ -122,6 +122,8 @@ pub fn render_navigator(
                             let tbl_sel = menu_table.clone();
                             let tbl_ins = menu_table.clone();
                             let tbl_copy = menu_table.clone();
+                            let tbl_ddl = menu_table.clone();
+                            let tbl_trunc = menu_table.clone();
                             let q = menu_query.clone();
                             let e1 = menu_app.clone();
                             let e2 = menu_app.clone();
@@ -130,6 +132,8 @@ pub fn render_navigator(
                             let e5 = menu_app.clone();
                             let e6 = menu_app.clone();
                             let e7 = menu_app.clone();
+                            let e8 = menu_app.clone();
+                            let e9 = menu_app.clone();
                             menu.item(
                                 PopupMenuItem::new(format!("Ver Dados ({tbl_view})"))
                                     .icon(IconName::Table)
@@ -204,6 +208,25 @@ pub fn render_navigator(
                                                 "Nome da tabela copiado",
                                                 cx,
                                             );
+                                        });
+                                    }),
+                            )
+                            .item(
+                                PopupMenuItem::new("Copiar DDL")
+                                    .icon(IconName::Code)
+                                    .on_click(move |_, _, cx| {
+                                        e8.update(cx, |app, cx| {
+                                            app.copy_table_ddl(&tbl_ddl, cx);
+                                        });
+                                    }),
+                            )
+                            .separator()
+                            .item(
+                                PopupMenuItem::new("Truncar Tabela")
+                                    .icon(IconName::Trash)
+                                    .on_click(move |_, _, cx| {
+                                        e9.update(cx, |app, cx| {
+                                            app.truncate_table(&tbl_trunc, cx);
                                         });
                                     }),
                             )

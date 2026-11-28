@@ -42,6 +42,7 @@ pub fn render_results_panel(
     compare_target_label: Option<&str>,
     compare_diffs: &[TableDiff],
     compare_other_connections: &[(ConnectionId, String)],
+    active_sessions: &ResultSet,
     cx: &mut Context<FerrumDbApp>,
 ) -> impl IntoElement + use<> {
     let theme = cx.theme();
@@ -60,6 +61,7 @@ pub fn render_results_panel(
         ("Diagrama", BottomViewMode::Erd),
         ("Dashboard", BottomViewMode::Dashboard),
         ("Comparar", BottomViewMode::Compare),
+        ("Sessões", BottomViewMode::Sessions),
     ]
     .into_iter()
     .enumerate()
@@ -637,6 +639,119 @@ pub fn render_results_panel(
                 cx,
             ))
             .into_any_element(),
+        BottomViewMode::Sessions => {
+            let cols: Vec<String> = active_sessions
+                .columns
+                .iter()
+                .map(|c| c.name.clone())
+                .collect();
+            let rows = active_sessions.rows.clone();
+            div()
+                .flex()
+                .flex_col()
+                .flex_1()
+                .overflow_hidden()
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .px_2()
+                        .py_1()
+                        .bg(sidebar_bg)
+                        .border_b_1()
+                        .border_color(border_color)
+                        .child(
+                            div()
+                                .text_xs()
+                                .font_semibold()
+                                .child(format!("Sessões ativas ({})", rows.len())),
+                        )
+                        .child(
+                            Button::new("refresh-sessions")
+                                .ghost()
+                                .small()
+                                .icon(IconName::RefreshCw)
+                                .label("Atualizar")
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.refresh_sessions(cx);
+                                })),
+                        ),
+                )
+                .child(
+                    div()
+                        .id("sessions-scroll")
+                        .flex_1()
+                        .overflow_y_scroll()
+                        .p_2()
+                        .flex()
+                        .flex_col()
+                        .gap_1()
+                        .when(rows.is_empty(), |el| {
+                            el.child(
+                                div()
+                                    .text_xs()
+                                    .text_color(muted)
+                                    .child("Nenhuma sessão ativa listada (disponível para PostgreSQL e MySQL)."),
+                            )
+                        })
+                        .when(!cols.is_empty(), |el| {
+                            el.child(
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .gap_2()
+                                    .px_2()
+                                    .py_1()
+                                    .border_b_1()
+                                    .border_color(border_color)
+                                    .text_xs()
+                                    .font_semibold()
+                                    .children(cols.iter().take(5).map(|c| {
+                                        div().flex_1().truncate().child(c.clone())
+                                    }))
+                                    .child(div().w(px(72.)).child("Ação")),
+                            )
+                        })
+                        .children(rows.into_iter().enumerate().map(|(r_idx, row)| {
+                            let pid = row
+                                .first()
+                                .map(|v| v.display_string())
+                                .unwrap_or_default();
+                            let pid_click = pid.clone();
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap_2()
+                                .px_2()
+                                .py_1()
+                                .border_b_1()
+                                .border_color(border_color)
+                                .text_xs()
+                                .children(row.into_iter().take(5).map(|v| {
+                                    div()
+                                        .flex_1()
+                                        .font_family(mono_font.clone())
+                                        .truncate()
+                                        .child(v.display_string())
+                                }))
+                                .child(
+                                    div().w(px(72.)).child(
+                                        Button::new(("kill-session", r_idx))
+                                            .ghost()
+                                            .small()
+                                            .icon(IconName::X)
+                                            .label("Kill")
+                                            .tooltip("Encerrar sessão")
+                                            .on_click(cx.listener(move |this, _, _, cx| {
+                                                this.terminate_db_session(pid_click.clone(), cx);
+                                            })),
+                                    ),
+                                )
+                        })),
+                )
+                .into_any_element()
+        }
     };
 
     div()

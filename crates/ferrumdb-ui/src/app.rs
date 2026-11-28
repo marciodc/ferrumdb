@@ -36,6 +36,7 @@ pub enum BottomViewMode {
     Erd,
     Dashboard,
     Compare,
+    Sessions,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -109,6 +110,7 @@ pub struct FerrumDbApp {
     pub(crate) compare_baseline: Option<(String, Vec<TableSchemaSnapshot>)>,
     pub(crate) compare_diffs: Vec<TableDiff>,
     pub(crate) compare_target_label: Option<String>,
+    pub(crate) active_sessions: ResultSet,
     pub(crate) connection_form: ConnectionFormState,
     pub(crate) history: QueryHistory,
     pub(crate) history_path: PathBuf,
@@ -274,6 +276,7 @@ impl FerrumDbApp {
             compare_baseline: None,
             compare_diffs: Vec::new(),
             compare_target_label: None,
+            active_sessions: ResultSet::default(),
             connection_form,
             history,
             history_path,
@@ -405,6 +408,7 @@ impl Render for FerrumDbApp {
             self.compare_target_label.as_deref(),
             &self.compare_diffs,
             &other_connections,
+            &self.active_sessions,
             cx,
         );
 

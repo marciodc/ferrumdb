@@ -728,6 +728,123 @@ impl FerrumDbApp {
             self.load_dashboard_metrics();
         } else if mode == BottomViewMode::Compare && self.compare_baseline.is_some() {
             self.refresh_compare_diffs();
+        } else if mode == BottomViewMode::Sessions {
+            self.load_active_sessions();
+        }
+        cx.notify();
+    }
+
+    pub fn load_active_sessions(&mut self) {
+        let driver = self
+            .active_connection()
+            .map(|c| c.driver.clone())
+            .unwrap_or(ferrumdb_core::DriverKind::Sqlite);
+        let sql_opt = match driver {
+            ferrumdb_core::DriverKind::PostgreSql => Some(
+                "SELECT pid, usename AS usuario, datname AS banco, state AS estado, left(query, 120) AS consulta FROM pg_stat_activity ORDER BY pid;"
+            ),
+            ferrumdb_core::DriverKind::MySql | ferrumdb_core::DriverKind::MariaDb => {
+                Some("SHOW FULL PROCESSLIST;")
+            }
+            _ => None,
+        };
+        if let Some(sql) = sql_opt {
+            match self.rt.block_on(self.session.query(sql, Some(200))) {
+                Ok(rs) => {
+                    self.active_sessions = rs;
+                }
+                Err(err) => {
+                    self.status_message = format!("Erro ao listar sessões: {err}");
+                }
+            }
+        } else {
+            self.active_sessions = ferrumdb_core::ResultSet::default();
+            self.status_message = "Gerenciador de sessões disponível para PostgreSQL e MySQL.".to_string();
+        }
+    }
+
+    pub fn refresh_sessions(&mut self, cx: &mut Context<Self>) {
+        self.load_active_sessions();
+        cx.notify();
+    }
+
+    pub fn terminate_db_session(&mut self, pid: String, cx: &mut Context<Self>) {
+        if self.active_connection().is_some_and(|c| c.read_only) {
+            self.status_message = "Conexão em modo somente leitura: encerramento bloqueado.".to_string();
+            cx.notify();
+            return;
+        }
+        let Ok(pid_num) = pid.trim().parse::<i64>() else {
+            return;
+        };
+        let driver = self
+            .active_connection()
+            .map(|c| c.driver.clone())
+            .unwrap_or(ferrumdb_core::DriverKind::Sqlite);
+        let sql_opt = match driver {
+            ferrumdb_core::DriverKind::PostgreSql => {
+                Some(format!("SELECT pg_terminate_backend({pid_num});"))
+            }
+            ferrumdb_core::DriverKind::MySql | ferrumdb_core::DriverKind::MariaDb => {
+                Some(format!("KILL {pid_num};"))
+            }
+            _ => None,
+        };
+        if let Some(sql) = sql_opt {
+            match self.rt.block_on(self.session.execute(&sql)) {
+                Ok(_) => {
+                    self.status_message = format!("Sessão {pid_num} encerrada.");
+                    self.load_active_sessions();
+                }
+                Err(err) => {
+                    self.status_message = format!("Erro ao encerrar sessão {pid_num}: {err}");
+                }
+            }
+        }
+        cx.notify();
+    }
+
+    pub fn copy_table_ddl(&mut self, table_name: &str, cx: &mut Context<Self>) {
+        self.load_table_structure(table_name);
+        if let Some(ddl) = self
+            .selected_structure
+            .as_ref()
+            .map(|s| s.ddl.clone())
+        {
+            self.copy_text_to_clipboard(ddl, &format!("DDL de '{table_name}' copiado"), cx);
+        }
+    }
+
+    pub fn truncate_table(&mut self, table_name: &str, cx: &mut Context<Self>) {
+        if self.active_connection().is_some_and(|c| c.read_only) {
+            self.status_message = "Conexão em modo somente leitura: TRUNCATE bloqueado.".to_string();
+            cx.notify();
+            return;
+        }
+        let qualified = self.qualified_table_ident(table_name);
+        let driver = self
+            .active_connection()
+            .map(|c| c.driver.clone())
+            .unwrap_or(ferrumdb_core::DriverKind::Sqlite);
+        let sql = if driver == ferrumdb_core::DriverKind::Sqlite {
+            format!("DELETE FROM {qualified};")
+        } else {
+            format!("TRUNCATE TABLE {qualified};")
+        };
+        match self.rt.block_on(self.session.execute(&sql)) {
+            Ok(_) => {
+                self.status_message = format!("Tabela '{table_name}' esvaziada.");
+                if self
+                    .selected_structure
+                    .as_ref()
+                    .is_some_and(|s| s.table_name == table_name)
+                {
+                    self.refresh_grid_data(cx);
+                }
+            }
+            Err(err) => {
+                self.status_message = format!("Erro ao truncar '{table_name}': {err}");
+            }
         }
         cx.notify();
     }
