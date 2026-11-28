@@ -1200,17 +1200,25 @@ pub fn render_navigator(
                     .flex()
                     .flex_col()
                     .gap_0p5()
-                    .context_menu(move |menu, _, _| {
-                        let a = tree_ctx_app.clone();
-                        menu.item(
-                            PopupMenuItem::new("Novo Projeto...")
-                                .icon(IconName::Plus)
-                                .on_click(move |_, window, cx| {
-                                    a.update(cx, |app, cx| app.open_project_modal(window, cx));
-                                }),
-                        )
-                    })
-                    .children(project_nodes),
+                    .children(project_nodes)
+                    .child(
+                        div()
+                            .id("projects-tree-empty-space")
+                            .flex_1()
+                            .min_h_12()
+                            .context_menu(move |menu, _, _| {
+                                let a = tree_ctx_app.clone();
+                                menu.item(
+                                    PopupMenuItem::new("Novo Projeto...")
+                                        .icon(IconName::Plus)
+                                        .on_click(move |_, window, cx| {
+                                            a.update(cx, |app, cx| {
+                                                app.open_project_modal(window, cx);
+                                            });
+                                        }),
+                                )
+                            }),
+                    ),
             )
     };
 
