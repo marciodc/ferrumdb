@@ -997,6 +997,172 @@ impl FerrumDbApp {
         cx.notify();
     }
 
+    pub fn drop_table(&mut self, table_name: &str, cx: &mut Context<Self>) {
+        if self.active_connection().is_some_and(|c| c.read_only) {
+            self.status_message = "Conexão em modo somente leitura: DROP bloqueado.".to_string();
+            cx.notify();
+            return;
+        }
+        let qualified = self.qualified_table_ident(table_name);
+        let sql = format!("DROP TABLE {qualified};");
+        match self.rt.block_on(self.session.execute(&sql)) {
+            Ok(_) => {
+                self.status_message = format!("Tabela '{table_name}' excluída.");
+                self.refresh_tables();
+            }
+            Err(err) => {
+                self.status_message = format!("Erro ao excluir '{table_name}': {err}");
+            }
+        }
+        cx.notify();
+    }
+
+    pub fn open_create_table_modal(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.active_connection().is_some_and(|c| c.read_only) {
+            self.status_message = "Conexão em modo somente leitura: criação bloqueada.".to_string();
+            cx.notify();
+            return;
+        }
+        use gpui_kit::Focusable as _;
+        use gpui_kit::component::input::InputState;
+        self.create_table_name.update(cx, |i, cx| {
+            i.set_value(String::new(), window, cx);
+        });
+        let id_col = crate::create_table_modal::CreateColumnDraft {
+            name_input: cx.new(|cx| {
+                let mut i = InputState::new(window, cx);
+                i.set_value("id", window, cx);
+                i
+            }),
+            type_input: cx.new(|cx| {
+                let mut i = InputState::new(window, cx);
+                i.set_value("uuid", window, cx);
+                i
+            }),
+            is_pk: true,
+            nullable: false,
+        };
+        let name_col = crate::create_table_modal::CreateColumnDraft {
+            name_input: cx.new(|cx| {
+                let mut i = InputState::new(window, cx);
+                i.set_value("nome", window, cx);
+                i
+            }),
+            type_input: cx.new(|cx| {
+                let mut i = InputState::new(window, cx);
+                i.set_value("varchar(255)", window, cx);
+                i
+            }),
+            is_pk: false,
+            nullable: false,
+        };
+        self.create_table_cols = vec![id_col, name_col];
+        self.create_table_open = true;
+        let handle = self.create_table_name.read(cx).focus_handle(cx);
+        window.focus(&handle, cx);
+        cx.notify();
+    }
+
+    pub fn close_create_table_modal(&mut self, cx: &mut Context<Self>) {
+        self.create_table_open = false;
+        self.create_table_cols.clear();
+        cx.notify();
+    }
+
+    pub fn add_create_table_column(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        use gpui_kit::component::input::InputState;
+        self.create_table_cols.push(crate::create_table_modal::CreateColumnDraft {
+            name_input: cx.new(|cx| InputState::new(window, cx).placeholder("coluna")),
+            type_input: cx.new(|cx| {
+                let mut i = InputState::new(window, cx);
+                i.set_value("varchar(255)", window, cx);
+                i
+            }),
+            is_pk: false,
+            nullable: true,
+        });
+        cx.notify();
+    }
+
+    pub fn remove_create_table_column(&mut self, idx: usize, cx: &mut Context<Self>) {
+        if self.create_table_cols.len() > 1 && idx < self.create_table_cols.len() {
+            self.create_table_cols.remove(idx);
+            cx.notify();
+        }
+    }
+
+    pub fn toggle_create_col_pk(&mut self, idx: usize, cx: &mut Context<Self>) {
+        if let Some(col) = self.create_table_cols.get_mut(idx) {
+            col.is_pk = !col.is_pk;
+            if col.is_pk {
+                col.nullable = false;
+            }
+            cx.notify();
+        }
+    }
+
+    pub fn toggle_create_col_nullable(&mut self, idx: usize, cx: &mut Context<Self>) {
+        if let Some(col) = self.create_table_cols.get_mut(idx) {
+            col.nullable = !col.nullable;
+            cx.notify();
+        }
+    }
+
+    pub fn submit_create_table(&mut self, cx: &mut Context<Self>) {
+        let table_name = self.create_table_name.read(cx).value().trim().to_string();
+        if table_name.is_empty() {
+            self.status_message = "Informe o nome da nova tabela.".to_string();
+            cx.notify();
+            return;
+        }
+        let mut columns = Vec::new();
+        for (idx, draft) in self.create_table_cols.iter().enumerate() {
+            let col_name = draft.name_input.read(cx).value().trim().to_string();
+            let col_type = draft.type_input.read(cx).value().trim().to_string();
+            if col_name.is_empty() || col_type.is_empty() {
+                continue;
+            }
+            columns.push(ferrumdb_core::ColumnInfo {
+                name: col_name,
+                ordinal_position: (idx + 1) as u32,
+                type_name: col_type,
+                nullable: draft.nullable,
+                default_value: None,
+                is_primary_key: draft.is_pk,
+                comment: None,
+            });
+        }
+        if columns.is_empty() {
+            self.status_message = "Adicione ao menos uma coluna válida.".to_string();
+            cx.notify();
+            return;
+        }
+        let driver = self
+            .active_connection()
+            .map(|c| c.driver.clone())
+            .unwrap_or(ferrumdb_core::DriverKind::Sqlite);
+        let ddl = ferrumdb_sql::generate_table_ddl(
+            &driver,
+            self.active_schema.as_deref(),
+            &table_name,
+            &columns,
+            &[],
+            &[],
+        );
+        match self.rt.block_on(self.session.execute(&ddl)) {
+            Ok(_) => {
+                self.create_table_open = false;
+                self.create_table_cols.clear();
+                self.refresh_tables();
+                self.status_message = format!("Tabela '{table_name}' criada.");
+            }
+            Err(err) => {
+                self.status_message = format!("Erro ao criar tabela '{table_name}': {err}");
+            }
+        }
+        cx.notify();
+    }
+
     pub fn select_result_tab(&mut self, idx: usize, cx: &mut Context<Self>) {
         if let Some((_, rs)) = self.query_result_sets.get(idx).cloned() {
             self.active_result_tab = idx;

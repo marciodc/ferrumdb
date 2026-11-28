@@ -124,6 +124,7 @@ pub fn render_navigator(
                             let tbl_copy = menu_table.clone();
                             let tbl_ddl = menu_table.clone();
                             let tbl_trunc = menu_table.clone();
+                            let tbl_drop = menu_table.clone();
                             let q = menu_query.clone();
                             let e1 = menu_app.clone();
                             let e2 = menu_app.clone();
@@ -134,6 +135,7 @@ pub fn render_navigator(
                             let e7 = menu_app.clone();
                             let e8 = menu_app.clone();
                             let e9 = menu_app.clone();
+                            let e10 = menu_app.clone();
                             menu.item(
                                 PopupMenuItem::new(format!("Ver Dados ({tbl_view})"))
                                     .icon(IconName::Table)
@@ -227,6 +229,15 @@ pub fn render_navigator(
                                     .on_click(move |_, _, cx| {
                                         e9.update(cx, |app, cx| {
                                             app.truncate_table(&tbl_trunc, cx);
+                                        });
+                                    }),
+                            )
+                            .item(
+                                PopupMenuItem::new("Excluir Tabela (DROP)")
+                                    .icon(IconName::Trash)
+                                    .on_click(move |_, _, cx| {
+                                        e10.update(cx, |app, cx| {
+                                            app.drop_table(&tbl_drop, cx);
                                         });
                                     }),
                             )
@@ -525,20 +536,37 @@ pub fn render_navigator(
                             .when(has_multi_schemas, |s| s.children(sch_list))
                             .child(
                                 div()
-                                    .id(("nav-folder-tables", idx))
-                                    .pl_2()
-                                    .text_xs()
-                                    .text_color(muted)
-                                    .py_0p5()
-                                    .cursor_pointer()
-                                    .on_click(cx.listener(|this, _, _, cx| {
-                                        this.nav_tables_expanded = !this.nav_tables_expanded;
-                                        cx.notify();
-                                    }))
-                                    .child(format!(
-                                        "{} Tabelas ({tbl_count})",
-                                        if nav_tables_expanded { "▾" } else { "▸" }
-                                    )),
+                                    .flex()
+                                    .items_center()
+                                    .justify_between()
+                                    .pr_1()
+                                    .child(
+                                        div()
+                                            .id(("nav-folder-tables", idx))
+                                            .pl_2()
+                                            .text_xs()
+                                            .text_color(muted)
+                                            .py_0p5()
+                                            .cursor_pointer()
+                                            .on_click(cx.listener(|this, _, _, cx| {
+                                                this.nav_tables_expanded = !this.nav_tables_expanded;
+                                                cx.notify();
+                                            }))
+                                            .child(format!(
+                                                "{} Tabelas ({tbl_count})",
+                                                if nav_tables_expanded { "▾" } else { "▸" }
+                                            )),
+                                    )
+                                    .child(
+                                        Button::new(("nav-create-table", idx))
+                                            .ghost()
+                                            .small()
+                                            .icon(IconName::Plus)
+                                            .tooltip("Criar Nova Tabela")
+                                            .on_click(cx.listener(|this, _, window, cx| {
+                                                this.open_create_table_modal(window, cx);
+                                            })),
+                                    ),
                             )
                             .when(nav_tables_expanded, |d| {
                                 d.child(div().pl_2().flex().flex_col().children(tbls))

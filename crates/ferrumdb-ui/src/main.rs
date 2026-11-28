@@ -4,6 +4,7 @@ mod actions_schema;
 mod app;
 mod compare_panel;
 mod connection_dialog;
+mod create_table_modal;
 mod dashboard_panel;
 mod demo;
 mod editor_panel;
