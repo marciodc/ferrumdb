@@ -1,4 +1,4 @@
-use crate::connection_dialog::{ConnectionFormState, render_connection_modal};
+use crate::connection_dialog::{ConnectionFormState, render_connection_modal, render_project_modal};
 use crate::create_table_modal::{CreateColumnDraft, render_create_table_modal};
 use crate::dashboard_panel::DashboardMetrics;
 use crate::editor_panel::render_editor_panel;
@@ -134,7 +134,12 @@ pub struct FerrumDbApp {
     pub(crate) nav_views_expanded: bool,
     pub(crate) nav_objects: HashMap<NavObjectKind, Vec<String>>,
     pub(crate) nav_expanded: HashSet<NavObjectKind>,
-    pub(crate) projects_expanded: HashSet<&'static str>,
+    pub(crate) projects: Vec<String>,
+    pub(crate) active_project: String,
+    pub(crate) projects_expanded: HashSet<String>,
+    pub(crate) project_modal_open: bool,
+    pub(crate) project_name_input: Entity<InputState>,
+    pub(crate) project_modal_error: Option<String>,
     pub(crate) quick_search_open: bool,
     pub(crate) quick_search_input: Entity<InputState>,
     pub(crate) value_modal_open: bool,
@@ -166,15 +171,39 @@ impl FerrumDbApp {
         let snippet_store = SnippetStore::new(default_snippets_path());
         let snippets = snippet_store.load().unwrap_or_default();
         let connections = store.load().unwrap_or_default();
-        let first_connection_id = connections.first().map(|c| c.id);
+        let saved_ws = workspace_store.load().unwrap_or_default();
+
+        let mut projects = vec!["General".to_string()];
+        for p in &saved_ws.projects {
+            let t = p.trim();
+            if !t.is_empty() && !projects.iter().any(|existing| existing == t) {
+                projects.push(t.to_string());
+            }
+        }
+        for c in &connections {
+            let p = c.project_name();
+            if !projects.iter().any(|existing| existing == p) {
+                projects.push(p.to_string());
+            }
+        }
+        let active_project = saved_ws
+            .active_project
+            .as_deref()
+            .filter(|p| projects.iter().any(|existing| existing == p))
+            .unwrap_or("General")
+            .to_string();
+
+        let first_connection_id = connections
+            .iter()
+            .find(|c| c.project_name() == active_project)
+            .or_else(|| connections.first())
+            .map(|c| c.id);
         let active_connection_id = first_connection_id.unwrap_or_default();
 
         let completion_catalog = Arc::new(RwLock::new(CompletionCatalog {
             tables: Vec::new(),
             columns: Vec::new(),
         }));
-
-        let saved_ws = workspace_store.load().unwrap_or_default();
         let (tabs, active_tab, next_tab_number) = if saved_ws.tabs.is_empty() {
             let initial_editor = cx.new(|cx| {
                 let mut ed = EditorState::new(window, cx).language("sql");
@@ -263,6 +292,8 @@ impl FerrumDbApp {
             InputState::new(window, cx)
                 .placeholder("Buscar tabelas, views, índices, funções ou conexões...")
         });
+        let project_name_input =
+            cx.new(|cx| InputState::new(window, cx).placeholder("Nome do projeto (ex: RW3)"));
         let value_modal_editor = cx.new(|cx| EditorState::new(window, cx));
         let create_table_name =
             cx.new(|cx| InputState::new(window, cx).placeholder("nome_da_tabela"));
@@ -331,7 +362,12 @@ impl FerrumDbApp {
             nav_views_expanded: false,
             nav_objects: HashMap::new(),
             nav_expanded: HashSet::new(),
-            projects_expanded: HashSet::from(["general"]),
+            projects_expanded: HashSet::from([format!("proj:{active_project}")]),
+            projects,
+            active_project,
+            project_modal_open: false,
+            project_name_input,
+            project_modal_error: None,
             quick_search_open: false,
             quick_search_input,
             value_modal_open: false,
@@ -403,6 +439,8 @@ impl Render for FerrumDbApp {
             self.nav_views_expanded,
             &self.nav_objects,
             &self.nav_expanded,
+            &self.projects,
+            &self.active_project,
             &self.projects_expanded,
             &self.snippets,
             &script_titles,
@@ -494,7 +532,20 @@ impl Render for FerrumDbApp {
             None
         };
         let connection_modal = if self.connection_form.visible {
-            Some(render_connection_modal(&self.connection_form, cx))
+            Some(render_connection_modal(
+                &self.connection_form,
+                &self.projects,
+                cx,
+            ))
+        } else {
+            None
+        };
+        let project_modal = if self.project_modal_open {
+            Some(render_project_modal(
+                &self.project_name_input,
+                self.project_modal_error.as_deref(),
+                cx,
+            ))
         } else {
             None
         };
@@ -618,6 +669,16 @@ impl Render for FerrumDbApp {
                 if this.connection_form.visible && event.keystroke.key == "escape" {
                     this.close_connection_form(cx);
                     return;
+                }
+                if this.project_modal_open {
+                    if event.keystroke.key == "escape" {
+                        this.close_project_modal(cx);
+                        return;
+                    }
+                    if event.keystroke.key == "enter" {
+                        this.create_project_from_modal(cx);
+                        return;
+                    }
                 }
                 let ctrl_or_cmd =
                     event.keystroke.modifiers.control || event.keystroke.modifiers.platform;
@@ -780,6 +841,7 @@ impl Render for FerrumDbApp {
                     )
             })
             .when_some(connection_modal, |el, modal| el.child(modal))
+            .when_some(project_modal, |el, modal| el.child(modal))
             .when_some(quick_search_modal, |el, modal| el.child(modal))
             .when_some(value_modal, |el, modal| el.child(modal))
             .when_some(param_modal, |el, modal| el.child(modal))

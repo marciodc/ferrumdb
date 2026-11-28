@@ -13,13 +13,138 @@ impl FerrumDbApp {
     }
 
     pub fn open_connection_form(&mut self, cx: &mut Context<Self>) {
+        let proj = self.active_project.clone();
+        self.open_connection_form_in_project(proj, cx);
+    }
+
+    pub fn open_connection_form_in_project(&mut self, project: String, cx: &mut Context<Self>) {
         self.connection_form.visible = true;
         self.connection_form.editing_id = None;
+        self.connection_form.project = project;
         self.connection_form.read_only = false;
         self.connection_form.is_production = false;
         self.connection_form.auto_begin_transaction = false;
         self.connection_form.test_status = None;
         cx.notify();
+    }
+
+    pub fn set_form_project(&mut self, project: String, cx: &mut Context<Self>) {
+        self.connection_form.project = project;
+        cx.notify();
+    }
+
+    pub fn open_project_modal(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.project_modal_error = None;
+        self.project_name_input.update(cx, |input, cx| {
+            input.set_value(String::new(), window, cx);
+            input.focus(window, cx);
+        });
+        self.project_modal_open = true;
+        cx.notify();
+    }
+
+    pub fn close_project_modal(&mut self, cx: &mut Context<Self>) {
+        self.project_modal_open = false;
+        self.project_modal_error = None;
+        cx.notify();
+    }
+
+    pub fn create_project_from_modal(&mut self, cx: &mut Context<Self>) {
+        let raw = self.project_name_input.read(cx).value().to_string();
+        let name = raw.trim().to_string();
+        if name.is_empty() {
+            self.project_modal_error = Some("Informe um nome para o projeto.".to_string());
+            cx.notify();
+            return;
+        }
+        if self
+            .projects
+            .iter()
+            .any(|p| p.eq_ignore_ascii_case(&name))
+        {
+            self.project_modal_error = Some(format!("O projeto '{name}' já existe."));
+            cx.notify();
+            return;
+        }
+        self.projects.push(name.clone());
+        self.projects_expanded.insert(format!("proj:{name}"));
+        self.project_modal_open = false;
+        self.project_modal_error = None;
+        self.status_message = format!("Projeto '{name}' criado.");
+        self.persist_workspace(cx);
+        cx.notify();
+    }
+
+    pub fn set_active_project(
+        &mut self,
+        name: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if !self.projects.iter().any(|p| p == &name) {
+            return;
+        }
+        self.active_project = name.clone();
+        self.projects_expanded.insert(format!("proj:{name}"));
+        self.persist_workspace(cx);
+
+        let active_in_project = self
+            .active_connection()
+            .is_some_and(|c| c.project_name() == name);
+        if !active_in_project
+            && let Some(first_id) = self
+                .connections
+                .iter()
+                .find(|c| c.project_name() == name)
+                .map(|c| c.id)
+        {
+            self.switch_connection(first_id, window, cx);
+            return;
+        }
+        self.status_message = format!("Projeto ativo: {name}");
+        cx.notify();
+    }
+
+    pub fn delete_project(&mut self, name: &str, cx: &mut Context<Self>) {
+        if name == "General" {
+            return;
+        }
+        let mut moved = false;
+        for conn in &mut self.connections {
+            if conn.project_name() == name {
+                conn.project = None;
+                moved = true;
+            }
+        }
+        if moved {
+            self.persist_connections();
+        }
+        self.projects.retain(|p| p != name);
+        if self.active_project == name {
+            self.active_project = "General".to_string();
+        }
+        self.persist_workspace(cx);
+        self.status_message = format!("Projeto '{name}' removido (conexões movidas para General).");
+        cx.notify();
+    }
+
+    pub fn move_connection_to_project(
+        &mut self,
+        id: ConnectionId,
+        project: String,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(conn) = self.connections.iter_mut().find(|c| c.id == id) {
+            conn.project = if project == "General" {
+                None
+            } else {
+                Some(project.clone())
+            };
+            let cname = conn.name.clone();
+            self.persist_connections();
+            self.status_message = format!("Conexão '{cname}' movida para o projeto '{project}'.");
+            cx.notify();
+        }
     }
 
     pub fn edit_connection(
@@ -32,6 +157,7 @@ impl FerrumDbApp {
             return;
         };
         self.connection_form.editing_id = Some(id);
+        self.connection_form.project = cfg.project_name().to_string();
         self.connection_form.driver = cfg.driver.clone();
         self.connection_form.ssl_mode = cfg.ssl_mode;
         self.connection_form.read_only = cfg.read_only;
@@ -88,7 +214,10 @@ impl FerrumDbApp {
         let demo_id = match existing_id {
             Some(id) => id,
             None => {
-                let demo_cfg = ConnectionConfig::sqlite_in_memory("FerrumDB Demo");
+                let mut demo_cfg = ConnectionConfig::sqlite_in_memory("FerrumDB Demo");
+                if self.active_project != "General" {
+                    demo_cfg.project = Some(self.active_project.clone());
+                }
                 let id = demo_cfg.id;
                 self.connections.insert(0, demo_cfg);
                 id
@@ -302,6 +431,13 @@ impl FerrumDbApp {
         cfg.read_only = self.connection_form.read_only;
         cfg.is_production = self.connection_form.is_production;
         cfg.auto_begin_transaction = self.connection_form.auto_begin_transaction;
+        cfg.project = if self.connection_form.project.trim().is_empty()
+            || self.connection_form.project == "General"
+        {
+            None
+        } else {
+            Some(self.connection_form.project.clone())
+        };
 
         Some(cfg)
     }

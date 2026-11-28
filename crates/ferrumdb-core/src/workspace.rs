@@ -10,11 +10,15 @@ pub struct SavedTab {
     pub sql: String,
 }
 
-/// Serializable workbench session state (open tabs and active index).
+/// Serializable workbench session state (open tabs, active index, and projects).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WorkspaceSnapshot {
     pub tabs: Vec<SavedTab>,
     pub active_tab: usize,
+    #[serde(default)]
+    pub projects: Vec<String>,
+    #[serde(default)]
+    pub active_project: Option<String>,
 }
 
 /// Persists open SQL tabs to disk so work survives restarts.
@@ -82,6 +86,8 @@ mod tests {
                 },
             ],
             active_tab: 1,
+            projects: vec!["General".into(), "RW3".into()],
+            active_project: Some("RW3".into()),
         };
         store.save(&snap).unwrap();
 

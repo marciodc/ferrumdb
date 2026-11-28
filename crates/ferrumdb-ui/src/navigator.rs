@@ -20,7 +20,9 @@ pub fn render_navigator(
     nav_views_expanded: bool,
     nav_objects: &HashMap<NavObjectKind, Vec<String>>,
     nav_expanded: &HashSet<NavObjectKind>,
-    projects_expanded: &HashSet<&'static str>,
+    projects: &[String],
+    active_project: &str,
+    projects_expanded: &HashSet<String>,
     snippets: &[SqlSnippet],
     script_titles: &[String],
     connections: &[ConnectionConfig],
@@ -380,6 +382,7 @@ pub fn render_navigator(
 
     let connection_items: Vec<_> = connections
         .iter()
+        .filter(|c| c.project_name() == active_project)
         .enumerate()
         .map(|(idx, conn)| {
             let is_active = conn.id == active_connection;
@@ -754,247 +757,461 @@ pub fn render_navigator(
     };
 
     let projects_tree = {
-        let general_expanded = projects_expanded.contains("general");
-        let conn_expanded = projects_expanded.contains("proj-conn");
-        let bm_expanded = projects_expanded.contains("proj-bm");
-        let dash_expanded = projects_expanded.contains("proj-dash");
-        let diag_expanded = projects_expanded.contains("proj-diag");
-        let scripts_expanded = projects_expanded.contains("proj-scripts");
+        let project_nodes: Vec<_> = projects
+            .iter()
+            .enumerate()
+            .map(|(p_idx, proj)| {
+                let proj_name = proj.clone();
+                let is_active_proj = proj == active_project;
+                let proj_key = format!("proj:{proj}");
+                let conn_key = format!("proj:{proj}:conn");
+                let bm_key = format!("proj:{proj}:bm");
+                let dash_key = format!("proj:{proj}:dash");
+                let diag_key = format!("proj:{proj}:diag");
+                let scripts_key = format!("proj:{proj}:scripts");
 
-        let folder_row = |id: &'static str, icon: IconName, label: &'static str, expanded: bool| {
-            div()
-                .id(id)
-                .pl_5()
-                .pr_2()
-                .py_1()
-                .rounded_sm()
-                .flex()
-                .items_center()
-                .gap_1p5()
-                .text_xs()
-                .cursor_pointer()
-                .hover(move |s| s.bg(hover_bg))
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    if !this.projects_expanded.remove(id) {
-                        this.projects_expanded.insert(id);
-                    }
-                    cx.notify();
-                }))
-                .child(div().text_color(muted).child(if expanded { "▾" } else { "▸" }))
-                .child(Icon::new(icon).size_3p5())
-                .child(label)
-        };
+                let proj_expanded = projects_expanded.contains(&proj_key);
+                let conn_expanded = projects_expanded.contains(&conn_key);
+                let bm_expanded = projects_expanded.contains(&bm_key);
+                let dash_expanded = projects_expanded.contains(&dash_key);
+                let diag_expanded = projects_expanded.contains(&diag_key);
+                let scripts_expanded = projects_expanded.contains(&scripts_key);
 
-        div()
-            .id("projects-tree-scroll")
-            .flex_1()
-            .overflow_y_scroll()
-            .p_1()
-            .flex()
-            .flex_col()
-            .gap_0p5()
-            .child(
+                let folder_row = |id: (&'static str, usize),
+                                  key: String,
+                                  icon: IconName,
+                                  label: &'static str,
+                                  expanded: bool| {
+                    div()
+                        .id(id)
+                        .pl_5()
+                        .pr_2()
+                        .py_1()
+                        .rounded_sm()
+                        .flex()
+                        .items_center()
+                        .gap_1p5()
+                        .text_xs()
+                        .cursor_pointer()
+                        .hover(move |s| s.bg(hover_bg))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            if !this.projects_expanded.remove(&key) {
+                                this.projects_expanded.insert(key.clone());
+                            }
+                            cx.notify();
+                        }))
+                        .child(div().text_color(muted).child(if expanded { "▾" } else { "▸" }))
+                        .child(Icon::new(icon).size_3p5())
+                        .child(label)
+                };
+
+                let proj_conns: Vec<_> = connections
+                    .iter()
+                    .filter(|c| c.project_name() == proj)
+                    .cloned()
+                    .collect();
+
+                let toggle_key = proj_key.clone();
+                let ctx_proj_activate = proj_name.clone();
+                let ctx_proj_new_conn = proj_name.clone();
+                let ctx_proj_delete = proj_name.clone();
+                let ctx_app = app_entity.clone();
+                let is_general = proj == "General";
+
+                let conn_ctx_proj = proj_name.clone();
+                let conn_ctx_app = app_entity.clone();
+
                 div()
-                    .id("proj-general")
                     .flex()
-                    .items_center()
-                    .gap_1p5()
-                    .px_1p5()
-                    .py_1()
-                    .rounded_sm()
-                    .text_xs()
-                    .font_semibold()
-                    .cursor_pointer()
-                    .hover(move |s| s.bg(hover_bg))
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        if !this.projects_expanded.remove("general") {
-                            this.projects_expanded.insert("general");
-                        }
-                        cx.notify();
-                    }))
-                    .child(div().text_color(muted).child(if general_expanded { "▾" } else { "▸" }))
-                    .child(Icon::new(IconName::Folder).size_3p5())
-                    .child("General"),
-            )
-            .when(general_expanded, |tree| {
-                tree.child(
-                    folder_row("proj-conn", IconName::Database, "Connections", conn_expanded)
-                        .context_menu({
-                            let app_c = app_entity.clone();
-                            move |menu, _, _| {
-                                let a = app_c.clone();
+                    .flex_col()
+                    .gap_0p5()
+                    .child(
+                        div()
+                            .id(("proj-root", p_idx))
+                            .flex()
+                            .items_center()
+                            .gap_1p5()
+                            .px_1p5()
+                            .py_1()
+                            .rounded_sm()
+                            .text_xs()
+                            .when(is_active_proj, |el| el.font_semibold())
+                            .cursor_pointer()
+                            .hover(move |s| s.bg(hover_bg))
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                if !this.projects_expanded.remove(&toggle_key) {
+                                    this.projects_expanded.insert(toggle_key.clone());
+                                }
+                                cx.notify();
+                            }))
+                            .context_menu(move |menu, _, _| {
+                                let a_act = ctx_app.clone();
+                                let a_conn = ctx_app.clone();
+                                let a_new = ctx_app.clone();
+                                let a_del = ctx_app.clone();
+                                let p_act = ctx_proj_activate.clone();
+                                let p_conn = ctx_proj_new_conn.clone();
+                                let p_del = ctx_proj_delete.clone();
+                                let mut m = menu;
+                                if !is_active_proj {
+                                    m = m.item(
+                                        PopupMenuItem::new("Definir como Projeto Ativo")
+                                            .icon(IconName::Check)
+                                            .on_click(move |_, window, cx| {
+                                                a_act.update(cx, |app, cx| {
+                                                    app.set_active_project(
+                                                        p_act.clone(),
+                                                        window,
+                                                        cx,
+                                                    );
+                                                });
+                                            }),
+                                    );
+                                }
+                                m = m
+                                    .item(
+                                        PopupMenuItem::new("Nova Conexão...")
+                                            .icon(IconName::Database)
+                                            .on_click(move |_, _, cx| {
+                                                a_conn.update(cx, |app, cx| {
+                                                    app.open_connection_form_in_project(
+                                                        p_conn.clone(),
+                                                        cx,
+                                                    );
+                                                });
+                                            }),
+                                    )
+                                    .item(
+                                        PopupMenuItem::new("Novo Projeto...")
+                                            .icon(IconName::Plus)
+                                            .on_click(move |_, window, cx| {
+                                                a_new.update(cx, |app, cx| {
+                                                    app.open_project_modal(window, cx);
+                                                });
+                                            }),
+                                    );
+                                if !is_general {
+                                    m = m.separator().item(
+                                        PopupMenuItem::new("Excluir Projeto")
+                                            .icon(IconName::Trash)
+                                            .on_click(move |_, _, cx| {
+                                                a_del.update(cx, |app, cx| {
+                                                    app.delete_project(&p_del, cx);
+                                                });
+                                            }),
+                                    );
+                                }
+                                m
+                            })
+                            .child(
+                                div()
+                                    .text_color(muted)
+                                    .child(if proj_expanded { "▾" } else { "▸" }),
+                            )
+                            .child(Icon::new(IconName::Folder).size_3p5())
+                            .child(proj_name.clone()),
+                    )
+                    .when(proj_expanded, |tree| {
+                        tree.child(
+                            folder_row(
+                                ("proj-conn", p_idx),
+                                conn_key,
+                                IconName::Database,
+                                "Connections",
+                                conn_expanded,
+                            )
+                            .context_menu(move |menu, _, _| {
+                                let a = conn_ctx_app.clone();
+                                let p = conn_ctx_proj.clone();
                                 menu.item(
                                     PopupMenuItem::new("Nova Conexão...")
                                         .icon(IconName::Plus)
                                         .on_click(move |_, _, cx| {
-                                            a.update(cx, |app, cx| app.open_connection_form(cx));
+                                            a.update(cx, |app, cx| {
+                                                app.open_connection_form_in_project(p.clone(), cx);
+                                            });
                                         }),
                                 )
-                            }
-                        }),
-                )
-                .when(conn_expanded, |el| {
-                    el.children(connections.iter().enumerate().map(|(i, c)| {
-                        let cid = c.id;
-                        let cname = c.name.clone();
-                        div()
-                            .id(("proj-conn-item", i))
-                            .pl_9()
-                            .pr_2()
-                            .py_0p5()
-                            .rounded_sm()
-                            .flex()
-                            .items_center()
-                            .gap_1p5()
-                            .text_xs()
-                            .cursor_pointer()
-                            .hover(move |s| s.bg(hover_bg))
-                            .on_click(cx.listener(move |this, _, window, cx| {
-                                this.switch_connection(cid, window, cx);
+                            }),
+                        )
+                        .when(conn_expanded, |el| {
+                            el.children(proj_conns.iter().enumerate().map(|(i, c)| {
+                                let cid = c.id;
+                                let cname = c.name.clone();
+                                let target_proj = proj_name.clone();
+                                let item_app = app_entity.clone();
+                                let other_projects: Vec<String> = projects
+                                    .iter()
+                                    .filter(|p| p.as_str() != proj_name.as_str())
+                                    .cloned()
+                                    .collect();
+                                div()
+                                    .id(("proj-conn-item", p_idx * 1000 + i))
+                                    .pl_9()
+                                    .pr_2()
+                                    .py_0p5()
+                                    .rounded_sm()
+                                    .flex()
+                                    .items_center()
+                                    .gap_1p5()
+                                    .text_xs()
+                                    .cursor_pointer()
+                                    .hover(move |s| s.bg(hover_bg))
+                                    .on_click(cx.listener(move |this, _, window, cx| {
+                                        this.set_active_project(target_proj.clone(), window, cx);
+                                        this.switch_connection(cid, window, cx);
+                                    }))
+                                    .context_menu(move |menu, window, cx| {
+                                        let a_edit = item_app.clone();
+                                        let a_move = item_app.clone();
+                                        let mut m = menu.item(
+                                            PopupMenuItem::new("Editar Conexão...")
+                                                .icon(IconName::Pencil)
+                                                .on_click(move |_, window, cx| {
+                                                    a_edit.update(cx, |app, cx| {
+                                                        app.edit_connection(cid, window, cx);
+                                                    });
+                                                }),
+                                        );
+                                        if !other_projects.is_empty() {
+                                            let projs_for_sub = other_projects.clone();
+                                            m = m.submenu_with_icon(
+                                                Some(Icon::new(IconName::Folder)),
+                                                "Mover para Projeto",
+                                                window,
+                                                cx,
+                                                move |mut sub, _, _| {
+                                                    for dst in &projs_for_sub {
+                                                        let a = a_move.clone();
+                                                        let dst_name = dst.clone();
+                                                        sub = sub.item(
+                                                            PopupMenuItem::new(dst.clone())
+                                                                .icon(IconName::Folder)
+                                                                .on_click(move |_, _, cx| {
+                                                                    a.update(cx, |app, cx| {
+                                                                        app.move_connection_to_project(
+                                                                            cid,
+                                                                            dst_name.clone(),
+                                                                            cx,
+                                                                        );
+                                                                    });
+                                                                }),
+                                                        );
+                                                    }
+                                                    sub
+                                                },
+                                            );
+                                        }
+                                        m
+                                    })
+                                    .child(Icon::new(IconName::Database).size_3p5())
+                                    .child(cname)
                             }))
-                            .child(Icon::new(IconName::Database).size_3p5())
-                            .child(cname)
-                    }))
-                })
-                .child(folder_row(
-                    "proj-bm",
-                    IconName::Bookmark,
-                    "Bookmarks",
-                    bm_expanded,
-                ))
-                .when(bm_expanded, |el| {
-                    el.children(snippets.iter().enumerate().map(|(i, sn)| {
-                        let sql = sn.sql.clone();
-                        let title = sn.title.clone();
-                        div()
-                            .id(("proj-bm-item", i))
-                            .pl_9()
-                            .pr_2()
-                            .py_0p5()
-                            .rounded_sm()
-                            .flex()
-                            .items_center()
-                            .gap_1p5()
-                            .text_xs()
-                            .cursor_pointer()
-                            .hover(move |s| s.bg(hover_bg))
-                            .on_click(cx.listener(move |this, _, window, cx| {
-                                this.new_tab(window, cx);
-                                this.load_sql_into_active_tab(sql.clone(), window, cx);
+                        })
+                        .child(folder_row(
+                            ("proj-bm", p_idx),
+                            bm_key,
+                            IconName::Bookmark,
+                            "Bookmarks",
+                            bm_expanded,
+                        ))
+                        .when(bm_expanded, |el| {
+                            el.children(snippets.iter().enumerate().map(|(i, sn)| {
+                                let sql = sn.sql.clone();
+                                let title = sn.title.clone();
+                                div()
+                                    .id(("proj-bm-item", p_idx * 1000 + i))
+                                    .pl_9()
+                                    .pr_2()
+                                    .py_0p5()
+                                    .rounded_sm()
+                                    .flex()
+                                    .items_center()
+                                    .gap_1p5()
+                                    .text_xs()
+                                    .cursor_pointer()
+                                    .hover(move |s| s.bg(hover_bg))
+                                    .on_click(cx.listener(move |this, _, window, cx| {
+                                        this.new_tab(window, cx);
+                                        this.load_sql_into_active_tab(sql.clone(), window, cx);
+                                    }))
+                                    .child(Icon::new(IconName::Bookmark).size_3p5())
+                                    .child(title)
                             }))
-                            .child(Icon::new(IconName::Bookmark).size_3p5())
-                            .child(title)
-                    }))
-                })
-                .child(folder_row(
-                    "proj-dash",
-                    IconName::Table,
-                    "Dashboards",
-                    dash_expanded,
-                ))
-                .when(dash_expanded, |el| {
-                    el.child(
-                        div()
-                            .id("proj-dash-default")
-                            .pl_9()
-                            .pr_2()
-                            .py_0p5()
-                            .rounded_sm()
-                            .flex()
-                            .items_center()
-                            .gap_1p5()
-                            .text_xs()
-                            .cursor_pointer()
-                            .hover(move |s| s.bg(hover_bg))
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.set_bottom_view(BottomViewMode::Dashboard, cx);
-                            }))
-                            .child(Icon::new(IconName::Table).size_3p5())
-                            .child("Dashboard da Conexão"),
-                    )
-                })
-                .child(folder_row(
-                    "proj-diag",
-                    IconName::GitBranch,
-                    "Diagrams",
-                    diag_expanded,
-                ))
-                .when(diag_expanded, |el| {
-                    el.child(
-                        div()
-                            .id("proj-diag-erd")
-                            .pl_9()
-                            .pr_2()
-                            .py_0p5()
-                            .rounded_sm()
-                            .flex()
-                            .items_center()
-                            .gap_1p5()
-                            .text_xs()
-                            .cursor_pointer()
-                            .hover(move |s| s.bg(hover_bg))
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.set_bottom_view(BottomViewMode::Erd, cx);
-                            }))
-                            .child(Icon::new(IconName::GitBranch).size_3p5())
-                            .child("Diagrama ER"),
-                    )
-                })
-                .child(
-                    folder_row(
-                        "proj-scripts",
-                        IconName::FileText,
-                        "Scripts",
-                        scripts_expanded,
-                    )
-                    .context_menu({
-                        let app_s = app_entity.clone();
-                        move |menu, _, _| {
-                            let s1 = app_s.clone();
-                            let s2 = app_s.clone();
-                            menu.item(
-                                PopupMenuItem::new("Novo Script SQL")
-                                    .icon(IconName::Plus)
-                                    .on_click(move |_, window, cx| {
-                                        s1.update(cx, |app, cx| app.new_sql_script(window, cx));
-                                    }),
+                        })
+                        .child(folder_row(
+                            ("proj-dash", p_idx),
+                            dash_key,
+                            IconName::Table,
+                            "Dashboards",
+                            dash_expanded,
+                        ))
+                        .when(dash_expanded, |el| {
+                            el.child(
+                                div()
+                                    .id(("proj-dash-default", p_idx))
+                                    .pl_9()
+                                    .pr_2()
+                                    .py_0p5()
+                                    .rounded_sm()
+                                    .flex()
+                                    .items_center()
+                                    .gap_1p5()
+                                    .text_xs()
+                                    .cursor_pointer()
+                                    .hover(move |s| s.bg(hover_bg))
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.set_bottom_view(BottomViewMode::Dashboard, cx);
+                                    }))
+                                    .child(Icon::new(IconName::Table).size_3p5())
+                                    .child("Dashboard da Conexão"),
                             )
-                            .item(
-                                PopupMenuItem::new("Abrir Script SQL...")
-                                    .icon(IconName::FolderOpen)
-                                    .on_click(move |_, window, cx| {
-                                        s2.update(cx, |app, cx| app.open_sql_script(window, cx));
-                                    }),
+                        })
+                        .child(folder_row(
+                            ("proj-diag", p_idx),
+                            diag_key,
+                            IconName::GitBranch,
+                            "Diagrams",
+                            diag_expanded,
+                        ))
+                        .when(diag_expanded, |el| {
+                            el.child(
+                                div()
+                                    .id(("proj-diag-erd", p_idx))
+                                    .pl_9()
+                                    .pr_2()
+                                    .py_0p5()
+                                    .rounded_sm()
+                                    .flex()
+                                    .items_center()
+                                    .gap_1p5()
+                                    .text_xs()
+                                    .cursor_pointer()
+                                    .hover(move |s| s.bg(hover_bg))
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.set_bottom_view(BottomViewMode::Erd, cx);
+                                    }))
+                                    .child(Icon::new(IconName::GitBranch).size_3p5())
+                                    .child("Diagrama ER"),
                             )
-                        }
-                    }),
-                )
-                .when(scripts_expanded, |el| {
-                    el.children(script_titles.iter().enumerate().map(|(i, title)| {
-                        let tname = title.clone();
-                        div()
-                            .id(("proj-script-item", i))
-                            .pl_9()
-                            .pr_2()
-                            .py_0p5()
-                            .rounded_sm()
-                            .flex()
-                            .items_center()
-                            .gap_1p5()
-                            .text_xs()
-                            .cursor_pointer()
-                            .hover(move |s| s.bg(hover_bg))
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                this.active_tab = i;
-                                this.sql_editor_open = true;
-                                this.sql_results_visible = false;
-                                cx.notify();
+                        })
+                        .child(
+                            folder_row(
+                                ("proj-scripts", p_idx),
+                                scripts_key,
+                                IconName::FileText,
+                                "Scripts",
+                                scripts_expanded,
+                            )
+                            .context_menu({
+                                let app_s = app_entity.clone();
+                                move |menu, _, _| {
+                                    let s1 = app_s.clone();
+                                    let s2 = app_s.clone();
+                                    menu.item(
+                                        PopupMenuItem::new("Novo Script SQL")
+                                            .icon(IconName::Plus)
+                                            .on_click(move |_, window, cx| {
+                                                s1.update(cx, |app, cx| {
+                                                    app.new_sql_script(window, cx);
+                                                });
+                                            }),
+                                    )
+                                    .item(
+                                        PopupMenuItem::new("Abrir Script SQL...")
+                                            .icon(IconName::FolderOpen)
+                                            .on_click(move |_, window, cx| {
+                                                s2.update(cx, |app, cx| {
+                                                    app.open_sql_script(window, cx);
+                                                });
+                                            }),
+                                    )
+                                }
+                            }),
+                        )
+                        .when(scripts_expanded, |el| {
+                            el.children(script_titles.iter().enumerate().map(|(i, title)| {
+                                let tname = title.clone();
+                                div()
+                                    .id(("proj-script-item", p_idx * 1000 + i))
+                                    .pl_9()
+                                    .pr_2()
+                                    .py_0p5()
+                                    .rounded_sm()
+                                    .flex()
+                                    .items_center()
+                                    .gap_1p5()
+                                    .text_xs()
+                                    .cursor_pointer()
+                                    .hover(move |s| s.bg(hover_bg))
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        this.active_tab = i;
+                                        this.sql_editor_open = true;
+                                        this.sql_results_visible = false;
+                                        cx.notify();
+                                    }))
+                                    .child(Icon::new(IconName::FileText).size_3p5())
+                                    .child(tname)
                             }))
-                            .child(Icon::new(IconName::FileText).size_3p5())
-                            .child(tname)
-                    }))
-                })
+                        })
+                    })
             })
+            .collect();
+
+        let tree_ctx_app = app_entity.clone();
+        div()
+            .flex_1()
+            .flex()
+            .flex_col()
+            .overflow_hidden()
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .px_2()
+                    .py_1()
+                    .border_b_1()
+                    .border_color(border_color)
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(muted)
+                            .child(format!("Ativo: {active_project}")),
+                    )
+                    .child(
+                        Button::new("proj-new-project-btn")
+                            .ghost()
+                            .small()
+                            .icon(IconName::Plus)
+                            .label("Novo Projeto")
+                            .tooltip("Criar novo projeto para agrupar conexões")
+                            .on_click(cx.listener(|this, _, window, cx| {
+                                this.open_project_modal(window, cx);
+                            })),
+                    ),
+            )
+            .child(
+                div()
+                    .id("projects-tree-scroll")
+                    .flex_1()
+                    .overflow_y_scroll()
+                    .p_1()
+                    .flex()
+                    .flex_col()
+                    .gap_0p5()
+                    .context_menu(move |menu, _, _| {
+                        let a = tree_ctx_app.clone();
+                        menu.item(
+                            PopupMenuItem::new("Novo Projeto...")
+                                .icon(IconName::Plus)
+                                .on_click(move |_, window, cx| {
+                                    a.update(cx, |app, cx| app.open_project_modal(window, cx));
+                                }),
+                        )
+                    })
+                    .children(project_nodes),
+            )
     };
 
     div()

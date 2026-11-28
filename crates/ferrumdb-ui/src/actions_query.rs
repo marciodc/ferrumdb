@@ -601,6 +601,8 @@ impl FerrumDbApp {
         let snap = WorkspaceSnapshot {
             tabs,
             active_tab: self.active_tab,
+            projects: self.projects.clone(),
+            active_project: Some(self.active_project.clone()),
         };
         let _ = self.workspace_store.save(&snap);
     }

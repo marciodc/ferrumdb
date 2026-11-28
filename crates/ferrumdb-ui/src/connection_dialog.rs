@@ -3,7 +3,7 @@ use ferrumdb_core::{ConnectionId, DriverKind, SslMode};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::component::StyledExt as _;
-use gpui_kit::component::button::Button;
+use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -12,6 +12,7 @@ use gpui_kit::*;
 pub struct ConnectionFormState {
     pub visible: bool,
     pub editing_id: Option<ConnectionId>,
+    pub project: String,
     pub driver: DriverKind,
     pub ssl_mode: SslMode,
     pub read_only: bool,
@@ -34,6 +35,7 @@ impl ConnectionFormState {
         Self {
             visible: false,
             editing_id: None,
+            project: "General".to_string(),
             driver: DriverKind::Sqlite,
             ssl_mode: SslMode::Prefer,
             read_only: false,
@@ -62,6 +64,7 @@ impl ConnectionFormState {
 /// Renders the "New Connection" form as a centered modal overlay with backdrop.
 pub fn render_connection_modal(
     form: &ConnectionFormState,
+    projects: &[String],
     cx: &mut Context<FerrumDbApp>,
 ) -> impl IntoElement + use<> {
     let theme = cx.theme();
@@ -260,18 +263,36 @@ pub fn render_connection_modal(
                                     this.toggle_form_production(cx);
                                 })),
                         )
+                                .child(
+                                    Button::new("toggle-auto-begin")
+                                        .label(if auto_begin {
+                                            "✓ Auto-BEGIN"
+                                        } else {
+                                            "Auto-BEGIN"
+                                        })
+                                        .on_click(cx.listener(|this, _, _, cx| {
+                                            this.toggle_form_auto_begin(cx);
+                                        })),
+                                ),
+                        )
                         .child(
-                            Button::new("toggle-auto-begin")
-                                .label(if auto_begin {
-                                    "✓ Auto-BEGIN"
-                                } else {
-                                    "Auto-BEGIN"
-                                })
-                                .on_click(cx.listener(|this, _, _, cx| {
-                                    this.toggle_form_auto_begin(cx);
+                            div()
+                                .flex()
+                                .items_center()
+                                .flex_wrap()
+                                .gap_1p5()
+                                .child(div().text_xs().text_color(muted).child("Projeto:"))
+                                .children(projects.iter().enumerate().map(|(i, p)| {
+                                    let selected = form.project == *p;
+                                    let proj_name = p.clone();
+                                    let btn = Button::new(("conn-proj", i)).label(p.clone());
+                                    if selected { btn.primary() } else { btn.ghost() }.on_click(
+                                        cx.listener(move |this, _, _, cx| {
+                                            this.set_form_project(proj_name.clone(), cx);
+                                        }),
+                                    )
                                 })),
-                        ),
-                )
+                        )
                 .when_some(test_status, |el, (ok, msg)| {
                     el.child(
                         div()
@@ -338,6 +359,114 @@ pub fn render_connection_modal(
                                             this.create_connection_from_form(window, cx);
                                         })),
                                 ),
+                        ),
+                ),
+        )
+}
+
+/// Renders the DBeaver-style "New Project" modal dialog.
+pub fn render_project_modal(
+    input: &Entity<InputState>,
+    error: Option<&str>,
+    cx: &mut Context<FerrumDbApp>,
+) -> impl IntoElement + use<> {
+    let theme = cx.theme();
+    let border_color = theme.border;
+    let bg = theme.background;
+    let fg = theme.foreground;
+    let muted = theme.muted_foreground;
+    let danger_color = theme.danger;
+    let err_msg = error.map(str::to_string);
+
+    div()
+        .id("project-modal-backdrop")
+        .absolute()
+        .inset_0()
+        .flex()
+        .items_center()
+        .justify_center()
+        .bg(gpui_kit::black().opacity(0.45))
+        .occlude()
+        .on_click(cx.listener(|this, _, _, cx| {
+            this.close_project_modal(cx);
+        }))
+        .child(
+            div()
+                .id("project-modal-card")
+                .w(px(360.))
+                .flex()
+                .flex_col()
+                .gap_3()
+                .p_5()
+                .rounded_lg()
+                .border_1()
+                .border_color(border_color)
+                .bg(bg)
+                .text_color(fg)
+                .shadow_lg()
+                .on_click(|_, _, cx| {
+                    cx.stop_propagation();
+                })
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .pb_2()
+                        .border_b_1()
+                        .border_color(border_color)
+                        .child(div().text_base().font_semibold().child("Novo Projeto"))
+                        .child(
+                            div()
+                                .id("close-project-modal")
+                                .text_sm()
+                                .text_color(muted)
+                                .cursor_pointer()
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.close_project_modal(cx);
+                                }))
+                                .child("✕"),
+                        ),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap_1p5()
+                        .child(
+                            div()
+                                .text_xs()
+                                .text_color(muted)
+                                .child("Os projetos agrupam suas conexões, bookmarks e scripts SQL."),
+                        )
+                        .child(Input::new(input)),
+                )
+                .when_some(err_msg, |el, msg| {
+                    el.child(div().text_xs().text_color(danger_color).child(msg))
+                })
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_end()
+                        .gap_2()
+                        .pt_2()
+                        .border_t_1()
+                        .border_color(border_color)
+                        .child(
+                            Button::new("cancel-project")
+                                .label("Cancelar")
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.close_project_modal(cx);
+                                })),
+                        )
+                        .child(
+                            Button::new("create-project")
+                                .primary()
+                                .label("Criar Projeto")
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.create_project_from_modal(cx);
+                                })),
                         ),
                 ),
         )

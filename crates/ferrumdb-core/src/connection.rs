@@ -101,10 +101,20 @@ pub struct ConnectionConfig {
     pub is_production: bool,
     #[serde(default)]
     pub auto_begin_transaction: bool,
+    #[serde(default)]
+    pub project: Option<String>,
     pub properties: HashMap<String, String>,
 }
 
 impl ConnectionConfig {
+    pub fn project_name(&self) -> &str {
+        self.project
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .unwrap_or("General")
+    }
+
     pub fn sqlite_in_memory(name: impl Into<String>) -> Self {
         Self {
             id: ConnectionId::new(),
@@ -121,6 +131,7 @@ impl ConnectionConfig {
             read_only: false,
             is_production: false,
             auto_begin_transaction: false,
+            project: None,
             properties: HashMap::new(),
         }
     }
@@ -154,6 +165,7 @@ impl ConnectionConfig {
             read_only: false,
             is_production: false,
             auto_begin_transaction: false,
+            project: None,
             properties: HashMap::new(),
         }
     }
@@ -182,6 +194,7 @@ impl ConnectionConfig {
             read_only: false,
             is_production: false,
             auto_begin_transaction: false,
+            project: None,
             properties: HashMap::new(),
         }
     }
