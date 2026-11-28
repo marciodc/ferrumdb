@@ -202,7 +202,19 @@ impl FerrumDbApp {
         let Some(active) = self.tabs.get(self.active_tab) else {
             return;
         };
+        let sql = statement_at_cursor(active.editor.read(cx));
+        self.execute_sql_text(sql, cx);
+    }
+
+    pub fn run_sql_script(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
+        let Some(active) = self.tabs.get(self.active_tab) else {
+            return;
+        };
         let sql = active_sql_or_selection(active.editor.read(cx));
+        self.execute_sql_text(sql, cx);
+    }
+
+    fn execute_sql_text(&mut self, sql: String, cx: &mut Context<Self>) {
         let conn_name = self
             .active_connection()
             .map(|c| c.name.clone())
@@ -875,5 +887,76 @@ fn active_sql_or_selection(editor: &EditorState) -> String {
         editor.value().to_string()
     } else {
         selected
+    }
+}
+
+fn statement_at_cursor(editor: &EditorState) -> String {
+    let selected = editor.selected_text().to_string();
+    if !selected.trim().is_empty() {
+        return selected;
+    }
+    let full = editor.value().to_string();
+    let cursor = editor.cursor().min(full.len());
+    let bytes = full.as_bytes();
+    let mut start = 0usize;
+    let mut i = 0usize;
+    let mut in_single = false;
+    let mut in_double = false;
+    let mut in_line_comment = false;
+
+    while i < bytes.len() {
+        let b = bytes[i];
+        if in_line_comment {
+            if b == b'\n' {
+                in_line_comment = false;
+            }
+            i += 1;
+            continue;
+        }
+        if in_single {
+            if b == b'\'' {
+                if i + 1 < bytes.len() && bytes[i + 1] == b'\'' {
+                    i += 2;
+                    continue;
+                }
+                in_single = false;
+            }
+            i += 1;
+            continue;
+        }
+        if in_double {
+            if b == b'"' {
+                in_double = false;
+            }
+            i += 1;
+            continue;
+        }
+        if b == b'-' && i + 1 < bytes.len() && bytes[i + 1] == b'-' {
+            in_line_comment = true;
+            i += 2;
+            continue;
+        }
+        if b == b'\'' {
+            in_single = true;
+        } else if b == b'"' {
+            in_double = true;
+        } else if b == b';' {
+            let end = i + 1;
+            if cursor <= end {
+                let seg = full[start..end].trim();
+                if !seg.is_empty() {
+                    return seg.to_string();
+                }
+            }
+            start = end;
+        }
+        i += 1;
+    }
+
+    let tail = full[start..].trim();
+    if !tail.is_empty() {
+        tail.to_string()
+    } else {
+        full
     }
 }

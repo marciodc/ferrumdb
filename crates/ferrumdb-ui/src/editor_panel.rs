@@ -58,10 +58,19 @@ pub fn render_editor_panel(
                         .child(
                             Button::new("run-sql")
                                 .icon(IconName::Play)
-                                .tooltip("Executar SQL (Ctrl+Enter)")
+                                .tooltip("Executar instrução SQL (Ctrl+Enter)")
                                 .tooltip_placement(Placement::Right)
                                 .on_click(cx.listener(|this, _, window, cx| {
                                     this.run_sql(window, cx);
+                                })),
+                        )
+                        .child(
+                            Button::new("run-sql-script")
+                                .icon(IconName::ChevronsRight)
+                                .tooltip("Executar script SQL completo (Alt+X)")
+                                .tooltip_placement(Placement::Right)
+                                .on_click(cx.listener(|this, _, window, cx| {
+                                    this.run_sql_script(window, cx);
                                 })),
                         )
                         .child(

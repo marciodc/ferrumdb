@@ -579,6 +579,10 @@ impl Render for FerrumDbApp {
                 }
                 if ctrl_or_cmd && event.keystroke.key == "enter" {
                     this.run_sql(window, cx);
+                } else if event.keystroke.modifiers.alt
+                    && event.keystroke.key.eq_ignore_ascii_case("x")
+                {
+                    this.run_sql_script(window, cx);
                 } else if ctrl_or_cmd && event.keystroke.key == "]" {
                     this.new_sql_script(window, cx);
                 } else if ctrl_or_cmd && event.keystroke.key == "k" {
