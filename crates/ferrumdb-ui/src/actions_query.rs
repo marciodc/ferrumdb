@@ -228,16 +228,18 @@ impl FerrumDbApp {
             }
         };
 
-        let mut last_result: Option<ResultSet> = None;
+        let mut result_sets: Vec<(String, ResultSet)> = Vec::new();
         let mut total_affected = 0u64;
         let mut total_ms = 0u64;
         let mut ran_ddl = false;
+        self.sql_output_log.clear();
 
         let limit = self.max_rows;
         for stmt in &parsed {
             if is_read_only && matches!(stmt.kind, StatementKind::Dml | StatementKind::Ddl) {
-                self.status_message =
-                    "Conexão em modo somente leitura: comandos DML/DDL bloqueados.".to_string();
+                let msg = "Conexão em modo somente leitura: comandos DML/DDL bloqueados.".to_string();
+                self.sql_output_log.push(format!("[BLOQUEADO] {msg}"));
+                self.status_message = msg;
                 cx.notify();
                 return;
             }
@@ -248,10 +250,18 @@ impl FerrumDbApp {
                 StatementKind::Query => {
                     match self.rt.block_on(self.session.query(&stmt.sql, Some(limit))) {
                         Ok(rs) => {
-                            total_ms += rs.stats.elapsed_ms;
-                            last_result = Some(rs);
+                            let rows = rs.row_count();
+                            let ms = rs.stats.elapsed_ms;
+                            total_ms += ms;
+                            let idx = result_sets.len() + 1;
+                            self.sql_output_log.push(format!(
+                                "[OK] Consulta #{idx}: {rows} linha(s) em {ms} ms — {}",
+                                stmt.sql.lines().next().unwrap_or("")
+                            ));
+                            result_sets.push((format!("Resultado {idx}"), rs));
                         }
                         Err(err) => {
+                            self.sql_output_log.push(format!("[ERRO] {err}"));
                             self.record_history(
                                 &conn_name,
                                 &sql,
@@ -260,6 +270,8 @@ impl FerrumDbApp {
                                 false,
                                 Some(err.to_string()),
                             );
+                            self.sql_results_visible = true;
+                            self.bottom_view = crate::app::BottomViewMode::Output;
                             self.status_message = format!("Erro na consulta: {err}");
                             cx.notify();
                             return;
@@ -270,8 +282,15 @@ impl FerrumDbApp {
                     Ok(stats) => {
                         total_affected += stats.rows_affected;
                         total_ms += stats.elapsed_ms;
+                        self.sql_output_log.push(format!(
+                            "[OK] {} linha(s) afetada(s) em {} ms — {}",
+                            stats.rows_affected,
+                            stats.elapsed_ms,
+                            stmt.sql.lines().next().unwrap_or("")
+                        ));
                     }
                     Err(err) => {
+                        self.sql_output_log.push(format!("[ERRO] {err}"));
                         self.record_history(
                             &conn_name,
                             &sql,
@@ -280,6 +299,8 @@ impl FerrumDbApp {
                             false,
                             Some(err.to_string()),
                         );
+                        self.sql_results_visible = true;
+                        self.bottom_view = crate::app::BottomViewMode::Output;
                         self.status_message = format!("Erro ao executar: {err}");
                         cx.notify();
                         return;
@@ -288,16 +309,19 @@ impl FerrumDbApp {
             }
         }
 
-        if let Some(rs) = last_result {
-            let rows = rs.row_count();
-            let truncated_note = if rs.truncated {
+        self.query_result_sets = result_sets;
+        self.active_result_tab = 0;
+
+        if let Some((_, first_rs)) = self.query_result_sets.first().cloned() {
+            let rows = first_rs.row_count();
+            let truncated_note = if first_rs.truncated {
                 format!(" (limitado a {})", self.max_rows)
             } else {
                 String::new()
             };
             self.record_history(&conn_name, &sql, total_ms, rows, true, None);
             self.result_table.update(cx, |table, cx| {
-                table.delegate_mut().set_result(rs);
+                table.delegate_mut().set_result(first_rs);
                 table.refresh(cx);
             });
             self.sql_results_visible = true;
@@ -313,6 +337,8 @@ impl FerrumDbApp {
                 true,
                 None,
             );
+            self.sql_results_visible = true;
+            self.bottom_view = crate::app::BottomViewMode::Output;
             self.status_message = format!("{total_affected} linhas afetadas em {total_ms} ms");
         }
 

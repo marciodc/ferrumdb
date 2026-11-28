@@ -647,6 +647,18 @@ impl FerrumDbApp {
         cx.notify();
     }
 
+    pub fn select_result_tab(&mut self, idx: usize, cx: &mut Context<Self>) {
+        if let Some((_, rs)) = self.query_result_sets.get(idx).cloned() {
+            self.active_result_tab = idx;
+            self.result_table.update(cx, |table, cx| {
+                table.delegate_mut().set_result(rs);
+                table.refresh(cx);
+            });
+            self.bottom_view = BottomViewMode::Data;
+            cx.notify();
+        }
+    }
+
     pub fn inspect_table_structure(&mut self, table_name: &str, cx: &mut Context<Self>) {
         self.load_table_structure(table_name);
         self.bottom_view = BottomViewMode::Structure;

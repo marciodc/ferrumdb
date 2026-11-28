@@ -5,7 +5,7 @@ use crate::erd_panel::{ErdTableNode, render_erd_panel};
 use crate::result_table::QueryResultDelegate;
 use crate::structure_panel::{StructureSection, TableStructure, render_structure_panel};
 use crate::value_inspector::render_value_inspector;
-use ferrumdb_core::{ConnectionId, TableDiff};
+use ferrumdb_core::{ConnectionId, ResultSet, TableDiff};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::component::{Sizable as _, StyledExt as _};
@@ -25,6 +25,9 @@ pub fn render_results_panel(
     data_display_mode: DataDisplayMode,
     record_view_row: usize,
     result_table: &Entity<TableState<QueryResultDelegate>>,
+    query_result_sets: &[(String, ResultSet)],
+    active_result_tab: usize,
+    sql_output_log: &[String],
     result_filter: &Entity<InputState>,
     pending_changes: usize,
     max_rows: usize,
@@ -47,10 +50,12 @@ pub fn render_results_panel(
     let sidebar_bg = theme.sidebar;
     let muted = theme.muted_foreground;
     let accent_fg = theme.accent_foreground;
+    let ring_color = theme.ring;
 
     let mode_tabs: Vec<_> = [
         ("Propriedades", BottomViewMode::Structure),
         ("Dados", BottomViewMode::Data),
+        ("Output", BottomViewMode::Output),
         ("Diagrama", BottomViewMode::Erd),
         ("Dashboard", BottomViewMode::Dashboard),
         ("Comparar", BottomViewMode::Compare),
@@ -515,12 +520,48 @@ pub fn render_results_panel(
         }
     };
 
+    let multi_result_bar = if query_result_sets.len() > 1 {
+        Some(
+            div()
+                .flex()
+                .items_center()
+                .gap_1()
+                .px_2()
+                .py_0p5()
+                .bg(sidebar_bg)
+                .border_b_1()
+                .border_color(border_color)
+                .children(query_result_sets.iter().enumerate().map(|(idx, (title, rs))| {
+                    let active = idx == active_result_tab;
+                    div()
+                        .id(("result-set-tab", idx))
+                        .px_2()
+                        .py_0p5()
+                        .rounded_sm()
+                        .text_xs()
+                        .cursor_pointer()
+                        .border_1()
+                        .border_color(if active { ring_color } else { border_color })
+                        .bg(if active { bg } else { sidebar_bg })
+                        .when(active, |el| el.font_semibold())
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.select_result_tab(idx, cx);
+                        }))
+                        .child(format!("{title} ({})", rs.row_count()))
+                })),
+        )
+    } else {
+        None
+    };
+
+    let output_lines: Vec<String> = sql_output_log.to_vec();
     let body = match bottom_view {
         BottomViewMode::Data => div()
             .flex()
             .flex_col()
             .flex_1()
             .overflow_hidden()
+            .when_some(multi_result_bar, |el, bar| el.child(bar))
             .child(search_bar)
             .child(
                 div()
@@ -532,6 +573,30 @@ pub fn render_results_panel(
             )
             .child(data_toolbar)
             .when_some(value_inspector, |el, inspector| el.child(inspector))
+            .into_any_element(),
+        BottomViewMode::Output => div()
+            .id("sql-output-scroll")
+            .flex_1()
+            .overflow_y_scroll()
+            .p_2()
+            .font_family("monospace")
+            .text_xs()
+            .flex()
+            .flex_col()
+            .gap_1()
+            .when(output_lines.is_empty(), |el| {
+                el.child(
+                    div()
+                        .text_color(muted)
+                        .child("Nenhuma execução SQL registrada ainda."),
+                )
+            })
+            .children(output_lines.into_iter().map(|line| {
+                let is_err = line.starts_with("[ERRO]") || line.starts_with("[BLOQUEADO]");
+                div()
+                    .when(is_err, |el| el.text_color(rgb(0xdc2626)))
+                    .child(line)
+            }))
             .into_any_element(),
         BottomViewMode::Structure => div()
             .flex_1()
