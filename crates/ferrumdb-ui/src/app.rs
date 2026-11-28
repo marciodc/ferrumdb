@@ -544,8 +544,14 @@ impl Render for FerrumDbApp {
                     this.start_inline_cell_edit(window, cx);
                     return;
                 }
+                if !ctrl_or_cmd && event.keystroke.key == "f3" {
+                    this.open_sql_script(window, cx);
+                    return;
+                }
                 if ctrl_or_cmd && event.keystroke.key == "enter" {
                     this.run_sql(window, cx);
+                } else if ctrl_or_cmd && event.keystroke.key == "]" {
+                    this.new_sql_script(window, cx);
                 } else if ctrl_or_cmd && event.keystroke.key == "t" {
                     this.new_tab(window, cx);
                 } else if ctrl_or_cmd && event.keystroke.key == "w" {
@@ -586,11 +592,24 @@ impl Render for FerrumDbApp {
                         .child(resizable_panel().child(right_workbench)),
                 ),
             )
-            .child(
+            .child({
+                let driver_label = active_conn
+                    .map(|c| c.driver.display_name().to_string())
+                    .unwrap_or_else(|| "-".to_string());
+                let tx_label = if active_auto_tx { "Manual" } else { "Auto" };
+                let cursor_label = if self.sql_editor_open {
+                    self.tabs.get(self.active_tab).map(|tab| {
+                        let pos = tab.editor.read(cx).cursor_position();
+                        format!("{}:{}", pos.line + 1, pos.character + 1)
+                    })
+                } else {
+                    None
+                };
                 div()
                     .flex()
                     .items_center()
                     .justify_between()
+                    .gap_4()
                     .px_3()
                     .py_1()
                     .border_t_1()
@@ -604,9 +623,29 @@ impl Render for FerrumDbApp {
                     .bg(sidebar_bg)
                     .text_xs()
                     .text_color(muted)
-                    .child(breadcrumb)
-                    .child(self.status_message.clone()),
-            )
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .overflow_hidden()
+                            .child(breadcrumb)
+                            .child("|")
+                            .child(div().truncate().child(self.status_message.clone())),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .when_some(cursor_label, |el, pos| el.child(pos).child("|"))
+                            .child(tx_label)
+                            .child("|")
+                            .child(driver_label)
+                            .child("|")
+                            .child("UTF-8"),
+                    )
+            })
             .when_some(connection_modal, |el, modal| el.child(modal))
     }
 }
