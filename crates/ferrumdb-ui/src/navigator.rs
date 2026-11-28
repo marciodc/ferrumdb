@@ -4,7 +4,7 @@ use gpui_kit::assets::IconName;
 use gpui_kit::component::Sizable as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Input, InputState};
-use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenuItem};
+use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenu, PopupMenuItem};
 use gpui_kit::component::{ActiveTheme as _, Icon, StyledExt as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -178,27 +178,50 @@ pub fn render_navigator(
                                     }),
                             )
                             .separator()
-                            .item(
-                                PopupMenuItem::new("Gerar SQL: SELECT")
-                                    .icon(IconName::Play)
-                                    .on_click(move |_, window, cx| {
-                                        e4.update(cx, |app, cx| {
-                                            app.open_table_sql_template_by_name(
-                                                &tbl_sel, false, window, cx,
-                                            );
-                                        });
-                                    }),
-                            )
-                            .item(
-                                PopupMenuItem::new("Gerar SQL: INSERT")
-                                    .icon(IconName::Plus)
-                                    .on_click(move |_, window, cx| {
-                                        e5.update(cx, |app, cx| {
-                                            app.open_table_sql_template_by_name(
-                                                &tbl_ins, true, window, cx,
-                                            );
-                                        });
-                                    }),
+                            .submenu_with_icon(
+                                Some(Icon::new(IconName::Code)),
+                                "Gerar SQL",
+                                window,
+                                cx,
+                                move |sub, _, _| {
+                                    let s1 = e4.clone();
+                                    let s2 = e5.clone();
+                                    let s3 = e8.clone();
+                                    let n1 = tbl_sel.clone();
+                                    let n2 = tbl_ins.clone();
+                                    let n3 = tbl_ddl.clone();
+                                    sub.item(
+                                        PopupMenuItem::new("SELECT")
+                                            .icon(IconName::Play)
+                                            .on_click(move |_, window, cx| {
+                                                s1.update(cx, |app, cx| {
+                                                    app.open_table_sql_template_by_name(
+                                                        &n1, false, window, cx,
+                                                    );
+                                                });
+                                            }),
+                                    )
+                                    .item(
+                                        PopupMenuItem::new("INSERT")
+                                            .icon(IconName::Plus)
+                                            .on_click(move |_, window, cx| {
+                                                s2.update(cx, |app, cx| {
+                                                    app.open_table_sql_template_by_name(
+                                                        &n2, true, window, cx,
+                                                    );
+                                                });
+                                            }),
+                                    )
+                                    .item(
+                                        PopupMenuItem::new("DDL (CREATE TABLE)")
+                                            .icon(IconName::Code)
+                                            .on_click(move |_, _, cx| {
+                                                s3.update(cx, |app, cx| {
+                                                    app.copy_table_ddl(&n3, cx);
+                                                });
+                                            }),
+                                    )
+                                },
                             )
                             .item(
                                 PopupMenuItem::new("Copiar Nome")
@@ -210,15 +233,6 @@ pub fn render_navigator(
                                                 "Nome da tabela copiado",
                                                 cx,
                                             );
-                                        });
-                                    }),
-                            )
-                            .item(
-                                PopupMenuItem::new("Copiar DDL")
-                                    .icon(IconName::Code)
-                                    .on_click(move |_, _, cx| {
-                                        e8.update(cx, |app, cx| {
-                                            app.copy_table_ddl(&tbl_ddl, cx);
                                         });
                                     }),
                             )
@@ -311,6 +325,8 @@ pub fn render_navigator(
         .map(|(idx, sch)| {
             let name = sch.name.clone();
             let select_name = name.clone();
+            let menu_schema = name.clone();
+            let menu_app_sch = app_entity.clone();
             let is_active = active_schema == Some(name.as_str());
             div()
                 .id(("nav-schema", idx))
@@ -319,12 +335,37 @@ pub fn render_navigator(
                 .rounded_sm()
                 .text_xs()
                 .cursor_pointer()
-                .when(is_active, |el| el.bg(active_bg))
+                .when(is_active, |el| el.bg(active_bg).font_semibold())
                 .hover(move |s| s.bg(hover_bg))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.select_schema(select_name.clone(), cx);
                 }))
-                .child(format!("▾ {name}"))
+                .context_menu(move |menu, window, cx| {
+                    let e_def = menu_app_sch.clone();
+                    let e_ref = menu_app_sch.clone();
+                    let s_name = menu_schema.clone();
+                    let m = menu.item(
+                        PopupMenuItem::new("Definir como padrão")
+                            .icon(IconName::Check)
+                            .on_click(move |_, _, cx| {
+                                e_def.update(cx, |app, cx| {
+                                    app.select_schema(s_name.clone(), cx);
+                                });
+                            }),
+                    );
+                    add_dbeaver_node_submenus(m, menu_app_sch.clone(), window, cx)
+                        .separator()
+                        .item(
+                            PopupMenuItem::new("Refresh")
+                                .icon(IconName::RefreshCw)
+                                .on_click(move |_, _, cx| {
+                                    e_ref.update(cx, |app, cx| {
+                                        app.refresh_schema_action(cx);
+                                    });
+                                }),
+                        )
+                })
+                .child(format!("{} {name}", if is_active { "▾" } else { "▸" }))
         })
         .collect();
 
@@ -343,11 +384,16 @@ pub fn render_navigator(
             let chevron = if is_active { "▾" } else { "▸" };
             let ro_tag = if conn.read_only { " [RO]" } else { "" };
             let prod_tag = if conn.is_production { " [PROD]" } else { "" };
-            let label = format!(
-                "{} ({}){prod_tag}{ro_tag}",
-                conn.name,
-                conn.driver.display_name()
-            );
+            let conn_title = format!("{}{prod_tag}{ro_tag}", conn.name);
+            let conn_subtitle = conn
+                .host
+                .as_ref()
+                .map(|h| match conn.port {
+                    Some(p) => format!("{h}:{p}"),
+                    None => h.clone(),
+                })
+                .or_else(|| conn.file_path.clone())
+                .unwrap_or_default();
             let conn_tint = if conn.is_production {
                 Some(rgb(0xdc2626))
             } else if conn.read_only {
@@ -407,115 +453,40 @@ pub fn render_navigator(
                                     Icon::new(IconName::Database)
                                         .text_color(conn_tint.unwrap_or(muted.into())),
                                 )
-                                .child(div().flex_1().truncate().child(label)),
+                                .child(
+                                    div()
+                                        .flex_1()
+                                        .flex()
+                                        .items_center()
+                                        .gap_1p5()
+                                        .overflow_hidden()
+                                        .child(div().truncate().child(conn_title))
+                                        .when(!conn_subtitle.is_empty(), |el| {
+                                            el.child(
+                                                div()
+                                                    .text_color(muted)
+                                                    .truncate()
+                                                    .child(conn_subtitle),
+                                            )
+                                        }),
+                                ),
                         )
                         .context_menu(move |menu, window, cx| {
                             let e1 = menu_app_conn.clone();
-                            let e2 = menu_app_conn.clone();
                             let e3 = menu_app_conn.clone();
                             let e4 = menu_app_conn.clone();
                             let e5 = menu_app_conn.clone();
                             let e6 = menu_app_conn.clone();
-                            let mut m = menu
-                                .item(
-                                    PopupMenuItem::new("Conectar / Ativar")
-                                        .icon(IconName::Database)
-                                        .on_click(move |_, window, cx| {
-                                            e1.update(cx, |app, cx| {
-                                                app.switch_connection(conn_id, window, cx);
-                                            });
-                                        }),
-                                )
-                                .submenu_with_icon(
-                                    Some(Icon::new(IconName::Code)),
-                                    "Editor SQL",
-                                    window,
-                                    cx,
-                                    move |sub, _, _| {
-                                        crate::toolbar::add_sql_open_menu_items(sub, e2.clone())
-                                    },
-                                )
-                                .submenu_with_icon(
-                                    Some(Icon::new(IconName::Plus)),
-                                    "Criar",
-                                    window,
-                                    cx,
-                                    {
-                                        let app_create = menu_app_conn.clone();
-                                        move |sub, _, _| {
-                                            let c1 = app_create.clone();
-                                            let c2 = app_create.clone();
-                                            sub.item(
-                                                PopupMenuItem::new("Nova Tabela...")
-                                                    .icon(IconName::Table)
-                                                    .on_click(move |_, window, cx| {
-                                                        c1.update(cx, |app, cx| {
-                                                            app.open_create_table_modal(window, cx);
-                                                        });
-                                                    }),
-                                            )
-                                            .item(
-                                                PopupMenuItem::new("Nova Conexão...")
-                                                    .icon(IconName::Database)
-                                                    .on_click(move |_, _, cx| {
-                                                        c2.update(cx, |app, cx| {
-                                                            app.open_connection_form(cx);
-                                                        });
-                                                    }),
-                                            )
-                                        }
-                                    },
-                                )
-                                .submenu_with_icon(
-                                    Some(Icon::new(IconName::Settings)),
-                                    "Ferramentas",
-                                    window,
-                                    cx,
-                                    {
-                                        let app_tools = menu_app_conn.clone();
-                                        move |sub, _, _| {
-                                            let t1 = app_tools.clone();
-                                            let t2 = app_tools.clone();
-                                            let t3 = app_tools.clone();
-                                            sub.item(
-                                                PopupMenuItem::new("Sessões & Locks")
-                                                    .icon(IconName::List)
-                                                    .on_click(move |_, _, cx| {
-                                                        t1.update(cx, |app, cx| {
-                                                            app.set_bottom_view(
-                                                                BottomViewMode::Sessions,
-                                                                cx,
-                                                            );
-                                                        });
-                                                    }),
-                                            )
-                                            .item(
-                                                PopupMenuItem::new("Dashboard")
-                                                    .icon(IconName::Table)
-                                                    .on_click(move |_, _, cx| {
-                                                        t2.update(cx, |app, cx| {
-                                                            app.set_bottom_view(
-                                                                BottomViewMode::Dashboard,
-                                                                cx,
-                                                            );
-                                                        });
-                                                    }),
-                                            )
-                                            .item(
-                                                PopupMenuItem::new("Comparar / Migrar")
-                                                    .icon(IconName::GitBranch)
-                                                    .on_click(move |_, _, cx| {
-                                                        t3.update(cx, |app, cx| {
-                                                            app.set_bottom_view(
-                                                                BottomViewMode::Compare,
-                                                                cx,
-                                                            );
-                                                        });
-                                                    }),
-                                            )
-                                        }
-                                    },
-                                )
+                            let m = menu.item(
+                                PopupMenuItem::new("Conectar / Ativar")
+                                    .icon(IconName::Database)
+                                    .on_click(move |_, window, cx| {
+                                        e1.update(cx, |app, cx| {
+                                            app.switch_connection(conn_id, window, cx);
+                                        });
+                                    }),
+                            );
+                            let mut m = add_dbeaver_node_submenus(m, menu_app_conn.clone(), window, cx)
                                 .separator()
                                 .item(
                                     PopupMenuItem::new("Atualizar Schema")
@@ -614,7 +585,17 @@ pub fn render_navigator(
                             .flex()
                             .flex_col()
                             .gap_0p5()
-                            .when(has_multi_schemas, |s| s.children(sch_list))
+                            .when(has_multi_schemas, |s| {
+                                s.child(
+                                    div()
+                                        .pl_1()
+                                        .text_xs()
+                                        .text_color(muted)
+                                        .py_0p5()
+                                        .child("▾ Esquemas"),
+                                )
+                                .child(div().pl_2().flex().flex_col().children(sch_list))
+                            })
                             .child(
                                 div()
                                     .id(("nav-folder-tables", idx))
@@ -627,6 +608,31 @@ pub fn render_navigator(
                                         this.nav_tables_expanded = !this.nav_tables_expanded;
                                         cx.notify();
                                     }))
+                                    .context_menu({
+                                        let tbl_menu_app = app_entity.clone();
+                                        move |menu, _, _| {
+                                            let a1 = tbl_menu_app.clone();
+                                            let a2 = tbl_menu_app.clone();
+                                            menu.item(
+                                                PopupMenuItem::new("Criar Nova Tabela...")
+                                                    .icon(IconName::Plus)
+                                                    .on_click(move |_, window, cx| {
+                                                        a1.update(cx, |app, cx| {
+                                                            app.open_create_table_modal(window, cx);
+                                                        });
+                                                    }),
+                                            )
+                                            .item(
+                                                PopupMenuItem::new("Atualizar")
+                                                    .icon(IconName::RefreshCw)
+                                                    .on_click(move |_, _, cx| {
+                                                        a2.update(cx, |app, cx| {
+                                                            app.refresh_schema_action(cx);
+                                                        });
+                                                    }),
+                                            )
+                                        }
+                                    })
                                     .child(format!(
                                         "{} Tabelas ({tbl_count})",
                                         if nav_tables_expanded { "▾" } else { "▸" }
@@ -896,4 +902,120 @@ pub fn render_navigator(
         .when(sidebar_tab == SidebarTab::Projects, |el| {
             el.child(projects_tree)
         })
+}
+
+fn add_dbeaver_node_submenus(
+    menu: PopupMenu,
+    app: Entity<FerrumDbApp>,
+    window: &mut Window,
+    cx: &mut Context<PopupMenu>,
+) -> PopupMenu {
+    let e_sql = app.clone();
+    let e_create = app.clone();
+    let e_erd = app.clone();
+    let e_filter = app.clone();
+    let e_cmp = app.clone();
+    let e_tools = app;
+
+    menu.submenu_with_icon(
+        Some(Icon::new(IconName::Code)),
+        "Editor SQL",
+        window,
+        cx,
+        move |sub, _, _| crate::toolbar::add_sql_open_menu_items(sub, e_sql.clone()),
+    )
+    .submenu_with_icon(
+        Some(Icon::new(IconName::Plus)),
+        "Criar",
+        window,
+        cx,
+        move |sub, _, _| {
+            let c1 = e_create.clone();
+            let c2 = e_create.clone();
+            sub.item(
+                PopupMenuItem::new("Nova Tabela...")
+                    .icon(IconName::Table)
+                    .on_click(move |_, window, cx| {
+                        c1.update(cx, |app, cx| app.open_create_table_modal(window, cx));
+                    }),
+            )
+            .item(
+                PopupMenuItem::new("Nova Conexão...")
+                    .icon(IconName::Database)
+                    .on_click(move |_, _, cx| {
+                        c2.update(cx, |app, cx| app.open_connection_form(cx));
+                    }),
+            )
+        },
+    )
+    .item(
+        PopupMenuItem::new("Visualizar Banco de dados")
+            .icon(IconName::GitBranch)
+            .on_click(move |_, _, cx| {
+                e_erd.update(cx, |app, cx| {
+                    app.set_bottom_view(BottomViewMode::Erd, cx);
+                });
+            }),
+    )
+    .item(
+        PopupMenuItem::new("Filtrar objetos...")
+            .icon(IconName::Search)
+            .on_click(move |_, window, cx| {
+                e_filter.update(cx, |app, cx| app.open_quick_search(window, cx));
+            }),
+    )
+    .submenu_with_icon(
+        Some(Icon::new(IconName::GitBranch)),
+        "Comparar / Migrar",
+        window,
+        cx,
+        move |sub, _, _| {
+            let m1 = e_cmp.clone();
+            let m2 = e_cmp.clone();
+            sub.item(
+                PopupMenuItem::new("Capturar Baseline")
+                    .icon(IconName::Camera)
+                    .on_click(move |_, _, cx| {
+                        m1.update(cx, |app, cx| app.capture_compare_baseline(cx));
+                    }),
+            )
+            .item(
+                PopupMenuItem::new("Comparar Schemas")
+                    .icon(IconName::GitBranch)
+                    .on_click(move |_, _, cx| {
+                        m2.update(cx, |app, cx| {
+                            app.set_bottom_view(BottomViewMode::Compare, cx);
+                        });
+                    }),
+            )
+        },
+    )
+    .submenu_with_icon(
+        Some(Icon::new(IconName::Settings)),
+        "Ferramentas",
+        window,
+        cx,
+        move |sub, _, _| {
+            let t1 = e_tools.clone();
+            let t2 = e_tools.clone();
+            sub.item(
+                PopupMenuItem::new("Sessões & Locks")
+                    .icon(IconName::List)
+                    .on_click(move |_, _, cx| {
+                        t1.update(cx, |app, cx| {
+                            app.set_bottom_view(BottomViewMode::Sessions, cx);
+                        });
+                    }),
+            )
+            .item(
+                PopupMenuItem::new("Dashboard")
+                    .icon(IconName::Table)
+                    .on_click(move |_, _, cx| {
+                        t2.update(cx, |app, cx| {
+                            app.set_bottom_view(BottomViewMode::Dashboard, cx);
+                        });
+                    }),
+            )
+        },
+    )
 }
