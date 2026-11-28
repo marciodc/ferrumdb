@@ -4,6 +4,7 @@ use crate::editor_panel::render_editor_panel;
 use crate::erd_panel::ErdTableNode;
 use crate::history_panel::render_history_panel;
 use crate::navigator::render_navigator;
+use crate::param_dialog::render_param_dialog;
 use crate::quick_search::render_quick_search_modal;
 use crate::value_modal::render_value_modal;
 use crate::result_table::QueryResultDelegate;
@@ -137,6 +138,10 @@ pub struct FerrumDbApp {
     pub(crate) value_modal_title: String,
     pub(crate) value_modal_cell: Option<(usize, usize)>,
     pub(crate) value_modal_editor: Entity<EditorState>,
+    pub(crate) param_modal_open: bool,
+    pub(crate) param_pending_sql: String,
+    pub(crate) param_inputs: Vec<(String, Entity<InputState>)>,
+    pub(crate) param_last_values: HashMap<String, String>,
     pub(crate) status_message: String,
 }
 
@@ -207,7 +212,13 @@ impl FerrumDbApp {
             cx.new(|cx| InputState::new(window, cx).placeholder("Editar célula (ou NULL)..."));
         let cell_edit_focus = cell_edit_input.read(cx).focus_handle(cx);
         cx.on_blur(&cell_edit_focus, window, |this, window, cx| {
-            if this.result_table.read(cx).delegate().editing_cell().is_some() {
+            if this
+                .result_table
+                .read(cx)
+                .delegate()
+                .editing_cell()
+                .is_some()
+            {
                 this.commit_inline_cell_edit(window, cx);
             }
         })
@@ -315,6 +326,10 @@ impl FerrumDbApp {
             value_modal_title: String::new(),
             value_modal_cell: None,
             value_modal_editor,
+            param_modal_open: false,
+            param_pending_sql: String::new(),
+            param_inputs: Vec::new(),
+            param_last_values: HashMap::new(),
             status_message:
                 "Nenhuma conexão ativa. Clique em '+' para conectar ou criar o banco de exemplo."
                     .to_string(),
@@ -471,6 +486,11 @@ impl Render for FerrumDbApp {
         } else {
             None
         };
+        let param_modal = if self.param_modal_open {
+            Some(render_param_dialog(&self.param_inputs, cx))
+        } else {
+            None
+        };
         let quick_search_modal = if self.quick_search_open {
             Some(render_quick_search_modal(
                 &self.quick_search_input,
@@ -541,6 +561,16 @@ impl Render for FerrumDbApp {
             .bg(bg)
             .text_color(fg)
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
+                if this.param_modal_open {
+                    if event.keystroke.key == "escape" {
+                        this.close_param_modal(cx);
+                        return;
+                    }
+                    if event.keystroke.key == "enter" {
+                        this.submit_param_modal(cx);
+                        return;
+                    }
+                }
                 if this.value_modal_open && event.keystroke.key == "escape" {
                     this.close_value_modal(cx);
                     return;
@@ -708,6 +738,7 @@ impl Render for FerrumDbApp {
             .when_some(connection_modal, |el, modal| el.child(modal))
             .when_some(quick_search_modal, |el, modal| el.child(modal))
             .when_some(value_modal, |el, modal| el.child(modal))
+            .when_some(param_modal, |el, modal| el.child(modal))
     }
 }
 

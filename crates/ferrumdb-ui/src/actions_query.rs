@@ -198,23 +198,75 @@ impl FerrumDbApp {
         cx.notify();
     }
 
-    pub fn run_sql(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
+    pub fn run_sql(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(active) = self.tabs.get(self.active_tab) else {
             return;
         };
         let sql = statement_at_cursor(active.editor.read(cx));
-        self.execute_sql_text(sql, cx);
+        self.execute_sql_text(sql, window, cx);
     }
 
-    pub fn run_sql_script(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
+    pub fn run_sql_script(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(active) = self.tabs.get(self.active_tab) else {
             return;
         };
         let sql = active_sql_or_selection(active.editor.read(cx));
-        self.execute_sql_text(sql, cx);
+        self.execute_sql_text(sql, window, cx);
     }
 
-    fn execute_sql_text(&mut self, sql: String, cx: &mut Context<Self>) {
+    fn execute_sql_text(&mut self, sql: String, window: &mut Window, cx: &mut Context<Self>) {
+        let params = crate::param_dialog::extract_sql_parameters(&sql);
+        if !params.is_empty() {
+            use gpui_kit::Focusable as _;
+            use gpui_kit::component::input::InputState;
+            let mut inputs = Vec::with_capacity(params.len());
+            for name in params {
+                let prev = self.param_last_values.get(&name).cloned().unwrap_or_default();
+                let state = cx.new(|cx| {
+                    let mut st = InputState::new(window, cx).placeholder("Valor ou NULL...");
+                    if !prev.is_empty() {
+                        st.set_value(prev, window, cx);
+                    }
+                    st
+                });
+                inputs.push((name, state));
+            }
+            if let Some((_, first)) = inputs.first() {
+                let handle = first.read(cx).focus_handle(cx);
+                window.focus(&handle, cx);
+            }
+            self.param_pending_sql = sql;
+            self.param_inputs = inputs;
+            self.param_modal_open = true;
+            cx.notify();
+            return;
+        }
+        self.execute_sql_resolved(sql, cx);
+    }
+
+    pub fn close_param_modal(&mut self, cx: &mut Context<Self>) {
+        self.param_modal_open = false;
+        self.param_pending_sql.clear();
+        self.param_inputs.clear();
+        cx.notify();
+    }
+
+    pub fn submit_param_modal(&mut self, cx: &mut Context<Self>) {
+        for (name, input) in &self.param_inputs {
+            let val = input.read(cx).value().to_string();
+            self.param_last_values.insert(name.clone(), val);
+        }
+        let resolved = crate::param_dialog::substitute_sql_parameters(
+            &self.param_pending_sql,
+            &self.param_last_values,
+        );
+        self.param_modal_open = false;
+        self.param_pending_sql.clear();
+        self.param_inputs.clear();
+        self.execute_sql_resolved(resolved, cx);
+    }
+
+    fn execute_sql_resolved(&mut self, sql: String, cx: &mut Context<Self>) {
         let conn_name = self
             .active_connection()
             .map(|c| c.name.clone())
