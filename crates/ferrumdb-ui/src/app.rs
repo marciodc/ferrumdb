@@ -12,7 +12,7 @@ use crate::results_panel::render_results_panel;
 use crate::snippets_panel::render_snippets_panel;
 use crate::sql_completion::{CompletionCatalog, SqlCompletionProvider};
 use crate::structure_panel::{StructureSection, TableStructure};
-use crate::tabs::QueryTab;
+use crate::tabs::{QueryTab, render_tabs_bar};
 use crate::toolbar::render_toolbar;
 use crate::value_modal::render_value_modal;
 use ferrumdb_core::{
@@ -214,10 +214,7 @@ impl FerrumDbApp {
                 ed
             });
             (
-                vec![QueryTab {
-                    title: "Query 1".to_string(),
-                    editor: initial_editor,
-                }],
+                vec![QueryTab::script("Query 1", initial_editor)],
                 0,
                 2,
             )
@@ -235,10 +232,7 @@ impl FerrumDbApp {
                             Some(Rc::new(SqlCompletionProvider::new(catalog)));
                         ed
                     });
-                    QueryTab {
-                        title: saved.title,
-                        editor,
-                    }
+                    QueryTab::script(saved.title, editor)
                 })
                 .collect();
             let active = saved_ws.active_tab.min(loaded_tabs.len().saturating_sub(1));
@@ -434,7 +428,13 @@ impl Render for FerrumDbApp {
             self.snippets_open,
             cx,
         );
-        let script_titles: Vec<String> = self.tabs.iter().map(|t| t.title.clone()).collect();
+        let script_titles: Vec<(usize, String)> = self
+            .tabs
+            .iter()
+            .enumerate()
+            .filter(|(_, t)| t.is_script())
+            .map(|(i, t)| (i, t.title.clone()))
+            .collect();
         let navigator = render_navigator(
             self.sidebar_tab,
             self.nav_tables_expanded,
@@ -457,17 +457,22 @@ impl Render for FerrumDbApp {
             &self.expanded_columns,
             cx,
         );
-        let active_editor = self.tabs[self.active_tab].editor.clone();
-        let editor_pane = render_editor_panel(
-            &self.tabs,
-            self.active_tab,
-            &active_editor,
-            active_auto_tx,
-            active_ro,
-            active_prod,
-            self.query_running,
-            cx,
-        );
+        let active_tab_is_script = self.tabs.get(self.active_tab).is_none_or(|t| t.is_script());
+        let active_editor = self
+            .tabs
+            .get(self.active_tab)
+            .and_then(|t| t.editor.clone())
+            .or_else(|| self.tabs.iter().find_map(|t| t.editor.clone()));
+        let editor_pane = active_editor.map(|ed| {
+            render_editor_panel(
+                &ed,
+                active_auto_tx,
+                active_ro,
+                active_prod,
+                self.query_running,
+                cx,
+            )
+        });
 
         let result_filter_text = self.result_filter.read(cx).value().to_string();
         if !self.grid_sql_filter_active
@@ -608,23 +613,36 @@ impl Render for FerrumDbApp {
             navigator.into_any_element()
         };
 
-        let right_workbench = if self.sql_editor_open {
-            if self.sql_results_visible {
-                v_resizable("editor-results-split")
-                    .child(
-                        resizable_panel()
-                            .size(px(390.))
-                            .size_range(px(200.)..px(700.))
-                            .child(editor_pane),
-                    )
-                    .child(resizable_panel().child(results_pane))
-                    .into_any_element()
+        let tabs_bar = render_tabs_bar(&self.tabs, self.active_tab, cx);
+        let show_tabs_bar =
+            self.sql_editor_open || !active_tab_is_script || self.tabs.len() > 1;
+        let right_workbench_body = if active_tab_is_script && self.sql_editor_open {
+            if let Some(ep) = editor_pane {
+                if self.sql_results_visible {
+                    v_resizable("editor-results-split")
+                        .child(
+                            resizable_panel()
+                                .size(px(390.))
+                                .size_range(px(200.)..px(700.))
+                                .child(ep),
+                        )
+                        .child(resizable_panel().child(results_pane))
+                        .into_any_element()
+                } else {
+                    ep.into_any_element()
+                }
             } else {
-                editor_pane.into_any_element()
+                results_pane.into_any_element()
             }
         } else {
             results_pane.into_any_element()
         };
+        let right_workbench = div()
+            .flex()
+            .flex_col()
+            .size_full()
+            .when(show_tabs_bar, |el| el.child(tabs_bar))
+            .child(div().flex_1().overflow_hidden().child(right_workbench_body));
 
         let breadcrumb = {
             let conn = active_conn.map(|c| c.name.as_str()).unwrap_or("General");
@@ -744,7 +762,7 @@ impl Render for FerrumDbApp {
                 } else if ctrl_or_cmd && event.keystroke.key == "t" {
                     this.new_tab(window, cx);
                 } else if ctrl_or_cmd && event.keystroke.key == "w" {
-                    this.close_tab(this.active_tab, cx);
+                    this.close_tab(this.active_tab, window, cx);
                 } else if ctrl_or_cmd && event.keystroke.key == "d" {
                     this.duplicate_active_tab(window, cx);
                 } else if ctrl_or_cmd && event.keystroke.key == "s" {
@@ -786,11 +804,14 @@ impl Render for FerrumDbApp {
                     .map(|c| c.driver.display_name().to_string())
                     .unwrap_or_else(|| "-".to_string());
                 let tx_label = if active_auto_tx { "Manual" } else { "Auto" };
-                let cursor_label = if self.sql_editor_open {
-                    self.tabs.get(self.active_tab).map(|tab| {
-                        let pos = tab.editor.read(cx).cursor_position();
-                        format!("{}:{}", pos.line + 1, pos.character + 1)
-                    })
+                let cursor_label = if self.sql_editor_open && active_tab_is_script {
+                    self.tabs
+                        .get(self.active_tab)
+                        .and_then(|tab| tab.editor.as_ref())
+                        .map(|ed| {
+                            let pos = ed.read(cx).cursor_position();
+                            format!("{}:{}", pos.line + 1, pos.character + 1)
+                        })
                 } else {
                     None
                 };

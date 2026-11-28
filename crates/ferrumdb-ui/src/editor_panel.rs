@@ -1,5 +1,4 @@
 use crate::app::FerrumDbApp;
-use crate::tabs::{QueryTab, render_tabs_bar};
 use gpui_kit::assets::IconName;
 use gpui_kit::base::Disableable as _;
 use gpui_kit::component::button::Button;
@@ -9,12 +8,10 @@ use gpui_kit::component::{ActiveTheme as _, Placement};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-/// Renders the SQL Editor pane with tabs on top and a DBeaver-style vertical
-/// icon action strip on the left side of the editor.
+/// Renders the SQL Editor pane with a DBeaver-style vertical icon action strip
+/// on the left side of the editor.
 #[allow(clippy::too_many_arguments)]
 pub fn render_editor_panel(
-    tabs: &[QueryTab],
-    active_tab: usize,
     active_editor: &Entity<EditorState>,
     auto_begin_tx: bool,
     is_read_only: bool,
@@ -25,7 +22,6 @@ pub fn render_editor_panel(
     let theme = cx.theme();
     let border_color = theme.border;
     let sidebar_bg = theme.sidebar;
-    let tabs_bar = render_tabs_bar(tabs, active_tab, cx);
     let editor_entity = active_editor.clone();
     let env_strip = if is_production {
         Some(rgb(0xdc2626))
@@ -40,7 +36,6 @@ pub fn render_editor_panel(
         .flex_col()
         .size_full()
         .when_some(env_strip, |el, color| el.child(div().h(px(2.)).w_full().bg(color)))
-        .child(tabs_bar)
         .child(
             div()
                 .flex()

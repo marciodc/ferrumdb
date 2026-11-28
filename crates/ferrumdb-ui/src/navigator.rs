@@ -25,7 +25,7 @@ pub fn render_navigator(
     active_project: &str,
     projects_expanded: &HashSet<String>,
     snippets: &[SqlSnippet],
-    script_titles: &[String],
+    script_titles: &[(usize, String)],
     connections: &[ConnectionConfig],
     active_connection: ConnectionId,
     schemas: &[SchemaInfo],
@@ -1113,10 +1113,11 @@ pub fn render_navigator(
                             }),
                         )
                         .when(scripts_expanded, |el| {
-                            el.children(script_titles.iter().enumerate().map(|(i, title)| {
+                            el.children(script_titles.iter().map(|(tab_idx, title)| {
                                 let tname = title.clone();
+                                let tidx = *tab_idx;
                                 div()
-                                    .id(("proj-script-item", p_idx * 1000 + i))
+                                    .id(("proj-script-item", p_idx * 1000 + tidx))
                                     .pl_9()
                                     .pr_2()
                                     .py_0p5()
@@ -1127,11 +1128,8 @@ pub fn render_navigator(
                                     .text_xs()
                                     .cursor_pointer()
                                     .hover(move |s| s.bg(hover_bg))
-                                    .on_click(cx.listener(move |this, _, _, cx| {
-                                        this.active_tab = i;
-                                        this.sql_editor_open = true;
-                                        this.sql_results_visible = false;
-                                        cx.notify();
+                                    .on_click(cx.listener(move |this, _, window, cx| {
+                                        this.select_tab(tidx, window, cx);
                                     }))
                                     .child(Icon::new(IconName::FileText).size_3p5())
                                     .child(tname)

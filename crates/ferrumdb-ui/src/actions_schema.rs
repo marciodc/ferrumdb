@@ -137,6 +137,16 @@ impl FerrumDbApp {
         _window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if let Some(existing_idx) = self.tabs.iter().position(|t| {
+            matches!(&t.kind, crate::tabs::TabKind::Table { table_name: n, .. } if n == &table_name)
+        }) {
+            self.active_tab = existing_idx;
+        } else {
+            self.tabs
+                .push(crate::tabs::QueryTab::table(table_name.clone(), query.clone()));
+            self.active_tab = self.tabs.len() - 1;
+        }
+        self.sql_editor_open = false;
         self.pending_grid_sql.clear();
         self.pending_new_row = None;
         self.grid_sql_filter_active = false;
@@ -493,7 +503,7 @@ impl FerrumDbApp {
         }
     }
 
-    fn run_internal_grid_query(
+    pub(crate) fn run_internal_grid_query(
         &mut self,
         query: &str,
         table_label: Option<&str>,
@@ -1274,7 +1284,7 @@ impl FerrumDbApp {
         }
     }
 
-    fn load_table_structure(&mut self, table_name: &str) {
+    pub(crate) fn load_table_structure(&mut self, table_name: &str) {
         let driver = self
             .active_connection()
             .map(|c| c.driver.clone())

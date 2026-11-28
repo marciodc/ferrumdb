@@ -1,6 +1,6 @@
-use crate::app::{FerrumDbApp, SqlOpenMode};
+use crate::app::{BottomViewMode, FerrumDbApp, SqlOpenMode};
 use crate::sql_completion::SqlCompletionProvider;
-use crate::tabs::QueryTab;
+use crate::tabs::{QueryTab, TabKind};
 use ferrumdb_core::{
     DriverKind, QueryHistoryEntry, ResultSet, SavedTab, SnippetId, SqlSnippet, WorkspaceSnapshot,
     csv_to_sql_script, export_ascii_table, export_csv, export_json, export_markdown,
@@ -25,10 +25,39 @@ struct AsyncSqlOutcome {
 }
 
 impl FerrumDbApp {
-    pub fn select_tab(&mut self, idx: usize, cx: &mut Context<Self>) {
-        if idx < self.tabs.len() {
-            self.active_tab = idx;
-            cx.notify();
+    pub fn select_tab(&mut self, idx: usize, _window: &mut Window, cx: &mut Context<Self>) {
+        if idx >= self.tabs.len() {
+            return;
+        }
+        self.active_tab = idx;
+        match &self.tabs[idx].kind {
+            TabKind::Script => {
+                self.sql_editor_open = true;
+                cx.notify();
+            }
+            TabKind::Table { table_name, query } => {
+                let tbl = table_name.clone();
+                let q = query.clone();
+                self.sql_editor_open = false;
+                if self
+                    .selected_structure
+                    .as_ref()
+                    .map(|s| s.table_name.as_str())
+                    != Some(tbl.as_str())
+                {
+                    self.pending_grid_sql.clear();
+                    self.pending_new_row = None;
+                    self.grid_sql_filter_active = false;
+                    self.grid_offset = 0;
+                    self.grid_order_by = None;
+                    self.load_table_structure(&tbl);
+                    self.bottom_view = BottomViewMode::Data;
+                    self.run_internal_grid_query(&q, Some(&tbl), cx);
+                } else {
+                    self.bottom_view = BottomViewMode::Data;
+                    cx.notify();
+                }
+            }
         }
     }
 
@@ -42,7 +71,7 @@ impl FerrumDbApp {
                 Some(Rc::new(SqlCompletionProvider::new(completion_catalog)));
             ed
         });
-        self.tabs.push(QueryTab { title, editor });
+        self.tabs.push(QueryTab::script(title, editor));
         self.active_tab = self.tabs.len() - 1;
         self.sql_editor_open = true;
         self.sql_results_visible = false;
@@ -54,7 +83,8 @@ impl FerrumDbApp {
         let sql = self
             .tabs
             .get(self.active_tab)
-            .map(|t| t.editor.read(cx).value().to_string())
+            .and_then(|t| t.editor.as_ref())
+            .map(|ed| ed.read(cx).value().to_string())
             .unwrap_or_default();
         self.new_tab(window, cx);
         self.load_sql_into_active_tab(sql, window, cx);
@@ -62,7 +92,7 @@ impl FerrumDbApp {
         cx.notify();
     }
 
-    pub fn close_tab(&mut self, idx: usize, cx: &mut Context<Self>) {
+    pub fn close_tab(&mut self, idx: usize, window: &mut Window, cx: &mut Context<Self>) {
         if self.tabs.len() <= 1 || idx >= self.tabs.len() {
             return;
         }
@@ -71,7 +101,8 @@ impl FerrumDbApp {
             self.active_tab = self.tabs.len() - 1;
         }
         self.persist_workspace(cx);
-        cx.notify();
+        let new_active = self.active_tab;
+        self.select_tab(new_active, window, cx);
     }
 
     pub fn load_sql_into_active_tab(
@@ -80,12 +111,28 @@ impl FerrumDbApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if let Some(tab) = self.tabs.get(self.active_tab) {
+        if self
+            .tabs
+            .get(self.active_tab)
+            .is_some_and(|t| !t.is_script())
+        {
+            if let Some(script_idx) = self.tabs.iter().position(|t| t.is_script()) {
+                self.active_tab = script_idx;
+            } else {
+                self.new_tab(window, cx);
+            }
+        }
+        if let Some(ed) = self
+            .tabs
+            .get(self.active_tab)
+            .and_then(|tab| tab.editor.as_ref())
+            .cloned()
+        {
             if !sql.is_empty() {
                 self.sql_editor_open = true;
                 self.sql_results_visible = false;
             }
-            tab.editor.update(cx, |editor, cx| {
+            ed.update(cx, |editor, cx| {
                 editor.set_value(sql, window, cx);
             });
             cx.notify();
@@ -99,10 +146,14 @@ impl FerrumDbApp {
     }
 
     pub fn explain_active_sql(&mut self, cx: &mut Context<Self>) {
-        let Some(active) = self.tabs.get(self.active_tab) else {
+        let Some(ed) = self
+            .tabs
+            .get(self.active_tab)
+            .and_then(|t| t.editor.as_ref())
+        else {
             return;
         };
-        let editor_ref = active.editor.read(cx);
+        let editor_ref = ed.read(cx);
         let sql = active_sql_or_selection(editor_ref);
         let driver = self
             .active_connection()
@@ -149,12 +200,17 @@ impl FerrumDbApp {
     }
 
     pub fn format_active_sql(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(active) = self.tabs.get(self.active_tab) else {
+        let Some(ed) = self
+            .tabs
+            .get(self.active_tab)
+            .and_then(|t| t.editor.as_ref())
+            .cloned()
+        else {
             return;
         };
-        let raw = active.editor.read(cx).value().to_string();
+        let raw = ed.read(cx).value().to_string();
         let formatted = format_sql(&raw);
-        active.editor.update(cx, |editor, cx| {
+        ed.update(cx, |editor, cx| {
             editor.set_value(formatted, window, cx);
         });
         self.status_message = "SQL formatado.".to_string();
@@ -211,18 +267,26 @@ impl FerrumDbApp {
     }
 
     pub fn run_sql(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(active) = self.tabs.get(self.active_tab) else {
+        let Some(ed) = self
+            .tabs
+            .get(self.active_tab)
+            .and_then(|t| t.editor.as_ref())
+        else {
             return;
         };
-        let sql = statement_at_cursor(active.editor.read(cx));
+        let sql = statement_at_cursor(ed.read(cx));
         self.execute_sql_text(sql, window, cx);
     }
 
     pub fn run_sql_script(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(active) = self.tabs.get(self.active_tab) else {
+        let Some(ed) = self
+            .tabs
+            .get(self.active_tab)
+            .and_then(|t| t.editor.as_ref())
+        else {
             return;
         };
-        let sql = active_sql_or_selection(active.editor.read(cx));
+        let sql = active_sql_or_selection(ed.read(cx));
         self.execute_sql_text(sql, window, cx);
     }
 
@@ -593,9 +657,11 @@ impl FerrumDbApp {
         let tabs: Vec<SavedTab> = self
             .tabs
             .iter()
-            .map(|t| SavedTab {
-                title: t.title.clone(),
-                sql: t.editor.read(cx).value().to_string(),
+            .filter_map(|t| {
+                t.editor.as_ref().map(|ed| SavedTab {
+                    title: t.title.clone(),
+                    sql: ed.read(cx).value().to_string(),
+                })
             })
             .collect();
         let snap = WorkspaceSnapshot {
@@ -837,10 +903,14 @@ impl FerrumDbApp {
     }
 
     pub fn save_sql_file(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(active) = self.tabs.get(self.active_tab) else {
+        let Some(ed) = self
+            .tabs
+            .get(self.active_tab)
+            .and_then(|t| t.editor.as_ref())
+        else {
             return;
         };
-        let sql = active.editor.read(cx).value().to_string();
+        let sql = ed.read(cx).value().to_string();
         let start_dir = std::env::var("HOME")
             .map(std::path::PathBuf::from)
             .unwrap_or_else(|_| std::env::current_dir().unwrap_or_default());
@@ -887,10 +957,25 @@ impl FerrumDbApp {
     }
 
     pub fn open_recent_sql_script(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self
+            .tabs
+            .get(self.active_tab)
+            .is_some_and(|t| !t.is_script())
+        {
+            if let Some(script_idx) = self.tabs.iter().position(|t| t.is_script()) {
+                self.active_tab = script_idx;
+            } else {
+                self.new_tab(window, cx);
+            }
+        }
         self.sql_editor_open = true;
         self.sql_results_visible = false;
-        if let Some(tab) = self.tabs.get(self.active_tab) {
-            let is_empty = tab.editor.read(cx).value().trim().is_empty();
+        if let Some(ed) = self
+            .tabs
+            .get(self.active_tab)
+            .and_then(|t| t.editor.as_ref())
+        {
+            let is_empty = ed.read(cx).value().trim().is_empty();
             if is_empty && let Some(last) = self.history.entries().front() {
                 let sql = last.sql.clone();
                 self.load_sql_into_active_tab(sql, window, cx);
@@ -916,10 +1001,8 @@ impl FerrumDbApp {
         });
         let console_num = self.next_tab_number;
         self.next_tab_number += 1;
-        self.tabs.push(QueryTab {
-            title: format!("Console {console_num}"),
-            editor,
-        });
+        self.tabs
+            .push(QueryTab::script(format!("Console {console_num}"), editor));
         self.active_tab = self.tabs.len() - 1;
         self.sql_editor_open = true;
         self.sql_results_visible = false;
@@ -997,10 +1080,14 @@ impl FerrumDbApp {
     }
 
     pub fn save_active_sql_as_snippet(&mut self, cx: &mut Context<Self>) {
-        let Some(active) = self.tabs.get(self.active_tab) else {
+        let Some(ed) = self
+            .tabs
+            .get(self.active_tab)
+            .and_then(|t| t.editor.as_ref())
+        else {
             return;
         };
-        let sql = active_sql_or_selection(active.editor.read(cx));
+        let sql = active_sql_or_selection(ed.read(cx));
         let trimmed = sql.trim();
         if trimmed.is_empty() {
             self.status_message = "SQL vazio: nada para salvar como snippet.".to_string();

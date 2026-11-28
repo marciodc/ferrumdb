@@ -227,8 +227,11 @@ impl FerrumDbApp {
         self.connection_form.editing_id = None;
         self.connection_form.test_status = None;
         self.switch_connection(demo_id, window, cx);
-        if let Some(tab) = self.tabs.get(self.active_tab)
-            && tab.editor.read(cx).value().trim().is_empty()
+        if let Some(ed) = self
+            .tabs
+            .get(self.active_tab)
+            .and_then(|tab| tab.editor.as_ref())
+            && ed.read(cx).value().trim().is_empty()
         {
             self.load_sql_into_active_tab(INITIAL_SQL.to_string(), window, cx);
         }
