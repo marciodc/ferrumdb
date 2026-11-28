@@ -261,6 +261,14 @@ pub fn render_toolbar(
                 .items_center()
                 .gap_1p5()
                 .child(
+                    Button::new("toolbar-quick-search")
+                        .icon(IconName::Search)
+                        .tooltip("Quick Search (Ctrl+K)")
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            this.open_quick_search(window, cx);
+                        })),
+                )
+                .child(
                     Button::new("toggle-snippets")
                         .icon(IconName::Bookmark)
                         .tooltip(if snippets_open {

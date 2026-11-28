@@ -758,14 +758,54 @@ impl FerrumDbApp {
 
     pub fn open_quick_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         use gpui_kit::Focusable as _;
-        if self.bottom_view == crate::app::BottomViewMode::Data {
-            let handle = self.result_filter.read(cx).focus_handle(cx);
-            window.focus(&handle, cx);
-            self.status_message = "Pesquisa rápida focada no grid.".to_string();
-        } else {
-            self.history_open = true;
-            let handle = self.history_filter.read(cx).focus_handle(cx);
-            window.focus(&handle, cx);
+        self.quick_search_open = true;
+        self.quick_search_input.update(cx, |input, cx| {
+            input.set_value(String::new(), window, cx);
+        });
+        let handle = self.quick_search_input.read(cx).focus_handle(cx);
+        window.focus(&handle, cx);
+        cx.notify();
+    }
+
+    pub fn close_quick_search(&mut self, cx: &mut Context<Self>) {
+        self.quick_search_open = false;
+        cx.notify();
+    }
+
+    pub fn activate_quick_search_target(
+        &mut self,
+        target: &crate::quick_search::QuickSearchTarget,
+        active_schema: Option<&str>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        use crate::quick_search::QuickSearchTarget;
+        self.quick_search_open = false;
+        match target {
+            QuickSearchTarget::Table(tbl) => {
+                let query = match active_schema {
+                    Some(s) if s != "main" => {
+                        format!(
+                            "SELECT * FROM \"{}\".\"{}\" LIMIT {};",
+                            s.replace('"', "\"\""),
+                            tbl.replace('"', "\"\""),
+                            self.max_rows
+                        )
+                    }
+                    _ => format!(
+                        "SELECT * FROM \"{}\" LIMIT {};",
+                        tbl.replace('"', "\"\""),
+                        self.max_rows
+                    ),
+                };
+                self.open_table_preview(tbl.clone(), query, window, cx);
+            }
+            QuickSearchTarget::Connection(cid) => {
+                self.switch_connection(*cid, window, cx);
+            }
+            QuickSearchTarget::NavObject(name) => {
+                self.copy_text_to_clipboard(name.clone(), "Nome do objeto copiado", cx);
+            }
         }
         cx.notify();
     }

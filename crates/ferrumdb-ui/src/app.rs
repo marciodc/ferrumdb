@@ -4,6 +4,7 @@ use crate::editor_panel::render_editor_panel;
 use crate::erd_panel::ErdTableNode;
 use crate::history_panel::render_history_panel;
 use crate::navigator::render_navigator;
+use crate::quick_search::render_quick_search_modal;
 use crate::result_table::QueryResultDelegate;
 use crate::results_panel::render_results_panel;
 use crate::snippets_panel::render_snippets_panel;
@@ -128,6 +129,8 @@ pub struct FerrumDbApp {
     pub(crate) nav_views_expanded: bool,
     pub(crate) nav_objects: HashMap<NavObjectKind, Vec<String>>,
     pub(crate) nav_expanded: HashSet<NavObjectKind>,
+    pub(crate) quick_search_open: bool,
+    pub(crate) quick_search_input: Entity<InputState>,
     pub(crate) status_message: String,
 }
 
@@ -231,6 +234,10 @@ impl FerrumDbApp {
             input.set_value("1000", window, cx);
             input
         });
+        let quick_search_input = cx.new(|cx| {
+            InputState::new(window, cx)
+                .placeholder("Buscar tabelas, views, índices, funções ou conexões...")
+        });
         let max_rows_focus = max_rows_input.read(cx).focus_handle(cx);
         cx.on_blur(&max_rows_focus, window, |this, window, cx| {
             this.apply_max_rows_from_input(window, cx);
@@ -294,6 +301,8 @@ impl FerrumDbApp {
             nav_views_expanded: false,
             nav_objects: HashMap::new(),
             nav_expanded: HashSet::new(),
+            quick_search_open: false,
+            quick_search_input,
             status_message:
                 "Nenhuma conexão ativa. Clique em '+' para conectar ou criar o banco de exemplo."
                     .to_string(),
@@ -439,6 +448,20 @@ impl Render for FerrumDbApp {
         } else {
             None
         };
+        let quick_search_query = self.quick_search_input.read(cx).value().to_string();
+        let quick_search_modal = if self.quick_search_open {
+            Some(render_quick_search_modal(
+                &self.quick_search_input,
+                &quick_search_query,
+                self.active_schema.as_deref(),
+                &self.tables,
+                &self.nav_objects,
+                &self.connections,
+                cx,
+            ))
+        } else {
+            None
+        };
 
         let left_drawer = history_panel
             .map(IntoElement::into_any_element)
@@ -496,6 +519,10 @@ impl Render for FerrumDbApp {
             .bg(bg)
             .text_color(fg)
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
+                if this.quick_search_open && event.keystroke.key == "escape" {
+                    this.close_quick_search(cx);
+                    return;
+                }
                 if this.connection_form.visible && event.keystroke.key == "escape" {
                     this.close_connection_form(cx);
                     return;
@@ -552,6 +579,8 @@ impl Render for FerrumDbApp {
                     this.run_sql(window, cx);
                 } else if ctrl_or_cmd && event.keystroke.key == "]" {
                     this.new_sql_script(window, cx);
+                } else if ctrl_or_cmd && event.keystroke.key == "k" {
+                    this.open_quick_search(window, cx);
                 } else if ctrl_or_cmd && event.keystroke.key == "t" {
                     this.new_tab(window, cx);
                 } else if ctrl_or_cmd && event.keystroke.key == "w" {
@@ -647,6 +676,7 @@ impl Render for FerrumDbApp {
                     )
             })
             .when_some(connection_modal, |el, modal| el.child(modal))
+            .when_some(quick_search_modal, |el, modal| el.child(modal))
     }
 }
 

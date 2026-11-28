@@ -10,6 +10,7 @@ mod editor_panel;
 mod erd_panel;
 mod history_panel;
 mod navigator;
+mod quick_search;
 mod result_table;
 mod results_panel;
 mod snippets_panel;
