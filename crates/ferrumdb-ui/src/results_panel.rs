@@ -27,6 +27,7 @@ pub fn render_results_panel(
     pending_changes: usize,
     max_rows: usize,
     max_rows_input: &Entity<InputState>,
+    grid_offset: usize,
     active_schema: Option<&str>,
     selected_structure: Option<&TableStructure>,
     structure_section: StructureSection,
@@ -258,6 +259,16 @@ pub fn render_results_panel(
                         })),
                 )
                 .child(
+                    Button::new("dup-grid-row")
+                        .ghost()
+                        .small()
+                        .icon(IconName::Copy)
+                        .tooltip("Duplicar linha selecionada no grid")
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            this.duplicate_selected_grid_row(window, cx);
+                        })),
+                )
+                .child(
                     Button::new("del-grid-row")
                         .ghost()
                         .small()
@@ -265,6 +276,40 @@ pub fn render_results_panel(
                         .tooltip("Excluir linha selecionada no grid")
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.delete_selected_grid_row(cx);
+                        })),
+                )
+                .child(v_sep())
+                .child(
+                    Button::new("page-first")
+                        .ghost()
+                        .small()
+                        .icon(IconName::ChevronsLeft)
+                        .disabled(grid_offset == 0)
+                        .tooltip("Primeira página")
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.grid_first_page(cx);
+                        })),
+                )
+                .child(
+                    Button::new("page-prev")
+                        .ghost()
+                        .small()
+                        .icon(IconName::ChevronLeft)
+                        .disabled(grid_offset == 0)
+                        .tooltip("Página anterior")
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.grid_prev_page(cx);
+                        })),
+                )
+                .child(
+                    Button::new("page-next")
+                        .ghost()
+                        .small()
+                        .icon(IconName::ChevronRight)
+                        .disabled(active_table.is_none() || shown_rows < max_rows)
+                        .tooltip("Próxima página")
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.grid_next_page(cx);
                         })),
                 )
                 .child(v_sep())

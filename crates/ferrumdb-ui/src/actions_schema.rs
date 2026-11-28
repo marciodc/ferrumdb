@@ -55,6 +55,7 @@ impl FerrumDbApp {
         self.pending_grid_sql.clear();
         self.pending_new_row = None;
         self.grid_sql_filter_active = false;
+        self.grid_offset = 0;
         self.load_table_structure(&table_name);
         self.bottom_view = BottomViewMode::Data;
         self.run_internal_grid_query(&query, Some(&table_name), cx);
@@ -102,6 +103,7 @@ impl FerrumDbApp {
             .map(|s| s.table_name.clone())
             && looks_like_sql_where(&raw)
         {
+            self.grid_offset = 0;
             let sql = self.qualified_select_where_sql(&tbl, &raw);
             self.grid_sql_filter_active = true;
             self.pending_grid_sql.clear();
@@ -130,6 +132,7 @@ impl FerrumDbApp {
         });
         let was_sql_filter = self.grid_sql_filter_active;
         self.grid_sql_filter_active = false;
+        self.grid_offset = 0;
         if was_sql_filter && self.selected_structure.is_some() {
             self.refresh_grid_data(cx);
         } else {
@@ -146,7 +149,14 @@ impl FerrumDbApp {
         } else {
             trimmed
         };
-        format!("SELECT * FROM {qualified} WHERE {clause} LIMIT {};", self.max_rows)
+        if self.grid_offset > 0 {
+            format!(
+                "SELECT * FROM {qualified} WHERE {clause} LIMIT {} OFFSET {};",
+                self.max_rows, self.grid_offset
+            )
+        } else {
+            format!("SELECT * FROM {qualified} WHERE {clause} LIMIT {};", self.max_rows)
+        }
     }
 
     fn qualified_select_sql(&self, table_name: &str) -> String {
@@ -157,7 +167,89 @@ impl FerrumDbApp {
             }
             _ => format!("\"{escaped}\""),
         };
-        format!("SELECT * FROM {qualified} LIMIT {};", self.max_rows)
+        if self.grid_offset > 0 {
+            format!(
+                "SELECT * FROM {qualified} LIMIT {} OFFSET {};",
+                self.max_rows, self.grid_offset
+            )
+        } else {
+            format!("SELECT * FROM {qualified} LIMIT {};", self.max_rows)
+        }
+    }
+
+    pub fn grid_first_page(&mut self, cx: &mut Context<Self>) {
+        if self.grid_offset > 0 {
+            self.grid_offset = 0;
+            self.refresh_grid_data(cx);
+        }
+    }
+
+    pub fn grid_prev_page(&mut self, cx: &mut Context<Self>) {
+        if self.grid_offset > 0 {
+            self.grid_offset = self.grid_offset.saturating_sub(self.max_rows);
+            self.refresh_grid_data(cx);
+        }
+    }
+
+    pub fn grid_next_page(&mut self, cx: &mut Context<Self>) {
+        if self.selected_structure.is_some() {
+            self.grid_offset += self.max_rows;
+            self.refresh_grid_data(cx);
+        }
+    }
+
+    fn build_row_where_clause(
+        &self,
+        rs: &ferrumdb_core::ResultSet,
+        row: &[ferrumdb_core::DbValue],
+    ) -> String {
+        let pk_names: Vec<&str> = self
+            .selected_structure
+            .as_ref()
+            .map(|s| {
+                s.columns
+                    .iter()
+                    .filter(|c| c.is_primary_key)
+                    .map(|c| c.name.as_str())
+                    .collect()
+            })
+            .unwrap_or_default();
+
+        let mut predicates = Vec::new();
+        if !pk_names.is_empty() {
+            for pk in pk_names {
+                if let Some((idx, _)) = rs.columns.iter().enumerate().find(|(_, c)| c.name == pk)
+                    && let Some(val) = row.get(idx)
+                {
+                    let col_ident = format!("\"{}\"", pk.replace('"', "\"\""));
+                    if *val == ferrumdb_core::DbValue::Null {
+                        predicates.push(format!("{col_ident} IS NULL"));
+                    } else {
+                        predicates.push(format!(
+                            "{col_ident} = {}",
+                            db_value_to_sql_literal(val)
+                        ));
+                    }
+                }
+            }
+        }
+
+        if predicates.is_empty() {
+            for (c, val) in rs.columns.iter().zip(row.iter()) {
+                let col_ident = format!("\"{}\"", c.name.replace('"', "\"\""));
+                if *val == ferrumdb_core::DbValue::Null {
+                    predicates.push(format!("{col_ident} IS NULL"));
+                } else {
+                    predicates.push(format!("{col_ident} = {}", db_value_to_sql_literal(val)));
+                }
+            }
+        }
+
+        if predicates.is_empty() {
+            "1 = 0".to_string()
+        } else {
+            predicates.join(" AND ")
+        }
     }
 
     fn qualified_table_ident(&self, table_name: &str) -> String {
@@ -284,21 +376,23 @@ impl FerrumDbApp {
                 self.cancel_inline_cell_edit(cx);
                 return;
             };
+            let unchanged = row.get(col_ix).is_some_and(|old| *old == new_val);
+            if unchanged {
+                self.cancel_inline_cell_edit(cx);
+                self.cell_edit_input.update(cx, |input, cx| {
+                    input.set_value(String::new(), window, cx);
+                });
+                return;
+            }
             if self.pending_new_row == Some(row_ix) {
                 None
             } else {
-                let key_col = rs.columns.first().map(|c| c.name.as_str()).unwrap_or("id");
-                let key_val = row
-                    .first()
-                    .map(db_value_to_sql_literal)
-                    .unwrap_or_else(|| "NULL".to_string());
+                let where_clause = self.build_row_where_clause(rs, row);
                 let qualified = self.qualified_table_ident(&table_name);
                 Some(format!(
-                    "UPDATE {qualified} SET \"{}\" = {} WHERE \"{}\" = {};",
+                    "UPDATE {qualified} SET \"{}\" = {} WHERE {where_clause};",
                     col.name.replace('"', "\"\""),
                     db_value_to_sql_literal(&new_val),
-                    key_col.replace('"', "\"\""),
-                    key_val
                 ))
             }
         };
@@ -353,17 +447,9 @@ impl FerrumDbApp {
             let Some(row) = rs.rows.get(row_ix) else {
                 return;
             };
-            let key_col = rs.columns.first().map(|c| c.name.as_str()).unwrap_or("id");
-            let key_val = row
-                .first()
-                .map(db_value_to_sql_literal)
-                .unwrap_or_else(|| "NULL".to_string());
+            let where_clause = self.build_row_where_clause(rs, row);
             let qualified = self.qualified_table_ident(&table_name);
-            format!(
-                "DELETE FROM {qualified} WHERE \"{}\" = {};",
-                key_col.replace('"', "\"\""),
-                key_val
-            )
+            format!("DELETE FROM {qualified} WHERE {where_clause};")
         };
         self.pending_grid_sql.push(delete_sql);
         self.result_table.update(cx, |table, cx| {
@@ -371,6 +457,64 @@ impl FerrumDbApp {
             table.refresh(cx);
         });
         self.status_message = "Exclusão marcada no grid. Clique em Salvar para confirmar.".to_string();
+        cx.notify();
+    }
+
+    pub fn duplicate_selected_grid_row(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.active_connection().is_some_and(|c| c.read_only) {
+            self.status_message = "Conexão em modo somente leitura: duplicação bloqueada.".to_string();
+            cx.notify();
+            return;
+        }
+        if self.pending_new_row.is_some() {
+            self.status_message =
+                "Salve ou cancele a nova linha atual antes de duplicar outra.".to_string();
+            cx.notify();
+            return;
+        }
+        let Some((row_ix, _)) = self.result_table.read(cx).selected_cell() else {
+            self.status_message = "Selecione uma linha no grid para duplicar.".to_string();
+            cx.notify();
+            return;
+        };
+        let (cloned_row, first_edit_col) = {
+            let rs = self.result_table.read(cx).delegate().result();
+            let Some(row) = rs.rows.get(row_ix) else {
+                return;
+            };
+            let pk_names: Vec<&str> = self
+                .selected_structure
+                .as_ref()
+                .map(|s| {
+                    s.columns
+                        .iter()
+                        .filter(|c| c.is_primary_key)
+                        .map(|c| c.name.as_str())
+                        .collect()
+                })
+                .unwrap_or_default();
+            let mut copy = row.clone();
+            let mut first_non_pk = None;
+            for (idx, col) in rs.columns.iter().enumerate() {
+                if pk_names.contains(&col.name.as_str()) {
+                    if let Some(cell) = copy.get_mut(idx) {
+                        *cell = ferrumdb_core::DbValue::Null;
+                    }
+                } else if first_non_pk.is_none() {
+                    first_non_pk = Some(idx);
+                }
+            }
+            (copy, first_non_pk.unwrap_or(0))
+        };
+
+        let new_ix = self.result_table.update(cx, |table, cx| {
+            let ix = table.delegate_mut().insert_cloned_row(cloned_row);
+            table.delegate_mut().start_edit(ix, first_edit_col, window, cx);
+            table.refresh(cx);
+            ix
+        });
+        self.pending_new_row = Some(new_ix);
+        self.status_message = "Linha duplicada no grid. Edite e clique em Salvar.".to_string();
         cx.notify();
     }
 

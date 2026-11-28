@@ -129,6 +129,12 @@ impl QueryResultDelegate {
         self.result.rows.len().saturating_sub(1)
     }
 
+    pub fn insert_cloned_row(&mut self, row: Vec<DbValue>) -> usize {
+        self.original_rows.push(row.clone());
+        self.result.rows.push(row);
+        self.result.rows.len().saturating_sub(1)
+    }
+
     pub fn remove_row(&mut self, row_ix: usize) {
         if row_ix < self.result.rows.len() {
             self.result.rows.remove(row_ix);
