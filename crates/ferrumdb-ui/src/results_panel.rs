@@ -1,4 +1,4 @@
-use crate::app::{BottomViewMode, FerrumDbApp};
+use crate::app::{BottomViewMode, DataDisplayMode, FerrumDbApp};
 use crate::compare_panel::render_compare_panel;
 use crate::dashboard_panel::{DashboardMetrics, render_dashboard_panel};
 use crate::erd_panel::{ErdTableNode, render_erd_panel};
@@ -8,7 +8,7 @@ use crate::value_inspector::render_value_inspector;
 use ferrumdb_core::{ConnectionId, TableDiff};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::ActiveTheme as _;
-use gpui_kit::component::Sizable as _;
+use gpui_kit::component::{Sizable as _, StyledExt as _};
 use gpui_kit::component::button::{Button, ButtonVariants as _, DropdownButton};
 use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::component::menu::{ContextMenuExt as _, DropdownMenu as _, PopupMenu, PopupMenuItem};
@@ -22,6 +22,8 @@ use gpui_kit::*;
 #[allow(clippy::too_many_arguments)]
 pub fn render_results_panel(
     bottom_view: BottomViewMode,
+    data_display_mode: DataDisplayMode,
+    record_view_row: usize,
     result_table: &Entity<TableState<QueryResultDelegate>>,
     result_filter: &Entity<InputState>,
     pending_changes: usize,
@@ -350,6 +352,169 @@ pub fn render_results_panel(
         );
 
     let table_entity = result_table.clone();
+    let mode_rail = div()
+        .flex()
+        .flex_col()
+        .gap_1()
+        .p_1()
+        .bg(sidebar_bg)
+        .border_r_1()
+        .border_color(border_color)
+        .child(
+            Button::new("mode-grid")
+                .ghost()
+                .small()
+                .icon(IconName::Table)
+                .tooltip("Modo Grade")
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.data_display_mode = DataDisplayMode::Grid;
+                    cx.notify();
+                })),
+        )
+        .child(
+            Button::new("mode-record")
+                .ghost()
+                .small()
+                .icon(IconName::List)
+                .tooltip("Modo Registro (Coluna / Valor)")
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.data_display_mode = DataDisplayMode::Record;
+                    cx.notify();
+                })),
+        )
+        .child(
+            Button::new("mode-text")
+                .ghost()
+                .small()
+                .icon(IconName::FileText)
+                .tooltip("Modo Texto (Tabela ASCII)")
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.data_display_mode = DataDisplayMode::Text;
+                    cx.notify();
+                })),
+        );
+
+    let data_surface = match data_display_mode {
+        DataDisplayMode::Grid => div()
+            .id("results-grid-surface")
+            .flex_1()
+            .p_1()
+            .child(DataTable::new(&table_entity).stripe(true).bordered(true))
+            .context_menu({
+                let app_entity = cx.entity().clone();
+                move |menu, _window, _cx| add_export_menu_items(menu, app_entity.clone())
+            })
+            .into_any_element(),
+        DataDisplayMode::Record => {
+            let active_row = selected_cell
+                .map(|(r, _)| r)
+                .unwrap_or(record_view_row)
+                .min(shown_rows.saturating_sub(1));
+            let row_vals = result_snapshot.rows.get(active_row);
+            div()
+                .flex()
+                .flex_col()
+                .flex_1()
+                .overflow_hidden()
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap_2()
+                        .px_2()
+                        .py_1()
+                        .bg(sidebar_bg)
+                        .border_b_1()
+                        .border_color(border_color)
+                        .child(
+                            Button::new("rec-prev")
+                                .ghost()
+                                .small()
+                                .icon(IconName::ChevronLeft)
+                                .disabled(active_row == 0)
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.record_view_row = active_row.saturating_sub(1);
+                                    cx.notify();
+                                })),
+                        )
+                        .child(
+                            div()
+                                .text_xs()
+                                .font_semibold()
+                                .child(if shown_rows == 0 {
+                                    "Sem registros".to_string()
+                                } else {
+                                    format!("Registro {} de {shown_rows}", active_row + 1)
+                                }),
+                        )
+                        .child(
+                            Button::new("rec-next")
+                                .ghost()
+                                .small()
+                                .icon(IconName::ChevronRight)
+                                .disabled(active_row + 1 >= shown_rows)
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.record_view_row = active_row + 1;
+                                    cx.notify();
+                                })),
+                        ),
+                )
+                .child(
+                    div()
+                        .id("record-view-scroll")
+                        .flex_1()
+                        .overflow_y_scroll()
+                        .p_2()
+                        .flex()
+                        .flex_col()
+                        .children(result_snapshot.columns.iter().enumerate().map(|(i, col)| {
+                            let val_str = row_vals
+                                .and_then(|r| r.get(i))
+                                .map(|v| v.display_string())
+                                .unwrap_or_default();
+                            let is_null = row_vals
+                                .and_then(|r| r.get(i))
+                                .is_some_and(|v| v.is_null());
+                            div()
+                                .flex()
+                                .items_center()
+                                .border_b_1()
+                                .border_color(border_color)
+                                .py_1()
+                                .px_2()
+                                .text_xs()
+                                .child(
+                                    div()
+                                        .w(px(220.))
+                                        .font_semibold()
+                                        .truncate()
+                                        .child(col.name.clone()),
+                                )
+                                .child(
+                                    div()
+                                        .flex_1()
+                                        .font_family("monospace")
+                                        .when(is_null, |el| el.text_color(muted))
+                                        .child(val_str),
+                                )
+                        })),
+                )
+                .into_any_element()
+        }
+        DataDisplayMode::Text => {
+            let ascii = ferrumdb_core::export_ascii_table(&result_snapshot);
+            div()
+                .id("text-view-scroll")
+                .flex_1()
+                .overflow_y_scroll()
+                .p_2()
+                .font_family("monospace")
+                .text_xs()
+                .child(ascii)
+                .into_any_element()
+        }
+    };
+
     let body = match bottom_view {
         BottomViewMode::Data => div()
             .flex()
@@ -359,16 +524,11 @@ pub fn render_results_panel(
             .child(search_bar)
             .child(
                 div()
-                    .id("results-grid-surface")
+                    .flex()
                     .flex_1()
-                    .p_1()
-                    .child(DataTable::new(&table_entity).stripe(true).bordered(true))
-                    .context_menu({
-                        let app_entity = cx.entity().clone();
-                        move |menu, _window, _cx| {
-                            add_export_menu_items(menu, app_entity.clone())
-                        }
-                    }),
+                    .overflow_hidden()
+                    .child(mode_rail)
+                    .child(data_surface),
             )
             .child(data_toolbar)
             .when_some(value_inspector, |el, inspector| el.child(inspector))

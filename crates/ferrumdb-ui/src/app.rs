@@ -53,6 +53,14 @@ pub enum SidebarTab {
     Projects,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum DataDisplayMode {
+    #[default]
+    Grid,
+    Record,
+    Text,
+}
+
 pub struct FerrumDbApp {
     pub(crate) rt: Arc<Runtime>,
     pub(crate) registry: DriverRegistry,
@@ -80,6 +88,8 @@ pub struct FerrumDbApp {
     pub(crate) max_rows_input: Entity<InputState>,
     pub(crate) grid_offset: usize,
     pub(crate) bottom_view: BottomViewMode,
+    pub(crate) data_display_mode: DataDisplayMode,
+    pub(crate) record_view_row: usize,
     pub(crate) selected_structure: Option<TableStructure>,
     pub(crate) structure_section: StructureSection,
     pub(crate) erd_nodes: Vec<ErdTableNode>,
@@ -238,6 +248,8 @@ impl FerrumDbApp {
             max_rows_input,
             grid_offset: 0,
             bottom_view: BottomViewMode::Data,
+            data_display_mode: DataDisplayMode::Grid,
+            record_view_row: 0,
             selected_structure: None,
             structure_section: StructureSection::Columns,
             erd_nodes: Vec::new(),
@@ -350,6 +362,8 @@ impl Render for FerrumDbApp {
             .collect();
         let results_pane = render_results_panel(
             self.bottom_view,
+            self.data_display_mode,
+            self.record_view_row,
             &self.result_table,
             &self.result_filter,
             self.pending_grid_sql.len() + usize::from(self.pending_new_row.is_some()),
