@@ -321,6 +321,95 @@ impl FerrumDbApp {
         self.apply_grid_filter(window, cx);
     }
 
+    pub fn open_selected_value_modal(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some((row_ix, col_ix)) = self.result_table.read(cx).selected_cell() else {
+            return;
+        };
+        let (title, content) = {
+            let rs = self.result_table.read(cx).delegate().result();
+            let Some(col) = rs.columns.get(col_ix) else {
+                return;
+            };
+            let Some(val) = rs.rows.get(row_ix).and_then(|r| r.get(col_ix)) else {
+                return;
+            };
+            let text = match val {
+                ferrumdb_core::DbValue::Json(v) => {
+                    serde_json::to_string_pretty(v).unwrap_or_else(|_| v.to_string())
+                }
+                ferrumdb_core::DbValue::Bytes(bytes) => {
+                    let mut lines = Vec::new();
+                    for (offset, chunk) in bytes.chunks(16).enumerate() {
+                        let hex: Vec<String> =
+                            chunk.iter().map(|b| format!("{b:02x}")).collect();
+                        lines.push(format!("{:04x}: {}", offset * 16, hex.join(" ")));
+                    }
+                    lines.join("\n")
+                }
+                ferrumdb_core::DbValue::Text(s) => {
+                    if let Ok(parsed) = serde_json::from_str::<serde_json::Value>(s) {
+                        serde_json::to_string_pretty(&parsed).unwrap_or_else(|_| s.clone())
+                    } else {
+                        s.clone()
+                    }
+                }
+                _ => val.display_string(),
+            };
+            (format!("L{}, {} ({})", row_ix + 1, col.name, col.native_type), text)
+        };
+        self.value_modal_title = title;
+        self.value_modal_cell = Some((row_ix, col_ix));
+        self.value_modal_open = true;
+        self.value_modal_editor.update(cx, |ed, cx| {
+            ed.set_value(content, window, cx);
+        });
+        cx.notify();
+    }
+
+    pub fn close_value_modal(&mut self, cx: &mut Context<Self>) {
+        self.value_modal_open = false;
+        self.value_modal_cell = None;
+        cx.notify();
+    }
+
+    pub fn format_value_modal_json(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let raw = self.value_modal_editor.read(cx).value().to_string();
+        match serde_json::from_str::<serde_json::Value>(&raw) {
+            Ok(val) => {
+                if let Ok(pretty) = serde_json::to_string_pretty(&val) {
+                    self.value_modal_editor.update(cx, |ed, cx| {
+                        ed.set_value(pretty, window, cx);
+                    });
+                    self.status_message = "JSON formatado.".to_string();
+                }
+            }
+            Err(err) => {
+                self.status_message = format!("Conteúdo não é JSON válido: {err}");
+            }
+        }
+        cx.notify();
+    }
+
+    pub fn copy_value_modal(&mut self, cx: &mut Context<Self>) {
+        let content = self.value_modal_editor.read(cx).value().to_string();
+        self.copy_text_to_clipboard(content, "Valor copiado", cx);
+    }
+
+    pub fn apply_value_modal(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some((row_ix, col_ix)) = self.value_modal_cell else {
+            return;
+        };
+        let raw = self.value_modal_editor.read(cx).value().to_string();
+        self.result_table.update(cx, |table, cx| {
+            table.delegate_mut().start_edit(row_ix, col_ix, window, cx);
+        });
+        self.cell_edit_input.update(cx, |input, cx| {
+            input.set_value(raw, window, cx);
+        });
+        self.commit_inline_cell_edit(window, cx);
+        self.close_value_modal(cx);
+    }
+
     pub fn grid_first_page(&mut self, cx: &mut Context<Self>) {
         if self.grid_offset > 0 {
             self.grid_offset = 0;

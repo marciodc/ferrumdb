@@ -5,6 +5,7 @@ use crate::erd_panel::ErdTableNode;
 use crate::history_panel::render_history_panel;
 use crate::navigator::render_navigator;
 use crate::quick_search::render_quick_search_modal;
+use crate::value_modal::render_value_modal;
 use crate::result_table::QueryResultDelegate;
 use crate::results_panel::render_results_panel;
 use crate::snippets_panel::render_snippets_panel;
@@ -132,6 +133,10 @@ pub struct FerrumDbApp {
     pub(crate) nav_expanded: HashSet<NavObjectKind>,
     pub(crate) quick_search_open: bool,
     pub(crate) quick_search_input: Entity<InputState>,
+    pub(crate) value_modal_open: bool,
+    pub(crate) value_modal_title: String,
+    pub(crate) value_modal_cell: Option<(usize, usize)>,
+    pub(crate) value_modal_editor: Entity<EditorState>,
     pub(crate) status_message: String,
 }
 
@@ -239,6 +244,7 @@ impl FerrumDbApp {
             InputState::new(window, cx)
                 .placeholder("Buscar tabelas, views, índices, funções ou conexões...")
         });
+        let value_modal_editor = cx.new(|cx| EditorState::new(window, cx));
         let max_rows_focus = max_rows_input.read(cx).focus_handle(cx);
         cx.on_blur(&max_rows_focus, window, |this, window, cx| {
             this.apply_max_rows_from_input(window, cx);
@@ -305,6 +311,10 @@ impl FerrumDbApp {
             nav_expanded: HashSet::new(),
             quick_search_open: false,
             quick_search_input,
+            value_modal_open: false,
+            value_modal_title: String::new(),
+            value_modal_cell: None,
+            value_modal_editor,
             status_message:
                 "Nenhuma conexão ativa. Clique em '+' para conectar ou criar o banco de exemplo."
                     .to_string(),
@@ -451,6 +461,16 @@ impl Render for FerrumDbApp {
             None
         };
         let quick_search_query = self.quick_search_input.read(cx).value().to_string();
+        let value_modal = if self.value_modal_open {
+            Some(render_value_modal(
+                &self.value_modal_title,
+                &self.value_modal_editor,
+                self.selected_structure.is_some() && !active_ro,
+                cx,
+            ))
+        } else {
+            None
+        };
         let quick_search_modal = if self.quick_search_open {
             Some(render_quick_search_modal(
                 &self.quick_search_input,
@@ -521,6 +541,10 @@ impl Render for FerrumDbApp {
             .bg(bg)
             .text_color(fg)
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
+                if this.value_modal_open && event.keystroke.key == "escape" {
+                    this.close_value_modal(cx);
+                    return;
+                }
                 if this.quick_search_open && event.keystroke.key == "escape" {
                     this.close_quick_search(cx);
                     return;
@@ -683,6 +707,7 @@ impl Render for FerrumDbApp {
             })
             .when_some(connection_modal, |el, modal| el.child(modal))
             .when_some(quick_search_modal, |el, modal| el.child(modal))
+            .when_some(value_modal, |el, modal| el.child(modal))
     }
 }
 

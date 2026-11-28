@@ -19,6 +19,7 @@ mod structure_panel;
 mod tabs;
 mod toolbar;
 mod value_inspector;
+mod value_modal;
 
 use app::FerrumDbApp;
 use gpui_kit::component::{Root, TitleBar};

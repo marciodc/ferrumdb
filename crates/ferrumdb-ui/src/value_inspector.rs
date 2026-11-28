@@ -149,6 +149,16 @@ pub fn render_value_inspector(
                             })),
                     )
                     .child(
+                        Button::new("open-value-modal")
+                            .ghost()
+                            .small()
+                            .icon(IconName::Maximize2)
+                            .tooltip("Abrir visualizador/editor de valor (JSON/Texto/Hex)")
+                            .on_click(cx.listener(|this, _, window, cx| {
+                                this.open_selected_value_modal(window, cx);
+                            })),
+                    )
+                    .child(
                         Button::new("copy-cell-value")
                             .icon(IconName::Copy)
                             .tooltip("Copiar Valor")
