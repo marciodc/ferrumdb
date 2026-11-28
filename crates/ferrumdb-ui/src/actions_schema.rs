@@ -887,14 +887,26 @@ impl FerrumDbApp {
             .active_connection()
             .map(|c| c.driver.clone())
             .unwrap_or(ferrumdb_core::DriverKind::Sqlite);
-        let sql_opt = match driver {
-            ferrumdb_core::DriverKind::PostgreSql => Some(
-                "SELECT pid, usename AS usuario, datname AS banco, state AS estado, left(query, 120) AS consulta FROM pg_stat_activity ORDER BY pid;"
-            ),
-            ferrumdb_core::DriverKind::MySql | ferrumdb_core::DriverKind::MariaDb => {
-                Some("SHOW FULL PROCESSLIST;")
+        let sql_opt = if self.sessions_show_locks {
+            match driver {
+                ferrumdb_core::DriverKind::PostgreSql => Some(
+                    "SELECT l.pid, a.usename AS usuario, l.locktype AS tipo, COALESCE(c.relname, '-') AS tabela, l.mode AS modo FROM pg_locks l LEFT JOIN pg_stat_activity a ON a.pid = l.pid LEFT JOIN pg_class c ON c.oid = l.relation ORDER BY l.granted ASC, l.pid;"
+                ),
+                ferrumdb_core::DriverKind::MySql | ferrumdb_core::DriverKind::MariaDb => Some(
+                    "SELECT engine_transaction_id AS tx_id, object_schema, object_name, lock_type, lock_mode FROM performance_schema.data_locks;"
+                ),
+                _ => None,
             }
-            _ => None,
+        } else {
+            match driver {
+                ferrumdb_core::DriverKind::PostgreSql => Some(
+                    "SELECT pid, usename AS usuario, datname AS banco, state AS estado, left(query, 120) AS consulta FROM pg_stat_activity ORDER BY pid;"
+                ),
+                ferrumdb_core::DriverKind::MySql | ferrumdb_core::DriverKind::MariaDb => {
+                    Some("SHOW FULL PROCESSLIST;")
+                }
+                _ => None,
+            }
         };
         if let Some(sql) = sql_opt {
             match self.rt.block_on(self.session.query(sql, Some(200))) {
@@ -902,13 +914,25 @@ impl FerrumDbApp {
                     self.active_sessions = rs;
                 }
                 Err(err) => {
-                    self.status_message = format!("Erro ao listar sessões: {err}");
+                    let kind = if self.sessions_show_locks {
+                        "locks"
+                    } else {
+                        "sessões"
+                    };
+                    self.status_message = format!("Erro ao listar {kind}: {err}");
                 }
             }
         } else {
             self.active_sessions = ferrumdb_core::ResultSet::default();
-            self.status_message = "Gerenciador de sessões disponível para PostgreSQL e MySQL.".to_string();
+            self.status_message =
+                "Gerenciador de sessões/locks disponível para PostgreSQL e MySQL.".to_string();
         }
+    }
+
+    pub fn set_sessions_mode(&mut self, show_locks: bool, cx: &mut Context<Self>) {
+        self.sessions_show_locks = show_locks;
+        self.load_active_sessions();
+        cx.notify();
     }
 
     pub fn refresh_sessions(&mut self, cx: &mut Context<Self>) {

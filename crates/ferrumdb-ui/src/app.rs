@@ -116,6 +116,7 @@ pub struct FerrumDbApp {
     pub(crate) compare_diffs: Vec<TableDiff>,
     pub(crate) compare_target_label: Option<String>,
     pub(crate) active_sessions: ResultSet,
+    pub(crate) sessions_show_locks: bool,
     pub(crate) connection_form: ConnectionFormState,
     pub(crate) history: QueryHistory,
     pub(crate) history_path: PathBuf,
@@ -311,6 +312,7 @@ impl FerrumDbApp {
             compare_diffs: Vec::new(),
             compare_target_label: None,
             active_sessions: ResultSet::default(),
+            sessions_show_locks: false,
             connection_form,
             history,
             history_path,
@@ -459,6 +461,7 @@ impl Render for FerrumDbApp {
             &self.compare_diffs,
             &other_connections,
             &self.active_sessions,
+            self.sessions_show_locks,
             cx,
         );
 

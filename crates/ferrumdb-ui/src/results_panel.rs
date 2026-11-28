@@ -43,6 +43,7 @@ pub fn render_results_panel(
     compare_diffs: &[TableDiff],
     compare_other_connections: &[(ConnectionId, String)],
     active_sessions: &ResultSet,
+    sessions_show_locks: bool,
     cx: &mut Context<FerrumDbApp>,
 ) -> impl IntoElement + use<> {
     let theme = cx.theme();
@@ -663,9 +664,37 @@ pub fn render_results_panel(
                         .border_color(border_color)
                         .child(
                             div()
-                                .text_xs()
-                                .font_semibold()
-                                .child(format!("Sessões ativas ({})", rows.len())),
+                                .flex()
+                                .items_center()
+                                .gap_2()
+                                .child(
+                                    div()
+                                        .text_xs()
+                                        .font_semibold()
+                                        .child(if sessions_show_locks {
+                                            format!("Locks ({})", rows.len())
+                                        } else {
+                                            format!("Sessões ativas ({})", rows.len())
+                                        }),
+                                )
+                                .child(
+                                    Button::new("sessions-tab-active")
+                                        .ghost()
+                                        .small()
+                                        .label("Sessões")
+                                        .on_click(cx.listener(|this, _, _, cx| {
+                                            this.set_sessions_mode(false, cx);
+                                        })),
+                                )
+                                .child(
+                                    Button::new("sessions-tab-locks")
+                                        .ghost()
+                                        .small()
+                                        .label("Locks")
+                                        .on_click(cx.listener(|this, _, _, cx| {
+                                            this.set_sessions_mode(true, cx);
+                                        })),
+                                ),
                         )
                         .child(
                             Button::new("refresh-sessions")
