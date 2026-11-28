@@ -348,7 +348,7 @@ impl FerrumDbApp {
             snippets_open: false,
             sql_editor_open: false,
             sql_results_visible: false,
-            default_sql_command: SqlOpenMode::RecentScript,
+            default_sql_command: SqlOpenMode::NewScript,
             sidebar_tab: SidebarTab::Connections,
             nav_tables_expanded: true,
             nav_views_expanded: false,

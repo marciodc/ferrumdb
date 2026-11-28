@@ -968,7 +968,7 @@ impl FerrumDbApp {
         if self
             .tabs
             .get(self.active_tab)
-            .is_some_and(|t| !t.is_script())
+            .is_none_or(|t| !t.is_script())
         {
             if let Some(script_idx) = self.tabs.iter().position(|t| t.is_script()) {
                 self.active_tab = script_idx;
@@ -984,7 +984,14 @@ impl FerrumDbApp {
             .and_then(|t| t.editor.as_ref())
         {
             let is_empty = ed.read(cx).value().trim().is_empty();
-            if is_empty && let Some(last) = self.history.entries().front() {
+            if is_empty
+                && let Some(last) = self.history.entries().iter().find(|entry| {
+                    let t = entry.sql.trim();
+                    !(t.starts_with("SELECT * FROM \"")
+                        && t.ends_with(" LIMIT 100;")
+                        && !t.contains('\n'))
+                })
+            {
                 let sql = last.sql.clone();
                 self.load_sql_into_active_tab(sql, window, cx);
             }
