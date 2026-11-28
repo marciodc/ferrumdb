@@ -340,6 +340,27 @@ impl FerrumDbApp {
         self.refresh_tables();
     }
 
+    pub fn toggle_auto_commit(&mut self, cx: &mut Context<Self>) {
+        let Some(conn) = self
+            .connections
+            .iter_mut()
+            .find(|c| c.id == self.active_connection_id)
+        else {
+            return;
+        };
+        conn.auto_begin_transaction = !conn.auto_begin_transaction;
+        let manual = conn.auto_begin_transaction;
+        let _ = self.store.save(&self.connections);
+        if manual {
+            let _ = self.rt.block_on(self.session.execute("BEGIN"));
+            self.status_message = "Modo Manual (Auto-BEGIN) ativado.".to_string();
+        } else {
+            let _ = self.rt.block_on(self.session.execute("COMMIT"));
+            self.status_message = "Modo Auto-commit ativado.".to_string();
+        }
+        cx.notify();
+    }
+
     fn run_tx_command(&mut self, sql: &str, ok_msg: &str, cx: &mut Context<Self>) {
         let auto_begin = self
             .active_connection()

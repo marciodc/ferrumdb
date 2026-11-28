@@ -1,5 +1,6 @@
 use crate::app::{FerrumDbApp, SqlOpenMode};
 use gpui_kit::assets::IconName;
+use gpui_kit::base::Disableable as _;
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::component::button::{Button, DropdownButton};
 use gpui_kit::component::menu::{PopupMenu, PopupMenuItem};
@@ -213,6 +214,7 @@ pub fn render_toolbar(
                     Button::new("toolbar-commit")
                         .icon(IconName::Check)
                         .label("Commit")
+                        .disabled(!auto_begin_tx)
                         .tooltip("Confirmar transação (COMMIT)")
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.commit_transaction(cx);
@@ -222,21 +224,23 @@ pub fn render_toolbar(
                     Button::new("toolbar-rollback")
                         .icon(IconName::Undo2)
                         .label("Rollback")
+                        .disabled(!auto_begin_tx)
                         .tooltip("Reverter transação (ROLLBACK)")
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.rollback_transaction(cx);
                         })),
                 )
                 .child(
-                    div()
-                        .text_xs()
-                        .px_2()
-                        .py_0p5()
-                        .rounded_sm()
-                        .border_1()
-                        .border_color(border_color)
-                        .text_color(muted)
-                        .child(if auto_begin_tx { "Manual" } else { "Auto" }),
+                    Button::new("toggle-auto-commit")
+                        .label(if auto_begin_tx { "Manual" } else { "Auto" })
+                        .tooltip(if auto_begin_tx {
+                            "Transação manual ativa — clique para voltar ao Auto-commit"
+                        } else {
+                            "Auto-commit ativo — clique para alternar para transação Manual"
+                        })
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.toggle_auto_commit(cx);
+                        })),
                 )
                 .child(match badge_color {
                     Some(color) => div()
