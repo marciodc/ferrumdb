@@ -36,6 +36,7 @@ pub struct ScriptTabSnapshot {
 pub enum TabKind {
     Script,
     Table { table_name: String, query: String },
+    View { mode: BottomViewMode },
 }
 
 /// Represents an open workbench tab (SQL script or table) in DBeaver style.
@@ -75,6 +76,17 @@ impl QueryTab {
         }
     }
 
+    pub fn view(title: impl Into<String>, mode: BottomViewMode) -> Self {
+        Self {
+            title: title.into(),
+            kind: TabKind::View { mode },
+            project: None,
+            editor: None,
+            table_state: None,
+            script_state: None,
+        }
+    }
+
     pub fn is_script(&self) -> bool {
         matches!(self.kind, TabKind::Script)
     }
@@ -107,10 +119,14 @@ pub fn render_tabs_bar(
         let is_active = idx == active_ix;
         let is_script = tab.is_script();
         let title = tab.title.clone();
-        let icon = if is_script {
-            IconName::FileText
-        } else {
-            IconName::Table
+        let icon = match &tab.kind {
+            TabKind::Script => IconName::FileText,
+            TabKind::Table { .. } => IconName::Table,
+            TabKind::View { mode } => match mode {
+                BottomViewMode::Erd | BottomViewMode::Compare => IconName::GitBranch,
+                BottomViewMode::Sessions => IconName::List,
+                _ => IconName::Table,
+            },
         };
         let menu_app = app_entity.clone();
 

@@ -1123,8 +1123,13 @@ pub fn render_navigator(
                                     .text_xs()
                                     .cursor_pointer()
                                     .hover(move |s| s.bg(hover_bg))
-                                    .on_click(cx.listener(|this, _, _, cx| {
-                                        this.set_bottom_view(BottomViewMode::Dashboard, cx);
+                                    .on_click(cx.listener(|this, _, window, cx| {
+                                        this.open_workbench_view(
+                                            "Dashboard",
+                                            BottomViewMode::Dashboard,
+                                            window,
+                                            cx,
+                                        );
                                     }))
                                     .child(Icon::new(IconName::Table).size_3p5())
                                     .child("Dashboard da Conexão"),
@@ -1151,8 +1156,13 @@ pub fn render_navigator(
                                     .text_xs()
                                     .cursor_pointer()
                                     .hover(move |s| s.bg(hover_bg))
-                                    .on_click(cx.listener(|this, _, _, cx| {
-                                        this.set_bottom_view(BottomViewMode::Erd, cx);
+                                    .on_click(cx.listener(|this, _, window, cx| {
+                                        this.open_workbench_view(
+                                            "Diagrama ER",
+                                            BottomViewMode::Erd,
+                                            window,
+                                            cx,
+                                        );
                                     }))
                                     .child(Icon::new(IconName::GitBranch).size_3p5())
                                     .child("Diagrama ER"),
@@ -1424,9 +1434,9 @@ fn add_dbeaver_node_submenus(
     .item(
         PopupMenuItem::new("Visualizar Banco de dados")
             .icon(IconName::GitBranch)
-            .on_click(move |_, _, cx| {
+            .on_click(move |_, window, cx| {
                 e_erd.update(cx, |app, cx| {
-                    app.set_bottom_view(BottomViewMode::Erd, cx);
+                    app.open_workbench_view("Diagrama ER", BottomViewMode::Erd, window, cx);
                 });
             }),
     )
@@ -1455,9 +1465,14 @@ fn add_dbeaver_node_submenus(
             .item(
                 PopupMenuItem::new("Comparar Schemas")
                     .icon(IconName::GitBranch)
-                    .on_click(move |_, _, cx| {
+                    .on_click(move |_, window, cx| {
                         m2.update(cx, |app, cx| {
-                            app.set_bottom_view(BottomViewMode::Compare, cx);
+                            app.open_workbench_view(
+                                "Comparar Schemas",
+                                BottomViewMode::Compare,
+                                window,
+                                cx,
+                            );
                         });
                     }),
             )
@@ -1474,18 +1489,28 @@ fn add_dbeaver_node_submenus(
             sub.item(
                 PopupMenuItem::new("Sessões & Locks")
                     .icon(IconName::List)
-                    .on_click(move |_, _, cx| {
+                    .on_click(move |_, window, cx| {
                         t1.update(cx, |app, cx| {
-                            app.set_bottom_view(BottomViewMode::Sessions, cx);
+                            app.open_workbench_view(
+                                "Sessões & Locks",
+                                BottomViewMode::Sessions,
+                                window,
+                                cx,
+                            );
                         });
                     }),
             )
             .item(
                 PopupMenuItem::new("Dashboard")
                     .icon(IconName::Table)
-                    .on_click(move |_, _, cx| {
+                    .on_click(move |_, window, cx| {
                         t2.update(cx, |app, cx| {
-                            app.set_bottom_view(BottomViewMode::Dashboard, cx);
+                            app.open_workbench_view(
+                                "Dashboard",
+                                BottomViewMode::Dashboard,
+                                window,
+                                cx,
+                            );
                         });
                     }),
             )

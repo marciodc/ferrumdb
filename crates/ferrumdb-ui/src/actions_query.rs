@@ -36,10 +36,9 @@ impl FerrumDbApp {
                 output_log: self.sql_output_log.clone(),
                 results_visible: self.sql_results_visible,
             };
-            if let Some(slot) = self.tabs.get_mut(self.active_tab) {
-                slot.script_state = Some(snap);
-            }
-        } else {
+            let slot_ref = &mut self.tabs[self.active_tab];
+            slot_ref.script_state = Some(snap);
+        } else if matches!(tab.kind, TabKind::Table { .. }) {
             let result = self.result_table.read(cx).delegate().result().clone();
             let snap = TableTabSnapshot {
                 result,
@@ -110,7 +109,33 @@ impl FerrumDbApp {
                     self.run_internal_grid_query(&query, Some(&table_name), cx);
                 }
             }
+            TabKind::View { mode } => {
+                self.sql_editor_open = false;
+                self.set_bottom_view(mode, cx);
+            }
         }
+    }
+
+    pub fn open_workbench_view(
+        &mut self,
+        title: &str,
+        mode: BottomViewMode,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.snapshot_active_tab(cx);
+        if let Some(existing_idx) = self
+            .tabs
+            .iter()
+            .position(|t| matches!(t.kind, TabKind::View { mode: m } if m == mode))
+        {
+            self.select_tab(existing_idx, window, cx);
+            return;
+        }
+        self.tabs.push(QueryTab::view(title, mode));
+        self.active_tab = self.tabs.len() - 1;
+        self.sql_editor_open = false;
+        self.set_bottom_view(mode, cx);
     }
 
     pub fn close_other_tabs(&mut self, keep_idx: usize, window: &mut Window, cx: &mut Context<Self>) {
