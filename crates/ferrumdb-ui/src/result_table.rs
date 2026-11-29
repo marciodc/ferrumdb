@@ -1,10 +1,12 @@
 use ferrumdb_core::{DbValue, ResultSet};
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::component::Sizable as _;
+use gpui_kit::component::StyledExt as _;
 use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::component::table::{Column, ColumnSort, TableDelegate, TableState};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
+use std::collections::HashSet;
 
 /// Adapts a `ferrumdb_core::ResultSet` for rendering in `gpui_kit::component::table::DataTable`.
 pub struct QueryResultDelegate {
@@ -13,6 +15,8 @@ pub struct QueryResultDelegate {
     filter_query: String,
     columns: Vec<Column>,
     editing_cell: Option<(usize, usize)>,
+    edited_cells: HashSet<(usize, usize)>,
+    inserted_rows: HashSet<usize>,
     inline_editor: Entity<InputState>,
 }
 
@@ -26,6 +30,8 @@ impl QueryResultDelegate {
             filter_query: String::new(),
             columns,
             editing_cell: None,
+            edited_cells: HashSet::new(),
+            inserted_rows: HashSet::new(),
             inline_editor,
         }
     }
@@ -34,6 +40,8 @@ impl QueryResultDelegate {
         self.columns = build_columns(&result);
         self.original_rows = result.rows.clone();
         self.editing_cell = None;
+        self.edited_cells.clear();
+        self.inserted_rows.clear();
         self.result = result;
         if !self.filter_query.is_empty() {
             self.apply_filter();
@@ -120,19 +128,24 @@ impl QueryResultDelegate {
         {
             *cell = val;
         }
+        self.edited_cells.insert((row_ix, col_ix));
     }
 
     pub fn insert_blank_row(&mut self) -> usize {
         let new_row = vec![DbValue::Null; self.result.columns.len()];
         self.original_rows.push(new_row.clone());
         self.result.rows.push(new_row);
-        self.result.rows.len().saturating_sub(1)
+        let idx = self.result.rows.len().saturating_sub(1);
+        self.inserted_rows.insert(idx);
+        idx
     }
 
     pub fn insert_cloned_row(&mut self, row: Vec<DbValue>) -> usize {
         self.original_rows.push(row.clone());
         self.result.rows.push(row);
-        self.result.rows.len().saturating_sub(1)
+        let idx = self.result.rows.len().saturating_sub(1);
+        self.inserted_rows.insert(idx);
+        idx
     }
 
     pub fn remove_row(&mut self, row_ix: usize) {
@@ -254,10 +267,17 @@ impl TableDelegate for QueryResultDelegate {
             .and_then(|row| row.get(col_ix))
             .is_some_and(|val| val.is_null());
 
+        let is_inserted = self.inserted_rows.contains(&row_ix);
+        let is_edited = self.edited_cells.contains(&(row_ix, col_ix));
+
         div()
             .id(("grid-cell", row_ix * 1024 + col_ix))
             .px_2()
             .text_sm()
+            .when(is_inserted, |el| el.bg(rgba(0x22c55e22)))
+            .when(!is_inserted && is_edited, |el| {
+                el.bg(rgba(0xf59e0b2a)).font_semibold()
+            })
             .when(is_null, |el| el.text_color(cx.theme().muted_foreground))
             .on_click(cx.listener(move |table, event: &ClickEvent, window, cx| {
                 if event.click_count() >= 2 {

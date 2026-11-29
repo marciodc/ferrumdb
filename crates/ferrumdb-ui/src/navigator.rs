@@ -21,6 +21,7 @@ pub fn render_navigator(
     nav_objects: &HashMap<NavObjectKind, Vec<String>>,
     nav_expanded: &HashSet<NavObjectKind>,
     nav_expanded_connections: &HashSet<ConnectionId>,
+    connected_connections: &HashSet<ConnectionId>,
     projects: &[String],
     active_project: &str,
     projects_expanded: &HashSet<String>,
@@ -423,6 +424,7 @@ pub fn render_navigator(
 
     let mut build_conn_node = |idx: usize, conn: &ConnectionConfig, in_projects: bool| -> Div {
             let is_active = conn.id == active_connection;
+            let is_connected = connected_connections.contains(&conn.id);
             let is_expanded = is_active && nav_expanded_connections.contains(&conn.id);
             let conn_id = conn.id;
             let conn_proj = conn.project_name().to_string();
@@ -505,6 +507,9 @@ pub fn render_navigator(
                                 .gap_1p5()
                                 .overflow_hidden()
                                 .child(div().text_color(muted).child(chevron))
+                                .when(is_connected, |el| {
+                                    el.child(div().text_xs().text_color(rgb(0x22c55e)).child("●"))
+                                })
                                 .child(
                                     Icon::new(IconName::Database)
                                         .text_color(conn_tint.unwrap_or(muted.into())),
@@ -533,16 +538,28 @@ pub fn render_navigator(
                             let e4 = menu_app_conn.clone();
                             let e5 = menu_app_conn.clone();
                             let e6 = menu_app_conn.clone();
-                            let m = menu.item(
-                                PopupMenuItem::new("Conectar / Ativar")
-                                    .icon(IconName::Database)
-                                    .on_click(move |_, window, cx| {
-                                        e1.update(cx, |app, cx| {
-                                            app.nav_expanded_connections.insert(conn_id);
-                                            app.switch_connection(conn_id, window, cx);
-                                        });
-                                    }),
-                            );
+                            let m = if is_connected {
+                                menu.item(
+                                    PopupMenuItem::new("Desconectar")
+                                        .icon(IconName::X)
+                                        .on_click(move |_, _, cx| {
+                                            e1.update(cx, |app, cx| {
+                                                app.disconnect_connection(conn_id, cx);
+                                            });
+                                        }),
+                                )
+                            } else {
+                                menu.item(
+                                    PopupMenuItem::new("Conectar")
+                                        .icon(IconName::Database)
+                                        .on_click(move |_, window, cx| {
+                                            e1.update(cx, |app, cx| {
+                                                app.nav_expanded_connections.insert(conn_id);
+                                                app.switch_connection(conn_id, window, cx);
+                                            });
+                                        }),
+                                )
+                            };
                             let mut m = add_dbeaver_node_submenus(m, menu_app_conn.clone(), window, cx)
                                 .separator()
                                 .item(

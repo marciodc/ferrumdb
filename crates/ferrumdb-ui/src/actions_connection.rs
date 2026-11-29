@@ -528,6 +528,22 @@ impl FerrumDbApp {
         }
     }
 
+    pub fn disconnect_connection(&mut self, id: ConnectionId, cx: &mut Context<Self>) {
+        self.connected_connections.remove(&id);
+        self.nav_expanded_connections.remove(&id);
+        if self.active_connection_id == id {
+            self.active_connection_id = ConnectionId::default();
+            self.schemas.clear();
+            self.active_schema = None;
+            self.tables.clear();
+            self.expanded_columns.clear();
+            self.nav_objects.clear();
+            self.sync_completion_catalog();
+            self.status_message = "Conexão encerrada.".to_string();
+        }
+        cx.notify();
+    }
+
     pub fn switch_connection(
         &mut self,
         id: ConnectionId,
@@ -549,6 +565,7 @@ impl FerrumDbApp {
             self.tables = demo.tables;
             self.sync_completion_catalog();
             self.active_connection_id = id;
+            self.connected_connections.insert(id);
             self.expanded_columns.clear();
             self.status_message = demo.status_message;
             cx.notify();
@@ -574,6 +591,7 @@ impl FerrumDbApp {
                 self.tables = tables;
                 self.sync_completion_catalog();
                 self.active_connection_id = id;
+                self.connected_connections.insert(id);
                 self.expanded_columns.clear();
                 let tx_note = if auto_begin { " • transação aberta" } else { "" };
                 self.status_message = format!(
