@@ -7,7 +7,7 @@ use gpui_kit::component::Sizable as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenu, PopupMenuItem};
-use gpui_kit::component::scroll::ScrollableElement as _;
+use gpui_kit::component::scroll::{ScrollableElement as _, ScrollbarAxis};
 use gpui_kit::component::{ActiveTheme as _, Icon, StyledExt as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -24,6 +24,8 @@ pub fn render_navigator(
     nav_expanded_connections: &HashSet<ConnectionId>,
     nav_tree_collapsed: &HashSet<String>,
     nav_selected_key: Option<&str>,
+    nav_scroll_handle: &ScrollHandle,
+    projects_scroll_handle: &ScrollHandle,
     connected_connections: &HashSet<ConnectionId>,
     nav_cache: &HashMap<ConnectionId, ConnectionNavCache>,
     projects: &[String],
@@ -1563,36 +1565,44 @@ pub fn render_navigator(
                 div()
                     .flex_1()
                     .min_h_0()
+                    .relative()
                     .overflow_hidden()
                     .child(
                         div()
                             .id("projects-tree-scroll")
                             .size_full()
-                            .overflow_scrollbar()
+                            .track_scroll(projects_scroll_handle)
+                            .overflow_scroll()
                             .p_1()
-                            .flex()
-                            .flex_col()
-                            .gap_0p5()
-                            .children(project_nodes)
                             .child(
                                 div()
-                                    .id("projects-tree-empty-space")
-                                    .flex_1()
-                                    .min_h_12()
-                                    .context_menu(move |menu, _, _| {
-                                        let a = tree_ctx_app.clone();
-                                        menu.item(
-                                            PopupMenuItem::new("Novo Projeto...")
-                                                .icon(IconName::Plus)
-                                                .on_click(move |_, window, cx| {
-                                                    a.update(cx, |app, cx| {
-                                                        app.open_project_modal(window, cx);
-                                                    });
-                                                }),
-                                        )
-                                    }),
+                                    .min_w_full()
+                                    .flex_shrink_0()
+                                    .flex()
+                                    .flex_col()
+                                    .gap_0p5()
+                                    .children(project_nodes)
+                                    .child(
+                                        div()
+                                            .id("projects-tree-empty-space")
+                                            .flex_1()
+                                            .min_h_12()
+                                            .context_menu(move |menu, _, _| {
+                                                let a = tree_ctx_app.clone();
+                                                menu.item(
+                                                    PopupMenuItem::new("Novo Projeto...")
+                                                        .icon(IconName::Plus)
+                                                        .on_click(move |_, window, cx| {
+                                                            a.update(cx, |app, cx| {
+                                                                app.open_project_modal(window, cx);
+                                                            });
+                                                        }),
+                                                )
+                                            }),
+                                    ),
                             ),
-                    ),
+                    )
+                    .scrollbar(projects_scroll_handle, ScrollbarAxis::Both),
             )
     };
 
@@ -1681,18 +1691,26 @@ pub fn render_navigator(
                 div()
                     .flex_1()
                     .min_h_0()
+                    .relative()
                     .overflow_hidden()
                     .child(
                         div()
                             .id("navigator-tree-scroll")
                             .size_full()
+                            .track_scroll(nav_scroll_handle)
+                            .overflow_scroll()
                             .px_1()
-                            .overflow_scrollbar()
-                            .flex()
-                            .flex_col()
-                            .gap_0p5()
-                            .children(connection_items),
-                    ),
+                            .child(
+                                div()
+                                    .min_w_full()
+                                    .flex_shrink_0()
+                                    .flex()
+                                    .flex_col()
+                                    .gap_0p5()
+                                    .children(connection_items),
+                            ),
+                    )
+                    .scrollbar(nav_scroll_handle, ScrollbarAxis::Both),
             )
         })
         .when(sidebar_tab == SidebarTab::Projects, |el| {
