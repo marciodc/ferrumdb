@@ -872,15 +872,15 @@ pub fn render_navigator(
                     let has_db_node = db_node_label.is_some();
                     let show_schemas = !sch_list.is_empty() && (has_db_node || sch_list.len() > 1);
 
-                    let dbs_key = format!("dbs:{conn_id:?}");
-                    let dbs_expanded = !nav_tree_collapsed.contains(&dbs_key);
+                    let dbs_key = format!("dbs-open:{conn_id:?}");
+                    let dbs_expanded = nav_tree_collapsed.contains(&dbs_key);
                     let db_key = db_node_label
                         .as_ref()
-                        .map(|n| format!("db:{conn_id:?}:{n}"))
+                        .map(|n| format!("db-open:{conn_id:?}:{n}"))
                         .unwrap_or_default();
-                    let db_expanded = !has_db_node || !nav_tree_collapsed.contains(&db_key);
-                    let schemas_key = format!("schemas:{conn_id:?}");
-                    let schemas_expanded = !nav_tree_collapsed.contains(&schemas_key);
+                    let db_expanded = !has_db_node || nav_tree_collapsed.contains(&db_key);
+                    let schemas_key = format!("schemas-open:{conn_id:?}");
+                    let schemas_expanded = nav_tree_collapsed.contains(&schemas_key);
                     let active_sch_key = active_schema
                         .map(|s| format!("schema-open:{active_connection:?}:{s}"))
                         .unwrap_or_default();
