@@ -1561,31 +1561,37 @@ pub fn render_navigator(
             )
             .child(
                 div()
-                    .id("projects-tree-scroll")
                     .flex_1()
-                    .overflow_scrollbar()
-                    .p_1()
-                    .flex()
-                    .flex_col()
-                    .gap_0p5()
-                    .children(project_nodes)
+                    .min_h_0()
+                    .overflow_hidden()
                     .child(
                         div()
-                            .id("projects-tree-empty-space")
-                            .flex_1()
-                            .min_h_12()
-                            .context_menu(move |menu, _, _| {
-                                let a = tree_ctx_app.clone();
-                                menu.item(
-                                    PopupMenuItem::new("Novo Projeto...")
-                                        .icon(IconName::Plus)
-                                        .on_click(move |_, window, cx| {
-                                            a.update(cx, |app, cx| {
-                                                app.open_project_modal(window, cx);
-                                            });
-                                        }),
-                                )
-                            }),
+                            .id("projects-tree-scroll")
+                            .size_full()
+                            .overflow_scrollbar()
+                            .p_1()
+                            .flex()
+                            .flex_col()
+                            .gap_0p5()
+                            .children(project_nodes)
+                            .child(
+                                div()
+                                    .id("projects-tree-empty-space")
+                                    .flex_1()
+                                    .min_h_12()
+                                    .context_menu(move |menu, _, _| {
+                                        let a = tree_ctx_app.clone();
+                                        menu.item(
+                                            PopupMenuItem::new("Novo Projeto...")
+                                                .icon(IconName::Plus)
+                                                .on_click(move |_, window, cx| {
+                                                    a.update(cx, |app, cx| {
+                                                        app.open_project_modal(window, cx);
+                                                    });
+                                                }),
+                                        )
+                                    }),
+                            ),
                     ),
             )
     };
@@ -1594,6 +1600,7 @@ pub fn render_navigator(
         .flex()
         .flex_col()
         .size_full()
+        .overflow_hidden()
         .bg(bg_sidebar)
         .border_r_1()
         .border_color(border_color)
@@ -1672,14 +1679,20 @@ pub fn render_navigator(
             )
             .child(
                 div()
-                    .id("navigator-tree-scroll")
                     .flex_1()
-                    .px_1()
-                    .overflow_scrollbar()
-                    .flex()
-                    .flex_col()
-                    .gap_0p5()
-                    .children(connection_items),
+                    .min_h_0()
+                    .overflow_hidden()
+                    .child(
+                        div()
+                            .id("navigator-tree-scroll")
+                            .size_full()
+                            .px_1()
+                            .overflow_scrollbar()
+                            .flex()
+                            .flex_col()
+                            .gap_0p5()
+                            .children(connection_items),
+                    ),
             )
         })
         .when(sidebar_tab == SidebarTab::Projects, |el| {
