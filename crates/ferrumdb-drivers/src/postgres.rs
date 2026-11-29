@@ -175,9 +175,18 @@ impl Session for PostgresSession {
         let rows = self
             .client
             .query(
-                "SELECT table_name, table_type FROM information_schema.tables \
-                 WHERE table_schema = $1 \
-                 ORDER BY table_name",
+                "SELECT t.table_name, t.table_type, \
+                        CASE WHEN c.oid IS NOT NULL \
+                             THEN pg_catalog.pg_total_relation_size(c.oid)::bigint \
+                             ELSE NULL \
+                        END AS size_bytes \
+                 FROM information_schema.tables t \
+                 LEFT JOIN pg_catalog.pg_namespace n ON n.nspname = t.table_schema \
+                 LEFT JOIN pg_catalog.pg_class c ON c.relnamespace = n.oid \
+                      AND c.relname = t.table_name \
+                      AND c.relkind IN ('r', 'p', 'm') \
+                 WHERE t.table_schema = $1 \
+                 ORDER BY t.table_name",
                 &[&schema_name],
             )
             .await
@@ -188,11 +197,13 @@ impl Session for PostgresSession {
             .map(|r| {
                 let name: String = r.get(0);
                 let table_type: String = r.get(1);
+                let size_bytes: Option<i64> = r.get(2);
                 TableInfo {
                     name,
                     schema: Some(schema_name.to_string()),
                     is_view: table_type.eq_ignore_ascii_case("VIEW"),
                     row_estimate: None,
+                    size_bytes: size_bytes.map(|v| v.max(0) as u64),
                     comment: None,
                 }
             })

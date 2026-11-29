@@ -222,9 +222,11 @@ impl Session for MysqlSession {
             .await
             .map_err(|e| DbError::ConnectionFailed(e.to_string()))?;
 
-        let rows: Vec<(String, String)> = conn
+        let rows: Vec<(String, String, Option<u64>)> = conn
             .exec(
-                "SELECT table_name, table_type FROM information_schema.tables \
+                "SELECT table_name, table_type, \
+                        IF(table_type = 'BASE TABLE', COALESCE(data_length, 0) + COALESCE(index_length, 0), NULL) \
+                 FROM information_schema.tables \
                  WHERE table_schema = ? ORDER BY table_name",
                 (schema_name,),
             )
@@ -233,11 +235,12 @@ impl Session for MysqlSession {
 
         Ok(rows
             .into_iter()
-            .map(|(name, table_type)| TableInfo {
+            .map(|(name, table_type, size_bytes)| TableInfo {
                 name,
                 schema: Some(schema_name.to_string()),
                 is_view: table_type.eq_ignore_ascii_case("VIEW"),
                 row_estimate: None,
+                size_bytes,
                 comment: None,
             })
             .collect())

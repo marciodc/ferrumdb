@@ -191,6 +191,7 @@ impl Session for SqliteSession {
                     schema: Some(schema_name.to_string()),
                     is_view: kind == "view",
                     row_estimate: None,
+                    size_bytes: None,
                     comment: None,
                 })
             })

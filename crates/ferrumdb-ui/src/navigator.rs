@@ -62,17 +62,16 @@ pub fn render_navigator(
         })
     {
         let is_view = tbl.is_view;
-            let table_name = tbl.name.clone();
-            let toggle_name = table_name.clone();
-            let inspect_name = table_name.clone();
-            let query_for_table = match active_schema {
-                Some(s) if s != "main" => {
-                    format!("SELECT * FROM \"{s}\".\"{table_name}\" LIMIT 100;")
-                }
-                _ => format!("SELECT * FROM \"{table_name}\" LIMIT 100;"),
-            };
-            let count_name = table_name.clone();
-            let menu_table = table_name.clone();
+        let table_size_label = tbl.size_bytes.map(format_table_size);
+        let table_name = tbl.name.clone();
+        let toggle_name = table_name.clone();
+        let query_for_table = match active_schema {
+            Some(s) if s != "main" => {
+                format!("SELECT * FROM \"{s}\".\"{table_name}\" LIMIT 100;")
+            }
+            _ => format!("SELECT * FROM \"{table_name}\" LIMIT 100;"),
+        };
+        let menu_table = table_name.clone();
             let preview_table = table_name.clone();
             let menu_query = query_for_table.clone();
             let menu_app = app_entity.clone();
@@ -308,34 +307,19 @@ pub fn render_navigator(
                                     }),
                             )
                         })
-                        .child(
-                            div()
-                                .id(("nav-count", idx))
-                                .flex_shrink_0()
-                                .px_1()
-                                .rounded_sm()
-                                .text_xs()
-                                .text_color(muted)
-                                .cursor_pointer()
-                                .on_click(cx.listener(move |this, _, _, cx| {
-                                    this.count_table_rows(&count_name, cx);
-                                }))
-                                .child(Icon::new(IconName::Hash)),
-                        )
-                        .child(
-                            div()
-                                .id(("nav-struct", idx))
-                                .flex_shrink_0()
-                                .px_1()
-                                .rounded_sm()
-                                .text_xs()
-                                .text_color(muted)
-                                .cursor_pointer()
-                                .on_click(cx.listener(move |this, _, _, cx| {
-                                    this.inspect_table_structure(&inspect_name, cx);
-                                }))
-                                .child(Icon::new(IconName::Code)),
-                        ),
+                        .when_some(table_size_label, |el, size_label| {
+                            el.child(
+                                div()
+                                    .flex_shrink_0()
+                                    .px_1()
+                                    .border_1()
+                                    .border_color(border_color)
+                                    .rounded_xs()
+                                    .text_xs()
+                                    .text_color(muted)
+                                    .child(size_label),
+                            )
+                        }),
                 )
                 .when_some(cols, |parent, column_list| {
                     let col_count = column_list.len();
@@ -1847,4 +1831,29 @@ fn add_dbeaver_node_submenus(
             )
         },
     )
+}
+
+fn format_table_size(bytes: u64) -> String {
+    const KB: u64 = 1024;
+    const MB: u64 = 1024 * 1024;
+    const GB: u64 = 1024 * 1024 * 1024;
+    if bytes < KB {
+        format!("{bytes}B")
+    } else if bytes < MB {
+        format!("{}K", bytes / KB)
+    } else if bytes < GB {
+        let mb = bytes as f64 / MB as f64;
+        if (mb - mb.round()).abs() < 0.05 {
+            format!("{}M", mb.round() as u64)
+        } else {
+            format!("{mb:.1}M")
+        }
+    } else {
+        let gb = bytes as f64 / GB as f64;
+        if (gb - gb.round()).abs() < 0.05 {
+            format!("{}G", gb.round() as u64)
+        } else {
+            format!("{gb:.1}G")
+        }
+    }
 }

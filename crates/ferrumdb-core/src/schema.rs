@@ -41,6 +41,8 @@ pub struct TableInfo {
     pub schema: Option<String>,
     pub is_view: bool,
     pub row_estimate: Option<u64>,
+    #[serde(default)]
+    pub size_bytes: Option<u64>,
     pub comment: Option<String>,
 }
 
