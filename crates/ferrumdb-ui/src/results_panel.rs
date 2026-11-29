@@ -45,6 +45,8 @@ pub fn render_results_panel(
     compare_other_connections: &[(ConnectionId, String)],
     active_sessions: &ResultSet,
     sessions_show_locks: bool,
+    alter_col_name: &Entity<InputState>,
+    alter_col_type: &Entity<InputState>,
     cx: &mut Context<FerrumDbApp>,
 ) -> impl IntoElement + use<> {
     let theme = cx.theme();
@@ -153,6 +155,8 @@ pub fn render_results_panel(
         Some(render_structure_panel(
             selected_structure,
             structure_section,
+            alter_col_name,
+            alter_col_type,
             cx,
         ))
     } else {

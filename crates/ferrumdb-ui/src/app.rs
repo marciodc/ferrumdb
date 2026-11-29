@@ -158,6 +158,8 @@ pub struct FerrumDbApp {
     pub(crate) create_table_open: bool,
     pub(crate) create_table_name: Entity<InputState>,
     pub(crate) create_table_cols: Vec<CreateColumnDraft>,
+    pub(crate) alter_col_name_input: Entity<InputState>,
+    pub(crate) alter_col_type_input: Entity<InputState>,
     pub(crate) status_message: String,
 }
 
@@ -288,6 +290,10 @@ impl FerrumDbApp {
         });
         let project_name_input =
             cx.new(|cx| InputState::new(window, cx).placeholder("Nome do projeto (ex: RW3)"));
+        let alter_col_name_input =
+            cx.new(|cx| InputState::new(window, cx).placeholder("Nova coluna"));
+        let alter_col_type_input =
+            cx.new(|cx| InputState::new(window, cx).placeholder("Tipo (ex: TEXT, INTEGER)"));
         let value_modal_editor = cx.new(|cx| EditorState::new(window, cx));
         let create_table_name =
             cx.new(|cx| InputState::new(window, cx).placeholder("nome_da_tabela"));
@@ -380,6 +386,8 @@ impl FerrumDbApp {
             create_table_open: false,
             create_table_name,
             create_table_cols: Vec::new(),
+            alter_col_name_input,
+            alter_col_type_input,
             status_message:
                 "Nenhuma conexão ativa. Clique em '+' para conectar ou criar o banco de exemplo."
                     .to_string(),
@@ -525,6 +533,8 @@ impl Render for FerrumDbApp {
             &other_connections,
             &self.active_sessions,
             self.sessions_show_locks,
+            &self.alter_col_name_input,
+            &self.alter_col_type_input,
             cx,
         );
 

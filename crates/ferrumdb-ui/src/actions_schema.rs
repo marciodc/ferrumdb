@@ -340,6 +340,96 @@ impl FerrumDbApp {
         self.refresh_grid_data(cx);
     }
 
+    pub fn alter_table_add_column(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.active_connection().is_some_and(|c| c.read_only) {
+            self.status_message = "Conexão em modo somente leitura: ALTER TABLE bloqueado.".to_string();
+            cx.notify();
+            return;
+        }
+        let Some(table_name) = self
+            .selected_structure
+            .as_ref()
+            .map(|s| s.table_name.clone())
+        else {
+            return;
+        };
+        let col_name = self.alter_col_name_input.read(cx).value().trim().to_string();
+        if col_name.is_empty() {
+            self.status_message = "Informe o nome da nova coluna.".to_string();
+            cx.notify();
+            return;
+        }
+        let raw_type = self.alter_col_type_input.read(cx).value().trim().to_string();
+        let col_type = if raw_type.is_empty() {
+            "TEXT".to_string()
+        } else {
+            raw_type
+        };
+        let qualified = match self.active_schema.as_deref() {
+            Some(s) if s != "main" => format!(
+                "\"{}\".\"{}\"",
+                s.replace('"', "\"\""),
+                table_name.replace('"', "\"\"")
+            ),
+            _ => format!("\"{}\"", table_name.replace('"', "\"\"")),
+        };
+        let sql = format!(
+            "ALTER TABLE {qualified} ADD COLUMN \"{}\" {col_type};",
+            col_name.replace('"', "\"\"")
+        );
+        match self.rt.block_on(self.session.execute(&sql)) {
+            Ok(_) => {
+                self.alter_col_name_input
+                    .update(cx, |i, cx| i.set_value(String::new(), window, cx));
+                self.alter_col_type_input
+                    .update(cx, |i, cx| i.set_value(String::new(), window, cx));
+                self.load_table_structure(&table_name);
+                self.status_message = format!("Coluna '{col_name}' adicionada em '{table_name}'.");
+            }
+            Err(err) => {
+                self.status_message = format!("Erro ao adicionar coluna: {err}");
+            }
+        }
+        cx.notify();
+    }
+
+    pub fn alter_table_drop_column(&mut self, col_name: String, cx: &mut Context<Self>) {
+        if self.active_connection().is_some_and(|c| c.read_only) {
+            self.status_message = "Conexão em modo somente leitura: ALTER TABLE bloqueado.".to_string();
+            cx.notify();
+            return;
+        }
+        let Some(table_name) = self
+            .selected_structure
+            .as_ref()
+            .map(|s| s.table_name.clone())
+        else {
+            return;
+        };
+        let qualified = match self.active_schema.as_deref() {
+            Some(s) if s != "main" => format!(
+                "\"{}\".\"{}\"",
+                s.replace('"', "\"\""),
+                table_name.replace('"', "\"\"")
+            ),
+            _ => format!("\"{}\"", table_name.replace('"', "\"\"")),
+        };
+        let sql = format!(
+            "ALTER TABLE {qualified} DROP COLUMN \"{}\";",
+            col_name.replace('"', "\"\"")
+        );
+        match self.rt.block_on(self.session.execute(&sql)) {
+            Ok(_) => {
+                self.load_table_structure(&table_name);
+                self.status_message = format!("Coluna '{col_name}' removida de '{table_name}'.");
+            }
+            Err(err) => {
+                self.status_message = format!("Erro ao remover coluna: {err}");
+            }
+        }
+        cx.notify();
+    }
+
     pub fn filter_grid_by_cell_sql(
         &mut self,
         col_name: String,

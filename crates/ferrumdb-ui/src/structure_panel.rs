@@ -3,8 +3,10 @@ use ferrumdb_core::{ColumnInfo, ForeignKeyInfo, IndexInfo};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::component::Icon;
+use gpui_kit::component::Sizable as _;
 use gpui_kit::component::StyledExt as _;
-use gpui_kit::component::button::Button;
+use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
@@ -32,6 +34,8 @@ pub struct TableStructure {
 pub fn render_structure_panel(
     structure: Option<&TableStructure>,
     active_section: StructureSection,
+    alter_col_name: &Entity<InputState>,
+    alter_col_type: &Entity<InputState>,
     cx: &mut Context<FerrumDbApp>,
 ) -> impl IntoElement + use<> {
     let theme = cx.theme();
@@ -104,15 +108,18 @@ pub fn render_structure_panel(
                 .child(div().w_32().child("Tipo de dados"))
                 .child(div().w_20().child("Não nulo"))
                 .child(div().w_12().child("PK"))
-                .child(div().flex_1().child("Padrão"));
+                .child(div().flex_1().child("Padrão"))
+                .child(div().w_8().child(""));
 
             let rows: Vec<_> = info
                 .columns
                 .iter()
-                .map(|col| {
+                .enumerate()
+                .map(|(c_idx, col)| {
                     let not_null = if col.nullable { "[ ]" } else { "[v]" };
                     let pk = if col.is_primary_key { "PK" } else { "" };
                     let default_str = col.default_value.as_deref().unwrap_or("");
+                    let drop_name = col.name.clone();
                     div()
                         .flex()
                         .items_center()
@@ -128,17 +135,57 @@ pub fn render_structure_panel(
                         .child(div().w_20().text_color(muted).child(not_null))
                         .child(div().w_12().font_semibold().child(pk))
                         .child(div().flex_1().text_color(muted).truncate().child(default_str.to_string()))
+                        .child(
+                            Button::new(("drop-col", c_idx))
+                                .ghost()
+                                .small()
+                                .icon(IconName::Trash)
+                                .tooltip("Remover coluna (ALTER TABLE DROP COLUMN)")
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.alter_table_drop_column(drop_name.clone(), cx);
+                                })),
+                        )
                 })
                 .collect();
 
+            let add_bar = div()
+                .flex()
+                .items_center()
+                .gap_2()
+                .p_2()
+                .border_t_1()
+                .border_color(border_color)
+                .bg(bg_sidebar)
+                .child(div().w_48().child(Input::new(alter_col_name).small()))
+                .child(div().w_48().child(Input::new(alter_col_type).small()))
+                .child(
+                    Button::new("alter-add-col")
+                        .primary()
+                        .small()
+                        .icon(IconName::Plus)
+                        .label("Adicionar Coluna")
+                        .tooltip("Executar ALTER TABLE ADD COLUMN")
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            this.alter_table_add_column(window, cx);
+                        })),
+                );
+
             let body = div()
-                .id("prop-cols-scroll")
-                .flex_1()
-                .overflow_y_scroll()
                 .flex()
                 .flex_col()
-                .child(header)
-                .children(rows)
+                .flex_1()
+                .overflow_hidden()
+                .child(
+                    div()
+                        .id("prop-cols-scroll")
+                        .flex_1()
+                        .overflow_y_scroll()
+                        .flex()
+                        .flex_col()
+                        .child(header)
+                        .children(rows),
+                )
+                .child(add_bar)
                 .into_any_element();
             (info.columns.len(), body)
         }
