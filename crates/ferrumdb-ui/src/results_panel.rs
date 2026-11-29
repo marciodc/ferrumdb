@@ -33,6 +33,7 @@ pub fn render_results_panel(
     max_rows: usize,
     max_rows_input: &Entity<InputState>,
     grid_offset: usize,
+    grid_order_by: Option<&(String, bool)>,
     active_schema: Option<&str>,
     selected_structure: Option<&TableStructure>,
     structure_section: StructureSection,
@@ -383,7 +384,20 @@ pub fn render_results_panel(
                 .child(v_sep())
                 .child(limit_selector)
                 .child(v_sep())
-                .child(div().text_xs().text_color(muted).child(rows_badge)),
+                .child(div().text_xs().text_color(muted).child(rows_badge))
+                .when_some(grid_order_by.cloned(), |el, (col, asc)| {
+                    let badge = format!("{} {col}", if asc { "▲" } else { "▼" });
+                    el.child(v_sep()).child(
+                        Button::new("grid-sort-badge")
+                            .ghost()
+                            .small()
+                            .label(badge)
+                            .tooltip("Alternar ordenação (ASC → DESC → Padrão)")
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.cycle_or_clear_grid_order_by(cx);
+                            })),
+                    )
+                }),
         );
 
     let table_entity = result_table.clone();

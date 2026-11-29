@@ -331,6 +331,15 @@ impl FerrumDbApp {
         self.refresh_grid_data(cx);
     }
 
+    pub fn cycle_or_clear_grid_order_by(&mut self, cx: &mut Context<Self>) {
+        let Some((col, asc)) = self.grid_order_by.clone() else {
+            return;
+        };
+        self.grid_order_by = if asc { Some((col, false)) } else { None };
+        self.grid_offset = 0;
+        self.refresh_grid_data(cx);
+    }
+
     pub fn filter_grid_by_cell_sql(
         &mut self,
         col_name: String,

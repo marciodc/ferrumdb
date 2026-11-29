@@ -511,6 +511,7 @@ impl Render for FerrumDbApp {
             self.max_rows,
             &self.max_rows_input,
             self.grid_offset,
+            self.grid_order_by.as_ref(),
             self.active_schema.as_deref(),
             self.selected_structure.as_ref(),
             self.structure_section,
