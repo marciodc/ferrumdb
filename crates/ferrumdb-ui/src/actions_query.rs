@@ -141,8 +141,18 @@ impl FerrumDbApp {
 
     pub fn new_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.snapshot_active_tab(cx);
-        let title = format!("Query {}", self.next_tab_number);
-        self.next_tab_number += 1;
+        let base_title = match self.active_connection() {
+            Some(c) => format!("<{}> Script", c.name),
+            None => "Script".to_string(),
+        };
+        let title = if self.tabs.iter().any(|t| t.title == base_title) {
+            let n = self.next_tab_number;
+            self.next_tab_number += 1;
+            format!("{base_title}-{n}")
+        } else {
+            self.next_tab_number += 1;
+            base_title
+        };
         let completion_catalog = self.completion_catalog.clone();
         let editor = cx.new(|cx| {
             let mut ed = EditorState::new(window, cx).language("sql");

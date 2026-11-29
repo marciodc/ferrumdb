@@ -68,12 +68,34 @@ impl CompletionProvider for SqlCompletionProvider {
         _window: &mut Window,
         _cx: &mut App,
     ) -> Task<Result<CompletionResponse>> {
-        let prefix = extract_prefix(text, offset);
+        let (qualifier, prefix) = extract_qualifier_and_prefix(text, offset);
         let prefix_lower = prefix.to_ascii_lowercase();
+        let full_text = text.to_string();
+        let alias_table = qualifier
+            .as_deref()
+            .and_then(|q| resolve_table_for_qualifier(&full_text, q));
 
         let mut items = Vec::new();
 
         if let Ok(catalog) = self.catalog.read() {
+            if let Some(target_tbl) = alias_table {
+                for (table, col, col_type) in &catalog.columns {
+                    if table.eq_ignore_ascii_case(&target_tbl)
+                        && (prefix_lower.is_empty()
+                            || col.to_ascii_lowercase().starts_with(&prefix_lower))
+                    {
+                        items.push(CompletionItem {
+                            label: col.clone(),
+                            kind: Some(CompletionItemKind::FIELD),
+                            detail: Some(format!("{table}.{col} ({col_type})")),
+                            insert_text: Some(col.clone()),
+                            ..Default::default()
+                        });
+                    }
+                }
+                return Task::ready(Ok(CompletionResponse::Array(items)));
+            }
+
             for table in &catalog.tables {
                 if prefix_lower.is_empty() || table.to_ascii_lowercase().starts_with(&prefix_lower)
                 {
@@ -123,13 +145,54 @@ impl CompletionProvider for SqlCompletionProvider {
     }
 }
 
-fn extract_prefix(text: &Rope, offset: usize) -> String {
+fn extract_qualifier_and_prefix(text: &Rope, offset: usize) -> (Option<String>, String) {
     let clamped = offset.min(text.len());
-    let start = clamped.saturating_sub(64);
+    let start = clamped.saturating_sub(96);
     let slice: String = text.slice(start..clamped).chars().collect();
-    slice
-        .rsplit(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+    let token = slice
+        .rsplit(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '.'))
         .next()
-        .unwrap_or("")
-        .to_string()
+        .unwrap_or("");
+    if let Some((qual, col_prefix)) = token.rsplit_once('.') {
+        let q = qual.trim_matches('"');
+        if !q.is_empty() {
+            return (Some(q.to_string()), col_prefix.to_string());
+        }
+    }
+    (None, token.to_string())
+}
+
+fn resolve_table_for_qualifier(sql: &str, qualifier: &str) -> Option<String> {
+    let tokens: Vec<&str> = sql
+        .split(|c: char| c.is_whitespace() || matches!(c, ',' | '(' | ')' | ';'))
+        .map(|s| s.trim_matches('"'))
+        .filter(|s| !s.is_empty())
+        .collect();
+    for i in 0..tokens.len() {
+        let kw = tokens[i];
+        if (kw.eq_ignore_ascii_case("FROM") || kw.eq_ignore_ascii_case("JOIN"))
+            && let Some(&raw_tbl) = tokens.get(i + 1)
+        {
+            let tbl = raw_tbl.rsplit('.').next().unwrap_or(raw_tbl);
+            if tbl.eq_ignore_ascii_case(qualifier) {
+                return Some(tbl.to_string());
+            }
+            if let Some(&next1) = tokens.get(i + 2) {
+                if next1.eq_ignore_ascii_case("AS")
+                    && let Some(&alias) = tokens.get(i + 3)
+                    && alias.eq_ignore_ascii_case(qualifier)
+                {
+                    return Some(tbl.to_string());
+                } else if !matches!(
+                    next1.to_ascii_uppercase().as_str(),
+                    "WHERE" | "ON" | "JOIN" | "LEFT" | "RIGHT" | "INNER" | "GROUP" | "ORDER"
+                        | "LIMIT" | "SET" | "VALUES"
+                ) && next1.eq_ignore_ascii_case(qualifier)
+                {
+                    return Some(tbl.to_string());
+                }
+            }
+        }
+    }
+    None
 }
