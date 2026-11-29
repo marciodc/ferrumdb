@@ -137,7 +137,13 @@ pub fn render_results_panel(
         format!("{shown_rows} / {total_rows} linha(s)")
     };
     let value_inspector = if bottom_view == BottomViewMode::Data {
-        render_value_inspector(&result_snapshot, selected_cell, active_table, cx)
+        render_value_inspector(
+            &result_snapshot,
+            selected_cell,
+            active_table,
+            selected_structure,
+            cx,
+        )
     } else {
         None
     };

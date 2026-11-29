@@ -130,6 +130,24 @@ impl FerrumDbApp {
         cx.notify();
     }
 
+    pub fn navigate_to_foreign_key(
+        &mut self,
+        to_table: String,
+        to_column: String,
+        sql_literal: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let where_expr = format!("\"{}\" = {sql_literal}", to_column.replace('"', "\"\""));
+        let query = self.qualified_select_where_sql(&to_table, &where_expr);
+        self.open_table_preview(to_table, query, window, cx);
+        self.grid_sql_filter_active = true;
+        self.result_filter.update(cx, |input, cx| {
+            input.set_value(where_expr, window, cx);
+        });
+        cx.notify();
+    }
+
     pub fn open_table_preview(
         &mut self,
         table_name: String,

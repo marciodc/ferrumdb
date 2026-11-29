@@ -1,9 +1,11 @@
 use crate::app::FerrumDbApp;
+use crate::structure_panel::TableStructure;
 use ferrumdb_core::{DbValue, ResultSet, export_json};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::component::{Sizable as _, StyledExt as _};
 use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 /// Renders a compact inspector strip for the currently selected cell in `DataTable`.
@@ -11,6 +13,7 @@ pub fn render_value_inspector(
     result: &ResultSet,
     selected_cell: Option<(usize, usize)>,
     active_table: Option<&str>,
+    selected_structure: Option<&TableStructure>,
     cx: &mut Context<FerrumDbApp>,
 ) -> Option<impl IntoElement + use<>> {
     let (row_ix, col_ix) = selected_cell?;
@@ -30,6 +33,24 @@ pub fn render_value_inspector(
     let col_name_desc = col.name.clone();
     let col_name_filter = col.name.clone();
     let cell_sql_literal = format_where_literal(val);
+    let fk_sql_literal = cell_sql_literal.clone();
+    let fk_target = if val.is_null() {
+        None
+    } else {
+        selected_structure.and_then(|st| {
+            st.foreign_keys.iter().find_map(|fk| {
+                fk.columns
+                    .iter()
+                    .position(|c| c.eq_ignore_ascii_case(&col.name))
+                    .and_then(|idx| {
+                        fk.referenced_columns
+                            .get(idx)
+                            .or_else(|| fk.referenced_columns.first())
+                            .map(|to_col| (fk.referenced_table.clone(), to_col.clone()))
+                    })
+            })
+        })
+    };
     let has_active_table = active_table.is_some();
     let calc_summary = compute_column_calc(result, col_ix);
     let header = format!("L{}, {} ({}):", row_ix + 1, col.name, col.native_type);
@@ -136,6 +157,27 @@ pub fn render_value_inspector(
                                 }
                             })),
                     )
+                    .when_some(fk_target, |el, (to_table, to_column)| {
+                        let fk_lit = fk_sql_literal.clone();
+                        let tip = format!("Ir para registro referenciado em {to_table}.{to_column}");
+                        el.child(
+                            Button::new("fk-navigate")
+                                .ghost()
+                                .small()
+                                .icon(IconName::ArrowRight)
+                                .label(format!("→ {to_table}"))
+                                .tooltip(tip)
+                                .on_click(cx.listener(move |this, _, window, cx| {
+                                    this.navigate_to_foreign_key(
+                                        to_table.clone(),
+                                        to_column.clone(),
+                                        fk_lit.clone(),
+                                        window,
+                                        cx,
+                                    );
+                                })),
+                        )
+                    })
                     .child(
                         Button::new("gen-select-where")
                             .icon(IconName::Play)
