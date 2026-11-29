@@ -1,6 +1,6 @@
 use crate::app::{BottomViewMode, FerrumDbApp};
 use crate::structure_panel::TableStructure;
-use ferrumdb_core::ResultSet;
+use ferrumdb_core::{ConnectionId, ResultSet};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::Sizable as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
@@ -44,6 +44,8 @@ pub struct QueryTab {
     pub title: String,
     pub kind: TabKind,
     pub project: Option<String>,
+    pub connection_id: Option<ConnectionId>,
+    pub schema_name: Option<String>,
     pub editor: Option<Entity<EditorState>>,
     pub table_state: Option<TableTabSnapshot>,
     pub script_state: Option<ScriptTabSnapshot>,
@@ -59,6 +61,8 @@ impl QueryTab {
             title: title.into(),
             kind: TabKind::Script,
             project,
+            connection_id: None,
+            schema_name: None,
             editor: Some(editor),
             table_state: None,
             script_state: Some(ScriptTabSnapshot::default()),
@@ -70,6 +74,8 @@ impl QueryTab {
             title: table_name.clone(),
             kind: TabKind::Table { table_name, query },
             project: None,
+            connection_id: None,
+            schema_name: None,
             editor: None,
             table_state: None,
             script_state: None,
@@ -81,6 +87,8 @@ impl QueryTab {
             title: title.into(),
             kind: TabKind::View { mode },
             project: None,
+            connection_id: None,
+            schema_name: None,
             editor: None,
             table_state: None,
             script_state: None,
@@ -174,16 +182,29 @@ pub fn render_tabs_bar(
                             }),
                     );
                 if is_script {
-                    m = m.separator().item(
-                        PopupMenuItem::new("Duplicar Aba")
-                            .icon(IconName::Copy)
-                            .on_click(move |_, window, cx| {
-                                a_dup.update(cx, |app, cx| {
-                                    app.select_tab(idx, window, cx);
-                                    app.duplicate_active_tab(window, cx);
-                                });
-                            }),
-                    );
+                    let a_bind = menu_app.clone();
+                    m = m
+                        .separator()
+                        .item(
+                            PopupMenuItem::new("Duplicar Aba")
+                                .icon(IconName::Copy)
+                                .on_click(move |_, window, cx| {
+                                    a_dup.update(cx, |app, cx| {
+                                        app.select_tab(idx, window, cx);
+                                        app.duplicate_active_tab(window, cx);
+                                    });
+                                }),
+                        )
+                        .item(
+                            PopupMenuItem::new("Vincular à Conexão Atual")
+                                .icon(IconName::Database)
+                                .on_click(move |_, window, cx| {
+                                    a_bind.update(cx, |app, cx| {
+                                        app.select_tab(idx, window, cx);
+                                        app.bind_active_script_to_current_connection(cx);
+                                    });
+                                }),
+                        );
                 }
                 m
             })

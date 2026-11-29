@@ -22,6 +22,7 @@ pub fn render_navigator(
     nav_expanded: &HashSet<NavObjectKind>,
     nav_expanded_connections: &HashSet<ConnectionId>,
     nav_tree_collapsed: &HashSet<String>,
+    nav_selected_key: Option<&str>,
     connected_connections: &HashSet<ConnectionId>,
     nav_cache: &HashMap<ConnectionId, ConnectionNavCache>,
     projects: &[String],
@@ -74,6 +75,8 @@ pub fn render_navigator(
             let menu_app = app_entity.clone();
             let cols = expanded_columns.get(&table_name).cloned();
             let is_expanded = cols.is_some();
+            let tbl_sel_key = format!("tbl:{table_name}");
+            let is_tbl_selected = nav_selected_key == Some(tbl_sel_key.as_str());
 
             let item = div()
                 .flex()
@@ -86,6 +89,7 @@ pub fn render_navigator(
                         .px_2()
                         .py_0p5()
                         .rounded_sm()
+                        .when(is_tbl_selected, |el| el.bg(active_bg))
                         .hover(move |s| s.bg(hover_bg))
                         .child(
                             div()
@@ -108,13 +112,18 @@ pub fn render_navigator(
                                 .gap_1p5()
                                 .text_xs()
                                 .cursor_pointer()
-                                .on_click(cx.listener(move |this, _, window, cx| {
-                                    this.open_table_preview(
-                                        preview_table.clone(),
-                                        query_for_table.clone(),
-                                        window,
-                                        cx,
-                                    );
+                                .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
+                                    this.nav_selected_key = Some(tbl_sel_key.clone());
+                                    if event.click_count() >= 2 {
+                                        this.open_table_preview(
+                                            preview_table.clone(),
+                                            query_for_table.clone(),
+                                            window,
+                                            cx,
+                                        );
+                                    } else {
+                                        cx.notify();
+                                    }
                                 }))
                                 .child(
                                     Icon::new(if tbl.is_view {
@@ -605,6 +614,9 @@ pub fn render_navigator(
                 _ => None,
             };
 
+            let conn_sel_key = format!("conn:{conn_id:?}");
+            let is_conn_selected = is_active || nav_selected_key == Some(conn_sel_key.as_str());
+            let chev_conn_proj = conn_proj.clone();
             div()
                 .flex()
                 .items_center()
@@ -622,15 +634,21 @@ pub fn render_navigator(
                         .py_1()
                         .rounded_sm()
                         .text_xs()
-                        .when(is_active, |el| el.font_semibold().bg(active_bg))
+                        .when(is_conn_selected, |el| el.bg(active_bg))
+                        .when(is_active, |el| el.font_semibold())
                         .cursor_pointer()
                         .hover(move |s| s.bg(hover_bg))
                         .when_some(conn_tint, |el, color| el.text_color(color))
-                        .on_click(cx.listener(move |this, _, window, cx| {
-                            if in_projects {
-                                this.set_active_project(conn_proj.clone(), window, cx);
+                        .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
+                            this.nav_selected_key = Some(conn_sel_key.clone());
+                            if event.click_count() >= 2 {
+                                if in_projects {
+                                    this.set_active_project(conn_proj.clone(), window, cx);
+                                }
+                                this.toggle_connection_expand(conn_id, window, cx);
+                            } else {
+                                cx.notify();
                             }
-                            this.toggle_connection_expand(conn_id, window, cx);
                         }))
                         .child(
                             div()
@@ -639,7 +657,24 @@ pub fn render_navigator(
                                 .items_center()
                                 .gap_1p5()
                                 .overflow_hidden()
-                                .child(div().text_color(muted).child(chevron))
+                                .child(
+                                    div()
+                                        .id(("nav-conn-chev", idx))
+                                        .text_color(muted)
+                                        .cursor_pointer()
+                                        .on_click(cx.listener(move |this, _, window, cx| {
+                                            cx.stop_propagation();
+                                            if in_projects {
+                                                this.set_active_project(
+                                                    chev_conn_proj.clone(),
+                                                    window,
+                                                    cx,
+                                                );
+                                            }
+                                            this.toggle_connection_expand(conn_id, window, cx);
+                                        }))
+                                        .child(chevron),
+                                )
                                 .when(is_connected, |el| {
                                     el.child(div().text_xs().text_color(rgb(0x22c55e)).child("●"))
                                 })

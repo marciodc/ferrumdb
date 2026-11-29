@@ -67,6 +67,16 @@ impl FerrumDbApp {
         match kind {
             TabKind::Script => {
                 self.sql_editor_open = true;
+                if let Some(target_cid) = self.tabs[idx].connection_id
+                    && target_cid != self.active_connection_id
+                    && self.connections.iter().any(|c| c.id == target_cid)
+                {
+                    let target_schema = self.tabs[idx].schema_name.clone();
+                    self.switch_connection(target_cid, window, cx);
+                    if let Some(sch) = target_schema {
+                        self.select_schema(sch, cx);
+                    }
+                }
                 if let Some(snap) = self.tabs[idx].script_state.clone() {
                     self.query_result_sets = snap.result_sets;
                     self.active_result_tab = snap.active_result_tab;
@@ -194,7 +204,12 @@ impl FerrumDbApp {
         } else {
             Some(self.active_project.clone())
         };
-        self.tabs.push(QueryTab::script(title, editor, proj));
+        let mut tab = QueryTab::script(title, editor, proj);
+        if self.active_connection_id != ferrumdb_core::ConnectionId::default() {
+            tab.connection_id = Some(self.active_connection_id);
+            tab.schema_name = self.active_schema.clone();
+        }
+        self.tabs.push(tab);
         self.active_tab = self.tabs.len() - 1;
         self.sql_editor_open = true;
         self.sql_results_visible = false;
@@ -238,6 +253,25 @@ impl FerrumDbApp {
         self.persist_workspace(cx);
         let new_active = self.active_tab;
         self.select_tab(new_active, window, cx);
+    }
+
+    pub fn bind_active_script_to_current_connection(&mut self, cx: &mut Context<Self>) {
+        let Some(tab) = self.tabs.get_mut(self.active_tab) else {
+            return;
+        };
+        if !tab.is_script() {
+            return;
+        }
+        if self.active_connection_id != ferrumdb_core::ConnectionId::default() {
+            tab.connection_id = Some(self.active_connection_id);
+            tab.schema_name = self.active_schema.clone();
+            let conn_name = self
+                .active_connection()
+                .map(|c| c.name.clone())
+                .unwrap_or_default();
+            self.status_message = format!("Script vinculado à conexão '{conn_name}'.");
+        }
+        cx.notify();
     }
 
     pub fn load_sql_into_active_tab(
