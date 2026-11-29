@@ -804,7 +804,150 @@ pub fn render_navigator(
                     let views = active_views.unwrap_or_default();
                     let view_count = views.len();
                     let sch_list = active_schemas.unwrap_or_default();
-                    let has_multi_schemas = sch_list.len() > 1;
+                    let has_db_node = db_node_label.is_some();
+                    let show_schemas = !sch_list.is_empty() && (has_db_node || sch_list.len() > 1);
+
+                    let objects_tree = div()
+                        .flex()
+                        .flex_col()
+                        .gap_0p5()
+                        .when(show_schemas, |d| d.pl_4())
+                        .child(
+                            div()
+                                .id(("nav-folder-tables", idx))
+                                .pl_2()
+                                .text_xs()
+                                .text_color(muted)
+                                .py_0p5()
+                                .cursor_pointer()
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.nav_tables_expanded = !this.nav_tables_expanded;
+                                    cx.notify();
+                                }))
+                                .context_menu({
+                                    let tbl_menu_app = app_entity.clone();
+                                    move |menu, _, _| {
+                                        let a1 = tbl_menu_app.clone();
+                                        let a2 = tbl_menu_app.clone();
+                                        menu.item(
+                                            PopupMenuItem::new("Criar Nova Tabela...")
+                                                .icon(IconName::Plus)
+                                                .on_click(move |_, window, cx| {
+                                                    a1.update(cx, |app, cx| {
+                                                        app.open_create_table_modal(window, cx);
+                                                    });
+                                                }),
+                                        )
+                                        .item(
+                                            PopupMenuItem::new("Atualizar")
+                                                .icon(IconName::RefreshCw)
+                                                .on_click(move |_, _, cx| {
+                                                    a2.update(cx, |app, cx| {
+                                                        app.refresh_schema_action(cx);
+                                                    });
+                                                }),
+                                        )
+                                    }
+                                })
+                                .child(format!(
+                                    "{} Tabelas ({tbl_count})",
+                                    if nav_tables_expanded { "▾" } else { "▸" }
+                                )),
+                        )
+                        .when(nav_tables_expanded, |d| {
+                            d.child(div().pl_2().flex().flex_col().children(tbls))
+                        })
+                        .child(
+                            div()
+                                .id(("nav-folder-views", idx))
+                                .pl_2()
+                                .text_xs()
+                                .text_color(muted)
+                                .py_0p5()
+                                .cursor_pointer()
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.nav_views_expanded = !this.nav_views_expanded;
+                                    cx.notify();
+                                }))
+                                .child(format!(
+                                    "{} Views ({view_count})",
+                                    if nav_views_expanded { "▾" } else { "▸" }
+                                )),
+                        )
+                        .when(nav_views_expanded, |d| {
+                            d.child(div().pl_2().flex().flex_col().children(views))
+                        })
+                        .children(
+                            [
+                                (NavObjectKind::Indexes, "Índices"),
+                                (NavObjectKind::Functions, "Funções"),
+                                (NavObjectKind::Sequences, "Sequências"),
+                                (NavObjectKind::Triggers, "Triggers"),
+                            ]
+                            .into_iter()
+                            .map(|(kind, label)| {
+                                let expanded = nav_expanded.contains(&kind);
+                                let items = active_objs.get(&kind).cloned().unwrap_or_default();
+                                let count_suffix = if expanded {
+                                    format!(" ({})", items.len())
+                                } else {
+                                    String::new()
+                                };
+                                div()
+                                    .flex()
+                                    .flex_col()
+                                    .child(
+                                        div()
+                                            .id((label, idx))
+                                            .pl_2()
+                                            .text_xs()
+                                            .text_color(muted)
+                                            .py_0p5()
+                                            .cursor_pointer()
+                                            .on_click(cx.listener(move |this, _, _, cx| {
+                                                this.toggle_nav_object_folder(kind, cx);
+                                            }))
+                                            .child(format!(
+                                                "{} {label}{count_suffix}",
+                                                if expanded { "▾" } else { "▸" }
+                                            )),
+                                    )
+                                    .when(expanded, |d| {
+                                        d.child(
+                                            div().pl_5().flex().flex_col().children(
+                                                items.into_iter().map(|name| {
+                                                    div()
+                                                        .px_2()
+                                                        .py_0p5()
+                                                        .text_xs()
+                                                        .text_color(muted)
+                                                        .truncate()
+                                                        .child(name)
+                                                }),
+                                            ),
+                                        )
+                                    })
+                            }),
+                        );
+
+                    let schema_and_objects = div()
+                        .flex()
+                        .flex_col()
+                        .gap_0p5()
+                        .when(has_db_node, |d| d.pl_4())
+                        .when(show_schemas, |s| {
+                            s.child(
+                                div()
+                                    .pl_1()
+                                    .text_xs()
+                                    .text_color(muted)
+                                    .py_0p5()
+                                    .child("▾ Esquemas"),
+                            )
+                            .child(div().pl_3().flex().flex_col().children(sch_list))
+                        })
+                        .child(objects_tree);
+
                     el.child(
                         div()
                             .w_full()
@@ -835,134 +978,7 @@ pub fn render_navigator(
                                         .child(db_name),
                                 )
                             })
-                            .when(has_multi_schemas, |s| {
-                                s.child(
-                                    div()
-                                        .pl_1()
-                                        .text_xs()
-                                        .text_color(muted)
-                                        .py_0p5()
-                                        .child("▾ Esquemas"),
-                                )
-                                .child(div().pl_2().flex().flex_col().children(sch_list))
-                            })
-                            .child(
-                                div()
-                                    .id(("nav-folder-tables", idx))
-                                    .pl_2()
-                                    .text_xs()
-                                    .text_color(muted)
-                                    .py_0p5()
-                                    .cursor_pointer()
-                                    .on_click(cx.listener(|this, _, _, cx| {
-                                        this.nav_tables_expanded = !this.nav_tables_expanded;
-                                        cx.notify();
-                                    }))
-                                    .context_menu({
-                                        let tbl_menu_app = app_entity.clone();
-                                        move |menu, _, _| {
-                                            let a1 = tbl_menu_app.clone();
-                                            let a2 = tbl_menu_app.clone();
-                                            menu.item(
-                                                PopupMenuItem::new("Criar Nova Tabela...")
-                                                    .icon(IconName::Plus)
-                                                    .on_click(move |_, window, cx| {
-                                                        a1.update(cx, |app, cx| {
-                                                            app.open_create_table_modal(window, cx);
-                                                        });
-                                                    }),
-                                            )
-                                            .item(
-                                                PopupMenuItem::new("Atualizar")
-                                                    .icon(IconName::RefreshCw)
-                                                    .on_click(move |_, _, cx| {
-                                                        a2.update(cx, |app, cx| {
-                                                            app.refresh_schema_action(cx);
-                                                        });
-                                                    }),
-                                            )
-                                        }
-                                    })
-                                    .child(format!(
-                                        "{} Tabelas ({tbl_count})",
-                                        if nav_tables_expanded { "▾" } else { "▸" }
-                                    )),
-                            )
-                            .when(nav_tables_expanded, |d| {
-                                d.child(div().pl_2().flex().flex_col().children(tbls))
-                            })
-                            .child(
-                                div()
-                                    .id(("nav-folder-views", idx))
-                                    .pl_2()
-                                    .text_xs()
-                                    .text_color(muted)
-                                    .py_0p5()
-                                    .cursor_pointer()
-                                    .on_click(cx.listener(|this, _, _, cx| {
-                                        this.nav_views_expanded = !this.nav_views_expanded;
-                                        cx.notify();
-                                    }))
-                                    .child(format!(
-                                        "{} Views ({view_count})",
-                                        if nav_views_expanded { "▾" } else { "▸" }
-                                    )),
-                            )
-                            .when(nav_views_expanded, |d| {
-                                d.child(div().pl_2().flex().flex_col().children(views))
-                            })
-                            .children(
-                                [
-                                    (NavObjectKind::Indexes, "Índices"),
-                                    (NavObjectKind::Functions, "Funções"),
-                                    (NavObjectKind::Sequences, "Sequências"),
-                                    (NavObjectKind::Triggers, "Triggers"),
-                                ]
-                                .into_iter()
-                                .map(|(kind, label)| {
-                                    let expanded = nav_expanded.contains(&kind);
-                                    let items = active_objs.get(&kind).cloned().unwrap_or_default();
-                                    let count_suffix = if expanded {
-                                        format!(" ({})", items.len())
-                                    } else {
-                                        String::new()
-                                    };
-                                    div()
-                                        .flex()
-                                        .flex_col()
-                                        .child(
-                                            div()
-                                                .id((label, idx))
-                                                .pl_2()
-                                                .text_xs()
-                                                .text_color(muted)
-                                                .py_0p5()
-                                                .cursor_pointer()
-                                                .on_click(cx.listener(move |this, _, _, cx| {
-                                                    this.toggle_nav_object_folder(kind, cx);
-                                                }))
-                                                .child(format!(
-                                                    "{} {label}{count_suffix}",
-                                                    if expanded { "▾" } else { "▸" }
-                                                )),
-                                        )
-                                        .when(expanded, |d| {
-                                            d.child(
-                                                div().pl_5().flex().flex_col().children(
-                                                    items.into_iter().map(|name| {
-                                                        div()
-                                                            .px_2()
-                                                            .py_0p5()
-                                                            .text_xs()
-                                                            .text_color(muted)
-                                                            .truncate()
-                                                            .child(name)
-                                                    }),
-                                                ),
-                                            )
-                                        })
-                                }),
-                            ),
+                            .child(schema_and_objects),
                     )
                 })
         };
