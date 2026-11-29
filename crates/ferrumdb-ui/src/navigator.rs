@@ -392,8 +392,8 @@ pub fn render_navigator(
             let menu_schema = name.clone();
             let menu_app_sch = app_entity.clone();
             let is_active = active_schema == Some(name.as_str());
-            let sch_collapse_key = format!("schema:{active_connection:?}:{name}");
-            let is_sch_expanded = is_active && !nav_tree_collapsed.contains(&sch_collapse_key);
+            let sch_expand_key = format!("schema-open:{active_connection:?}:{name}");
+            let is_sch_expanded = is_active && nav_tree_collapsed.contains(&sch_expand_key);
             div()
                 .id(("nav-schema", idx))
                 .px_2()
@@ -405,12 +405,12 @@ pub fn render_navigator(
                 .hover(move |s| s.bg(hover_bg))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     if this.active_schema.as_deref() == Some(select_name.as_str()) {
-                        if !this.nav_tree_collapsed.remove(&sch_collapse_key) {
-                            this.nav_tree_collapsed.insert(sch_collapse_key.clone());
+                        if !this.nav_tree_collapsed.remove(&sch_expand_key) {
+                            this.nav_tree_collapsed.insert(sch_expand_key.clone());
                         }
                         cx.notify();
                     } else {
-                        this.nav_tree_collapsed.remove(&sch_collapse_key);
+                        this.nav_tree_collapsed.insert(sch_expand_key.clone());
                         this.select_schema(select_name.clone(), cx);
                     }
                 }))
@@ -873,10 +873,10 @@ pub fn render_navigator(
                     let schemas_key = format!("schemas:{conn_id:?}");
                     let schemas_expanded = !nav_tree_collapsed.contains(&schemas_key);
                     let active_sch_key = active_schema
-                        .map(|s| format!("schema:{active_connection:?}:{s}"))
+                        .map(|s| format!("schema-open:{active_connection:?}:{s}"))
                         .unwrap_or_default();
                     let active_sch_expanded =
-                        !show_schemas || !nav_tree_collapsed.contains(&active_sch_key);
+                        !show_schemas || nav_tree_collapsed.contains(&active_sch_key);
 
                     let objects_tree = div()
                         .flex()
