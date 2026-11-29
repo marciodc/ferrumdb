@@ -456,9 +456,12 @@ pub fn render_navigator(
     let mut build_conn_node = |idx: usize, conn: &ConnectionConfig, in_projects: bool| -> Div {
             let is_active = conn.id == active_connection;
             let is_connected = connected_connections.contains(&conn.id);
-            let is_expanded = nav_expanded_connections.contains(&conn.id)
-                && (is_active || nav_cache.contains_key(&conn.id));
             let conn_id = conn.id;
+            let is_expanded = if in_projects {
+                projects_expanded.contains(&format!("proj-conn:{conn_id:?}"))
+            } else {
+                nav_expanded_connections.contains(&conn.id)
+            } && (is_active || nav_cache.contains_key(&conn.id));
             let conn_proj = conn.project_name().to_string();
             let is_demo =
                 conn.name == "FerrumDB Demo" && conn.file_path.as_deref() == Some(":memory:");
@@ -654,8 +657,10 @@ pub fn render_navigator(
                             if event.click_count() >= 2 {
                                 if in_projects {
                                     this.set_active_project(conn_proj.clone(), window, cx);
+                                    this.toggle_project_connection_expand(conn_id, window, cx);
+                                } else {
+                                    this.toggle_connection_expand(conn_id, window, cx);
                                 }
-                                this.toggle_connection_expand(conn_id, window, cx);
                             } else {
                                 cx.notify();
                             }
@@ -680,8 +685,12 @@ pub fn render_navigator(
                                                     window,
                                                     cx,
                                                 );
+                                                this.toggle_project_connection_expand(
+                                                    conn_id, window, cx,
+                                                );
+                                            } else {
+                                                this.toggle_connection_expand(conn_id, window, cx);
                                             }
-                                            this.toggle_connection_expand(conn_id, window, cx);
                                         }))
                                         .child(chevron),
                                 )

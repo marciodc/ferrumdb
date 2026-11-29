@@ -602,9 +602,31 @@ impl FerrumDbApp {
         }
     }
 
+    pub fn toggle_project_connection_expand(
+        &mut self,
+        id: ConnectionId,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let key = format!("proj-conn:{id:?}");
+        if self.projects_expanded.remove(&key) {
+            cx.notify();
+            return;
+        }
+        self.projects_expanded.insert(key);
+        if (self.active_connection_id != id && !self.nav_cache.contains_key(&id))
+            || (self.active_connection_id == id && self.tables.is_empty())
+        {
+            self.switch_connection(id, window, cx);
+        } else {
+            cx.notify();
+        }
+    }
+
     pub fn disconnect_connection(&mut self, id: ConnectionId, cx: &mut Context<Self>) {
         self.connected_connections.remove(&id);
         self.nav_expanded_connections.remove(&id);
+        self.projects_expanded.remove(&format!("proj-conn:{id:?}"));
         self.nav_cache.remove(&id);
         if self.active_connection_id == id {
             self.active_connection_id = ConnectionId::default();
