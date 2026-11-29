@@ -7,6 +7,7 @@ use gpui_kit::component::Sizable as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenu, PopupMenuItem};
+use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::{ActiveTheme as _, Icon, StyledExt as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -95,6 +96,7 @@ pub fn render_navigator(
                             div()
                                 .id(("nav-toggle", idx))
                                 .w_4()
+                                .flex_shrink_0()
                                 .text_xs()
                                 .text_color(muted)
                                 .cursor_pointer()
@@ -111,6 +113,7 @@ pub fn render_navigator(
                                 .items_center()
                                 .gap_1p5()
                                 .text_xs()
+                                .whitespace_nowrap()
                                 .cursor_pointer()
                                 .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
                                     this.nav_selected_key = Some(tbl_sel_key.clone());
@@ -131,6 +134,7 @@ pub fn render_navigator(
                                     } else {
                                         IconName::Table
                                     })
+                                    .flex_shrink_0()
                                     .text_color(muted),
                                 )
                                 .child(table_name),
@@ -305,6 +309,7 @@ pub fn render_navigator(
                         .child(
                             div()
                                 .id(("nav-count", idx))
+                                .flex_shrink_0()
                                 .px_1()
                                 .rounded_sm()
                                 .text_xs()
@@ -318,6 +323,7 @@ pub fn render_navigator(
                         .child(
                             div()
                                 .id(("nav-struct", idx))
+                                .flex_shrink_0()
                                 .px_1()
                                 .rounded_sm()
                                 .text_xs()
@@ -358,20 +364,25 @@ pub fn render_navigator(
                                     .flex()
                                     .items_center()
                                     .justify_between()
+                                    .gap_3()
                                     .pr_2()
                                     .py_0p5()
                                     .text_xs()
+                                    .whitespace_nowrap()
                                     .text_color(muted)
                                     .child(
                                         div()
                                             .flex()
                                             .items_center()
                                             .gap_1()
-                                            .child(Icon::new(if col.is_primary_key {
-                                                IconName::KeyRound
-                                            } else {
-                                                IconName::Columns3
-                                            }))
+                                            .child(
+                                                Icon::new(if col.is_primary_key {
+                                                    IconName::KeyRound
+                                                } else {
+                                                    IconName::Columns3
+                                                })
+                                                .flex_shrink_0(),
+                                            )
                                             .child(col.name),
                                     )
                                     .child(col.type_name)
@@ -1552,7 +1563,7 @@ pub fn render_navigator(
                 div()
                     .id("projects-tree-scroll")
                     .flex_1()
-                    .overflow_y_scroll()
+                    .overflow_scrollbar()
                     .p_1()
                     .flex()
                     .flex_col()
@@ -1664,7 +1675,7 @@ pub fn render_navigator(
                     .id("navigator-tree-scroll")
                     .flex_1()
                     .px_1()
-                    .overflow_y_scroll()
+                    .overflow_scrollbar()
                     .flex()
                     .flex_col()
                     .gap_0p5()
