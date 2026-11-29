@@ -1,4 +1,4 @@
-use crate::app::{BottomViewMode, FerrumDbApp, NavObjectKind, SidebarTab};
+use crate::app::{BottomViewMode, ConnectionNavCache, FerrumDbApp, NavObjectKind, SidebarTab};
 use ferrumdb_core::{
     ColumnInfo, ConnectionConfig, ConnectionId, DriverKind, SchemaInfo, SqlSnippet, TableInfo,
 };
@@ -22,6 +22,7 @@ pub fn render_navigator(
     nav_expanded: &HashSet<NavObjectKind>,
     nav_expanded_connections: &HashSet<ConnectionId>,
     connected_connections: &HashSet<ConnectionId>,
+    nav_cache: &HashMap<ConnectionId, ConnectionNavCache>,
     projects: &[String],
     active_project: &str,
     projects_expanded: &HashSet<String>,
@@ -362,13 +363,13 @@ pub fn render_navigator(
                     )
                 });
         if is_view {
-            view_items.push(item);
+            view_items.push(item.into_any_element());
         } else {
-            table_items.push(item);
+            table_items.push(item.into_any_element());
         }
     }
 
-    let schema_items: Vec<_> = schemas
+    let schema_items: Vec<AnyElement> = schemas
         .iter()
         .enumerate()
         .map(|(idx, sch)| {
@@ -415,6 +416,7 @@ pub fn render_navigator(
                         )
                 })
                 .child(format!("{} {name}", if is_active { "▾" } else { "▸" }))
+                .into_any_element()
         })
         .collect();
 
@@ -425,7 +427,8 @@ pub fn render_navigator(
     let mut build_conn_node = |idx: usize, conn: &ConnectionConfig, in_projects: bool| -> Div {
             let is_active = conn.id == active_connection;
             let is_connected = connected_connections.contains(&conn.id);
-            let is_expanded = is_active && nav_expanded_connections.contains(&conn.id);
+            let is_expanded = nav_expanded_connections.contains(&conn.id)
+                && (is_active || nav_cache.contains_key(&conn.id));
             let conn_id = conn.id;
             let conn_proj = conn.project_name().to_string();
             let is_demo =
@@ -456,20 +459,131 @@ pub fn render_navigator(
                 .filter(|p| p.as_str() != conn_proj.as_str())
                 .cloned()
                 .collect();
-            let active_schemas = if is_expanded {
-                schema_items_opt.take()
+            let (active_schemas, active_tables, active_views, active_objs) = if is_expanded {
+                if is_active {
+                    (
+                        schema_items_opt.take(),
+                        table_items_opt.take(),
+                        view_items_opt.take(),
+                        nav_objects.clone(),
+                    )
+                } else if let Some(cached) = nav_cache.get(&conn.id) {
+                    let cached_tables: Vec<_> = cached
+                        .tables
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, t)| {
+                            !t.is_view
+                                && (filter_lower.is_empty()
+                                    || t.name.to_lowercase().contains(&filter_lower))
+                        })
+                        .map(|(ti, tbl)| {
+                            let tname = tbl.name.clone();
+                            let query_for_table = match cached.active_schema.as_deref() {
+                                Some(s) if s != "main" => {
+                                    format!("SELECT * FROM \"{s}\".\"{tname}\" LIMIT 100;")
+                                }
+                                _ => format!("SELECT * FROM \"{tname}\" LIMIT 100;"),
+                            };
+                            div()
+                                .id(("cached-tbl", idx * 10000 + ti))
+                                .px_2()
+                                .py_0p5()
+                                .rounded_sm()
+                                .flex()
+                                .items_center()
+                                .gap_1p5()
+                                .text_xs()
+                                .cursor_pointer()
+                                .hover(move |s| s.bg(hover_bg))
+                                .on_click(cx.listener(move |this, _, window, cx| {
+                                    this.switch_connection(conn_id, window, cx);
+                                    this.open_table_preview(
+                                        tname.clone(),
+                                        query_for_table.clone(),
+                                        window,
+                                        cx,
+                                    );
+                                }))
+                                .child(Icon::new(IconName::Table).text_color(muted))
+                                .child(tbl.name.clone())
+                                .into_any_element()
+                        })
+                        .collect();
+                    let cached_views: Vec<_> = cached
+                        .tables
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, t)| {
+                            t.is_view
+                                && (filter_lower.is_empty()
+                                    || t.name.to_lowercase().contains(&filter_lower))
+                        })
+                        .map(|(vi, tbl)| {
+                            let tname = tbl.name.clone();
+                            let query_for_table = match cached.active_schema.as_deref() {
+                                Some(s) if s != "main" => {
+                                    format!("SELECT * FROM \"{s}\".\"{tname}\" LIMIT 100;")
+                                }
+                                _ => format!("SELECT * FROM \"{tname}\" LIMIT 100;"),
+                            };
+                            div()
+                                .id(("cached-view", idx * 10000 + vi))
+                                .px_2()
+                                .py_0p5()
+                                .rounded_sm()
+                                .flex()
+                                .items_center()
+                                .gap_1p5()
+                                .text_xs()
+                                .cursor_pointer()
+                                .hover(move |s| s.bg(hover_bg))
+                                .on_click(cx.listener(move |this, _, window, cx| {
+                                    this.switch_connection(conn_id, window, cx);
+                                    this.open_table_preview(
+                                        tname.clone(),
+                                        query_for_table.clone(),
+                                        window,
+                                        cx,
+                                    );
+                                }))
+                                .child(Icon::new(IconName::Eye).text_color(muted))
+                                .child(tbl.name.clone())
+                                .into_any_element()
+                        })
+                        .collect();
+                    let cached_schemas: Vec<_> = cached
+                        .schemas
+                        .iter()
+                        .enumerate()
+                        .map(|(si, sch)| {
+                            let is_act = cached.active_schema.as_deref() == Some(sch.name.as_str());
+                            div()
+                                .id(("cached-sch", idx * 10000 + si))
+                                .px_2()
+                                .py_0p5()
+                                .rounded_sm()
+                                .text_xs()
+                                .when(is_act, |el| el.font_semibold().bg(active_bg))
+                                .child(format!(
+                                    "{} {}",
+                                    if is_act { "▾" } else { "▸" },
+                                    sch.name
+                                ))
+                                .into_any_element()
+                        })
+                        .collect();
+                    (
+                        Some(cached_schemas),
+                        Some(cached_tables),
+                        Some(cached_views),
+                        cached.nav_objects.clone(),
+                    )
+                } else {
+                    (None, None, None, HashMap::new())
+                }
             } else {
-                None
-            };
-            let active_tables = if is_expanded {
-                table_items_opt.take()
-            } else {
-                None
-            };
-            let active_views = if is_expanded {
-                view_items_opt.take()
-            } else {
-                None
+                (None, None, None, HashMap::new())
             };
             let db_node_label = match conn.driver {
                 DriverKind::PostgreSql | DriverKind::MySql | DriverKind::MariaDb => conn
@@ -807,7 +921,7 @@ pub fn render_navigator(
                                 .into_iter()
                                 .map(|(kind, label)| {
                                     let expanded = nav_expanded.contains(&kind);
-                                    let items = nav_objects.get(&kind).cloned().unwrap_or_default();
+                                    let items = active_objs.get(&kind).cloned().unwrap_or_default();
                                     let count_suffix = if expanded {
                                         format!(" ({})", items.len())
                                     } else {
@@ -853,16 +967,16 @@ pub fn render_navigator(
                 })
         };
 
-    let connection_items: Vec<_> = if sidebar_tab == SidebarTab::Connections {
-        connections
+    let mut connection_items = Vec::new();
+    if sidebar_tab == SidebarTab::Connections {
+        for (idx, conn) in connections
             .iter()
             .filter(|c| c.project_name() == active_project)
             .enumerate()
-            .map(|(idx, conn)| build_conn_node(idx, conn, false))
-            .collect()
-    } else {
-        Vec::new()
-    };
+        {
+            connection_items.push(build_conn_node(idx, conn, false));
+        }
+    }
 
     let header_tab = |id: &'static str,
                       tab: SidebarTab,
@@ -943,17 +1057,16 @@ pub fn render_navigator(
                         .child(label)
                 };
 
-                let proj_conn_items: Vec<_> = if sidebar_tab == SidebarTab::Projects && conn_expanded
+            let mut proj_conn_items = Vec::new();
+            if sidebar_tab == SidebarTab::Projects && conn_expanded {
+                for (i, c) in connections
+                    .iter()
+                    .filter(|c| c.project_name() == proj)
+                    .enumerate()
                 {
-                    connections
-                        .iter()
-                        .filter(|c| c.project_name() == proj)
-                        .enumerate()
-                        .map(|(i, c)| build_conn_node(p_idx * 1000 + i, c, true))
-                        .collect()
-                } else {
-                    Vec::new()
-                };
+                    proj_conn_items.push(build_conn_node(p_idx * 1000 + i, c, true));
+                }
+            }
 
                 let toggle_key = proj_key.clone();
                 let ctx_proj_activate = proj_name.clone();

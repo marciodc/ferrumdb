@@ -75,6 +75,16 @@ pub enum NavObjectKind {
     Triggers,
 }
 
+/// Cached navigator tree data for a connected database so multiple connections
+/// can remain expanded simultaneously in the DBeaver-style tree.
+#[derive(Clone, Default)]
+pub struct ConnectionNavCache {
+    pub schemas: Vec<SchemaInfo>,
+    pub active_schema: Option<String>,
+    pub tables: Vec<TableInfo>,
+    pub nav_objects: HashMap<NavObjectKind, Vec<String>>,
+}
+
 pub struct FerrumDbApp {
     pub(crate) rt: Arc<Runtime>,
     pub(crate) registry: DriverRegistry,
@@ -137,6 +147,7 @@ pub struct FerrumDbApp {
     pub(crate) nav_expanded: HashSet<NavObjectKind>,
     pub(crate) nav_expanded_connections: HashSet<ConnectionId>,
     pub(crate) connected_connections: HashSet<ConnectionId>,
+    pub(crate) nav_cache: HashMap<ConnectionId, ConnectionNavCache>,
     pub(crate) projects: Vec<String>,
     pub(crate) active_project: String,
     pub(crate) projects_expanded: HashSet<String>,
@@ -366,6 +377,7 @@ impl FerrumDbApp {
             nav_expanded: HashSet::new(),
             nav_expanded_connections: HashSet::new(),
             connected_connections: HashSet::new(),
+            nav_cache: HashMap::new(),
             projects_expanded: HashSet::from([format!("proj:{active_project}")]),
             projects,
             active_project,
@@ -462,6 +474,7 @@ impl Render for FerrumDbApp {
             &self.nav_expanded,
             &self.nav_expanded_connections,
             &self.connected_connections,
+            &self.nav_cache,
             &self.projects,
             &self.active_project,
             &self.projects_expanded,

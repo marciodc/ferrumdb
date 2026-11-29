@@ -1,4 +1,4 @@
-use crate::app::FerrumDbApp;
+use crate::app::{ConnectionNavCache, FerrumDbApp};
 use crate::connection_dialog::ConnectionModalTab;
 use crate::demo::{INITIAL_SQL, setup_demo_session};
 use ferrumdb_core::{
@@ -593,7 +593,9 @@ impl FerrumDbApp {
             return;
         }
         self.nav_expanded_connections.insert(id);
-        if self.active_connection_id != id || self.tables.is_empty() {
+        if (self.active_connection_id != id && !self.nav_cache.contains_key(&id))
+            || (self.active_connection_id == id && self.tables.is_empty())
+        {
             self.switch_connection(id, window, cx);
         } else {
             cx.notify();
@@ -603,6 +605,7 @@ impl FerrumDbApp {
     pub fn disconnect_connection(&mut self, id: ConnectionId, cx: &mut Context<Self>) {
         self.connected_connections.remove(&id);
         self.nav_expanded_connections.remove(&id);
+        self.nav_cache.remove(&id);
         if self.active_connection_id == id {
             self.active_connection_id = ConnectionId::default();
             self.schemas.clear();
@@ -616,6 +619,21 @@ impl FerrumDbApp {
         cx.notify();
     }
 
+    fn save_active_to_nav_cache(&mut self) {
+        let prev_id = self.active_connection_id;
+        if prev_id != ConnectionId::default() && self.connected_connections.contains(&prev_id) {
+            self.nav_cache.insert(
+                prev_id,
+                ConnectionNavCache {
+                    schemas: self.schemas.clone(),
+                    active_schema: self.active_schema.clone(),
+                    tables: self.tables.clone(),
+                    nav_objects: self.nav_objects.clone(),
+                },
+            );
+        }
+    }
+
     pub fn switch_connection(
         &mut self,
         id: ConnectionId,
@@ -625,6 +643,9 @@ impl FerrumDbApp {
         let Some(cfg) = self.connections.iter().find(|c| c.id == id).cloned() else {
             return;
         };
+        if self.active_connection_id != id {
+            self.save_active_to_nav_cache();
+        }
 
         if cfg.name == "FerrumDB Demo" && cfg.file_path.as_deref() == Some(":memory:") {
             let demo = setup_demo_session(&self.rt);
@@ -639,6 +660,7 @@ impl FerrumDbApp {
             self.active_connection_id = id;
             self.connected_connections.insert(id);
             self.expanded_columns.clear();
+            self.save_active_to_nav_cache();
             self.status_message = demo.status_message;
             cx.notify();
             return;
@@ -665,6 +687,7 @@ impl FerrumDbApp {
                 self.active_connection_id = id;
                 self.connected_connections.insert(id);
                 self.expanded_columns.clear();
+                self.save_active_to_nav_cache();
                 let tx_note = if auto_begin { " • transação aberta" } else { "" };
                 self.status_message = format!(
                     "Conectado a '{}' ({} tabelas){tx_note}",
