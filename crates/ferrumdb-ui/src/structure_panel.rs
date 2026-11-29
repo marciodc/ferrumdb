@@ -6,7 +6,7 @@ use gpui_kit::component::Icon;
 use gpui_kit::component::Sizable as _;
 use gpui_kit::component::StyledExt as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::input::{Input, InputState};
+use gpui_kit::component::input::InputState;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
@@ -34,8 +34,8 @@ pub struct TableStructure {
 pub fn render_structure_panel(
     structure: Option<&TableStructure>,
     active_section: StructureSection,
-    alter_col_name: &Entity<InputState>,
-    alter_col_type: &Entity<InputState>,
+    _alter_col_name: &Entity<InputState>,
+    _alter_col_type: &Entity<InputState>,
     cx: &mut Context<FerrumDbApp>,
 ) -> impl IntoElement + use<> {
     let theme = cx.theme();
@@ -148,44 +148,14 @@ pub fn render_structure_panel(
                 })
                 .collect();
 
-            let add_bar = div()
-                .flex()
-                .items_center()
-                .gap_2()
-                .p_2()
-                .border_t_1()
-                .border_color(border_color)
-                .bg(bg_sidebar)
-                .child(div().w_48().child(Input::new(alter_col_name).small()))
-                .child(div().w_48().child(Input::new(alter_col_type).small()))
-                .child(
-                    Button::new("alter-add-col")
-                        .primary()
-                        .small()
-                        .icon(IconName::Plus)
-                        .label("Adicionar Coluna")
-                        .tooltip("Executar ALTER TABLE ADD COLUMN")
-                        .on_click(cx.listener(|this, _, window, cx| {
-                            this.alter_table_add_column(window, cx);
-                        })),
-                );
-
             let body = div()
+                .id("prop-cols-scroll")
+                .flex_1()
+                .overflow_y_scroll()
                 .flex()
                 .flex_col()
-                .flex_1()
-                .overflow_hidden()
-                .child(
-                    div()
-                        .id("prop-cols-scroll")
-                        .flex_1()
-                        .overflow_y_scroll()
-                        .flex()
-                        .flex_col()
-                        .child(header)
-                        .children(rows),
-                )
-                .child(add_bar)
+                .child(header)
+                .children(rows)
                 .into_any_element();
             (info.columns.len(), body)
         }
