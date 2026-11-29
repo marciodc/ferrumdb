@@ -3,10 +3,10 @@ use ferrumdb_core::{ColumnInfo, ForeignKeyInfo, IndexInfo};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::component::Icon;
-use gpui_kit::component::Sizable as _;
 use gpui_kit::component::StyledExt as _;
-use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::button::Button;
 use gpui_kit::component::input::InputState;
+use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenuItem};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
@@ -108,9 +108,9 @@ pub fn render_structure_panel(
                 .child(div().w_32().child("Tipo de dados"))
                 .child(div().w_20().child("Não nulo"))
                 .child(div().w_12().child("PK"))
-                .child(div().flex_1().child("Padrão"))
-                .child(div().w_8().child(""));
+                .child(div().flex_1().child("Padrão"));
 
+            let app_entity = cx.entity().clone();
             let rows: Vec<_> = info
                 .columns
                 .iter()
@@ -120,7 +120,9 @@ pub fn render_structure_panel(
                     let pk = if col.is_primary_key { "PK" } else { "" };
                     let default_str = col.default_value.as_deref().unwrap_or("");
                     let drop_name = col.name.clone();
+                    let row_app = app_entity.clone();
                     div()
+                        .id(("prop-col-row", c_idx))
                         .flex()
                         .items_center()
                         .gap_3()
@@ -129,22 +131,25 @@ pub fn render_structure_panel(
                         .border_b_1()
                         .border_color(border_color)
                         .text_xs()
+                        .context_menu(move |menu, _, _| {
+                            let a = row_app.clone();
+                            let cname = drop_name.clone();
+                            menu.item(
+                                PopupMenuItem::new(format!("Remover Coluna ({cname})"))
+                                    .icon(IconName::Trash)
+                                    .on_click(move |_, _, cx| {
+                                        a.update(cx, |app, cx| {
+                                            app.alter_table_drop_column(cname.clone(), cx);
+                                        });
+                                    }),
+                            )
+                        })
                         .child(div().w_48().font_semibold().truncate().child(col.name.clone()))
                         .child(div().w_8().text_color(muted).child(col.ordinal_position.to_string()))
                         .child(div().w_32().truncate().child(col.type_name.clone()))
                         .child(div().w_20().text_color(muted).child(not_null))
                         .child(div().w_12().font_semibold().child(pk))
                         .child(div().flex_1().text_color(muted).truncate().child(default_str.to_string()))
-                        .child(
-                            Button::new(("drop-col", c_idx))
-                                .ghost()
-                                .small()
-                                .icon(IconName::Trash)
-                                .tooltip("Remover coluna (ALTER TABLE DROP COLUMN)")
-                                .on_click(cx.listener(move |this, _, _, cx| {
-                                    this.alter_table_drop_column(drop_name.clone(), cx);
-                                })),
-                        )
                 })
                 .collect();
 
