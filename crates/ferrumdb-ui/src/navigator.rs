@@ -21,6 +21,7 @@ pub fn render_navigator(
     nav_objects: &HashMap<NavObjectKind, Vec<String>>,
     nav_expanded: &HashSet<NavObjectKind>,
     nav_expanded_connections: &HashSet<ConnectionId>,
+    nav_tree_collapsed: &HashSet<String>,
     connected_connections: &HashSet<ConnectionId>,
     nav_cache: &HashMap<ConnectionId, ConnectionNavCache>,
     projects: &[String],
@@ -378,6 +379,8 @@ pub fn render_navigator(
             let menu_schema = name.clone();
             let menu_app_sch = app_entity.clone();
             let is_active = active_schema == Some(name.as_str());
+            let sch_collapse_key = format!("schema:{active_connection:?}:{name}");
+            let is_sch_expanded = is_active && !nav_tree_collapsed.contains(&sch_collapse_key);
             div()
                 .id(("nav-schema", idx))
                 .px_2()
@@ -388,7 +391,15 @@ pub fn render_navigator(
                 .when(is_active, |el| el.bg(active_bg).font_semibold())
                 .hover(move |s| s.bg(hover_bg))
                 .on_click(cx.listener(move |this, _, _, cx| {
-                    this.select_schema(select_name.clone(), cx);
+                    if this.active_schema.as_deref() == Some(select_name.as_str()) {
+                        if !this.nav_tree_collapsed.remove(&sch_collapse_key) {
+                            this.nav_tree_collapsed.insert(sch_collapse_key.clone());
+                        }
+                        cx.notify();
+                    } else {
+                        this.nav_tree_collapsed.remove(&sch_collapse_key);
+                        this.select_schema(select_name.clone(), cx);
+                    }
                 }))
                 .context_menu(move |menu, window, cx| {
                     let e_def = menu_app_sch.clone();
@@ -415,7 +426,7 @@ pub fn render_navigator(
                                 }),
                         )
                 })
-                .child(format!("{} {name}", if is_active { "▾" } else { "▸" }))
+                .child(format!("{} {name}", if is_sch_expanded { "▾" } else { "▸" }))
                 .into_any_element()
         })
         .collect();
@@ -807,12 +818,28 @@ pub fn render_navigator(
                     let has_db_node = db_node_label.is_some();
                     let show_schemas = !sch_list.is_empty() && (has_db_node || sch_list.len() > 1);
 
+                    let dbs_key = format!("dbs:{conn_id:?}");
+                    let dbs_expanded = !nav_tree_collapsed.contains(&dbs_key);
+                    let db_key = db_node_label
+                        .as_ref()
+                        .map(|n| format!("db:{conn_id:?}:{n}"))
+                        .unwrap_or_default();
+                    let db_expanded = !has_db_node || !nav_tree_collapsed.contains(&db_key);
+                    let schemas_key = format!("schemas:{conn_id:?}");
+                    let schemas_expanded = !nav_tree_collapsed.contains(&schemas_key);
+                    let active_sch_key = active_schema
+                        .map(|s| format!("schema:{active_connection:?}:{s}"))
+                        .unwrap_or_default();
+                    let active_sch_expanded =
+                        !show_schemas || !nav_tree_collapsed.contains(&active_sch_key);
+
                     let objects_tree = div()
                         .flex()
                         .flex_col()
                         .gap_0p5()
                         .when(show_schemas, |d| d.pl_4())
-                        .child(
+                        .when(active_sch_expanded, |tree| {
+                            tree.child(
                             div()
                                 .id(("nav-folder-tables", idx))
                                 .pl_2()
@@ -928,25 +955,42 @@ pub fn render_navigator(
                                         )
                                     })
                             }),
-                        );
+                        )
+                        });
 
+                    let mut objects_tree_opt = Some(objects_tree);
                     let schema_and_objects = div()
                         .flex()
                         .flex_col()
                         .gap_0p5()
                         .when(has_db_node, |d| d.pl_4())
                         .when(show_schemas, |s| {
+                            let sk = schemas_key.clone();
                             s.child(
                                 div()
+                                    .id(("nav-schemas-hdr", idx))
                                     .pl_1()
                                     .text_xs()
                                     .text_color(muted)
                                     .py_0p5()
-                                    .child("▾ Esquemas"),
+                                    .cursor_pointer()
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        if !this.nav_tree_collapsed.remove(&sk) {
+                                            this.nav_tree_collapsed.insert(sk.clone());
+                                        }
+                                        cx.notify();
+                                    }))
+                                    .child(format!(
+                                        "{} Esquemas",
+                                        if schemas_expanded { "▾" } else { "▸" }
+                                    )),
                             )
-                            .child(div().pl_3().flex().flex_col().children(sch_list))
+                            .when(schemas_expanded, |el| {
+                                el.child(div().pl_3().flex().flex_col().children(sch_list))
+                                    .children(objects_tree_opt.take())
+                            })
                         })
-                        .child(objects_tree);
+                        .when(!show_schemas, |el| el.children(objects_tree_opt.take()));
 
                     el.child(
                         div()
@@ -956,29 +1000,56 @@ pub fn render_navigator(
                             .flex_col()
                             .gap_0p5()
                             .when_some(db_node_label, |d, db_name| {
+                                let dbs_k = dbs_key.clone();
+                                let db_k = db_key.clone();
                                 d.child(
                                     div()
+                                        .id(("nav-dbs-hdr", idx))
                                         .pl_1()
                                         .text_xs()
                                         .text_color(muted)
                                         .py_0p5()
-                                        .child("▾ Bancos de dados"),
+                                        .cursor_pointer()
+                                        .on_click(cx.listener(move |this, _, _, cx| {
+                                            if !this.nav_tree_collapsed.remove(&dbs_k) {
+                                                this.nav_tree_collapsed.insert(dbs_k.clone());
+                                            }
+                                            cx.notify();
+                                        }))
+                                        .child(format!(
+                                            "{} Bancos de dados",
+                                            if dbs_expanded { "▾" } else { "▸" }
+                                        )),
                                 )
-                                .child(
-                                    div()
-                                        .pl_3()
-                                        .flex()
-                                        .items_center()
-                                        .gap_1()
-                                        .text_xs()
-                                        .font_semibold()
-                                        .py_0p5()
-                                        .child(div().text_color(muted).child("▾"))
-                                        .child(Icon::new(IconName::Database).size_3p5())
-                                        .child(db_name),
-                                )
+                                .when(dbs_expanded, |d2| {
+                                    d2.child(
+                                        div()
+                                            .id(("nav-db-node", idx))
+                                            .pl_3()
+                                            .flex()
+                                            .items_center()
+                                            .gap_1()
+                                            .text_xs()
+                                            .font_semibold()
+                                            .py_0p5()
+                                            .cursor_pointer()
+                                            .on_click(cx.listener(move |this, _, _, cx| {
+                                                if !this.nav_tree_collapsed.remove(&db_k) {
+                                                    this.nav_tree_collapsed.insert(db_k.clone());
+                                                }
+                                                cx.notify();
+                                            }))
+                                            .child(
+                                                div()
+                                                    .text_color(muted)
+                                                    .child(if db_expanded { "▾" } else { "▸" }),
+                                            )
+                                            .child(Icon::new(IconName::Database).size_3p5())
+                                            .child(db_name),
+                                    )
+                                })
                             })
-                            .child(schema_and_objects),
+                            .when(dbs_expanded && db_expanded, |d| d.child(schema_and_objects)),
                     )
                 })
         };
