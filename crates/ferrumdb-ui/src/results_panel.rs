@@ -38,6 +38,7 @@ pub fn render_results_panel(
     selected_structure: Option<&TableStructure>,
     structure_section: StructureSection,
     erd_nodes: &[ErdTableNode],
+    erd_zoom_pct: u16,
     dashboard_metrics: Option<&DashboardMetrics>,
     compare_baseline_label: Option<&str>,
     compare_target_label: Option<&str>,
@@ -657,7 +658,7 @@ pub fn render_results_panel(
         BottomViewMode::Erd => div()
             .flex_1()
             .overflow_hidden()
-            .child(render_erd_panel(erd_nodes, cx))
+            .child(render_erd_panel(erd_nodes, erd_zoom_pct, cx))
             .into_any_element(),
         BottomViewMode::Dashboard => div()
             .flex_1()

@@ -1,9 +1,10 @@
 use crate::app::FerrumDbApp;
 use ferrumdb_core::{ColumnInfo, ForeignKeyInfo};
 use gpui_kit::assets::IconName;
-use gpui_kit::component::ActiveTheme as _;
+use gpui_kit::component::Sizable as _;
 use gpui_kit::component::StyledExt as _;
-use gpui_kit::component::button::Button;
+use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::*;
 
 /// Entity node displayed in the ER Diagram view.
@@ -18,6 +19,7 @@ pub struct ErdTableNode {
 /// foreign-key relationships in the active schema.
 pub fn render_erd_panel(
     nodes: &[ErdTableNode],
+    zoom_pct: u16,
     cx: &mut Context<FerrumDbApp>,
 ) -> impl IntoElement + use<> {
     let theme = cx.theme();
@@ -25,6 +27,8 @@ pub fn render_erd_panel(
     let muted = theme.muted_foreground;
     let bg_card = theme.sidebar;
     let bg = theme.background;
+    let hover_bg = theme.accent;
+    let card_width = 240.0 * (zoom_pct as f32 / 100.0);
 
     if nodes.is_empty() {
         return div()
@@ -53,7 +57,8 @@ pub fn render_erd_panel(
 
     let cards: Vec<_> = nodes
         .iter()
-        .map(|node| {
+        .enumerate()
+        .map(|(n_idx, node)| {
             let fk_cols: Vec<&str> = node
                 .foreign_keys
                 .iter()
@@ -83,8 +88,9 @@ pub fn render_erd_panel(
                 })
                 .collect();
 
+            let tbl_open = node.name.clone();
             div()
-                .w(px(240.))
+                .w(px(card_width))
                 .rounded_md()
                 .border_1()
                 .border_color(border_color)
@@ -93,6 +99,7 @@ pub fn render_erd_panel(
                 .overflow_hidden()
                 .child(
                     div()
+                        .id(("erd-card-hdr", n_idx))
                         .px_3()
                         .py_1p5()
                         .bg(bg_card)
@@ -100,6 +107,12 @@ pub fn render_erd_panel(
                         .border_color(border_color)
                         .text_sm()
                         .font_semibold()
+                        .cursor_pointer()
+                        .hover(move |s| s.bg(hover_bg))
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            let q = format!("SELECT * FROM \"{}\" LIMIT 100;", tbl_open.replace('"', "\"\""));
+                            this.open_table_preview(tbl_open.clone(), q, window, cx);
+                        }))
                         .child(node.name.clone()),
                 )
                 .child(div().py_1().children(col_items))
@@ -131,6 +144,39 @@ pub fn render_erd_panel(
                         .flex()
                         .items_center()
                         .gap_1()
+                        .child(
+                            Button::new("erd-zoom-out")
+                                .ghost()
+                                .small()
+                                .label("-")
+                                .tooltip("Diminuir zoom")
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.erd_zoom_pct = this.erd_zoom_pct.saturating_sub(20).max(60);
+                                    cx.notify();
+                                })),
+                        )
+                        .child(
+                            Button::new("erd-zoom-reset")
+                                .ghost()
+                                .small()
+                                .label(format!("{zoom_pct}%"))
+                                .tooltip("Redefinir zoom para 100%")
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.erd_zoom_pct = 100;
+                                    cx.notify();
+                                })),
+                        )
+                        .child(
+                            Button::new("erd-zoom-in")
+                                .ghost()
+                                .small()
+                                .label("+")
+                                .tooltip("Aumentar zoom")
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.erd_zoom_pct = (this.erd_zoom_pct + 20).min(160);
+                                    cx.notify();
+                                })),
+                        )
                         .child(
                             Button::new("export-schema-ddl")
                                 .icon(IconName::Code)

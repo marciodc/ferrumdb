@@ -1,4 +1,4 @@
-use crate::app::{FerrumDbApp, SqlOpenMode};
+use crate::app::{BottomViewMode, FerrumDbApp, SqlOpenMode};
 use gpui_kit::assets::IconName;
 use gpui_kit::base::Disableable as _;
 use gpui_kit::component::ActiveTheme as _;
@@ -41,6 +41,249 @@ pub fn add_sql_open_menu_items(menu: PopupMenu, app: Entity<FerrumDbApp>) -> Pop
                 e4.update(cx, |app, cx| app.open_sql_console(window, cx));
             }),
     )
+}
+
+/// Renders the DBeaver-style top desktop menu bar (`Arquivo`, `SQL Editor`, `Banco de Dados`, `Janela`).
+pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<> {
+    let theme = cx.theme();
+    let border_color = theme.border;
+    let bg_bar = theme.sidebar;
+    let app = cx.entity().clone();
+
+    let app_file = app.clone();
+    let app_sql = app.clone();
+    let app_db = app.clone();
+    let app_win = app;
+
+    div()
+        .flex()
+        .items_center()
+        .gap_1()
+        .px_2()
+        .py_0p5()
+        .border_b_1()
+        .border_color(border_color)
+        .bg(bg_bar)
+        .child(
+            DropdownButton::new("menu-arquivo")
+                .ghost()
+                .small()
+                .button(Button::new("menu-arquivo-btn").ghost().small().label("Arquivo"))
+                .dropdown_menu(move |menu, _, _| {
+                    let a1 = app_file.clone();
+                    let a2 = app_file.clone();
+                    let a3 = app_file.clone();
+                    let a4 = app_file.clone();
+                    let a5 = app_file.clone();
+                    menu.item(
+                        PopupMenuItem::new("Nova Conexão...")
+                            .icon(IconName::Database)
+                            .on_click(move |_, _, cx| {
+                                a1.update(cx, |app, cx| app.open_connection_form(cx));
+                            }),
+                    )
+                    .item(
+                        PopupMenuItem::new("Novo Projeto...")
+                            .icon(IconName::Folder)
+                            .on_click(move |_, window, cx| {
+                                a2.update(cx, |app, cx| app.open_project_modal(window, cx));
+                            }),
+                    )
+                    .separator()
+                    .item(
+                        PopupMenuItem::new("Abrir Script SQL...")
+                            .icon(IconName::FolderOpen)
+                            .on_click(move |_, window, cx| {
+                                a3.update(cx, |app, cx| app.open_sql_script(window, cx));
+                            }),
+                    )
+                    .item(
+                        PopupMenuItem::new("Salvar Script SQL")
+                            .icon(IconName::Save)
+                            .on_click(move |_, window, cx| {
+                                a4.update(cx, |app, cx| app.save_sql_file(window, cx));
+                            }),
+                    )
+                    .separator()
+                    .item(
+                        PopupMenuItem::new("Importar CSV...")
+                            .icon(IconName::FileSpreadsheet)
+                            .on_click(move |_, window, cx| {
+                                a5.update(cx, |app, cx| app.import_csv_file(window, cx));
+                            }),
+                    )
+                }),
+        )
+        .child(
+            DropdownButton::new("menu-sql-editor")
+                .ghost()
+                .small()
+                .button(
+                    Button::new("menu-sql-editor-btn")
+                        .ghost()
+                        .small()
+                        .label("SQL Editor"),
+                )
+                .dropdown_menu(move |menu, _, _| {
+                    let s1 = app_sql.clone();
+                    let s2 = app_sql.clone();
+                    let s3 = app_sql.clone();
+                    add_sql_open_menu_items(menu, app_sql.clone())
+                        .separator()
+                        .item(
+                            PopupMenuItem::new("Executar instrução (Ctrl+Enter)")
+                                .icon(IconName::Play)
+                                .on_click(move |_, window, cx| {
+                                    s1.update(cx, |app, cx| app.run_sql(window, cx));
+                                }),
+                        )
+                        .item(
+                            PopupMenuItem::new("Executar script completo (Alt+X)")
+                                .icon(IconName::ChevronsRight)
+                                .on_click(move |_, window, cx| {
+                                    s2.update(cx, |app, cx| app.run_sql_script(window, cx));
+                                }),
+                        )
+                        .item(
+                            PopupMenuItem::new("Formatar SQL (Ctrl+Shift+F)")
+                                .icon(IconName::Sparkles)
+                                .on_click(move |_, window, cx| {
+                                    s3.update(cx, |app, cx| app.format_active_sql(window, cx));
+                                }),
+                        )
+                }),
+        )
+        .child(
+            DropdownButton::new("menu-banco")
+                .ghost()
+                .small()
+                .button(
+                    Button::new("menu-banco-btn")
+                        .ghost()
+                        .small()
+                        .label("Banco de Dados"),
+                )
+                .dropdown_menu(move |menu, _, _| {
+                    let d1 = app_db.clone();
+                    let d2 = app_db.clone();
+                    let d3 = app_db.clone();
+                    let d4 = app_db.clone();
+                    let d5 = app_db.clone();
+                    let d6 = app_db.clone();
+                    menu.item(
+                        PopupMenuItem::new("Atualizar Schema")
+                            .icon(IconName::RefreshCw)
+                            .on_click(move |_, _, cx| {
+                                d1.update(cx, |app, cx| app.refresh_schema_action(cx));
+                            }),
+                    )
+                    .item(
+                        PopupMenuItem::new("Nova Tabela...")
+                            .icon(IconName::Table)
+                            .on_click(move |_, window, cx| {
+                                d2.update(cx, |app, cx| app.open_create_table_modal(window, cx));
+                            }),
+                    )
+                    .separator()
+                    .item(
+                        PopupMenuItem::new("Diagrama ER")
+                            .icon(IconName::GitBranch)
+                            .on_click(move |_, window, cx| {
+                                d3.update(cx, |app, cx| {
+                                    app.open_workbench_view(
+                                        "Diagrama ER",
+                                        BottomViewMode::Erd,
+                                        window,
+                                        cx,
+                                    );
+                                });
+                            }),
+                    )
+                    .item(
+                        PopupMenuItem::new("Dashboard")
+                            .icon(IconName::Table)
+                            .on_click(move |_, window, cx| {
+                                d4.update(cx, |app, cx| {
+                                    app.open_workbench_view(
+                                        "Dashboard",
+                                        BottomViewMode::Dashboard,
+                                        window,
+                                        cx,
+                                    );
+                                });
+                            }),
+                    )
+                    .item(
+                        PopupMenuItem::new("Comparar Schemas")
+                            .icon(IconName::GitBranch)
+                            .on_click(move |_, window, cx| {
+                                d5.update(cx, |app, cx| {
+                                    app.open_workbench_view(
+                                        "Comparar Schemas",
+                                        BottomViewMode::Compare,
+                                        window,
+                                        cx,
+                                    );
+                                });
+                            }),
+                    )
+                    .item(
+                        PopupMenuItem::new("Sessões & Locks")
+                            .icon(IconName::List)
+                            .on_click(move |_, window, cx| {
+                                d6.update(cx, |app, cx| {
+                                    app.open_workbench_view(
+                                        "Sessões & Locks",
+                                        BottomViewMode::Sessions,
+                                        window,
+                                        cx,
+                                    );
+                                });
+                            }),
+                    )
+                }),
+        )
+        .child(
+            DropdownButton::new("menu-janela")
+                .ghost()
+                .small()
+                .button(Button::new("menu-janela-btn").ghost().small().label("Janela"))
+                .dropdown_menu(move |menu, _, _| {
+                    let w1 = app_win.clone();
+                    let w2 = app_win.clone();
+                    let w3 = app_win.clone();
+                    let w4 = app_win.clone();
+                    menu.item(
+                        PopupMenuItem::new("Histórico SQL (Ctrl+H)")
+                            .icon(IconName::Clock)
+                            .on_click(move |_, _, cx| {
+                                w1.update(cx, |app, cx| app.toggle_history_panel(cx));
+                            }),
+                    )
+                    .item(
+                        PopupMenuItem::new("Snippets / Bookmarks (Ctrl+B)")
+                            .icon(IconName::Bookmark)
+                            .on_click(move |_, _, cx| {
+                                w2.update(cx, |app, cx| app.toggle_snippets_panel(cx));
+                            }),
+                    )
+                    .item(
+                        PopupMenuItem::new("Buscar Objetos (Ctrl+K)")
+                            .icon(IconName::Search)
+                            .on_click(move |_, window, cx| {
+                                w3.update(cx, |app, cx| app.open_quick_search(window, cx));
+                            }),
+                    )
+                    .separator()
+                    .item(
+                        PopupMenuItem::new("Alternar Tema Claro/Escuro")
+                            .icon(IconName::SunMoon)
+                            .on_click(move |_, _, cx| {
+                                w4.update(cx, |app, cx| app.toggle_theme(cx));
+                            }),
+                    )
+                }),
+        )
 }
 
 /// Renders the DBeaver-style top workbench toolbar.
