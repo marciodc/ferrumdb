@@ -13,6 +13,8 @@ pub struct SqlSnippet {
     pub id: Uuid,
     pub title: String,
     pub sql: String,
+    #[serde(default)]
+    pub project: Option<String>,
 }
 
 impl SqlSnippet {
@@ -21,7 +23,16 @@ impl SqlSnippet {
             id: Uuid::new_v4(),
             title: title.into(),
             sql: sql.into(),
+            project: None,
         }
+    }
+
+    pub fn project_name(&self) -> &str {
+        self.project
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .unwrap_or("General")
     }
 }
 

@@ -8,6 +8,8 @@ use std::path::{Path, PathBuf};
 pub struct SavedTab {
     pub title: String,
     pub sql: String,
+    #[serde(default)]
+    pub project: Option<String>,
 }
 
 /// Serializable workbench session state (open tabs, active index, and projects).
@@ -79,10 +81,12 @@ mod tests {
                 SavedTab {
                     title: "Query 1".into(),
                     sql: "SELECT 1;".into(),
+                    project: None,
                 },
                 SavedTab {
                     title: "Query 2".into(),
                     sql: "SELECT * FROM users;".into(),
+                    project: Some("RW3".into()),
                 },
             ],
             active_tab: 1,

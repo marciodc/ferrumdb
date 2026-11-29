@@ -25,7 +25,7 @@ pub fn render_navigator(
     active_project: &str,
     projects_expanded: &HashSet<String>,
     snippets: &[SqlSnippet],
-    script_titles: &[(usize, String)],
+    script_titles: &[(usize, String, String)],
     connections: &[ConnectionConfig],
     active_connection: ConnectionId,
     schemas: &[SchemaInfo],
@@ -1057,7 +1057,12 @@ pub fn render_navigator(
                             bm_expanded,
                         ))
                         .when(bm_expanded, |el| {
-                            el.children(snippets.iter().enumerate().map(|(i, sn)| {
+                            el.children(
+                                snippets
+                                    .iter()
+                                    .enumerate()
+                                    .filter(|(_, sn)| sn.project_name() == proj)
+                                    .map(|(i, sn)| {
                                 let sql = sn.sql.clone();
                                 let title = sn.title.clone();
                                 div()
@@ -1171,7 +1176,11 @@ pub fn render_navigator(
                             }),
                         )
                         .when(scripts_expanded, |el| {
-                            el.children(script_titles.iter().map(|(tab_idx, title)| {
+                            el.children(
+                                script_titles
+                                    .iter()
+                                    .filter(|(_, _, p)| p == proj)
+                                    .map(|(tab_idx, title, _)| {
                                 let tname = title.clone();
                                 let tidx = *tab_idx;
                                 div()

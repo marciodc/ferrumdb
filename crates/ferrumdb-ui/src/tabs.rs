@@ -42,16 +42,22 @@ pub enum TabKind {
 pub struct QueryTab {
     pub title: String,
     pub kind: TabKind,
+    pub project: Option<String>,
     pub editor: Option<Entity<EditorState>>,
     pub table_state: Option<TableTabSnapshot>,
     pub script_state: Option<ScriptTabSnapshot>,
 }
 
 impl QueryTab {
-    pub fn script(title: impl Into<String>, editor: Entity<EditorState>) -> Self {
+    pub fn script(
+        title: impl Into<String>,
+        editor: Entity<EditorState>,
+        project: Option<String>,
+    ) -> Self {
         Self {
             title: title.into(),
             kind: TabKind::Script,
+            project,
             editor: Some(editor),
             table_state: None,
             script_state: Some(ScriptTabSnapshot::default()),
@@ -62,6 +68,7 @@ impl QueryTab {
         Self {
             title: table_name.clone(),
             kind: TabKind::Table { table_name, query },
+            project: None,
             editor: None,
             table_state: None,
             script_state: None,
@@ -70,6 +77,14 @@ impl QueryTab {
 
     pub fn is_script(&self) -> bool {
         matches!(self.kind, TabKind::Script)
+    }
+
+    pub fn project_name(&self) -> &str {
+        self.project
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .unwrap_or("General")
     }
 }
 

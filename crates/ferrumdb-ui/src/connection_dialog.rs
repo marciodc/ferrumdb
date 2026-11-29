@@ -8,9 +8,19 @@ use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-/// State for the "New Connection" modal dialog supporting SQLite and PostgreSQL.
+/// Active tab inside the DBeaver-style Connection Settings modal.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ConnectionModalTab {
+    #[default]
+    Main,
+    General,
+    Ssl,
+}
+
+/// State for the "New Connection" modal dialog supporting SQLite, PostgreSQL, and MySQL.
 pub struct ConnectionFormState {
     pub visible: bool,
+    pub active_tab: ConnectionModalTab,
     pub editing_id: Option<ConnectionId>,
     pub project: String,
     pub driver: DriverKind,
@@ -34,6 +44,7 @@ impl ConnectionFormState {
     pub fn new(window: &mut Window, cx: &mut Context<FerrumDbApp>) -> Self {
         Self {
             visible: false,
+            active_tab: ConnectionModalTab::Main,
             editing_id: None,
             project: "General".to_string(),
             driver: DriverKind::Sqlite,
@@ -80,7 +91,18 @@ pub fn render_connection_modal(
     let is_read_only = form.read_only;
     let is_production = form.is_production;
     let auto_begin = form.auto_begin_transaction;
+    let active_tab = form.active_tab;
     let test_status = form.test_status.clone();
+
+    let modal_tab_btn = |id: &'static str, tab: ConnectionModalTab, label: &'static str| {
+        let active = active_tab == tab;
+        let btn = Button::new(id).label(label);
+        if active { btn.primary() } else { btn.ghost() }.on_click(cx.listener(
+            move |this, _, _, cx| {
+                this.set_form_tab(tab, cx);
+            },
+        ))
+    };
 
     div()
         .id("connection-modal-backdrop")
@@ -145,124 +167,102 @@ pub fn render_connection_modal(
                     div()
                         .flex()
                         .items_center()
-                        .gap_2()
-                        .child(
-                            Button::new("driver-sqlite")
-                                .label(if is_sqlite { "• SQLite" } else { "SQLite" })
-                                .on_click(cx.listener(|this, _, _, cx| {
-                                    this.set_form_driver(DriverKind::Sqlite, cx);
-                                })),
-                        )
-                        .child(
-                            Button::new("driver-postgres")
-                                .label(if is_pg { "• PostgreSQL" } else { "PostgreSQL" })
-                                .on_click(cx.listener(|this, _, _, cx| {
-                                    this.set_form_driver(DriverKind::PostgreSql, cx);
-                                })),
-                        )
-                        .child(
-                            Button::new("driver-mysql")
-                                .label(if is_mysql { "• MySQL" } else { "MySQL" })
-                                .on_click(cx.listener(|this, _, _, cx| {
-                                    this.set_form_driver(DriverKind::MySql, cx);
-                                })),
-                        ),
+                        .gap_1()
+                        .pb_1()
+                        .border_b_1()
+                        .border_color(border_color)
+                        .child(modal_tab_btn("conn-tab-main", ConnectionModalTab::Main, "Principal"))
+                        .child(modal_tab_btn(
+                            "conn-tab-general",
+                            ConnectionModalTab::General,
+                            "Geral",
+                        ))
+                        .child(modal_tab_btn("conn-tab-ssl", ConnectionModalTab::Ssl, "SSL")),
                 )
-                .child(Input::new(&form.name_input))
-                .when(is_sqlite, |el| {
+                .when(active_tab == ConnectionModalTab::Main, |el| {
                     el.child(
                         div()
                             .flex()
                             .items_center()
                             .gap_2()
-                            .child(div().flex_1().child(Input::new(&form.path_input)))
                             .child(
-                                Button::new("browse-sqlite-file")
-                                    .icon(IconName::FolderOpen)
-                                    .tooltip("Procurar arquivo SQLite...")
-                                    .on_click(cx.listener(|this, _, window, cx| {
-                                        this.browse_sqlite_file(window, cx);
+                                Button::new("driver-sqlite")
+                                    .label(if is_sqlite { "• SQLite" } else { "SQLite" })
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.set_form_driver(DriverKind::Sqlite, cx);
+                                    })),
+                            )
+                            .child(
+                                Button::new("driver-postgres")
+                                    .label(if is_pg { "• PostgreSQL" } else { "PostgreSQL" })
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.set_form_driver(DriverKind::PostgreSql, cx);
+                                    })),
+                            )
+                            .child(
+                                Button::new("driver-mysql")
+                                    .label(if is_mysql { "• MySQL" } else { "MySQL" })
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.set_form_driver(DriverKind::MySql, cx);
                                     })),
                             ),
                     )
-                })
-                .when(!is_sqlite, |el| {
-                    let ssl = form.ssl_mode;
-                    el.when(is_pg, |pg| pg.child(Input::new(&form.url_input)))
-                        .child(Input::new(&form.host_input))
-                        .child(Input::new(&form.port_input))
-                        .child(Input::new(&form.database_input))
-                        .child(Input::new(&form.user_input))
-                        .child(Input::new(&form.password_input))
-                        .child(
+                    .when(is_sqlite, |el| {
+                        el.child(
                             div()
                                 .flex()
                                 .items_center()
-                                .gap_1()
-                                .child(div().text_xs().text_color(muted).pr_1().child("SSL:"))
+                                .gap_2()
+                                .child(div().flex_1().child(Input::new(&form.path_input)))
                                 .child(
-                                    Button::new("ssl-disable")
-                                        .label(if ssl == SslMode::Disable {
-                                            "• Disable"
-                                        } else {
-                                            "Disable"
-                                        })
-                                        .on_click(cx.listener(|this, _, _, cx| {
-                                            this.set_form_ssl_mode(SslMode::Disable, cx);
-                                        })),
-                                )
-                                .child(
-                                    Button::new("ssl-prefer")
-                                        .label(if ssl == SslMode::Prefer {
-                                            "• Prefer"
-                                        } else {
-                                            "Prefer"
-                                        })
-                                        .on_click(cx.listener(|this, _, _, cx| {
-                                            this.set_form_ssl_mode(SslMode::Prefer, cx);
-                                        })),
-                                )
-                                .child(
-                                    Button::new("ssl-require")
-                                        .label(if ssl == SslMode::Require {
-                                            "• Require"
-                                        } else {
-                                            "Require"
-                                        })
-                                        .on_click(cx.listener(|this, _, _, cx| {
-                                            this.set_form_ssl_mode(SslMode::Require, cx);
+                                    Button::new("browse-sqlite-file")
+                                        .icon(IconName::FolderOpen)
+                                        .tooltip("Procurar arquivo SQLite...")
+                                        .on_click(cx.listener(|this, _, window, cx| {
+                                            this.browse_sqlite_file(window, cx);
                                         })),
                                 ),
                         )
+                    })
+                    .when(!is_sqlite, |el| {
+                        el.when(is_pg, |pg| pg.child(Input::new(&form.url_input)))
+                            .child(Input::new(&form.host_input))
+                            .child(Input::new(&form.port_input))
+                            .child(Input::new(&form.database_input))
+                            .child(Input::new(&form.user_input))
+                            .child(Input::new(&form.password_input))
+                    })
                 })
-                .child(
-                    div()
-                        .flex()
-                        .flex_wrap()
-                        .items_center()
-                        .gap_2()
+                .when(active_tab == ConnectionModalTab::General, |el| {
+                    el.child(Input::new(&form.name_input))
                         .child(
-                            Button::new("toggle-read-only")
-                                .label(if is_read_only {
-                                    "✓ Somente leitura"
-                                } else {
-                                    "Somente leitura"
-                                })
-                                .on_click(cx.listener(|this, _, _, cx| {
-                                    this.toggle_form_read_only(cx);
-                                })),
-                        )
-                        .child(
-                            Button::new("toggle-production")
-                                .label(if is_production {
-                                    "✓ Produção"
-                                } else {
-                                    "Produção"
-                                })
-                                .on_click(cx.listener(|this, _, _, cx| {
-                                    this.toggle_form_production(cx);
-                                })),
-                        )
+                            div()
+                                .flex()
+                                .flex_wrap()
+                                .items_center()
+                                .gap_2()
+                                .child(
+                                    Button::new("toggle-read-only")
+                                        .label(if is_read_only {
+                                            "✓ Somente leitura"
+                                        } else {
+                                            "Somente leitura"
+                                        })
+                                        .on_click(cx.listener(|this, _, _, cx| {
+                                            this.toggle_form_read_only(cx);
+                                        })),
+                                )
+                                .child(
+                                    Button::new("toggle-production")
+                                        .label(if is_production {
+                                            "✓ Produção"
+                                        } else {
+                                            "Produção"
+                                        })
+                                        .on_click(cx.listener(|this, _, _, cx| {
+                                            this.toggle_form_production(cx);
+                                        })),
+                                )
                                 .child(
                                     Button::new("toggle-auto-begin")
                                         .label(if auto_begin {
@@ -293,6 +293,67 @@ pub fn render_connection_modal(
                                     )
                                 })),
                         )
+                })
+                .when(active_tab == ConnectionModalTab::Ssl, |el| {
+                    let ssl = form.ssl_mode;
+                    if is_sqlite {
+                        el.child(
+                            div()
+                                .text_xs()
+                                .text_color(muted)
+                                .py_2()
+                                .child("SQLite é um banco local em arquivo e não utiliza SSL."),
+                        )
+                    } else {
+                        el.child(
+                            div()
+                                .flex()
+                                .flex_col()
+                                .gap_2()
+                                .child(div().text_xs().text_color(muted).child("Modo SSL:"))
+                                .child(
+                                    div()
+                                        .flex()
+                                        .flex_wrap()
+                                        .items_center()
+                                        .gap_1p5()
+                                        .child(
+                                            Button::new("ssl-disable")
+                                                .label(if ssl == SslMode::Disable {
+                                                    "• Disable"
+                                                } else {
+                                                    "Disable"
+                                                })
+                                                .on_click(cx.listener(|this, _, _, cx| {
+                                                    this.set_form_ssl_mode(SslMode::Disable, cx);
+                                                })),
+                                        )
+                                        .child(
+                                            Button::new("ssl-prefer")
+                                                .label(if ssl == SslMode::Prefer {
+                                                    "• Prefer"
+                                                } else {
+                                                    "Prefer"
+                                                })
+                                                .on_click(cx.listener(|this, _, _, cx| {
+                                                    this.set_form_ssl_mode(SslMode::Prefer, cx);
+                                                })),
+                                        )
+                                        .child(
+                                            Button::new("ssl-require")
+                                                .label(if ssl == SslMode::Require {
+                                                    "• Require"
+                                                } else {
+                                                    "Require"
+                                                })
+                                                .on_click(cx.listener(|this, _, _, cx| {
+                                                    this.set_form_ssl_mode(SslMode::Require, cx);
+                                                })),
+                                        ),
+                                ),
+                        )
+                    }
+                })
                 .when_some(test_status, |el, (ok, msg)| {
                     el.child(
                         div()

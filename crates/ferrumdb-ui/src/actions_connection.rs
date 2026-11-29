@@ -1,4 +1,5 @@
 use crate::app::FerrumDbApp;
+use crate::connection_dialog::ConnectionModalTab;
 use crate::demo::{INITIAL_SQL, setup_demo_session};
 use ferrumdb_core::{
     ConnectionConfig, ConnectionId, DriverKind, SchemaInfo, SslMode,
@@ -19,12 +20,18 @@ impl FerrumDbApp {
 
     pub fn open_connection_form_in_project(&mut self, project: String, cx: &mut Context<Self>) {
         self.connection_form.visible = true;
+        self.connection_form.active_tab = ConnectionModalTab::Main;
         self.connection_form.editing_id = None;
         self.connection_form.project = project;
         self.connection_form.read_only = false;
         self.connection_form.is_production = false;
         self.connection_form.auto_begin_transaction = false;
         self.connection_form.test_status = None;
+        cx.notify();
+    }
+
+    pub fn set_form_tab(&mut self, tab: ConnectionModalTab, cx: &mut Context<Self>) {
+        self.connection_form.active_tab = tab;
         cx.notify();
     }
 
@@ -213,6 +220,7 @@ impl FerrumDbApp {
         let Some(cfg) = self.connections.iter().find(|c| c.id == id).cloned() else {
             return;
         };
+        self.connection_form.active_tab = ConnectionModalTab::Main;
         self.connection_form.editing_id = Some(id);
         self.connection_form.project = cfg.project_name().to_string();
         self.connection_form.driver = cfg.driver.clone();

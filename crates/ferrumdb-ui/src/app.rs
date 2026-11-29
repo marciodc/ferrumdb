@@ -230,7 +230,7 @@ impl FerrumDbApp {
                             Some(Rc::new(SqlCompletionProvider::new(catalog)));
                         ed
                     });
-                    QueryTab::script(saved.title, editor)
+                    QueryTab::script(saved.title, editor, saved.project)
                 })
                 .collect();
             let active = saved_ws.active_tab.min(loaded_tabs.len().saturating_sub(1));
@@ -435,12 +435,12 @@ impl Render for FerrumDbApp {
             self.snippets_open,
             cx,
         );
-        let script_titles: Vec<(usize, String)> = self
+        let script_titles: Vec<(usize, String, String)> = self
             .tabs
             .iter()
             .enumerate()
             .filter(|(_, t)| t.is_script())
-            .map(|(i, t)| (i, t.title.clone()))
+            .map(|(i, t)| (i, t.title.clone(), t.project_name().to_string()))
             .collect();
         let navigator = render_navigator(
             self.sidebar_tab,

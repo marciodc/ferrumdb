@@ -154,7 +154,12 @@ impl FerrumDbApp {
             this.persist_workspace(cx);
         })
         .detach();
-        self.tabs.push(QueryTab::script(title, editor));
+        let proj = if self.active_project == "General" {
+            None
+        } else {
+            Some(self.active_project.clone())
+        };
+        self.tabs.push(QueryTab::script(title, editor, proj));
         self.active_tab = self.tabs.len() - 1;
         self.sql_editor_open = true;
         self.sql_results_visible = false;
@@ -184,6 +189,10 @@ impl FerrumDbApp {
             self.active_tab = 0;
             self.sql_editor_open = false;
             self.sql_results_visible = false;
+            self.selected_structure = None;
+            self.bottom_view = BottomViewMode::Data;
+            self.query_result_sets.clear();
+            self.sql_output_log.clear();
             self.persist_workspace(cx);
             cx.notify();
             return;
@@ -753,6 +762,7 @@ impl FerrumDbApp {
                 t.editor.as_ref().map(|ed| SavedTab {
                     title: t.title.clone(),
                     sql: ed.read(cx).value().to_string(),
+                    project: t.project.clone(),
                 })
             })
             .collect();
@@ -1104,8 +1114,16 @@ impl FerrumDbApp {
             this.persist_workspace(cx);
         })
         .detach();
-        self.tabs
-            .push(QueryTab::script(format!("Console {console_num}"), editor));
+        let proj = if self.active_project == "General" {
+            None
+        } else {
+            Some(self.active_project.clone())
+        };
+        self.tabs.push(QueryTab::script(
+            format!("Console {console_num}"),
+            editor,
+            proj,
+        ));
         self.active_tab = self.tabs.len() - 1;
         self.sql_editor_open = true;
         self.sql_results_visible = false;
@@ -1209,7 +1227,11 @@ impl FerrumDbApp {
         } else {
             first_line
         };
-        self.snippets.insert(0, SqlSnippet::new(title.clone(), trimmed));
+        let mut snippet = SqlSnippet::new(title.clone(), trimmed);
+        if self.active_project != "General" {
+            snippet.project = Some(self.active_project.clone());
+        }
+        self.snippets.insert(0, snippet);
         let _ = self.snippet_store.save(&self.snippets);
         self.snippets_open = true;
         self.history_open = false;
