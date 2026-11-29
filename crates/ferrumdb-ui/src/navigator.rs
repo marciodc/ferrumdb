@@ -392,7 +392,12 @@ pub fn render_navigator(
             let menu_schema = name.clone();
             let menu_app_sch = app_entity.clone();
             let is_active = active_schema == Some(name.as_str());
-            let sch_expand_key = format!("schema-open:{active_connection:?}:{name}");
+            let tab_prefix = if sidebar_tab == SidebarTab::Projects {
+                "p"
+            } else {
+                "c"
+            };
+            let sch_expand_key = format!("{tab_prefix}:schema-open:{active_connection:?}:{name}");
             let is_sch_expanded = is_active && nav_tree_collapsed.contains(&sch_expand_key);
             div()
                 .id(("nav-schema", idx))
@@ -600,7 +605,7 @@ pub fn render_navigator(
                                 .items_center()
                                 .gap_1()
                                 .when(is_act, |el| el.font_semibold().bg(active_bg))
-                                .child(div().text_color(muted).child(if is_act { "▾" } else { "▸" }))
+                                .child(div().text_color(muted).child(if is_act && nav_tree_collapsed.contains(&format!("c:schema-open:{conn_id:?}:{}", sch.name)) { "▾" } else { "▸" }))
                                 .child(Icon::new(IconName::FileText).size_3p5().text_color(muted))
                                 .child(sch.name.clone())
                                 .into_any_element()
@@ -872,17 +877,18 @@ pub fn render_navigator(
                     let has_db_node = db_node_label.is_some();
                     let show_schemas = !sch_list.is_empty() && (has_db_node || sch_list.len() > 1);
 
-                    let dbs_key = format!("dbs-open:{conn_id:?}");
+                    let tab_prefix = if in_projects { "p" } else { "c" };
+                    let dbs_key = format!("{tab_prefix}:dbs-open:{conn_id:?}");
                     let dbs_expanded = nav_tree_collapsed.contains(&dbs_key);
                     let db_key = db_node_label
                         .as_ref()
-                        .map(|n| format!("db-open:{conn_id:?}:{n}"))
+                        .map(|n| format!("{tab_prefix}:db-open:{conn_id:?}:{n}"))
                         .unwrap_or_default();
                     let db_expanded = !has_db_node || nav_tree_collapsed.contains(&db_key);
-                    let schemas_key = format!("schemas-open:{conn_id:?}");
+                    let schemas_key = format!("{tab_prefix}:schemas-open:{conn_id:?}");
                     let schemas_expanded = nav_tree_collapsed.contains(&schemas_key);
                     let active_sch_key = active_schema
-                        .map(|s| format!("schema-open:{active_connection:?}:{s}"))
+                        .map(|s| format!("{tab_prefix}:schema-open:{active_connection:?}:{s}"))
                         .unwrap_or_default();
                     let active_sch_expanded =
                         !show_schemas || nav_tree_collapsed.contains(&active_sch_key);
