@@ -1,6 +1,6 @@
 use crate::app::{BottomViewMode, FerrumDbApp, NavObjectKind, SidebarTab};
 use ferrumdb_core::{
-    ColumnInfo, ConnectionConfig, ConnectionId, SchemaInfo, SqlSnippet, TableInfo,
+    ColumnInfo, ConnectionConfig, ConnectionId, DriverKind, SchemaInfo, SqlSnippet, TableInfo,
 };
 use gpui_kit::assets::IconName;
 use gpui_kit::component::Sizable as _;
@@ -471,6 +471,14 @@ pub fn render_navigator(
             } else {
                 None
             };
+            let db_node_label = match conn.driver {
+                DriverKind::PostgreSql | DriverKind::MySql | DriverKind::MariaDb => conn
+                    .database
+                    .clone()
+                    .filter(|d| !d.trim().is_empty())
+                    .or_else(|| Some("default".to_string())),
+                _ => None,
+            };
 
             div()
                 .flex()
@@ -690,6 +698,29 @@ pub fn render_navigator(
                             .flex()
                             .flex_col()
                             .gap_0p5()
+                            .when_some(db_node_label, |d, db_name| {
+                                d.child(
+                                    div()
+                                        .pl_1()
+                                        .text_xs()
+                                        .text_color(muted)
+                                        .py_0p5()
+                                        .child("▾ Bancos de dados"),
+                                )
+                                .child(
+                                    div()
+                                        .pl_3()
+                                        .flex()
+                                        .items_center()
+                                        .gap_1()
+                                        .text_xs()
+                                        .font_semibold()
+                                        .py_0p5()
+                                        .child(div().text_color(muted).child("▾"))
+                                        .child(Icon::new(IconName::Database).size_3p5())
+                                        .child(db_name),
+                                )
+                            })
                             .when(has_multi_schemas, |s| {
                                 s.child(
                                     div()

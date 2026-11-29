@@ -2,7 +2,7 @@ use crate::app::FerrumDbApp;
 use crate::connection_dialog::ConnectionModalTab;
 use crate::demo::{INITIAL_SQL, setup_demo_session};
 use ferrumdb_core::{
-    ConnectionConfig, ConnectionId, DriverKind, SchemaInfo, SslMode,
+    ConnectionConfig, ConnectionId, DriverKind, SchemaInfo, SshTunnelConfig, SslMode,
 };
 use gpui_kit::*;
 
@@ -26,6 +26,7 @@ impl FerrumDbApp {
         self.connection_form.read_only = false;
         self.connection_form.is_production = false;
         self.connection_form.auto_begin_transaction = false;
+        self.connection_form.ssh_enabled = false;
         self.connection_form.test_status = None;
         cx.notify();
     }
@@ -228,6 +229,21 @@ impl FerrumDbApp {
         self.connection_form.read_only = cfg.read_only;
         self.connection_form.is_production = cfg.is_production;
         self.connection_form.auto_begin_transaction = cfg.auto_begin_transaction;
+        self.connection_form.ssh_enabled = cfg.ssh_tunnel.is_some();
+        if let Some(ssh) = cfg.ssh_tunnel {
+            self.connection_form
+                .ssh_host_input
+                .update(cx, |i, cx| i.set_value(ssh.host, window, cx));
+            self.connection_form
+                .ssh_port_input
+                .update(cx, |i, cx| i.set_value(ssh.port.to_string(), window, cx));
+            self.connection_form
+                .ssh_user_input
+                .update(cx, |i, cx| i.set_value(ssh.username, window, cx));
+            self.connection_form.ssh_key_input.update(cx, |i, cx| {
+                i.set_value(ssh.private_key_path.unwrap_or_default(), window, cx);
+            });
+        }
         self.connection_form.test_status = None;
 
         self.connection_form.name_input.update(cx, |i, cx| {
@@ -326,6 +342,11 @@ impl FerrumDbApp {
 
     pub fn toggle_form_auto_begin(&mut self, cx: &mut Context<Self>) {
         self.connection_form.auto_begin_transaction = !self.connection_form.auto_begin_transaction;
+        cx.notify();
+    }
+
+    pub fn toggle_form_ssh(&mut self, cx: &mut Context<Self>) {
+        self.connection_form.ssh_enabled = !self.connection_form.ssh_enabled;
         cx.notify();
     }
 
@@ -499,6 +520,57 @@ impl FerrumDbApp {
         cfg.read_only = self.connection_form.read_only;
         cfg.is_production = self.connection_form.is_production;
         cfg.auto_begin_transaction = self.connection_form.auto_begin_transaction;
+        cfg.ssh_tunnel = if self.connection_form.ssh_enabled {
+            let ssh_host = self
+                .connection_form
+                .ssh_host_input
+                .read(cx)
+                .value()
+                .trim()
+                .to_string();
+            let ssh_port = self
+                .connection_form
+                .ssh_port_input
+                .read(cx)
+                .value()
+                .trim()
+                .parse::<u16>()
+                .unwrap_or(22);
+            let ssh_user = self
+                .connection_form
+                .ssh_user_input
+                .read(cx)
+                .value()
+                .trim()
+                .to_string();
+            let ssh_key = self
+                .connection_form
+                .ssh_key_input
+                .read(cx)
+                .value()
+                .trim()
+                .to_string();
+            if ssh_host.is_empty() {
+                None
+            } else {
+                Some(SshTunnelConfig {
+                    host: ssh_host,
+                    port: ssh_port,
+                    username: if ssh_user.is_empty() {
+                        "root".to_string()
+                    } else {
+                        ssh_user
+                    },
+                    private_key_path: if ssh_key.is_empty() {
+                        None
+                    } else {
+                        Some(ssh_key)
+                    },
+                })
+            }
+        } else {
+            None
+        };
         cfg.project = if self.connection_form.project.trim().is_empty()
             || self.connection_form.project == "General"
         {

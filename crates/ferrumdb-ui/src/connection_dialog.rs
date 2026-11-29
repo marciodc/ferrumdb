@@ -15,6 +15,7 @@ pub enum ConnectionModalTab {
     Main,
     General,
     Ssl,
+    Ssh,
 }
 
 /// State for the "New Connection" modal dialog supporting SQLite, PostgreSQL, and MySQL.
@@ -28,6 +29,7 @@ pub struct ConnectionFormState {
     pub read_only: bool,
     pub is_production: bool,
     pub auto_begin_transaction: bool,
+    pub ssh_enabled: bool,
     pub name_input: Entity<InputState>,
     pub url_input: Entity<InputState>,
     pub path_input: Entity<InputState>,
@@ -36,6 +38,10 @@ pub struct ConnectionFormState {
     pub database_input: Entity<InputState>,
     pub user_input: Entity<InputState>,
     pub password_input: Entity<InputState>,
+    pub ssh_host_input: Entity<InputState>,
+    pub ssh_port_input: Entity<InputState>,
+    pub ssh_user_input: Entity<InputState>,
+    pub ssh_key_input: Entity<InputState>,
     /// Result of the last "Testar" check: `Some((success, message))`.
     pub test_status: Option<(bool, String)>,
 }
@@ -52,6 +58,7 @@ impl ConnectionFormState {
             read_only: false,
             is_production: false,
             auto_begin_transaction: false,
+            ssh_enabled: false,
             name_input: cx
                 .new(|cx| InputState::new(window, cx).placeholder("Nome da conexão")),
             url_input: cx.new(|cx| {
@@ -67,6 +74,11 @@ impl ConnectionFormState {
                 .new(|cx| InputState::new(window, cx).placeholder("Database")),
             user_input: cx.new(|cx| InputState::new(window, cx).placeholder("Usuário")),
             password_input: cx.new(|cx| InputState::new(window, cx).placeholder("Senha")),
+            ssh_host_input: cx.new(|cx| InputState::new(window, cx).placeholder("SSH Host")),
+            ssh_port_input: cx.new(|cx| InputState::new(window, cx).placeholder("SSH Porta (22)")),
+            ssh_user_input: cx.new(|cx| InputState::new(window, cx).placeholder("SSH Usuário")),
+            ssh_key_input: cx
+                .new(|cx| InputState::new(window, cx).placeholder("Caminho chave privada (opcional)")),
             test_status: None,
         }
     }
@@ -177,7 +189,8 @@ pub fn render_connection_modal(
                             ConnectionModalTab::General,
                             "Geral",
                         ))
-                        .child(modal_tab_btn("conn-tab-ssl", ConnectionModalTab::Ssl, "SSL")),
+                        .child(modal_tab_btn("conn-tab-ssl", ConnectionModalTab::Ssl, "SSL"))
+                        .child(modal_tab_btn("conn-tab-ssh", ConnectionModalTab::Ssh, "SSH")),
                 )
                 .when(active_tab == ConnectionModalTab::Main, |el| {
                     el.child(
@@ -353,6 +366,26 @@ pub fn render_connection_modal(
                                 ),
                         )
                     }
+                })
+                .when(active_tab == ConnectionModalTab::Ssh, |el| {
+                    let ssh_on = form.ssh_enabled;
+                    el.child(
+                        Button::new("toggle-ssh-tunnel")
+                            .label(if ssh_on {
+                                "✓ Usar Túnel SSH"
+                            } else {
+                                "Usar Túnel SSH"
+                            })
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.toggle_form_ssh(cx);
+                            })),
+                    )
+                    .when(ssh_on, |s| {
+                        s.child(Input::new(&form.ssh_host_input))
+                            .child(Input::new(&form.ssh_port_input))
+                            .child(Input::new(&form.ssh_user_input))
+                            .child(Input::new(&form.ssh_key_input))
+                    })
                 })
                 .when_some(test_status, |el, (ok, msg)| {
                     el.child(
