@@ -338,10 +338,15 @@ pub fn render_navigator(
                             .pl_5()
                             .child(
                                 div()
+                                    .flex()
+                                    .items_center()
+                                    .gap_1()
                                     .text_xs()
                                     .text_color(muted)
                                     .py_0p5()
-                                    .child(format!("▾ Colunas ({col_count})")),
+                                    .child("▾")
+                                    .child(Icon::new(IconName::Columns3).size_3p5())
+                                    .child(format!("Colunas ({col_count})")),
                             )
                             .child(
                                 div()
@@ -362,9 +367,11 @@ pub fn render_navigator(
                                             .flex()
                                             .items_center()
                                             .gap_1()
-                                            .when(col.is_primary_key, |el| {
-                                                el.child(Icon::new(IconName::KeyRound))
-                                            })
+                                            .child(Icon::new(if col.is_primary_key {
+                                                IconName::KeyRound
+                                            } else {
+                                                IconName::Columns3
+                                            }))
                                             .child(col.name),
                                     )
                                     .child(col.type_name)
@@ -435,7 +442,12 @@ pub fn render_navigator(
                                 }),
                         )
                 })
-                .child(format!("{} {name}", if is_sch_expanded { "▾" } else { "▸" }))
+                .flex()
+                .items_center()
+                .gap_1()
+                .child(div().text_color(muted).child(if is_sch_expanded { "▾" } else { "▸" }))
+                .child(Icon::new(IconName::FileText).size_3p5().text_color(muted))
+                .child(name)
                 .into_any_element()
         })
         .collect();
@@ -584,12 +596,13 @@ pub fn render_navigator(
                                 .py_0p5()
                                 .rounded_sm()
                                 .text_xs()
+                                .flex()
+                                .items_center()
+                                .gap_1()
                                 .when(is_act, |el| el.font_semibold().bg(active_bg))
-                                .child(format!(
-                                    "{} {}",
-                                    if is_act { "▾" } else { "▸" },
-                                    sch.name
-                                ))
+                                .child(div().text_color(muted).child(if is_act { "▾" } else { "▸" }))
+                                .child(Icon::new(IconName::FileText).size_3p5().text_color(muted))
+                                .child(sch.name.clone())
                                 .into_any_element()
                         })
                         .collect();
@@ -911,10 +924,12 @@ pub fn render_navigator(
                                         )
                                     }
                                 })
-                                .child(format!(
-                                    "{} Tabelas ({tbl_count})",
-                                    if nav_tables_expanded { "▾" } else { "▸" }
-                                )),
+                                .flex()
+                                .items_center()
+                                .gap_1()
+                                .child(if nav_tables_expanded { "▾" } else { "▸" })
+                                .child(Icon::new(IconName::Table).size_3p5())
+                                .child(format!("Tabelas ({tbl_count})")),
                         )
                         .when(nav_tables_expanded, |d| {
                             d.child(div().pl_2().flex().flex_col().children(tbls))
@@ -927,27 +942,29 @@ pub fn render_navigator(
                                 .text_color(muted)
                                 .py_0p5()
                                 .cursor_pointer()
+                                .flex()
+                                .items_center()
+                                .gap_1()
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.nav_views_expanded = !this.nav_views_expanded;
                                     cx.notify();
                                 }))
-                                .child(format!(
-                                    "{} Views ({view_count})",
-                                    if nav_views_expanded { "▾" } else { "▸" }
-                                )),
+                                .child(if nav_views_expanded { "▾" } else { "▸" })
+                                .child(Icon::new(IconName::Eye).size_3p5())
+                                .child(format!("Views ({view_count})")),
                         )
                         .when(nav_views_expanded, |d| {
                             d.child(div().pl_2().flex().flex_col().children(views))
                         })
                         .children(
                             [
-                                (NavObjectKind::Indexes, "Índices"),
-                                (NavObjectKind::Functions, "Funções"),
-                                (NavObjectKind::Sequences, "Sequências"),
-                                (NavObjectKind::Triggers, "Triggers"),
+                                (NavObjectKind::Indexes, "Índices", IconName::KeyRound),
+                                (NavObjectKind::Functions, "Funções", IconName::Code),
+                                (NavObjectKind::Sequences, "Sequências", IconName::Hash),
+                                (NavObjectKind::Triggers, "Triggers", IconName::Zap),
                             ]
                             .into_iter()
-                            .map(|(kind, label)| {
+                            .map(|(kind, label, icon)| {
                                 let expanded = nav_expanded.contains(&kind);
                                 let items = active_objs.get(&kind).cloned().unwrap_or_default();
                                 let count_suffix = if expanded {
@@ -966,13 +983,15 @@ pub fn render_navigator(
                                             .text_color(muted)
                                             .py_0p5()
                                             .cursor_pointer()
+                                            .flex()
+                                            .items_center()
+                                            .gap_1()
                                             .on_click(cx.listener(move |this, _, _, cx| {
                                                 this.toggle_nav_object_folder(kind, cx);
                                             }))
-                                            .child(format!(
-                                                "{} {label}{count_suffix}",
-                                                if expanded { "▾" } else { "▸" }
-                                            )),
+                                            .child(if expanded { "▾" } else { "▸" })
+                                            .child(Icon::new(icon).size_3p5())
+                                            .child(format!("{label}{count_suffix}")),
                                     )
                                     .when(expanded, |d| {
                                         d.child(
@@ -1009,16 +1028,18 @@ pub fn render_navigator(
                                     .text_color(muted)
                                     .py_0p5()
                                     .cursor_pointer()
+                                    .flex()
+                                    .items_center()
+                                    .gap_1()
                                     .on_click(cx.listener(move |this, _, _, cx| {
                                         if !this.nav_tree_collapsed.remove(&sk) {
                                             this.nav_tree_collapsed.insert(sk.clone());
                                         }
                                         cx.notify();
                                     }))
-                                    .child(format!(
-                                        "{} Esquemas",
-                                        if schemas_expanded { "▾" } else { "▸" }
-                                    )),
+                                    .child(if schemas_expanded { "▾" } else { "▸" })
+                                    .child(Icon::new(IconName::Folder).size_3p5())
+                                    .child("Esquemas"),
                             )
                             .when(schemas_expanded, |el| {
                                 el.child(div().pl_3().flex().flex_col().children(sch_list))
@@ -1045,16 +1066,18 @@ pub fn render_navigator(
                                         .text_color(muted)
                                         .py_0p5()
                                         .cursor_pointer()
+                                        .flex()
+                                        .items_center()
+                                        .gap_1()
                                         .on_click(cx.listener(move |this, _, _, cx| {
                                             if !this.nav_tree_collapsed.remove(&dbs_k) {
                                                 this.nav_tree_collapsed.insert(dbs_k.clone());
                                             }
                                             cx.notify();
                                         }))
-                                        .child(format!(
-                                            "{} Bancos de dados",
-                                            if dbs_expanded { "▾" } else { "▸" }
-                                        )),
+                                        .child(if dbs_expanded { "▾" } else { "▸" })
+                                        .child(Icon::new(IconName::Folder).size_3p5())
+                                        .child("Bancos de dados"),
                                 )
                                 .when(dbs_expanded, |d2| {
                                     d2.child(
