@@ -1,6 +1,6 @@
 use crate::app::{BottomViewMode, FerrumDbApp, SqlOpenMode};
 use crate::sql_completion::SqlCompletionProvider;
-use crate::tabs::{QueryTab, TabKind};
+use crate::tabs::{QueryTab, ScriptTabSnapshot, TabKind, TableTabSnapshot};
 use ferrumdb_core::{
     DriverKind, QueryHistoryEntry, ResultSet, SavedTab, SnippetId, SqlSnippet, WorkspaceSnapshot,
     csv_to_sql_script, export_ascii_table, export_csv, export_json, export_markdown,
@@ -25,43 +25,122 @@ struct AsyncSqlOutcome {
 }
 
 impl FerrumDbApp {
-    pub fn select_tab(&mut self, idx: usize, _window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn snapshot_active_tab(&mut self, cx: &App) {
+        let Some(tab) = self.tabs.get(self.active_tab) else {
+            return;
+        };
+        if tab.is_script() {
+            let snap = ScriptTabSnapshot {
+                result_sets: self.query_result_sets.clone(),
+                active_result_tab: self.active_result_tab,
+                output_log: self.sql_output_log.clone(),
+                results_visible: self.sql_results_visible,
+            };
+            if let Some(slot) = self.tabs.get_mut(self.active_tab) {
+                slot.script_state = Some(snap);
+            }
+        } else {
+            let result = self.result_table.read(cx).delegate().result().clone();
+            let snap = TableTabSnapshot {
+                result,
+                structure: self.selected_structure.clone(),
+                bottom_view: self.bottom_view,
+                filter_text: self.result_filter.read(cx).value().to_string(),
+                filter_sql_active: self.grid_sql_filter_active,
+                offset: self.grid_offset,
+                order_by: self.grid_order_by.clone(),
+            };
+            if let Some(slot) = self.tabs.get_mut(self.active_tab) {
+                slot.table_state = Some(snap);
+            }
+        }
+    }
+
+    pub fn select_tab(&mut self, idx: usize, window: &mut Window, cx: &mut Context<Self>) {
         if idx >= self.tabs.len() {
             return;
         }
+        if idx != self.active_tab {
+            self.snapshot_active_tab(cx);
+        }
         self.active_tab = idx;
-        match &self.tabs[idx].kind {
+        let kind = self.tabs[idx].kind.clone();
+        match kind {
             TabKind::Script => {
                 self.sql_editor_open = true;
+                if let Some(snap) = self.tabs[idx].script_state.clone() {
+                    self.query_result_sets = snap.result_sets;
+                    self.active_result_tab = snap.active_result_tab;
+                    self.sql_output_log = snap.output_log;
+                    self.sql_results_visible = snap.results_visible;
+                    if let Some((_, rs)) = self.query_result_sets.get(self.active_result_tab).cloned()
+                    {
+                        self.result_table.update(cx, |table, cx| {
+                            table.delegate_mut().set_result(rs);
+                            table.refresh(cx);
+                        });
+                    }
+                }
                 cx.notify();
             }
             TabKind::Table { table_name, query } => {
-                let tbl = table_name.clone();
-                let q = query.clone();
                 self.sql_editor_open = false;
-                if self
-                    .selected_structure
-                    .as_ref()
-                    .map(|s| s.table_name.as_str())
-                    != Some(tbl.as_str())
-                {
+                if let Some(snap) = self.tabs[idx].table_state.clone() {
+                    self.selected_structure = snap.structure;
+                    self.bottom_view = snap.bottom_view;
+                    self.grid_sql_filter_active = snap.filter_sql_active;
+                    self.grid_offset = snap.offset;
+                    self.grid_order_by = snap.order_by;
+                    self.result_filter.update(cx, |input, cx| {
+                        input.set_value(snap.filter_text, window, cx);
+                    });
+                    self.result_table.update(cx, |table, cx| {
+                        table.delegate_mut().set_result(snap.result);
+                        table.refresh(cx);
+                    });
+                    cx.notify();
+                } else {
                     self.pending_grid_sql.clear();
                     self.pending_new_row = None;
                     self.grid_sql_filter_active = false;
                     self.grid_offset = 0;
                     self.grid_order_by = None;
-                    self.load_table_structure(&tbl);
+                    self.load_table_structure(&table_name);
                     self.bottom_view = BottomViewMode::Data;
-                    self.run_internal_grid_query(&q, Some(&tbl), cx);
-                } else {
-                    self.bottom_view = BottomViewMode::Data;
-                    cx.notify();
+                    self.run_internal_grid_query(&query, Some(&table_name), cx);
                 }
             }
         }
     }
 
+    pub fn close_other_tabs(&mut self, keep_idx: usize, window: &mut Window, cx: &mut Context<Self>) {
+        if keep_idx >= self.tabs.len() {
+            return;
+        }
+        self.snapshot_active_tab(cx);
+        let kept = self.tabs.remove(keep_idx);
+        self.tabs.clear();
+        self.tabs.push(kept);
+        self.active_tab = 0;
+        self.persist_workspace(cx);
+        self.select_tab(0, window, cx);
+    }
+
+    pub fn close_all_tabs(&mut self, cx: &mut Context<Self>) {
+        self.tabs.clear();
+        self.active_tab = 0;
+        self.sql_editor_open = false;
+        self.sql_results_visible = false;
+        self.selected_structure = None;
+        self.bottom_view = BottomViewMode::Data;
+        self.query_result_sets.clear();
+        self.sql_output_log.clear();
+        self.persist_workspace(cx);
+        cx.notify();
+    }
+
     pub fn new_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.snapshot_active_tab(cx);
         let title = format!("Query {}", self.next_tab_number);
         self.next_tab_number += 1;
         let completion_catalog = self.completion_catalog.clone();

@@ -1,9 +1,35 @@
-use crate::app::FerrumDbApp;
+use crate::app::{BottomViewMode, FerrumDbApp};
+use crate::structure_panel::TableStructure;
+use ferrumdb_core::ResultSet;
 use gpui_kit::assets::IconName;
+use gpui_kit::component::Sizable as _;
+use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::EditorState;
+use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenuItem};
 use gpui_kit::component::{ActiveTheme as _, Icon, StyledExt as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
+
+/// Per-tab snapshot for an opened table/view so switching tabs preserves state.
+#[derive(Clone)]
+pub struct TableTabSnapshot {
+    pub result: ResultSet,
+    pub structure: Option<TableStructure>,
+    pub bottom_view: BottomViewMode,
+    pub filter_text: String,
+    pub filter_sql_active: bool,
+    pub offset: usize,
+    pub order_by: Option<(String, bool)>,
+}
+
+/// Per-tab snapshot for a SQL script tab so switching scripts preserves results.
+#[derive(Clone, Default)]
+pub struct ScriptTabSnapshot {
+    pub result_sets: Vec<(String, ResultSet)>,
+    pub active_result_tab: usize,
+    pub output_log: Vec<String>,
+    pub results_visible: bool,
+}
 
 /// Kind of open workbench tab (SQL script or opened table/view).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -17,6 +43,8 @@ pub struct QueryTab {
     pub title: String,
     pub kind: TabKind,
     pub editor: Option<Entity<EditorState>>,
+    pub table_state: Option<TableTabSnapshot>,
+    pub script_state: Option<ScriptTabSnapshot>,
 }
 
 impl QueryTab {
@@ -25,6 +53,8 @@ impl QueryTab {
             title: title.into(),
             kind: TabKind::Script,
             editor: Some(editor),
+            table_state: None,
+            script_state: Some(ScriptTabSnapshot::default()),
         }
     }
 
@@ -33,6 +63,8 @@ impl QueryTab {
             title: table_name.clone(),
             kind: TabKind::Table { table_name, query },
             editor: None,
+            table_state: None,
+            script_state: None,
         }
     }
 
@@ -55,14 +87,17 @@ pub fn render_tabs_bar(
     let hover_bg = theme.accent;
     let show_close = true;
 
+    let app_entity = cx.entity().clone();
     let tab_buttons = tabs.iter().enumerate().map(|(idx, tab)| {
         let is_active = idx == active_ix;
+        let is_script = tab.is_script();
         let title = tab.title.clone();
-        let icon = if tab.is_script() {
+        let icon = if is_script {
             IconName::FileText
         } else {
             IconName::Table
         };
+        let menu_app = app_entity.clone();
 
         div()
             .id(("sql-tab", idx))
@@ -80,6 +115,47 @@ pub fn render_tabs_bar(
             .on_click(cx.listener(move |this, _, window, cx| {
                 this.select_tab(idx, window, cx);
             }))
+            .context_menu(move |menu, _, _| {
+                let a_close = menu_app.clone();
+                let a_others = menu_app.clone();
+                let a_all = menu_app.clone();
+                let a_dup = menu_app.clone();
+                let mut m = menu
+                    .item(
+                        PopupMenuItem::new("Fechar")
+                            .icon(IconName::X)
+                            .on_click(move |_, window, cx| {
+                                a_close.update(cx, |app, cx| app.close_tab(idx, window, cx));
+                            }),
+                    )
+                    .item(
+                        PopupMenuItem::new("Fechar Outras")
+                            .icon(IconName::X)
+                            .on_click(move |_, window, cx| {
+                                a_others.update(cx, |app, cx| app.close_other_tabs(idx, window, cx));
+                            }),
+                    )
+                    .item(
+                        PopupMenuItem::new("Fechar Todas")
+                            .icon(IconName::Trash)
+                            .on_click(move |_, _, cx| {
+                                a_all.update(cx, |app, cx| app.close_all_tabs(cx));
+                            }),
+                    );
+                if is_script {
+                    m = m.separator().item(
+                        PopupMenuItem::new("Duplicar Aba")
+                            .icon(IconName::Copy)
+                            .on_click(move |_, window, cx| {
+                                a_dup.update(cx, |app, cx| {
+                                    app.select_tab(idx, window, cx);
+                                    app.duplicate_active_tab(window, cx);
+                                });
+                            }),
+                    );
+                }
+                m
+            })
             .child(Icon::new(icon).size_3p5().text_color(muted))
             .child(div().text_sm().child(title))
             .when(show_close, |el| {
@@ -107,17 +183,15 @@ pub fn render_tabs_bar(
         .bg(inactive_bg)
         .children(tab_buttons)
         .child(
-            div()
-                .id("new-sql-tab")
-                .px_3()
-                .py_1()
-                .text_sm()
-                .text_color(muted)
-                .cursor_pointer()
-                .hover(move |s| s.bg(hover_bg))
-                .on_click(cx.listener(|this, _, window, cx| {
-                    this.new_tab(window, cx);
-                }))
-                .child("+ Nova Aba"),
+            div().px_1().child(
+                Button::new("new-sql-tab")
+                    .ghost()
+                    .small()
+                    .icon(IconName::Plus)
+                    .tooltip("Novo script SQL")
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        this.new_tab(window, cx);
+                    })),
+            ),
         )
 }

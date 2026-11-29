@@ -139,6 +139,7 @@ pub struct FerrumDbApp {
     pub(crate) active_project: String,
     pub(crate) projects_expanded: HashSet<String>,
     pub(crate) project_modal_open: bool,
+    pub(crate) project_rename_target: Option<String>,
     pub(crate) project_name_input: Entity<InputState>,
     pub(crate) project_modal_error: Option<String>,
     pub(crate) quick_search_open: bool,
@@ -359,6 +360,7 @@ impl FerrumDbApp {
             projects,
             active_project,
             project_modal_open: false,
+            project_rename_target: None,
             project_name_input,
             project_modal_error: None,
             quick_search_open: false,
@@ -557,6 +559,7 @@ impl Render for FerrumDbApp {
             Some(render_project_modal(
                 &self.project_name_input,
                 self.project_modal_error.as_deref(),
+                self.project_rename_target.as_deref(),
                 cx,
             ))
         } else {

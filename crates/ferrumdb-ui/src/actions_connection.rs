@@ -34,6 +34,7 @@ impl FerrumDbApp {
     }
 
     pub fn open_project_modal(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.project_rename_target = None;
         self.project_modal_error = None;
         self.project_name_input.update(cx, |input, cx| {
             input.set_value(String::new(), window, cx);
@@ -43,8 +44,28 @@ impl FerrumDbApp {
         cx.notify();
     }
 
+    pub fn open_rename_project_modal(
+        &mut self,
+        old_name: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if old_name == "General" {
+            return;
+        }
+        self.project_rename_target = Some(old_name.clone());
+        self.project_modal_error = None;
+        self.project_name_input.update(cx, |input, cx| {
+            input.set_value(old_name, window, cx);
+            input.focus(window, cx);
+        });
+        self.project_modal_open = true;
+        cx.notify();
+    }
+
     pub fn close_project_modal(&mut self, cx: &mut Context<Self>) {
         self.project_modal_open = false;
+        self.project_rename_target = None;
         self.project_modal_error = None;
         cx.notify();
     }
@@ -54,6 +75,41 @@ impl FerrumDbApp {
         let name = raw.trim().to_string();
         if name.is_empty() {
             self.project_modal_error = Some("Informe um nome para o projeto.".to_string());
+            cx.notify();
+            return;
+        }
+        if let Some(old_name) = self.project_rename_target.clone() {
+            if old_name != name
+                && self.projects.iter().any(|p| p.eq_ignore_ascii_case(&name))
+            {
+                self.project_modal_error = Some(format!("O projeto '{name}' já existe."));
+                cx.notify();
+                return;
+            }
+            if let Some(slot) = self.projects.iter_mut().find(|p| **p == old_name) {
+                *slot = name.clone();
+            }
+            let mut moved = false;
+            for conn in &mut self.connections {
+                if conn.project_name() == old_name {
+                    conn.project = Some(name.clone());
+                    moved = true;
+                }
+            }
+            if moved {
+                self.persist_connections();
+            }
+            if self.active_project == old_name {
+                self.active_project = name.clone();
+            }
+            if self.projects_expanded.remove(&format!("proj:{old_name}")) {
+                self.projects_expanded.insert(format!("proj:{name}"));
+            }
+            self.project_modal_open = false;
+            self.project_rename_target = None;
+            self.project_modal_error = None;
+            self.status_message = format!("Projeto '{old_name}' renomeado para '{name}'.");
+            self.persist_workspace(cx);
             cx.notify();
             return;
         }
@@ -69,6 +125,7 @@ impl FerrumDbApp {
         self.projects.push(name.clone());
         self.projects_expanded.insert(format!("proj:{name}"));
         self.project_modal_open = false;
+        self.project_rename_target = None;
         self.project_modal_error = None;
         self.status_message = format!("Projeto '{name}' criado.");
         self.persist_workspace(cx);

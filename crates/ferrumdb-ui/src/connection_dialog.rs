@@ -364,10 +364,11 @@ pub fn render_connection_modal(
         )
 }
 
-/// Renders the DBeaver-style "New Project" modal dialog.
+/// Renders the DBeaver-style "New Project" / "Rename Project" modal dialog.
 pub fn render_project_modal(
     input: &Entity<InputState>,
     error: Option<&str>,
+    renaming: Option<&str>,
     cx: &mut Context<FerrumDbApp>,
 ) -> impl IntoElement + use<> {
     let theme = cx.theme();
@@ -377,6 +378,7 @@ pub fn render_project_modal(
     let muted = theme.muted_foreground;
     let danger_color = theme.danger;
     let err_msg = error.map(str::to_string);
+    let is_rename = renaming.is_some();
 
     div()
         .id("project-modal-backdrop")
@@ -415,7 +417,11 @@ pub fn render_project_modal(
                         .pb_2()
                         .border_b_1()
                         .border_color(border_color)
-                        .child(div().text_base().font_semibold().child("Novo Projeto"))
+                        .child(div().text_base().font_semibold().child(if is_rename {
+                            "Renomear Projeto"
+                        } else {
+                            "Novo Projeto"
+                        }))
                         .child(
                             div()
                                 .id("close-project-modal")
@@ -463,7 +469,7 @@ pub fn render_project_modal(
                         .child(
                             Button::new("create-project")
                                 .primary()
-                                .label("Criar Projeto")
+                                .label(if is_rename { "Salvar" } else { "Criar Projeto" })
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.create_project_from_modal(cx);
                                 })),

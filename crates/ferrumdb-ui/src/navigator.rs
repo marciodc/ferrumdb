@@ -195,9 +195,13 @@ pub fn render_navigator(
                                     let s1 = e4.clone();
                                     let s2 = e5.clone();
                                     let s3 = e8.clone();
+                                    let s4 = e4.clone();
+                                    let s5 = e5.clone();
                                     let n1 = tbl_sel.clone();
                                     let n2 = tbl_ins.clone();
                                     let n3 = tbl_ddl.clone();
+                                    let n4 = tbl_sel.clone();
+                                    let n5 = tbl_ins.clone();
                                     sub.item(
                                         PopupMenuItem::new("SELECT")
                                             .icon(IconName::Play)
@@ -216,6 +220,28 @@ pub fn render_navigator(
                                                 s2.update(cx, |app, cx| {
                                                     app.open_table_sql_template_by_name(
                                                         &n2, true, window, cx,
+                                                    );
+                                                });
+                                            }),
+                                    )
+                                    .item(
+                                        PopupMenuItem::new("UPDATE")
+                                            .icon(IconName::Pencil)
+                                            .on_click(move |_, window, cx| {
+                                                s4.update(cx, |app, cx| {
+                                                    app.open_update_delete_template_for_table(
+                                                        &n4, false, window, cx,
+                                                    );
+                                                });
+                                            }),
+                                    )
+                                    .item(
+                                        PopupMenuItem::new("DELETE")
+                                            .icon(IconName::Trash)
+                                            .on_click(move |_, window, cx| {
+                                                s5.update(cx, |app, cx| {
+                                                    app.open_update_delete_template_for_table(
+                                                        &n5, true, window, cx,
                                                     );
                                                 });
                                             }),
@@ -292,12 +318,25 @@ pub fn render_navigator(
                         ),
                 )
                 .when_some(cols, |parent, column_list| {
+                    let col_count = column_list.len();
                     parent.child(
                         div()
                             .flex()
                             .flex_col()
-                            .pl_6()
-                            .children(column_list.into_iter().map(|col| {
+                            .pl_5()
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .text_color(muted)
+                                    .py_0p5()
+                                    .child(format!("▾ Colunas ({col_count})")),
+                            )
+                            .child(
+                                div()
+                                    .flex()
+                                    .flex_col()
+                                    .pl_3()
+                                    .children(column_list.into_iter().map(|col| {
                                 div()
                                     .flex()
                                     .items_center()
@@ -318,6 +357,7 @@ pub fn render_navigator(
                                     )
                                     .child(col.type_name)
                             })),
+                        ),
                     )
                 });
         if is_view {
@@ -871,6 +911,7 @@ pub fn render_navigator(
                 let ctx_proj_activate = proj_name.clone();
                 let ctx_proj_new_conn = proj_name.clone();
                 let ctx_proj_delete = proj_name.clone();
+                let ctx_proj_rename = proj_name.clone();
                 let ctx_app = app_entity.clone();
                 let is_general = proj == "General";
 
@@ -947,15 +988,32 @@ pub fn render_navigator(
                                             }),
                                     );
                                 if !is_general {
-                                    m = m.separator().item(
-                                        PopupMenuItem::new("Excluir Projeto")
-                                            .icon(IconName::Trash)
-                                            .on_click(move |_, _, cx| {
-                                                a_del.update(cx, |app, cx| {
-                                                    app.delete_project(&p_del, cx);
-                                                });
-                                            }),
-                                    );
+                                    let a_ren = ctx_app.clone();
+                                    let p_ren = ctx_proj_rename.clone();
+                                    m = m
+                                        .separator()
+                                        .item(
+                                            PopupMenuItem::new("Renomear Projeto...")
+                                                .icon(IconName::Pencil)
+                                                .on_click(move |_, window, cx| {
+                                                    a_ren.update(cx, |app, cx| {
+                                                        app.open_rename_project_modal(
+                                                            p_ren.clone(),
+                                                            window,
+                                                            cx,
+                                                        );
+                                                    });
+                                                }),
+                                        )
+                                        .item(
+                                            PopupMenuItem::new("Excluir Projeto")
+                                                .icon(IconName::Trash)
+                                                .on_click(move |_, _, cx| {
+                                                    a_del.update(cx, |app, cx| {
+                                                        app.delete_project(&p_del, cx);
+                                                    });
+                                                }),
+                                        );
                                 }
                                 m
                             })

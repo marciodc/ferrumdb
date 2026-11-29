@@ -134,18 +134,19 @@ impl FerrumDbApp {
         &mut self,
         table_name: String,
         query: String,
-        _window: &mut Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.snapshot_active_tab(cx);
         if let Some(existing_idx) = self.tabs.iter().position(|t| {
             matches!(&t.kind, crate::tabs::TabKind::Table { table_name: n, .. } if n == &table_name)
         }) {
-            self.active_tab = existing_idx;
-        } else {
-            self.tabs
-                .push(crate::tabs::QueryTab::table(table_name.clone(), query.clone()));
-            self.active_tab = self.tabs.len() - 1;
+            self.select_tab(existing_idx, window, cx);
+            return;
         }
+        self.tabs
+            .push(crate::tabs::QueryTab::table(table_name.clone(), query.clone()));
+        self.active_tab = self.tabs.len() - 1;
         self.sql_editor_open = false;
         self.pending_grid_sql.clear();
         self.pending_new_row = None;
@@ -1686,6 +1687,52 @@ impl FerrumDbApp {
         } else {
             self.open_select_template_for_table(table_name, &cols, window, cx);
         }
+    }
+
+    pub fn open_update_delete_template_for_table(
+        &mut self,
+        table_name: &str,
+        is_delete: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let schema = self.active_schema.as_deref();
+        let cols = self
+            .rt
+            .block_on(self.session.list_columns(schema, table_name))
+            .unwrap_or_default();
+        let qualified = match schema {
+            Some(s) if s != "main" => format!("\"{s}\".\"{table_name}\""),
+            _ => format!("\"{table_name}\""),
+        };
+        let pk_col = cols
+            .iter()
+            .find(|c| c.is_primary_key)
+            .or_else(|| cols.first())
+            .map(|c| c.name.as_str())
+            .unwrap_or("id");
+        let sql = if is_delete {
+            format!("DELETE FROM {qualified}\nWHERE \"{pk_col}\" = ?;")
+        } else {
+            let assignments: Vec<String> = cols
+                .iter()
+                .filter(|c| c.name != pk_col)
+                .map(|c| format!("\"{}\" = ?", c.name))
+                .collect();
+            let set_clause = if assignments.is_empty() {
+                format!("\"{pk_col}\" = ?")
+            } else {
+                assignments.join(", ")
+            };
+            format!("UPDATE {qualified}\nSET {set_clause}\nWHERE \"{pk_col}\" = ?;")
+        };
+        self.new_tab(window, cx);
+        self.load_sql_into_active_tab(sql, window, cx);
+        self.status_message = format!(
+            "Template {} gerado para '{table_name}'.",
+            if is_delete { "DELETE" } else { "UPDATE" }
+        );
+        cx.notify();
     }
 
     pub fn open_full_schema_ddl(&mut self, window: &mut Window, cx: &mut Context<Self>) {
