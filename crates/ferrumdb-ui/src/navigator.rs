@@ -239,7 +239,16 @@ pub fn render_navigator(
                             let e8 = menu_app.clone();
                             let e9 = menu_app.clone();
                             let e10 = menu_app.clone();
-                            menu.item(
+                            menu.submenu_with_icon(
+                                Some(Icon::new(IconName::Code)),
+                                "Editor SQL",
+                                window,
+                                cx,
+                                move |sub, _, _| {
+                                    crate::toolbar::add_sql_open_menu_items(sub, e7.clone())
+                                },
+                            )
+                            .item(
                                 PopupMenuItem::new(format!("Ver Dados ({tbl_view})"))
                                     .icon(IconName::Table)
                                     .on_click(move |_, window, cx| {
@@ -252,15 +261,6 @@ pub fn render_navigator(
                                             );
                                         });
                                     }),
-                            )
-                            .submenu_with_icon(
-                                Some(Icon::new(IconName::Code)),
-                                "Editor SQL",
-                                window,
-                                cx,
-                                move |sub, _, _| {
-                                    crate::toolbar::add_sql_open_menu_items(sub, e7.clone())
-                                },
                             )
                             .item(
                                 PopupMenuItem::new("Ver Estrutura / DDL")
@@ -281,6 +281,16 @@ pub fn render_navigator(
                                     }),
                             )
                             .separator()
+                            .item({
+                                let a_imp = menu_app.clone();
+                                PopupMenuItem::new("Importar Dados (CSV)...")
+                                    .icon(IconName::FileSpreadsheet)
+                                    .on_click(move |_, window, cx| {
+                                        a_imp.update(cx, |app, cx| {
+                                            app.import_csv_file(window, cx);
+                                        });
+                                    })
+                            })
                             .submenu_with_icon(
                                 Some(Icon::new(IconName::Code)),
                                 "Gerar SQL",
@@ -365,6 +375,7 @@ pub fn render_navigator(
                                     )
                                 },
                             )
+                            .separator()
                             .item(
                                 PopupMenuItem::new("Copiar Nome")
                                     .icon(IconName::Copy)
@@ -400,26 +411,6 @@ pub fn render_navigator(
                                     })
                             })
                             .item({
-                                let a_imp = menu_app.clone();
-                                PopupMenuItem::new("Importar Dados (CSV)...")
-                                    .icon(IconName::FileSpreadsheet)
-                                    .on_click(move |_, window, cx| {
-                                        a_imp.update(cx, |app, cx| {
-                                            app.import_csv_file(window, cx);
-                                        });
-                                    })
-                            })
-                            .item({
-                                let a_ref = menu_app.clone();
-                                PopupMenuItem::new("Atualizar (F5)")
-                                    .icon(IconName::RefreshCw)
-                                    .on_click(move |_, _, cx| {
-                                        a_ref.update(cx, |app, cx| {
-                                            app.refresh_schema_action(cx);
-                                        });
-                                    })
-                            })
-                            .item({
                                 let a_bm = menu_app.clone();
                                 let t_bm = menu_table.clone();
                                 PopupMenuItem::new("Adicionar aos Bookmarks")
@@ -449,6 +440,17 @@ pub fn render_navigator(
                                         });
                                     }),
                             )
+                            .separator()
+                            .item({
+                                let a_ref = menu_app.clone();
+                                PopupMenuItem::new("Atualizar (F5)")
+                                    .icon(IconName::RefreshCw)
+                                    .on_click(move |_, _, cx| {
+                                        a_ref.update(cx, |app, cx| {
+                                            app.refresh_schema_action(cx);
+                                        });
+                                    })
+                            })
                         })
                         .when_some(table_size_label, |el, size_label| {
                             el.child(
@@ -1123,19 +1125,10 @@ pub fn render_navigator(
                                         }),
                                 )
                             };
-                            let mut m = add_dbeaver_node_submenus(m, menu_app_conn.clone(), window, cx)
-                                .separator()
-                                .item(
-                                    PopupMenuItem::new("Atualizar Schema")
-                                        .icon(IconName::RefreshCw)
-                                        .on_click(move |_, _, cx| {
-                                            e3.update(cx, |app, cx| {
-                                                app.refresh_schema_action(cx);
-                                            });
-                                        }),
-                                );
+                            let mut m = add_dbeaver_node_submenus(m, menu_app_conn.clone(), window, cx);
                             if !is_demo {
                                 m = m
+                                    .separator()
                                     .item(
                                         PopupMenuItem::new("Editar Conexão...")
                                             .icon(IconName::Pencil)
@@ -1196,7 +1189,15 @@ pub fn render_navigator(
                                             }),
                                     );
                             }
-                            m
+                            m.separator().item(
+                                PopupMenuItem::new("Atualizar (F5)")
+                                    .icon(IconName::RefreshCw)
+                                    .on_click(move |_, _, cx| {
+                                        e3.update(cx, |app, cx| {
+                                            app.refresh_schema_action(cx);
+                                        });
+                                    }),
+                            )
                         })
                         .when(!is_demo, |el| {
                             el.child(
