@@ -740,6 +740,127 @@ impl FerrumDbApp {
         self.filter_grid_by_cell_sql(col_name, sql_lit, window, cx);
     }
 
+    pub fn copy_selected_grid_cell(&mut self, cx: &mut Context<Self>) {
+        let Some((row_ix, col_ix)) = self.result_table.read(cx).selected_cell() else {
+            return;
+        };
+        let val = self
+            .result_table
+            .read(cx)
+            .delegate()
+            .result()
+            .rows
+            .get(row_ix)
+            .and_then(|r| r.get(col_ix))
+            .map(|v| v.display_string())
+            .unwrap_or_default();
+        self.copy_text_to_clipboard(val, "Valor da célula copiado", cx);
+    }
+
+    pub fn copy_selected_grid_row(&mut self, cx: &mut Context<Self>) {
+        let Some((row_ix, _)) = self.result_table.read(cx).selected_cell() else {
+            return;
+        };
+        let row_str = self
+            .result_table
+            .read(cx)
+            .delegate()
+            .result()
+            .rows
+            .get(row_ix)
+            .map(|r| {
+                r.iter()
+                    .map(|v| v.display_string())
+                    .collect::<Vec<_>>()
+                    .join("\t")
+            })
+            .unwrap_or_default();
+        self.copy_text_to_clipboard(row_str, "Linha copiada (TSV)", cx);
+    }
+
+    pub fn filter_selected_grid_cell_not_eq(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some((row_ix, col_ix)) = self.result_table.read(cx).selected_cell() else {
+            return;
+        };
+        let Some((col_name, sql_lit)) = ({
+            let rs = self.result_table.read(cx).delegate().result();
+            rs.columns.get(col_ix).and_then(|c| {
+                rs.rows
+                    .get(row_ix)
+                    .and_then(|r| r.get(col_ix))
+                    .map(|v| (c.name.clone(), db_value_to_sql_literal(v)))
+            })
+        }) else {
+            return;
+        };
+        let col_ident = format!("\"{}\"", col_name.replace('"', "\"\""));
+        let expr = if sql_lit == "NULL" {
+            format!("{col_ident} IS NOT NULL")
+        } else {
+            format!("{col_ident} <> {sql_lit}")
+        };
+        self.result_filter.update(cx, |input, cx| {
+            input.set_value(expr, window, cx);
+        });
+        self.apply_grid_filter(window, cx);
+    }
+
+    pub fn filter_selected_grid_col_null(
+        &mut self,
+        is_null: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some((_, col_ix)) = self.result_table.read(cx).selected_cell() else {
+            return;
+        };
+        let Some(col_name) = self
+            .result_table
+            .read(cx)
+            .delegate()
+            .result()
+            .columns
+            .get(col_ix)
+            .map(|c| c.name.clone())
+        else {
+            return;
+        };
+        let col_ident = format!("\"{}\"", col_name.replace('"', "\"\""));
+        let expr = if is_null {
+            format!("{col_ident} IS NULL")
+        } else {
+            format!("{col_ident} IS NOT NULL")
+        };
+        self.result_filter.update(cx, |input, cx| {
+            input.set_value(expr, window, cx);
+        });
+        self.apply_grid_filter(window, cx);
+    }
+
+    pub fn sort_selected_grid_col(&mut self, asc: Option<bool>, cx: &mut Context<Self>) {
+        let Some(order) = asc else {
+            self.grid_order_by = None;
+            self.refresh_grid_data(cx);
+            return;
+        };
+        let Some((_, col_ix)) = self.result_table.read(cx).selected_cell() else {
+            return;
+        };
+        let Some(col_name) = self
+            .result_table
+            .read(cx)
+            .delegate()
+            .result()
+            .columns
+            .get(col_ix)
+            .map(|c| c.name.clone())
+        else {
+            return;
+        };
+        self.grid_order_by = Some((col_name, order));
+        self.refresh_grid_data(cx);
+    }
+
     pub fn filter_grid_by_cell_sql(
         &mut self,
         col_name: String,

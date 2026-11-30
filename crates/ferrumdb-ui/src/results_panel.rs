@@ -999,8 +999,19 @@ pub fn render_results_panel(
 }
 
 fn add_export_menu_items(menu: PopupMenu, app_entity: Entity<FerrumDbApp>) -> PopupMenu {
+    let e_copy_cell = app_entity.clone();
+    let e_copy_row = app_entity.clone();
+    let e_edit = app_entity.clone();
     let e_null = app_entity.clone();
+    let e_dup_row = app_entity.clone();
+    let e_del_row = app_entity.clone();
+    let e_sort_asc = app_entity.clone();
+    let e_sort_desc = app_entity.clone();
+    let e_sort_clear = app_entity.clone();
     let e_flt = app_entity.clone();
+    let e_flt_neq = app_entity.clone();
+    let e_flt_null = app_entity.clone();
+    let e_flt_nnull = app_entity.clone();
     let e1 = app_entity.clone();
     let e2 = app_entity.clone();
     let e3 = app_entity.clone();
@@ -1010,6 +1021,28 @@ fn add_export_menu_items(menu: PopupMenu, app_entity: Entity<FerrumDbApp>) -> Po
     let e7 = app_entity.clone();
     let e8 = app_entity;
     menu.item(
+        PopupMenuItem::new("Copiar Célula")
+            .icon(IconName::Copy)
+            .on_click(move |_, _, cx| {
+                e_copy_cell.update(cx, |app, cx| app.copy_selected_grid_cell(cx));
+            }),
+    )
+    .item(
+        PopupMenuItem::new("Copiar Linha (TSV)")
+            .icon(IconName::Copy)
+            .on_click(move |_, _, cx| {
+                e_copy_row.update(cx, |app, cx| app.copy_selected_grid_row(cx));
+            }),
+    )
+    .separator()
+    .item(
+        PopupMenuItem::new("Editar Valor (F2)")
+            .icon(IconName::Pencil)
+            .on_click(move |_, window, cx| {
+                e_edit.update(cx, |app, cx| app.start_inline_cell_edit(window, cx));
+            }),
+    )
+    .item(
         PopupMenuItem::new("Definir Célula como NULL")
             .icon(IconName::X)
             .on_click(move |_, _, cx| {
@@ -1017,10 +1050,74 @@ fn add_export_menu_items(menu: PopupMenu, app_entity: Entity<FerrumDbApp>) -> Po
             }),
     )
     .item(
-        PopupMenuItem::new("Filtrar por este Valor (WHERE)")
+        PopupMenuItem::new("Duplicar Linha")
+            .icon(IconName::Plus)
+            .on_click(move |_, window, cx| {
+                e_dup_row.update(cx, |app, cx| app.duplicate_selected_grid_row(window, cx));
+            }),
+    )
+    .item(
+        PopupMenuItem::new("Excluir Linha")
+            .icon(IconName::Trash)
+            .on_click(move |_, _, cx| {
+                e_del_row.update(cx, |app, cx| app.delete_selected_grid_row(cx));
+            }),
+    )
+    .separator()
+    .item(
+        PopupMenuItem::new("Ordenar Crescente (ASC)")
+            .icon(IconName::ArrowUp)
+            .on_click(move |_, _, cx| {
+                e_sort_asc.update(cx, |app, cx| app.sort_selected_grid_col(Some(true), cx));
+            }),
+    )
+    .item(
+        PopupMenuItem::new("Ordenar Decrescente (DESC)")
+            .icon(IconName::ArrowDown)
+            .on_click(move |_, _, cx| {
+                e_sort_desc.update(cx, |app, cx| app.sort_selected_grid_col(Some(false), cx));
+            }),
+    )
+    .item(
+        PopupMenuItem::new("Remover Ordenação")
+            .icon(IconName::X)
+            .on_click(move |_, _, cx| {
+                e_sort_clear.update(cx, |app, cx| app.sort_selected_grid_col(None, cx));
+            }),
+    )
+    .separator()
+    .item(
+        PopupMenuItem::new("Filtrar: = este Valor")
             .icon(IconName::ListFilter)
             .on_click(move |_, window, cx| {
                 e_flt.update(cx, |app, cx| app.filter_by_selected_grid_cell(window, cx));
+            }),
+    )
+    .item(
+        PopupMenuItem::new("Filtrar: <> este Valor")
+            .icon(IconName::ListFilter)
+            .on_click(move |_, window, cx| {
+                e_flt_neq.update(cx, |app, cx| {
+                    app.filter_selected_grid_cell_not_eq(window, cx);
+                });
+            }),
+    )
+    .item(
+        PopupMenuItem::new("Filtrar: IS NULL")
+            .icon(IconName::ListFilter)
+            .on_click(move |_, window, cx| {
+                e_flt_null.update(cx, |app, cx| {
+                    app.filter_selected_grid_col_null(true, window, cx);
+                });
+            }),
+    )
+    .item(
+        PopupMenuItem::new("Filtrar: IS NOT NULL")
+            .icon(IconName::ListFilter)
+            .on_click(move |_, window, cx| {
+                e_flt_nnull.update(cx, |app, cx| {
+                    app.filter_selected_grid_col_null(false, window, cx);
+                });
             }),
     )
     .separator()

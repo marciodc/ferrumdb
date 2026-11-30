@@ -161,6 +161,28 @@ impl FerrumDbApp {
         self.select_tab(0, window, cx);
     }
 
+    pub fn close_tabs_to_right(&mut self, idx: usize, window: &mut Window, cx: &mut Context<Self>) {
+        if idx + 1 >= self.tabs.len() {
+            return;
+        }
+        self.snapshot_active_tab(cx);
+        self.tabs.truncate(idx + 1);
+        let next_active = self.active_tab.min(self.tabs.len().saturating_sub(1));
+        self.persist_workspace(cx);
+        self.select_tab(next_active, window, cx);
+    }
+
+    pub fn close_tabs_to_left(&mut self, idx: usize, window: &mut Window, cx: &mut Context<Self>) {
+        if idx == 0 || idx >= self.tabs.len() {
+            return;
+        }
+        self.snapshot_active_tab(cx);
+        self.tabs.drain(0..idx);
+        let next_active = self.active_tab.saturating_sub(idx);
+        self.persist_workspace(cx);
+        self.select_tab(next_active, window, cx);
+    }
+
     pub fn close_all_tabs(&mut self, cx: &mut Context<Self>) {
         self.tabs.clear();
         self.active_tab = 0;

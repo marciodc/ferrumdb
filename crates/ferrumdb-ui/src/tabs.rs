@@ -157,6 +157,8 @@ pub fn render_tabs_bar(
             .context_menu(move |menu, _, _| {
                 let a_close = menu_app.clone();
                 let a_others = menu_app.clone();
+                let a_right = menu_app.clone();
+                let a_left = menu_app.clone();
                 let a_all = menu_app.clone();
                 let a_dup = menu_app.clone();
                 let mut m = menu
@@ -172,6 +174,20 @@ pub fn render_tabs_bar(
                             .icon(IconName::X)
                             .on_click(move |_, window, cx| {
                                 a_others.update(cx, |app, cx| app.close_other_tabs(idx, window, cx));
+                            }),
+                    )
+                    .item(
+                        PopupMenuItem::new("Fechar à Direita")
+                            .icon(IconName::ChevronRight)
+                            .on_click(move |_, window, cx| {
+                                a_right.update(cx, |app, cx| app.close_tabs_to_right(idx, window, cx));
+                            }),
+                    )
+                    .item(
+                        PopupMenuItem::new("Fechar à Esquerda")
+                            .icon(IconName::ChevronLeft)
+                            .on_click(move |_, window, cx| {
+                                a_left.update(cx, |app, cx| app.close_tabs_to_left(idx, window, cx));
                             }),
                     )
                     .item(
