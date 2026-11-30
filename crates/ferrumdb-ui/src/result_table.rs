@@ -401,6 +401,13 @@ impl TableDelegate for QueryResultDelegate {
                 })
             })
             .unwrap_or((false, false));
+        let sample_val: Option<String> = self
+            .result
+            .rows
+            .iter()
+            .filter_map(|r| r.get(real_ix))
+            .find(|v| !v.is_null())
+            .map(|v| v.display_string());
         let is_pinned = self.pinned_cols.contains(&col_name);
         let has_hidden = !self.hidden_cols.is_empty();
         let app_weak = self.app.clone();
@@ -435,7 +442,10 @@ impl TableDelegate for QueryResultDelegate {
                 let app_copy = app_weak.clone();
                 let app_flt = app_weak.clone();
                 let app_sort = app_weak.clone();
+                let app_nav = app_weak.clone();
+                let app_edit = app_weak.clone();
                 let app_pan = app_weak.clone();
+                let sample_for_flt = sample_val.clone();
                 let app_exp = app_weak.clone();
                 let app_sql = app_weak.clone();
                 let app_tog = app_weak.clone();
@@ -474,48 +484,121 @@ impl TableDelegate for QueryResultDelegate {
                         window,
                         cx,
                         move |sub, _, _| {
-                            let a1 = app_flt.clone();
-                            let a2 = app_flt.clone();
-                            let a3 = app_flt.clone();
-                            let n1 = c_flt.clone();
-                            let n2 = c_flt.clone();
-                            sub.item(
-                                PopupMenuItem::new("Filtrar: IS NULL")
-                                    .on_click(move |_, window, cx| {
-                                        let ident = format!("\"{}\"", n1.replace('"', "\"\""));
-                                        let _ = a1.update(cx, |app, cx| {
+                            let ident = format!("\"{}\"", c_flt.replace('"', "\"\""));
+                            let focus_app = app_flt.clone();
+                            let clear_app = app_flt.clone();
+                            let mut s = sub
+                                .item(
+                                    PopupMenuItem::new("Localizar / Filtrar (Ctrl+F)")
+                                        .icon(IconName::Search)
+                                        .on_click(move |_, window, cx| {
+                                            let _ = focus_app.update(cx, |app, cx| {
+                                                app.result_filter.update(cx, |i, cx| {
+                                                    i.focus(window, cx);
+                                                });
+                                            });
+                                        }),
+                                );
+                            if let Some(raw_val) = sample_for_flt.clone() {
+                                let esc = raw_val.replace('\'', "''");
+                                let preview: String = raw_val.chars().take(18).collect();
+                                let lit = format!("'{esc}'");
+                                s = s.separator();
+                                for (op, label) in [
+                                    ("=", format!("{c_flt} = '{preview}'")),
+                                    ("<>", format!("{c_flt} <> '{preview}'")),
+                                    (">", format!("{c_flt} > '{preview}'")),
+                                    ("<", format!("{c_flt} < '{preview}'")),
+                                ] {
+                                    let a = app_flt.clone();
+                                    let expr = format!("{ident} {op} {lit}");
+                                    s = s.item(PopupMenuItem::new(label).on_click(
+                                        move |_, window, cx| {
+                                            let e = expr.clone();
+                                            let _ = a.update(cx, |app, cx| {
+                                                app.result_filter.update(cx, |i, cx| {
+                                                    i.set_value(e, window, cx);
+                                                });
+                                                app.apply_grid_filter(window, cx);
+                                            });
+                                        },
+                                    ));
+                                }
+                                for op in ["LIKE", "ILIKE"] {
+                                    let a = app_flt.clone();
+                                    let expr = format!("{ident} {op} '%{esc}%'");
+                                    let label = format!("{c_flt} {op} '%{preview}%'");
+                                    s = s.item(PopupMenuItem::new(label).on_click(
+                                        move |_, window, cx| {
+                                            let e = expr.clone();
+                                            let _ = a.update(cx, |app, cx| {
+                                                app.result_filter.update(cx, |i, cx| {
+                                                    i.set_value(e, window, cx);
+                                                });
+                                                app.apply_grid_filter(window, cx);
+                                            });
+                                        },
+                                    ));
+                                }
+                            }
+                            s = s.separator();
+                            for op in ["=", "<>", ">", "<", "LIKE", "ILIKE"] {
+                                let a = app_flt.clone();
+                                let prefill = format!("{ident} {op} ");
+                                let label = format!("{c_flt} {op} ..");
+                                s = s.item(PopupMenuItem::new(label).on_click(
+                                    move |_, window, cx| {
+                                        let p = prefill.clone();
+                                        let _ = a.update(cx, |app, cx| {
                                             app.result_filter.update(cx, |i, cx| {
-                                                i.set_value(format!("{ident} IS NULL"), window, cx);
+                                                i.set_value(p, window, cx);
+                                                i.focus(window, cx);
+                                            });
+                                        });
+                                    },
+                                ));
+                            }
+                            let a_null = app_flt.clone();
+                            let a_nnull = app_flt.clone();
+                            let id_null = ident.clone();
+                            let id_nnull = ident;
+                            s.separator()
+                                .item(PopupMenuItem::new(format!("{c_flt} IS NULL")).on_click(
+                                    move |_, window, cx| {
+                                        let e = format!("{id_null} IS NULL");
+                                        let _ = a_null.update(cx, |app, cx| {
+                                            app.result_filter.update(cx, |i, cx| {
+                                                i.set_value(e, window, cx);
                                             });
                                             app.apply_grid_filter(window, cx);
                                         });
-                                    }),
-                            )
-                            .item(
-                                PopupMenuItem::new("Filtrar: IS NOT NULL")
-                                    .on_click(move |_, window, cx| {
-                                        let ident = format!("\"{}\"", n2.replace('"', "\"\""));
-                                        let _ = a2.update(cx, |app, cx| {
+                                    },
+                                ))
+                                .item(PopupMenuItem::new(format!("{c_flt} IS NOT NULL")).on_click(
+                                    move |_, window, cx| {
+                                        let e = format!("{id_nnull} IS NOT NULL");
+                                        let _ = a_nnull.update(cx, |app, cx| {
                                             app.result_filter.update(cx, |i, cx| {
-                                                i.set_value(format!("{ident} IS NOT NULL"), window, cx);
+                                                i.set_value(e, window, cx);
                                             });
                                             app.apply_grid_filter(window, cx);
                                         });
-                                    }),
-                            )
-                            .separator()
-                            .item(
-                                PopupMenuItem::new("Limpar filtro")
-                                    .icon(IconName::X)
-                                    .on_click(move |_, window, cx| {
-                                        let _ = a3.update(cx, |app, cx| {
-                                            app.result_filter.update(cx, |i, cx| {
-                                                i.set_value(String::new(), window, cx);
+                                    },
+                                ))
+                                .separator()
+                                .item(
+                                    PopupMenuItem::new("Remover todos os filtros/ordenamentos")
+                                        .icon(IconName::X)
+                                        .on_click(move |_, window, cx| {
+                                            let _ = clear_app.update(cx, |app, cx| {
+                                                app.grid_order_by = None;
+                                                app.result_filter.update(cx, |i, cx| {
+                                                    i.set_value(String::new(), window, cx);
+                                                });
+                                                app.apply_grid_filter(window, cx);
                                             });
-                                            app.apply_grid_filter(window, cx);
-                                        });
-                                    }),
-                            )
+                                        }),
+                                )
                         },
                     )
                     .submenu_with_icon(
@@ -556,6 +639,95 @@ impl TableDelegate for QueryResultDelegate {
                                         let _ = s3.update(cx, |app, cx| {
                                             app.grid_order_by = None;
                                             app.refresh_grid_data(cx);
+                                        });
+                                    }),
+                            )
+                        },
+                    )
+                    .submenu_with_icon(
+                        Some(Icon::new(IconName::ChevronRight)),
+                        "Navegar",
+                        window,
+                        cx,
+                        move |sub, _, _| {
+                            let n0 = app_nav.clone();
+                            let n1 = app_nav.clone();
+                            let n2 = app_nav.clone();
+                            let n3 = app_nav.clone();
+                            sub.item(
+                                PopupMenuItem::new("Primeira Página")
+                                    .icon(IconName::ChevronsLeft)
+                                    .on_click(move |_, _, cx| {
+                                        let _ = n0.update(cx, |app, cx| app.grid_first_page(cx));
+                                    }),
+                            )
+                            .item(
+                                PopupMenuItem::new("Página Anterior")
+                                    .icon(IconName::ChevronLeft)
+                                    .on_click(move |_, _, cx| {
+                                        let _ = n1.update(cx, |app, cx| app.grid_prev_page(cx));
+                                    }),
+                            )
+                            .item(
+                                PopupMenuItem::new("Próxima Página")
+                                    .icon(IconName::ChevronRight)
+                                    .on_click(move |_, _, cx| {
+                                        let _ = n2.update(cx, |app, cx| app.grid_next_page(cx));
+                                    }),
+                            )
+                            .separator()
+                            .item(
+                                PopupMenuItem::new("Diagrama ER")
+                                    .icon(IconName::GitBranch)
+                                    .on_click(move |_, _, cx| {
+                                        let _ = n3.update(cx, |app, cx| {
+                                            app.set_bottom_view(crate::app::BottomViewMode::Erd, cx);
+                                        });
+                                    }),
+                            )
+                        },
+                    )
+                    .submenu_with_icon(
+                        Some(Icon::new(IconName::Pencil)),
+                        "Editar",
+                        window,
+                        cx,
+                        move |sub, _, _| {
+                            let e1 = app_edit.clone();
+                            let e2 = app_edit.clone();
+                            let e3 = app_edit.clone();
+                            let e4 = app_edit.clone();
+                            sub.item(
+                                PopupMenuItem::new("Editar Valor (F2)")
+                                    .icon(IconName::Pencil)
+                                    .on_click(move |_, window, cx| {
+                                        let _ = e1.update(cx, |app, cx| {
+                                            app.start_inline_cell_edit(window, cx);
+                                        });
+                                    }),
+                            )
+                            .item(
+                                PopupMenuItem::new("Definir Célula como NULL")
+                                    .icon(IconName::X)
+                                    .on_click(move |_, _, cx| {
+                                        let _ = e2.update(cx, |app, cx| app.set_selected_cell_null(cx));
+                                    }),
+                            )
+                            .item(
+                                PopupMenuItem::new("Duplicar Linha")
+                                    .icon(IconName::Plus)
+                                    .on_click(move |_, window, cx| {
+                                        let _ = e3.update(cx, |app, cx| {
+                                            app.duplicate_selected_grid_row(window, cx);
+                                        });
+                                    }),
+                            )
+                            .item(
+                                PopupMenuItem::new("Excluir Linha")
+                                    .icon(IconName::Trash)
+                                    .on_click(move |_, _, cx| {
+                                        let _ = e4.update(cx, |app, cx| {
+                                            app.delete_selected_grid_row(cx);
                                         });
                                     }),
                             )
