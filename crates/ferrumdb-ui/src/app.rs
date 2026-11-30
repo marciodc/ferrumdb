@@ -840,6 +840,25 @@ impl Render for FerrumDbApp {
                     this.close_connection_form(cx);
                     return;
                 }
+                if this.create_table_open && event.keystroke.key == "escape" {
+                    this.close_create_table_modal(cx);
+                    return;
+                }
+                if this.alter_col_modal_open {
+                    if event.keystroke.key == "escape" {
+                        if this.alter_col_type_dropdown_open {
+                            this.alter_col_type_dropdown_open = false;
+                            cx.notify();
+                        } else {
+                            this.close_alter_column_modal(cx);
+                        }
+                        return;
+                    }
+                    if event.keystroke.key == "enter" {
+                        this.submit_alter_column_modal(cx);
+                        return;
+                    }
+                }
                 if this.project_modal_open {
                     if event.keystroke.key == "escape" {
                         this.close_project_modal(cx);
@@ -922,6 +941,11 @@ impl Render for FerrumDbApp {
                     this.toggle_history_panel(cx);
                 } else if ctrl_or_cmd && event.keystroke.key == "b" {
                     this.toggle_snippets_panel(cx);
+                } else if ctrl_or_cmd
+                    && event.keystroke.modifiers.shift
+                    && event.keystroke.key.eq_ignore_ascii_case("e")
+                {
+                    this.explain_active_sql(cx);
                 } else if ctrl_or_cmd
                     && event.keystroke.modifiers.shift
                     && event.keystroke.key.eq_ignore_ascii_case("f")
