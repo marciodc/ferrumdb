@@ -1,0 +1,361 @@
+use crate::app::FerrumDbApp;
+use ferrumdb_core::{ExportEncoding, ExportFormat};
+use gpui_kit::assets::IconName;
+use gpui_kit::component::Sizable as _;
+use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::input::{Input, InputState};
+use gpui_kit::component::{ActiveTheme as _, Icon, StyledExt as _};
+use gpui_kit::prelude::FluentBuilder as _;
+use gpui_kit::*;
+use std::path::PathBuf;
+
+/// State for the configurable DBeaver-style DataTransfer Export modal.
+pub struct ExportModalState {
+    pub open: bool,
+    pub format: ExportFormat,
+    pub delimiter: char,
+    pub quote: char,
+    pub null_input: Entity<InputState>,
+    pub include_header: bool,
+    pub encoding: ExportEncoding,
+    pub target_path: Option<PathBuf>,
+    pub table_name: String,
+}
+
+impl ExportModalState {
+    pub fn new(window: &mut Window, cx: &mut Context<FerrumDbApp>) -> Self {
+        let null_input = cx.new(|cx| InputState::new(window, cx).placeholder("(vazio)"));
+        Self {
+            open: false,
+            format: ExportFormat::Csv,
+            delimiter: ',',
+            quote: '"',
+            null_input,
+            include_header: true,
+            encoding: ExportEncoding::Utf8,
+            target_path: None,
+            table_name: "exported_table".to_string(),
+        }
+    }
+}
+
+pub fn render_export_modal(
+    state: &ExportModalState,
+    row_count: usize,
+    col_count: usize,
+    cx: &mut Context<FerrumDbApp>,
+) -> impl IntoElement + use<> {
+    let theme = cx.theme();
+    let card_bg = theme.background;
+    let border_color = theme.border;
+    let muted = theme.muted_foreground;
+    let subtle_bg = theme.secondary;
+
+    let path_label = state
+        .target_path
+        .as_ref()
+        .map(|p| p.display().to_string())
+        .unwrap_or_else(|| "Nenhum arquivo selecionado (será solicitado ao exportar)".to_string());
+
+    div()
+        .id("export-modal-backdrop")
+        .absolute()
+        .inset_0()
+        .bg(rgba(0x00000088))
+        .flex()
+        .items_center()
+        .justify_center()
+        .on_click(cx.listener(|this, _, _, cx| {
+            this.close_export_modal(cx);
+        }))
+        .child(
+            div()
+                .id("export-modal-card")
+                .w(px(560.))
+                .max_w(px(620.))
+                .bg(card_bg)
+                .border_1()
+                .border_color(border_color)
+                .rounded_lg()
+                .shadow_lg()
+                .p_4()
+                .flex()
+                .flex_col()
+                .gap_3()
+                .on_click(|_, _, cx| cx.stop_propagation())
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .pb_2()
+                        .border_b_1()
+                        .border_color(border_color)
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap_2()
+                                .child(Icon::new(IconName::Download).size_4())
+                                .child(
+                                    div()
+                                        .text_base()
+                                        .font_semibold()
+                                        .child("Exportar Dados"),
+                                )
+                                .child(
+                                    div()
+                                        .text_xs()
+                                        .text_color(muted)
+                                        .child(format!("{row_count} linhas × {col_count} colunas")),
+                                ),
+                        )
+                        .child(
+                            Button::new("export-modal-close")
+                                .ghost()
+                                .xsmall()
+                                .label("×")
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.close_export_modal(cx);
+                                })),
+                        ),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap_1()
+                        .child(div().text_xs().font_semibold().child("Formato de saída"))
+                        .child(
+                            div()
+                                .flex()
+                                .flex_wrap()
+                                .gap_1()
+                                .children(ExportFormat::ALL.iter().enumerate().map(|(i, fmt)| {
+                                    let f = *fmt;
+                                    let active = state.format == f;
+                                    let btn = Button::new(("export-fmt", i))
+                                        .xsmall()
+                                        .label(f.label());
+                                    if active { btn.primary() } else { btn.outline() }.on_click(
+                                        cx.listener(move |this, _, _, cx| {
+                                            this.set_export_format(f, cx);
+                                        }),
+                                    )
+                                })),
+                        ),
+                )
+                .when(state.format == ExportFormat::Csv, |el| {
+                    el.child(
+                        div()
+                            .p_3()
+                            .rounded_md()
+                            .bg(subtle_bg)
+                            .border_1()
+                            .border_color(border_color)
+                            .flex()
+                            .flex_col()
+                            .gap_2p5()
+                            .child(
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .justify_between()
+                                    .gap_2()
+                                    .child(div().text_xs().child("Delimitador"))
+                                    .child(div().flex().gap_1().children(
+                                        [(',', "Vírgula (,)"), (';', "Ponto e vírgula (;)"), ('\t', "Tab (\\t)"), ('|', "Pipe (|)") ]
+                                            .into_iter()
+                                            .enumerate()
+                                            .map(|(i, (ch, lbl))| {
+                                                let active = state.delimiter == ch;
+                                                let btn = Button::new(("exp-delim", i)).xsmall().label(lbl);
+                                                if active { btn.primary() } else { btn.outline() }.on_click(
+                                                    cx.listener(move |this, _, _, cx| {
+                                                        this.export_modal.delimiter = ch;
+                                                        cx.notify();
+                                                    }),
+                                                )
+                                            }),
+                                    )),
+                            )
+                            .child(
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .justify_between()
+                                    .gap_2()
+                                    .child(div().text_xs().child("Caractere de aspas"))
+                                    .child(div().flex().gap_1().children(
+                                        [('"', "Aspas duplas (\")"), ('\'', "Aspas simples (')")]
+                                            .into_iter()
+                                            .enumerate()
+                                            .map(|(i, (ch, lbl))| {
+                                                let active = state.quote == ch;
+                                                let btn = Button::new(("exp-quote", i)).xsmall().label(lbl);
+                                                if active { btn.primary() } else { btn.outline() }.on_click(
+                                                    cx.listener(move |this, _, _, cx| {
+                                                        this.export_modal.quote = ch;
+                                                        cx.notify();
+                                                    }),
+                                                )
+                                            }),
+                                    )),
+                            )
+                            .child(
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .justify_between()
+                                    .gap_2()
+                                    .child(div().text_xs().child("Representação de NULL"))
+                                    .child(
+                                        div()
+                                            .flex()
+                                            .items_center()
+                                            .gap_1()
+                                            .child(div().w(px(140.)).child(Input::new(&state.null_input).xsmall()))
+                                            .child(
+                                                Button::new("exp-null-preset-null")
+                                                    .outline()
+                                                    .xsmall()
+                                                    .label("NULL")
+                                                    .on_click(cx.listener(|this, _, window, cx| {
+                                                        this.export_modal.null_input.update(cx, |st, cx| {
+                                                            st.set_value("NULL".to_string(), window, cx);
+                                                        });
+                                                    })),
+                                            )
+                                            .child(
+                                                Button::new("exp-null-preset-empty")
+                                                    .outline()
+                                                    .xsmall()
+                                                    .label("Vazio")
+                                                    .on_click(cx.listener(|this, _, window, cx| {
+                                                        this.export_modal.null_input.update(cx, |st, cx| {
+                                                            st.set_value(String::new(), window, cx);
+                                                        });
+                                                    })),
+                                            ),
+                                    ),
+                            )
+                            .child(
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .justify_between()
+                                    .gap_2()
+                                    .child(div().text_xs().child("Incluir cabeçalho"))
+                                    .child({
+                                        let btn = Button::new("exp-header-toggle").xsmall().label(
+                                            if state.include_header { "✓ Sim" } else { "Não" },
+                                        );
+                                        if state.include_header {
+                                            btn.primary()
+                                        } else {
+                                            btn.outline()
+                                        }
+                                        .on_click(cx.listener(|this, _, _, cx| {
+                                            this.export_modal.include_header =
+                                                !this.export_modal.include_header;
+                                            cx.notify();
+                                        }))
+                                    }),
+                            ),
+                    )
+                })
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .gap_2()
+                        .child(div().text_xs().font_semibold().child("Encoding"))
+                        .child(div().flex().gap_1().children(
+                            ExportEncoding::ALL.iter().enumerate().map(|(i, enc)| {
+                                let e = *enc;
+                                let active = state.encoding == e;
+                                let btn = Button::new(("exp-enc", i)).xsmall().label(e.label());
+                                if active { btn.primary() } else { btn.outline() }.on_click(
+                                    cx.listener(move |this, _, _, cx| {
+                                        this.export_modal.encoding = e;
+                                        cx.notify();
+                                    }),
+                                )
+                            }),
+                        )),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap_1()
+                        .child(div().text_xs().font_semibold().child("Arquivo de destino"))
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap_2()
+                                .child(
+                                    div()
+                                        .flex_1()
+                                        .px_2p5()
+                                        .py_1p5()
+                                        .rounded_sm()
+                                        .border_1()
+                                        .border_color(border_color)
+                                        .text_xs()
+                                        .text_color(muted)
+                                        .overflow_x_hidden()
+                                        .child(path_label),
+                                )
+                                .child(
+                                    Button::new("exp-choose-path")
+                                        .outline()
+                                        .small()
+                                        .label("Escolher arquivo...")
+                                        .on_click(cx.listener(|this, _, window, cx| {
+                                            this.choose_export_target_path(window, cx);
+                                        })),
+                                ),
+                        ),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_end()
+                        .gap_2()
+                        .pt_2()
+                        .border_t_1()
+                        .border_color(border_color)
+                        .child(
+                            Button::new("exp-cancel")
+                                .outline()
+                                .small()
+                                .label("Cancelar")
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.close_export_modal(cx);
+                                })),
+                        )
+                        .child(
+                            Button::new("exp-copy-clip")
+                                .outline()
+                                .small()
+                                .label("Copiar para Clipboard")
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.export_modal_copy_clipboard(cx);
+                                })),
+                        )
+                        .child(
+                            Button::new("exp-save-file")
+                                .primary()
+                                .small()
+                                .label("Exportar Arquivo")
+                                .on_click(cx.listener(|this, _, window, cx| {
+                                    this.export_modal_save_file(window, cx);
+                                })),
+                        ),
+                ),
+        )
+}

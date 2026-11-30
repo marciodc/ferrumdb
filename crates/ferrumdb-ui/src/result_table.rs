@@ -779,7 +779,18 @@ impl TableDelegate for QueryResultDelegate {
                             let e1 = app_exp.clone();
                             let e2 = app_exp.clone();
                             let e3 = app_exp.clone();
+                            let e4 = app_exp.clone();
                             sub.item(
+                                PopupMenuItem::new("Exportar para arquivo (Configurar)...")
+                                    .icon(IconName::Download)
+                                    .on_click(move |_, _, cx| {
+                                        let _ = e4.update(cx, |app, cx| {
+                                            app.open_export_modal(ferrumdb_core::ExportFormat::Csv, cx);
+                                        });
+                                    }),
+                            )
+                            .separator()
+                            .item(
                                 PopupMenuItem::new("Copiar como CSV")
                                     .on_click(move |_, _, cx| {
                                         let _ = e1.update(cx, |app, cx| app.export_current_csv(cx));

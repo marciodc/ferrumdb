@@ -2,9 +2,10 @@ use crate::app::{BottomViewMode, FerrumDbApp, SqlOpenMode};
 use crate::sql_completion::SqlCompletionProvider;
 use crate::tabs::{QueryTab, ScriptTabSnapshot, TabKind, TableTabSnapshot};
 use ferrumdb_core::{
-    DriverKind, QueryHistoryEntry, ResultSet, SavedTab, SnippetId, SqlSnippet, WorkspaceSnapshot,
-    csv_to_sql_script, export_ascii_table, export_csv, export_json, export_markdown,
-    export_sql_inserts,
+    CsvExportOptions, CsvImportOptions, DriverKind, ExportFormat, QueryHistoryEntry, ResultSet,
+    SavedTab, SnippetId, SqlSnippet, WorkspaceSnapshot, csv_to_sql_script_with_options,
+    encode_export_bytes, export_ascii_table, export_csv, export_csv_with_options, export_json,
+    export_markdown, export_sql_inserts, infer_csv_columns, parse_csv_with_delimiter,
 };
 use ferrumdb_sql::{StatementKind, explain_prefix_for_driver, format_sql, parse_script};
 use gpui_kit::component::input::EditorState;
@@ -1077,64 +1078,192 @@ impl FerrumDbApp {
     }
 
     pub fn save_current_csv(&mut self, cx: &mut Context<Self>) {
-        let result = self.result_table.read(cx).delegate().result().clone();
-        let csv_text = export_csv(&result);
-        self.save_export_file("ferrumdb_export.csv", &csv_text, "CSV", cx);
+        self.open_export_modal(ExportFormat::Csv, cx);
     }
 
     pub fn save_current_json(&mut self, cx: &mut Context<Self>) {
-        let result = self.result_table.read(cx).delegate().result().clone();
-        match export_json(&result) {
-            Ok(json_text) => {
-                self.save_export_file("ferrumdb_export.json", &json_text, "JSON", cx);
-            }
-            Err(err) => {
-                self.status_message = format!("Erro ao serializar JSON: {err}");
-                cx.notify();
-            }
-        }
+        self.open_export_modal(ExportFormat::Json, cx);
     }
 
     pub fn save_current_markdown(&mut self, cx: &mut Context<Self>) {
-        let result = self.result_table.read(cx).delegate().result().clone();
-        let md_text = export_markdown(&result);
-        if md_text.is_empty() {
-            self.status_message = "Nenhum dado para salvar como Markdown.".to_string();
-            cx.notify();
-        } else {
-            self.save_export_file("ferrumdb_export.md", &md_text, "Markdown", cx);
-        }
+        self.open_export_modal(ExportFormat::Markdown, cx);
     }
 
-    fn save_export_file(
-        &mut self,
-        filename: &str,
-        contents: &str,
-        label: &str,
-        cx: &mut Context<Self>,
-    ) {
+    pub fn open_export_modal(&mut self, format: ExportFormat, cx: &mut Context<Self>) {
         if self.active_connection().is_some_and(|c| c.block_export) {
             self.status_message = "Exportação de dados bloqueada para esta conexão.".to_string();
             cx.notify();
             return;
         }
-        let out_path = std::env::var("HOME")
-            .map(std::path::PathBuf::from)
-            .map(|h| h.join("Downloads").join(filename))
-            .unwrap_or_else(|_| std::env::temp_dir().join(filename));
+        let table_name = self
+            .selected_structure
+            .as_ref()
+            .map(|s| s.table_name.clone())
+            .unwrap_or_else(|| "exported_table".to_string());
+        self.export_modal.format = format;
+        self.export_modal.table_name = table_name;
+        self.export_modal.open = true;
+        cx.notify();
+    }
 
-        if let Some(parent) = out_path.parent() {
-            let _ = std::fs::create_dir_all(parent);
+    pub fn close_export_modal(&mut self, cx: &mut Context<Self>) {
+        self.export_modal.open = false;
+        cx.notify();
+    }
+
+    pub fn set_export_format(&mut self, format: ExportFormat, cx: &mut Context<Self>) {
+        self.export_modal.format = format;
+        if let Some(ref mut path) = self.export_modal.target_path {
+            path.set_extension(format.extension());
         }
-        match std::fs::write(&out_path, contents) {
-            Ok(()) => {
-                self.status_message = format!("{label} salvo em {}", out_path.display());
+        cx.notify();
+    }
+
+    pub fn choose_export_target_path(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let start_dir = self
+            .export_modal
+            .target_path
+            .as_ref()
+            .and_then(|p| p.parent())
+            .map(std::path::Path::to_path_buf)
+            .or_else(|| {
+                std::env::var("HOME")
+                    .ok()
+                    .map(|h| std::path::PathBuf::from(h).join("Downloads"))
+            })
+            .unwrap_or_else(std::env::temp_dir);
+        let default_name = format!(
+            "{}.{}",
+            self.export_modal.table_name,
+            self.export_modal.format.extension()
+        );
+        let rx = cx.prompt_for_new_path(&start_dir, Some(&default_name));
+        cx.spawn_in(window, async move |this, cx| {
+            if let Ok(Ok(Some(path))) = rx.await {
+                let _ = this.update(cx, |app, cx| {
+                    app.export_modal.target_path = Some(path);
+                    cx.notify();
+                });
+            }
+        })
+        .detach();
+    }
+
+    fn build_export_payload(&self, cx: &App) -> Result<String, String> {
+        let result = self.result_table.read(cx).delegate().result();
+        match self.export_modal.format {
+            ExportFormat::Csv => {
+                let opts = CsvExportOptions {
+                    delimiter: self.export_modal.delimiter,
+                    quote: self.export_modal.quote,
+                    null_representation: self.export_modal.null_input.read(cx).value().to_string(),
+                    include_header: self.export_modal.include_header,
+                    encoding: self.export_modal.encoding,
+                };
+                Ok(export_csv_with_options(result, &opts))
+            }
+            ExportFormat::Json => export_json(result).map_err(|e| format!("Erro JSON: {e}")),
+            ExportFormat::Sql => Ok(export_sql_inserts(&self.export_modal.table_name, result)),
+            ExportFormat::Markdown => Ok(export_markdown(result)),
+            ExportFormat::Ascii => Ok(export_ascii_table(result)),
+        }
+    }
+
+    pub fn export_modal_copy_clipboard(&mut self, cx: &mut Context<Self>) {
+        if self.active_connection().is_some_and(|c| c.block_export) {
+            self.status_message = "Exportação de dados bloqueada para esta conexão.".to_string();
+            cx.notify();
+            return;
+        }
+        match self.build_export_payload(cx) {
+            Ok(text) if text.is_empty() => {
+                self.status_message = "Nenhum dado para exportar.".to_string();
+            }
+            Ok(text) => {
+                self.export_modal.open = false;
+                let label = format!("{} copiado para a área de transferência", self.export_modal.format.label());
+                self.copy_text_to_clipboard(text, &label, cx);
+                return;
             }
             Err(err) => {
-                self.status_message = format!("Erro ao salvar {label}: {err}");
+                self.status_message = err;
             }
         }
         cx.notify();
+    }
+
+    pub fn export_modal_save_file(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.active_connection().is_some_and(|c| c.block_export) {
+            self.status_message = "Exportação de dados bloqueada para esta conexão.".to_string();
+            cx.notify();
+            return;
+        }
+        let text = match self.build_export_payload(cx) {
+            Ok(t) if t.is_empty() => {
+                self.status_message = "Nenhum dado para exportar.".to_string();
+                cx.notify();
+                return;
+            }
+            Ok(t) => t,
+            Err(err) => {
+                self.status_message = err;
+                cx.notify();
+                return;
+            }
+        };
+        let encoding = self.export_modal.encoding;
+        let label = self.export_modal.format.label();
+        if let Some(out_path) = self.export_modal.target_path.clone() {
+            let bytes = encode_export_bytes(&text, encoding);
+            if let Some(parent) = out_path.parent() {
+                let _ = std::fs::create_dir_all(parent);
+            }
+            match std::fs::write(&out_path, bytes) {
+                Ok(()) => {
+                    self.export_modal.open = false;
+                    self.status_message = format!("{label} salvo em {}", out_path.display());
+                }
+                Err(err) => {
+                    self.status_message = format!("Erro ao salvar {label}: {err}");
+                }
+            }
+            cx.notify();
+            return;
+        }
+
+        let start_dir = std::env::var("HOME")
+            .ok()
+            .map(|h| std::path::PathBuf::from(h).join("Downloads"))
+            .unwrap_or_else(std::env::temp_dir);
+        let default_name = format!(
+            "{}.{}",
+            self.export_modal.table_name,
+            self.export_modal.format.extension()
+        );
+        let rx = cx.prompt_for_new_path(&start_dir, Some(&default_name));
+        cx.spawn_in(window, async move |this, cx| {
+            if let Ok(Ok(Some(out_path))) = rx.await {
+                let bytes = encode_export_bytes(&text, encoding);
+                if let Some(parent) = out_path.parent() {
+                    let _ = std::fs::create_dir_all(parent);
+                }
+                let res = std::fs::write(&out_path, bytes);
+                let _ = this.update(cx, |app, cx| {
+                    match res {
+                        Ok(()) => {
+                            app.export_modal.target_path = Some(out_path.clone());
+                            app.export_modal.open = false;
+                            app.status_message = format!("{label} salvo em {}", out_path.display());
+                        }
+                        Err(err) => {
+                            app.status_message = format!("Erro ao salvar {label}: {err}");
+                        }
+                    }
+                    cx.notify();
+                });
+            }
+        })
+        .detach();
     }
 
     pub fn export_current_json(&mut self, cx: &mut Context<Self>) {
@@ -1222,20 +1351,7 @@ impl FerrumDbApp {
                     .unwrap_or("imported_csv")
                     .to_string();
                 let _ = this.update_in(cx, |app, window, cx| {
-                    match csv_to_sql_script(&table_name, &csv_text) {
-                        Ok(sql) => {
-                            app.new_tab(window, cx);
-                            app.load_sql_into_active_tab(sql, window, cx);
-                            app.status_message = format!(
-                                "Script SQL gerado de '{}'. Revise e execute.",
-                                path.display()
-                            );
-                        }
-                        Err(err) => {
-                            app.status_message = format!("Falha ao importar CSV: {err}");
-                        }
-                    }
-                    cx.notify();
+                    app.open_import_modal(table_name, csv_text, window, cx);
                 });
             }
         })
@@ -1253,17 +1369,114 @@ impl FerrumDbApp {
             cx.notify();
             return;
         };
+        self.open_import_modal("imported_csv".to_string(), csv_text.to_string(), window, cx);
+    }
 
-        match csv_to_sql_script("imported_csv", &csv_text) {
+    pub fn open_import_modal(
+        &mut self,
+        table_name: String,
+        csv_text: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.import_modal.raw_csv = csv_text;
+        self.import_modal.delimiter = ',';
+        self.import_modal.has_header = true;
+        self.import_modal.create_table = true;
+        self.import_modal.table_input.update(cx, |st, cx| {
+            st.set_value(table_name, window, cx);
+        });
+        self.reparse_import_modal(window, cx);
+        self.import_modal.open = true;
+        cx.notify();
+    }
+
+    pub fn close_import_modal(&mut self, cx: &mut Context<Self>) {
+        self.import_modal.open = false;
+        cx.notify();
+    }
+
+    pub fn set_import_delimiter(
+        &mut self,
+        delimiter: char,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.import_modal.delimiter = delimiter;
+        self.reparse_import_modal(window, cx);
+        cx.notify();
+    }
+
+    pub fn toggle_import_has_header(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.import_modal.has_header = !self.import_modal.has_header;
+        self.reparse_import_modal(window, cx);
+        cx.notify();
+    }
+
+    fn reparse_import_modal(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        use gpui_kit::component::input::InputState;
+        match parse_csv_with_delimiter(&self.import_modal.raw_csv, self.import_modal.delimiter) {
+            Ok(rows) if rows.is_empty() => {
+                self.import_modal.parsed_rows.clear();
+                self.import_modal.columns.clear();
+                self.import_modal.col_target_inputs.clear();
+                self.import_modal.parse_error = Some("CSV vazio.".to_string());
+            }
+            Ok(rows) => {
+                let cols = infer_csv_columns(&rows, self.import_modal.has_header);
+                let inputs = cols
+                    .iter()
+                    .map(|col| {
+                        let target = col.target_name.clone();
+                        cx.new(|cx| {
+                            let mut st = InputState::new(window, cx).placeholder("coluna");
+                            st.set_value(target, window, cx);
+                            st
+                        })
+                    })
+                    .collect();
+                self.import_modal.parsed_rows = rows;
+                self.import_modal.columns = cols;
+                self.import_modal.col_target_inputs = inputs;
+                self.import_modal.parse_error = None;
+            }
+            Err(err) => {
+                self.import_modal.parsed_rows.clear();
+                self.import_modal.columns.clear();
+                self.import_modal.col_target_inputs.clear();
+                self.import_modal.parse_error = Some(format!("Erro ao ler CSV: {err}"));
+            }
+        }
+    }
+
+    pub fn submit_import_modal(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let table_name = self.import_modal.table_input.read(cx).value().to_string();
+        let mut columns = self.import_modal.columns.clone();
+        for (i, col) in columns.iter_mut().enumerate() {
+            if let Some(inp) = self.import_modal.col_target_inputs.get(i) {
+                let v = inp.read(cx).value().trim().to_string();
+                if !v.is_empty() {
+                    col.target_name = v;
+                }
+            }
+        }
+        let opts = CsvImportOptions {
+            table_name,
+            delimiter: self.import_modal.delimiter,
+            has_header: self.import_modal.has_header,
+            create_table: self.import_modal.create_table,
+            columns,
+        };
+        match csv_to_sql_script_with_options(&self.import_modal.parsed_rows, &opts) {
             Ok(sql) => {
+                self.import_modal.open = false;
                 self.new_tab(window, cx);
                 self.load_sql_into_active_tab(sql, window, cx);
                 self.status_message =
-                    "Script SQL gerado a partir do CSV. Revise e clique em Executar SQL."
-                        .to_string();
+                    "Script SQL de importação gerado. Revise e clique em Executar SQL.".to_string();
             }
             Err(err) => {
-                self.status_message = format!("Falha ao importar CSV: {err}");
+                self.import_modal.parse_error = Some(format!("Falha ao gerar SQL: {err}"));
             }
         }
         cx.notify();

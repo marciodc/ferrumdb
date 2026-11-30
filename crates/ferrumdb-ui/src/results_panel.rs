@@ -484,9 +484,9 @@ pub fn render_results_panel(
                                 .small()
                                 .icon(IconName::Download)
                                 .label("Exportar dados")
-                                .tooltip("Copiar CSV ou escolher formato de exportação")
+                                .tooltip("Abrir assistente de exportação de dados")
                                 .on_click(cx.listener(|this, _, _, cx| {
-                                    this.export_current_csv(cx);
+                                    this.open_export_modal(ferrumdb_core::ExportFormat::Csv, cx);
                                 })),
                         )
                         .dropdown_menu(move |menu, _, _| {

@@ -7,7 +7,9 @@ use crate::create_table_modal::{CreateColumnDraft, render_create_table_modal};
 use crate::dashboard_panel::DashboardMetrics;
 use crate::editor_panel::render_editor_panel;
 use crate::erd_panel::ErdTableNode;
+use crate::export_modal::{ExportModalState, render_export_modal};
 use crate::history_panel::render_history_panel;
+use crate::import_modal::{ImportModalState, render_import_modal};
 use crate::navigator::render_navigator;
 use crate::param_dialog::render_param_dialog;
 use crate::quick_search::render_quick_search_modal;
@@ -218,6 +220,8 @@ pub struct FerrumDbApp {
     pub(crate) alter_col_name_input: Entity<InputState>,
     pub(crate) alter_col_type_input: Entity<InputState>,
     pub(crate) alter_col_default_input: Entity<InputState>,
+    pub(crate) export_modal: ExportModalState,
+    pub(crate) import_modal: ImportModalState,
     pub(crate) status_message: String,
 }
 
@@ -371,6 +375,8 @@ impl FerrumDbApp {
         })
         .detach();
 
+        let export_modal = ExportModalState::new(window, cx);
+        let import_modal = ImportModalState::new(window, cx);
         let mut app = Self {
             rt,
             registry,
@@ -488,6 +494,8 @@ impl FerrumDbApp {
             alter_col_name_input,
             alter_col_type_input,
             alter_col_default_input,
+            export_modal,
+            import_modal,
             status_message:
                 "Nenhuma conexão ativa. Clique em '+' para conectar ou criar o banco de exemplo."
                     .to_string(),
@@ -796,6 +804,23 @@ impl Render for FerrumDbApp {
             None
         };
 
+        let export_modal_el = if self.export_modal.open {
+            let res = self.result_table.read(cx).delegate().result();
+            Some(render_export_modal(
+                &self.export_modal,
+                res.rows.len(),
+                res.columns.len(),
+                cx,
+            ))
+        } else {
+            None
+        };
+        let import_modal_el = if self.import_modal.open {
+            Some(render_import_modal(&self.import_modal, cx))
+        } else {
+            None
+        };
+
         let left_drawer = history_panel
             .map(IntoElement::into_any_element)
             .or_else(|| snippets_panel.map(IntoElement::into_any_element));
@@ -882,6 +907,14 @@ impl Render for FerrumDbApp {
             .bg(bg)
             .text_color(fg)
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
+                if this.export_modal.open && event.keystroke.key == "escape" {
+                    this.close_export_modal(cx);
+                    return;
+                }
+                if this.import_modal.open && event.keystroke.key == "escape" {
+                    this.close_import_modal(cx);
+                    return;
+                }
                 if this.create_table_open && event.keystroke.key == "escape" {
                     this.close_create_table_modal(cx);
                     return;
@@ -910,6 +943,14 @@ impl Render for FerrumDbApp {
                 }
                 if this.connection_form.visible && event.keystroke.key == "escape" {
                     this.close_connection_form(cx);
+                    return;
+                }
+                if this.export_modal.open && event.keystroke.key == "escape" {
+                    this.close_export_modal(cx);
+                    return;
+                }
+                if this.import_modal.open && event.keystroke.key == "escape" {
+                    this.close_import_modal(cx);
                     return;
                 }
                 if this.create_table_open && event.keystroke.key == "escape" {
@@ -1140,6 +1181,8 @@ impl Render for FerrumDbApp {
             .when_some(param_modal, |el, modal| el.child(modal))
             .when_some(create_table_modal, |el, modal| el.child(modal))
             .when_some(alter_col_modal, |el, modal| el.child(modal))
+            .when_some(export_modal_el, |el, modal| el.child(modal))
+            .when_some(import_modal_el, |el, modal| el.child(modal))
     }
 }
 

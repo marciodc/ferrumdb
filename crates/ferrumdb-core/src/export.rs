@@ -1,28 +1,141 @@
 use crate::value::{DbValue, ResultSet};
 use serde_json::{Map, Value};
 
-/// Exports a `ResultSet` to RFC 4180-compatible CSV.
+/// Output format for configurable DataTransfer export.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ExportFormat {
+    Csv,
+    Json,
+    Sql,
+    Markdown,
+    Ascii,
+}
+
+impl ExportFormat {
+    pub const ALL: &'static [ExportFormat] = &[
+        ExportFormat::Csv,
+        ExportFormat::Json,
+        ExportFormat::Sql,
+        ExportFormat::Markdown,
+        ExportFormat::Ascii,
+    ];
+
+    pub fn label(&self) -> &'static str {
+        match self {
+            ExportFormat::Csv => "CSV",
+            ExportFormat::Json => "JSON",
+            ExportFormat::Sql => "SQL INSERT",
+            ExportFormat::Markdown => "Markdown",
+            ExportFormat::Ascii => "Tabela ASCII",
+        }
+    }
+
+    pub fn extension(&self) -> &'static str {
+        match self {
+            ExportFormat::Csv => "csv",
+            ExportFormat::Json => "json",
+            ExportFormat::Sql => "sql",
+            ExportFormat::Markdown => "md",
+            ExportFormat::Ascii => "txt",
+        }
+    }
+}
+
+/// Character encoding for exported files.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ExportEncoding {
+    Utf8,
+    Utf8Bom,
+    Latin1,
+}
+
+impl ExportEncoding {
+    pub const ALL: &'static [ExportEncoding] = &[
+        ExportEncoding::Utf8,
+        ExportEncoding::Utf8Bom,
+        ExportEncoding::Latin1,
+    ];
+
+    pub fn label(&self) -> &'static str {
+        match self {
+            ExportEncoding::Utf8 => "UTF-8",
+            ExportEncoding::Utf8Bom => "UTF-8 (BOM)",
+            ExportEncoding::Latin1 => "ISO-8859-1 (Latin-1)",
+        }
+    }
+}
+
+/// Options for configurable CSV export.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CsvExportOptions {
+    pub delimiter: char,
+    pub quote: char,
+    pub null_representation: String,
+    pub include_header: bool,
+    pub encoding: ExportEncoding,
+}
+
+impl Default for CsvExportOptions {
+    fn default() -> Self {
+        Self {
+            delimiter: ',',
+            quote: '"',
+            null_representation: String::new(),
+            include_header: true,
+            encoding: ExportEncoding::Utf8,
+        }
+    }
+}
+
+/// Encodes exported text into bytes according to `ExportEncoding`.
+pub fn encode_export_bytes(text: &str, encoding: ExportEncoding) -> Vec<u8> {
+    match encoding {
+        ExportEncoding::Utf8 => text.as_bytes().to_vec(),
+        ExportEncoding::Utf8Bom => {
+            let mut out = Vec::with_capacity(3 + text.len());
+            out.extend_from_slice(&[0xEF, 0xBB, 0xBF]);
+            out.extend_from_slice(text.as_bytes());
+            out
+        }
+        ExportEncoding::Latin1 => text
+            .chars()
+            .map(|c| {
+                let code = c as u32;
+                if code <= 0xFF { code as u8 } else { b'?' }
+            })
+            .collect(),
+    }
+}
+
+/// Exports a `ResultSet` to RFC 4180-compatible CSV using default options.
 pub fn export_csv(result: &ResultSet) -> String {
+    export_csv_with_options(result, &CsvExportOptions::default())
+}
+
+/// Exports a `ResultSet` to CSV with configurable delimiter, quote, NULL representation, and header.
+pub fn export_csv_with_options(result: &ResultSet, opts: &CsvExportOptions) -> String {
     let mut out = String::new();
 
-    for (idx, col) in result.columns.iter().enumerate() {
-        if idx > 0 {
-            out.push(',');
+    if opts.include_header {
+        for (idx, col) in result.columns.iter().enumerate() {
+            if idx > 0 {
+                out.push(opts.delimiter);
+            }
+            push_csv_field_opts(&mut out, &col.name, opts.delimiter, opts.quote);
         }
-        push_csv_field(&mut out, &col.name);
+        out.push('\n');
     }
-    out.push('\n');
 
     for row in &result.rows {
         for (idx, cell) in row.iter().enumerate() {
             if idx > 0 {
-                out.push(',');
+                out.push(opts.delimiter);
             }
             let text = match cell {
-                DbValue::Null => String::new(),
+                DbValue::Null => opts.null_representation.clone(),
                 other => other.display_string(),
             };
-            push_csv_field(&mut out, &text);
+            push_csv_field_opts(&mut out, &text, opts.delimiter, opts.quote);
         }
         out.push('\n');
     }
@@ -30,16 +143,16 @@ pub fn export_csv(result: &ResultSet) -> String {
     out
 }
 
-fn push_csv_field(out: &mut String, field: &str) {
-    if field.contains([',', '"', '\n', '\r']) {
-        out.push('"');
+fn push_csv_field_opts(out: &mut String, field: &str, delimiter: char, quote: char) {
+    if field.contains([delimiter, quote, '\n', '\r']) {
+        out.push(quote);
         for ch in field.chars() {
-            if ch == '"' {
-                out.push('"');
+            if ch == quote {
+                out.push(quote);
             }
             out.push(ch);
         }
-        out.push('"');
+        out.push(quote);
     } else {
         out.push_str(field);
     }
@@ -258,6 +371,21 @@ mod tests {
     fn exports_csv_with_escaping() {
         let csv = export_csv(&sample_result());
         assert_eq!(csv, "id,note\n1,\"hello, \"\"world\"\"\"\n2,\n");
+    }
+
+    #[test]
+    fn exports_csv_with_custom_options_and_encoding() {
+        let opts = CsvExportOptions {
+            delimiter: ';',
+            quote: '\'',
+            null_representation: "NULL".into(),
+            include_header: false,
+            encoding: ExportEncoding::Utf8Bom,
+        };
+        let csv = export_csv_with_options(&sample_result(), &opts);
+        assert_eq!(csv, "1;hello, \"world\"\n2;NULL\n");
+        let bytes = encode_export_bytes(&csv, opts.encoding);
+        assert_eq!(&bytes[..3], &[0xEF, 0xBB, 0xBF]);
     }
 
     #[test]

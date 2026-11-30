@@ -24,9 +24,15 @@ pub use connection::{
 };
 pub use datasource::{DataSource, DisconnectedSession, DriverFactory, DriverRegistry, Session};
 pub use error::{DbError, DbResult};
-pub use export::{export_ascii_table, export_csv, export_json, export_markdown, export_sql_inserts};
+pub use export::{
+    CsvExportOptions, ExportEncoding, ExportFormat, encode_export_bytes, export_ascii_table,
+    export_csv, export_csv_with_options, export_json, export_markdown, export_sql_inserts,
+};
 pub use history::{QueryHistory, QueryHistoryEntry};
-pub use import::csv_to_sql_script;
+pub use import::{
+    CsvImportOptions, ImportColumnMapping, csv_to_sql_script, csv_to_sql_script_with_options,
+    infer_csv_columns, parse_csv_with_delimiter,
+};
 pub use schema::{
     CatalogInfo, ColumnInfo, DatabaseObject, ForeignKeyInfo, IndexInfo, ObjectKind, SchemaInfo,
     TableInfo,
