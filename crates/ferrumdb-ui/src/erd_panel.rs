@@ -63,9 +63,7 @@ pub fn render_erd_panel(
     let theme = cx.theme();
     let border_color = theme.border;
     let muted = theme.muted_foreground;
-    let bg_card = theme.sidebar;
     let bg = theme.background;
-    let hover_bg = theme.accent;
     let scale = zoom_pct as f32 / 100.0;
     let card_width = 240.0 * scale;
 
@@ -127,11 +125,13 @@ pub fn render_erd_panel(
                 .columns
                 .iter()
                 .map(|col| {
-                    let badge = match (col.is_primary_key, fk_cols.contains(&col.name.as_str())) {
-                        (true, true) => "PK,FK ",
-                        (true, false) => "PK ",
-                        (false, true) => "FK ",
-                        (false, false) => "",
+                    let is_fk = fk_cols.contains(&col.name.as_str());
+                    let (badge, badge_color) = if col.is_primary_key {
+                        ("PK", rgb(0xca8a04))
+                    } else if is_fk {
+                        ("FK", rgb(0x7c3aed))
+                    } else {
+                        crate::structure_panel::column_type_badge(col)
                     };
                     div()
                         .flex()
@@ -141,11 +141,35 @@ pub fn render_erd_panel(
                         .px_2()
                         .py_0p5()
                         .text_xs()
-                        .child(format!("{badge}{}", col.name))
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap_1()
+                                .child(
+                                    div()
+                                        .text_color(badge_color)
+                                        .font_semibold()
+                                        .child(badge),
+                                )
+                                .child(col.name.clone()),
+                        )
                         .child(div().text_color(muted).child(col.type_name.clone()))
                 })
                 .collect();
 
+            let is_focused_card = erd_focus_table == Some(node.name.as_str())
+                || selected_table_name == Some(node.name.as_str());
+            let hdr_bg = if is_focused_card {
+                rgb(0xea580c)
+            } else {
+                rgb(0x1e293b)
+            };
+            let card_border = if is_focused_card {
+                rgb(0xea580c)
+            } else {
+                rgb(0x0284c7)
+            };
             let tbl_open = node.name.clone();
             let tbl_drag = node.name.clone();
             div()
@@ -155,7 +179,7 @@ pub fn render_erd_panel(
                 .w(px(card_width))
                 .rounded_md()
                 .border_1()
-                .border_color(border_color)
+                .border_color(card_border)
                 .bg(bg)
                 .shadow_sm()
                 .overflow_hidden()
@@ -164,13 +188,13 @@ pub fn render_erd_panel(
                         .id(("erd-card-hdr", n_idx))
                         .px_3()
                         .py_1p5()
-                        .bg(bg_card)
+                        .bg(hdr_bg)
+                        .text_color(rgb(0xffffff))
                         .border_b_1()
-                        .border_color(border_color)
+                        .border_color(card_border)
                         .text_sm()
                         .font_semibold()
                         .cursor_pointer()
-                        .hover(move |s| s.bg(hover_bg))
                         .on_mouse_down(
                             MouseButton::Left,
                             cx.listener(move |this, ev: &MouseDownEvent, _, _| {
