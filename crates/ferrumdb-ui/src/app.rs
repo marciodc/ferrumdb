@@ -324,6 +324,7 @@ impl FerrumDbApp {
             )
             .cell_selectable(true)
             .row_selectable(true)
+            .row_header(false)
         });
 
         let connection_form = ConnectionFormState::new(window, cx);
