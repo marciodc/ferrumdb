@@ -591,12 +591,37 @@ pub fn render_results_panel(
                         .flex()
                         .flex_col()
                         .children(result_snapshot.columns.iter().enumerate().map(|(i, col)| {
-                            let val_str = row_vals
-                                .and_then(|r| r.get(i))
-                                .map(|v| v.display_string())
-                                .unwrap_or_default();
-                            let is_null =
-                                row_vals.and_then(|r| r.get(i)).is_some_and(|v| v.is_null());
+                            let val_opt = row_vals.and_then(|r| r.get(i));
+                            let is_bool_col = col.data_type == ferrumdb_core::DataType::Boolean;
+                            let is_null = val_opt.is_some_and(|v| v.is_null());
+                            let value_el: AnyElement = match val_opt {
+                                Some(ferrumdb_core::DbValue::Bool(b)) => {
+                                    crate::result_table::render_bool_checkbox(
+                                        Some(*b),
+                                        border_color,
+                                        bg,
+                                        sidebar_bg,
+                                        muted,
+                                    )
+                                }
+                                Some(ferrumdb_core::DbValue::Null) if is_bool_col => {
+                                    crate::result_table::render_bool_checkbox(
+                                        None,
+                                        border_color,
+                                        bg,
+                                        sidebar_bg,
+                                        muted,
+                                    )
+                                }
+                                _ => div()
+                                    .font_family("monospace")
+                                    .font_family(mono_font.clone())
+                                    .when(is_null, |el| el.text_color(muted))
+                                    .child(
+                                        val_opt.map(|v| v.display_string()).unwrap_or_default(),
+                                    )
+                                    .into_any_element(),
+                            };
                             div()
                                 .flex()
                                 .items_center()
@@ -614,14 +639,7 @@ pub fn render_results_panel(
                                         .truncate()
                                         .child(col.name.clone()),
                                 )
-                                .child(
-                                    div()
-                                        .flex_1()
-                                        .font_family("monospace")
-                                        .font_family(mono_font.clone())
-                                        .when(is_null, |el| el.text_color(muted))
-                                        .child(val_str),
-                                )
+                                .child(div().flex_1().child(value_el))
                         })),
                 ))
                 .into_any_element()

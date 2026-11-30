@@ -1,5 +1,7 @@
-use ferrumdb_core::{DbValue, ResultSet};
+use ferrumdb_core::{DataType, DbValue, ResultSet};
+use gpui_kit::assets::IconName;
 use gpui_kit::component::ActiveTheme as _;
+use gpui_kit::component::Icon;
 use gpui_kit::component::Sizable as _;
 use gpui_kit::component::StyledExt as _;
 use gpui_kit::component::input::{Input, InputState};
@@ -252,23 +254,37 @@ impl TableDelegate for QueryResultDelegate {
                 .into_any_element();
         }
 
-        let text = self
+        let val_opt = self
             .result
             .rows
             .get(row_ix)
-            .and_then(|row| row.get(col_ix))
-            .map(|val| val.display_string())
-            .unwrap_or_default();
-
-        let is_null = self
+            .and_then(|row| row.get(col_ix));
+        let is_bool_col = self
             .result
-            .rows
-            .get(row_ix)
-            .and_then(|row| row.get(col_ix))
-            .is_some_and(|val| val.is_null());
+            .columns
+            .get(col_ix)
+            .is_some_and(|c| c.data_type == DataType::Boolean);
+        let is_null = val_opt.is_some_and(|val| val.is_null());
 
         let is_inserted = self.inserted_rows.contains(&row_ix);
         let is_edited = self.edited_cells.contains(&(row_ix, col_ix));
+        let theme = cx.theme();
+        let border_color = theme.border;
+        let bg = theme.background;
+        let sidebar_bg = theme.sidebar;
+        let muted = theme.muted_foreground;
+
+        let cell_content: AnyElement = match val_opt {
+            Some(DbValue::Bool(b)) => {
+                render_bool_checkbox(Some(*b), border_color, bg, sidebar_bg, muted)
+            }
+            Some(DbValue::Null) if is_bool_col => {
+                render_bool_checkbox(None, border_color, bg, sidebar_bg, muted)
+            }
+            _ => div()
+                .child(val_opt.map(|val| val.display_string()).unwrap_or_default())
+                .into_any_element(),
+        };
 
         div()
             .id(("grid-cell", row_ix * 1024 + col_ix))
@@ -278,14 +294,67 @@ impl TableDelegate for QueryResultDelegate {
             .when(!is_inserted && is_edited, |el| {
                 el.bg(rgba(0xf59e0b2a)).font_semibold()
             })
-            .when(is_null, |el| el.text_color(cx.theme().muted_foreground))
+            .when(is_null, |el| el.text_color(muted))
             .on_click(cx.listener(move |table, event: &ClickEvent, window, cx| {
                 if event.click_count() >= 2 {
                     table.delegate_mut().start_edit(row_ix, col_ix, window, cx);
                     cx.notify();
                 }
             }))
-            .child(text)
+            .child(cell_content)
             .into_any_element()
     }
+}
+
+/// Renders a DBeaver-style boolean checkbox (`Some(true)`, `Some(false)`, or `None` for NULL).
+pub(crate) fn render_bool_checkbox(
+    value: Option<bool>,
+    border_color: Hsla,
+    bg: Hsla,
+    sidebar_bg: Hsla,
+    muted: Hsla,
+) -> AnyElement {
+    let box_el = match value {
+        Some(true) => div()
+            .w(px(14.))
+            .h(px(14.))
+            .rounded_xs()
+            .border_1()
+            .border_color(rgb(0x2563eb))
+            .bg(rgb(0x2563eb))
+            .flex()
+            .items_center()
+            .justify_center()
+            .child(Icon::new(IconName::Check).size_3().text_color(rgb(0xffffff))),
+        Some(false) => div()
+            .w(px(14.))
+            .h(px(14.))
+            .rounded_xs()
+            .border_1()
+            .border_color(border_color)
+            .bg(bg),
+        None => div()
+            .w(px(14.))
+            .h(px(14.))
+            .rounded_xs()
+            .border_1()
+            .border_color(border_color)
+            .bg(sidebar_bg)
+            .flex()
+            .items_center()
+            .justify_center()
+            .text_xs()
+            .text_color(muted)
+            .child("—"),
+    };
+
+    div()
+        .flex()
+        .items_center()
+        .gap_1p5()
+        .child(box_el)
+        .when(value.is_none(), |el| {
+            el.child(div().text_xs().text_color(muted).child("[NULL]"))
+        })
+        .into_any_element()
 }
