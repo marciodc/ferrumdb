@@ -253,6 +253,7 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                     let d4 = app_db.clone();
                     let d5 = app_db.clone();
                     let d6 = app_db.clone();
+                    let d7 = app_db.clone();
                     menu.item(
                         PopupMenuItem::new("Atualizar Schema")
                             .icon(IconName::RefreshCw)
@@ -321,6 +322,16 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                                         window,
                                         cx,
                                     );
+                                });
+                            }),
+                    )
+                    .separator()
+                    .item(
+                        PopupMenuItem::new("Exportar DDL Completo do Schema")
+                            .icon(IconName::Code)
+                            .on_click(move |_, window, cx| {
+                                d7.update(cx, |app, cx| {
+                                    app.open_full_schema_ddl(window, cx);
                                 });
                             }),
                     )

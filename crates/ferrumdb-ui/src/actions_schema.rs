@@ -2342,3 +2342,55 @@ pub fn looks_like_sql_where(raw: &str) -> bool {
         || lower.contains(" or ")
         || lower.contains(" between ")
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{build_erd_svg, looks_like_sql_where, xml_escape};
+    use crate::erd_panel::ErdTableNode;
+    use ferrumdb_core::{ColumnInfo, ForeignKeyInfo};
+    use std::collections::HashMap;
+
+    #[test]
+    fn builds_valid_erd_svg_with_nodes_and_fk_lines() {
+        let nodes = vec![
+            ErdTableNode {
+                name: "users".to_string(),
+                columns: vec![ColumnInfo {
+                    name: "id".to_string(),
+                    ordinal_position: 1,
+                    type_name: "uuid".to_string(),
+                    nullable: false,
+                    default_value: None,
+                    is_primary_key: true,
+                    comment: None,
+                }],
+                foreign_keys: Vec::new(),
+            },
+            ErdTableNode {
+                name: "orders".to_string(),
+                columns: vec![ColumnInfo {
+                    name: "user_id".to_string(),
+                    ordinal_position: 1,
+                    type_name: "uuid".to_string(),
+                    nullable: false,
+                    default_value: None,
+                    is_primary_key: false,
+                    comment: None,
+                }],
+                foreign_keys: vec![ForeignKeyInfo {
+                    name: "fk_orders_user".to_string(),
+                    columns: vec!["user_id".to_string()],
+                    referenced_table: "users".to_string(),
+                    referenced_columns: vec!["id".to_string()],
+                }],
+            },
+        ];
+        let svg = build_erd_svg(&nodes, &HashMap::new());
+        assert!(svg.starts_with("<svg "));
+        assert!(svg.contains("users"));
+        assert!(svg.contains("orders"));
+        assert!(svg.contains("<polyline "));
+        assert_eq!(xml_escape("a<b>&\"c"), "a&lt;b&gt;&amp;&quot;c");
+        assert!(looks_like_sql_where("id = 1"));
+    }
+}

@@ -333,3 +333,16 @@ pub fn render_alter_column_modal(
                 ),
         )
 }
+
+#[cfg(test)]
+mod tests {
+    use super::data_types_for_driver;
+    use ferrumdb_core::DriverKind;
+
+    #[test]
+    fn returns_driver_specific_data_types() {
+        assert!(data_types_for_driver(&DriverKind::PostgreSql).contains(&"uuid"));
+        assert!(data_types_for_driver(&DriverKind::MySql).contains(&"DATETIME"));
+        assert!(data_types_for_driver(&DriverKind::Sqlite).contains(&"INTEGER"));
+    }
+}

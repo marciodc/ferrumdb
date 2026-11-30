@@ -378,8 +378,11 @@ pub fn render_navigator(
                                         .flex()
                                         .flex_col()
                                         .pl_3()
-                                        .children(column_list.into_iter().map(|col| {
+                                        .children(column_list.into_iter().enumerate().map(|(ci, col)| {
+                                            let col_copy = col.name.clone();
+                                            let col_app = app_entity.clone();
                                             div()
+                                                .id(("nav-col-item", idx * 1000 + ci))
                                                 .flex()
                                                 .items_center()
                                                 .justify_between()
@@ -389,6 +392,23 @@ pub fn render_navigator(
                                                 .text_xs()
                                                 .whitespace_nowrap()
                                                 .text_color(muted)
+                                                .context_menu(move |menu, _, _| {
+                                                    let a = col_app.clone();
+                                                    let cname = col_copy.clone();
+                                                    menu.item(
+                                                        PopupMenuItem::new("Copiar Nome")
+                                                            .icon(IconName::Copy)
+                                                            .on_click(move |_, _, cx| {
+                                                                a.update(cx, |app, cx| {
+                                                                    app.copy_text_to_clipboard(
+                                                                        cname.clone(),
+                                                                        "Nome da coluna copiado",
+                                                                        cx,
+                                                                    );
+                                                                });
+                                                            }),
+                                                    )
+                                                })
                                                 .child(
                                                     div()
                                                         .flex()
@@ -2245,5 +2265,19 @@ fn format_table_size(bytes: u64) -> String {
         } else {
             format!("{gb:.1}G")
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::format_table_size;
+
+    #[test]
+    fn formats_table_sizes_like_dbeaver() {
+        assert_eq!(format_table_size(512), "512B");
+        assert_eq!(format_table_size(8192), "8K");
+        assert_eq!(format_table_size(24 * 1024), "24K");
+        assert_eq!(format_table_size(2 * 1024 * 1024), "2M");
+        assert_eq!(format_table_size(1536 * 1024), "1.5M");
     }
 }
