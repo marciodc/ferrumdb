@@ -1013,6 +1013,7 @@ impl FerrumDbApp {
             active_tab: self.active_tab,
             projects: self.projects.clone(),
             active_project: Some(self.active_project.clone()),
+            erd_positions: self.erd_positions.clone(),
         };
         let _ = self.workspace_store.save(&snap);
     }

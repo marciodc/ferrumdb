@@ -1325,6 +1325,13 @@ impl FerrumDbApp {
     pub fn set_bottom_view(&mut self, mode: BottomViewMode, cx: &mut Context<Self>) {
         self.bottom_view = mode;
         if mode == BottomViewMode::Erd {
+            self.erd_focus_table = if self.tabs.get(self.active_tab).is_some_and(|t| !t.is_script()) {
+                self.selected_structure
+                    .as_ref()
+                    .map(|s| s.table_name.clone())
+            } else {
+                None
+            };
             self.load_erd_diagram();
         } else if mode == BottomViewMode::Dashboard {
             self.load_dashboard_metrics();
@@ -2260,6 +2267,44 @@ impl FerrumDbApp {
             }
             Err(err) => {
                 self.status_message = format!("Erro ao conectar em '{label}' para diff: {err}");
+            }
+        }
+        cx.notify();
+    }
+
+    pub fn compare_against_local_schema(
+        &mut self,
+        target_schema: String,
+        cx: &mut Context<Self>,
+    ) {
+        let res = self.rt.block_on(async {
+            let tables = self.session.list_tables(Some(&target_schema)).await?;
+            let mut snaps = Vec::new();
+            for tbl in tables.into_iter().filter(|t| !t.is_view) {
+                let columns = self
+                    .session
+                    .list_columns(Some(&target_schema), &tbl.name)
+                    .await?;
+                snaps.push(TableSchemaSnapshot {
+                    name: tbl.name,
+                    columns,
+                });
+            }
+            Ok::<_, ferrumdb_core::DbError>(snaps)
+        });
+        match res {
+            Ok(snaps) => {
+                let label = format!("schema {target_schema}");
+                self.compare_baseline = Some((label.clone(), snaps));
+                self.refresh_compare_diffs();
+                self.status_message = format!(
+                    "Comparado '{label}' vs atual: {} diferença(s).",
+                    self.compare_diffs.len()
+                );
+            }
+            Err(err) => {
+                self.status_message =
+                    format!("Erro ao ler schema '{target_schema}' para diff: {err}");
             }
         }
         cx.notify();

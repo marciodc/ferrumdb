@@ -1,5 +1,6 @@
 use crate::error::{DbError, DbResult};
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -13,7 +14,7 @@ pub struct SavedTab {
 }
 
 /// Serializable workbench session state (open tabs, active index, and projects).
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct WorkspaceSnapshot {
     pub tabs: Vec<SavedTab>,
     pub active_tab: usize,
@@ -21,6 +22,8 @@ pub struct WorkspaceSnapshot {
     pub projects: Vec<String>,
     #[serde(default)]
     pub active_project: Option<String>,
+    #[serde(default)]
+    pub erd_positions: HashMap<String, (f32, f32)>,
 }
 
 /// Persists open SQL tabs to disk so work survives restarts.
@@ -92,6 +95,7 @@ mod tests {
             active_tab: 1,
             projects: vec!["General".into(), "RW3".into()],
             active_project: Some("RW3".into()),
+            erd_positions: HashMap::from([("users".to_string(), (120.0, 48.0))]),
         };
         store.save(&snap).unwrap();
 

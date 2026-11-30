@@ -7,7 +7,7 @@ use crate::structure_panel::{
     StructureFormState, StructureSection, TableStructure, render_structure_panel,
 };
 use crate::value_inspector::render_value_inspector;
-use ferrumdb_core::{ConnectionId, ResultSet, TableDiff};
+use ferrumdb_core::{ConnectionId, ResultSet, SchemaInfo, TableDiff};
 use gpui_kit::assets::IconName;
 use gpui_kit::base::Disableable as _;
 use gpui_kit::component::ActiveTheme as _;
@@ -45,6 +45,8 @@ pub fn render_results_panel(
     structure_section: StructureSection,
     structure_form: &StructureFormState,
     erd_nodes: &[ErdTableNode],
+    erd_focus_table: Option<&str>,
+    selected_table_name: Option<&str>,
     erd_zoom_pct: u16,
     erd_positions: &std::collections::HashMap<String, (f32, f32)>,
     erd_scroll_handle: &ScrollHandle,
@@ -55,6 +57,7 @@ pub fn render_results_panel(
     compare_target_label: Option<&str>,
     compare_diffs: &[TableDiff],
     compare_other_connections: &[(ConnectionId, String)],
+    schemas: &[SchemaInfo],
     active_sessions: &ResultSet,
     sessions_show_locks: bool,
     alter_col_name: &Entity<InputState>,
@@ -810,6 +813,8 @@ pub fn render_results_panel(
             .overflow_hidden()
             .child(render_erd_panel(
                 erd_nodes,
+                erd_focus_table,
+                selected_table_name,
                 erd_zoom_pct,
                 erd_positions,
                 erd_scroll_handle,
@@ -829,6 +834,8 @@ pub fn render_results_panel(
                 compare_target_label,
                 compare_diffs,
                 compare_other_connections,
+                active_schema,
+                schemas,
                 aux_scroll_handle,
                 cx,
             ))

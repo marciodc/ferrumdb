@@ -1,16 +1,19 @@
 use crate::app::FerrumDbApp;
-use ferrumdb_core::{ColumnDiff, ConnectionId, TableDiff};
+use ferrumdb_core::{ColumnDiff, ConnectionId, SchemaInfo, TableDiff};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::component::button::Button;
 use gpui_kit::*;
 
 /// Renders the Schema Compare tab showing baseline vs current schema differences.
+#[allow(clippy::too_many_arguments)]
 pub fn render_compare_panel(
     baseline_label: Option<&str>,
     target_label: Option<&str>,
     diffs: &[TableDiff],
     other_connections: &[(ConnectionId, String)],
+    active_schema: Option<&str>,
+    schemas: &[SchemaInfo],
     scroll_handle: &ScrollHandle,
     cx: &mut Context<FerrumDbApp>,
 ) -> impl IntoElement + use<> {
@@ -31,6 +34,23 @@ pub fn render_compare_panel(
                 .tooltip(format!("Comparar schema de '{name}' contra a conexão ativa"))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.compare_against_connection(target_id, cx);
+                }))
+        })
+        .collect();
+
+    let local_schema_buttons: Vec<_> = schemas
+        .iter()
+        .filter(|s| active_schema != Some(s.name.as_str()))
+        .take(4)
+        .enumerate()
+        .map(|(idx, sch)| {
+            let sch_name = sch.name.clone();
+            Button::new(("cmp-local-schema", idx))
+                .icon(IconName::Folder)
+                .label(format!("vs schema {}", sch.name))
+                .tooltip(format!("Comparar schema '{}' com o schema ativo", sch.name))
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.compare_against_local_schema(sch_name.clone(), cx);
                 }))
         })
         .collect();
@@ -84,7 +104,8 @@ pub fn render_compare_panel(
                             this.open_compare_diff_sql(window, cx);
                         })),
                 )
-                .children(conn_buttons),
+                .children(conn_buttons)
+                .children(local_schema_buttons),
         )
         .child(
             div()

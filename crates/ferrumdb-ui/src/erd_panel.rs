@@ -6,8 +6,9 @@ use gpui_kit::component::Sizable as _;
 use gpui_kit::component::StyledExt as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::scroll::{ScrollableElement as _, ScrollbarAxis};
+use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 /// Entity node displayed in the ER Diagram view.
 #[derive(Debug, Clone)]
@@ -17,15 +18,48 @@ pub struct ErdTableNode {
     pub foreign_keys: Vec<ForeignKeyInfo>,
 }
 
+/// Filters ERD nodes to the focused table and its direct FK neighbors.
+pub fn filter_erd_neighbors(nodes: &[ErdTableNode], focus_table: &str) -> Vec<ErdTableNode> {
+    let mut related: HashSet<&str> = HashSet::new();
+    related.insert(focus_table);
+    for node in nodes {
+        if node.name == focus_table {
+            for fk in &node.foreign_keys {
+                related.insert(fk.referenced_table.as_str());
+            }
+        } else if node
+            .foreign_keys
+            .iter()
+            .any(|fk| fk.referenced_table == focus_table)
+        {
+            related.insert(node.name.as_str());
+        }
+    }
+    nodes
+        .iter()
+        .filter(|n| related.contains(n.name.as_str()))
+        .cloned()
+        .collect()
+}
+
 /// Renders an Entity-Relationship Diagram (ERD) overview of tables and their
 /// foreign-key relationships in the active schema, supporting zoom and drag-to-move.
 pub fn render_erd_panel(
-    nodes: &[ErdTableNode],
+    all_nodes: &[ErdTableNode],
+    erd_focus_table: Option<&str>,
+    selected_table_name: Option<&str>,
     zoom_pct: u16,
     erd_positions: &HashMap<String, (f32, f32)>,
     scroll_handle: &ScrollHandle,
     cx: &mut Context<FerrumDbApp>,
 ) -> impl IntoElement + use<> {
+    let focused_nodes;
+    let nodes: &[ErdTableNode] = if let Some(focus) = erd_focus_table {
+        focused_nodes = filter_erd_neighbors(all_nodes, focus);
+        &focused_nodes
+    } else {
+        all_nodes
+    };
     let theme = cx.theme();
     let border_color = theme.border;
     let muted = theme.muted_foreground;
@@ -309,6 +343,35 @@ pub fn render_erd_panel(
                                     cx.notify();
                                 })),
                         )
+                        .when(
+                            erd_focus_table.is_some() || selected_table_name.is_some(),
+                            |el| {
+                                let is_focused = erd_focus_table.is_some();
+                                let label = if let Some(f) = erd_focus_table {
+                                    format!("Foco: {f}")
+                                } else if let Some(sel) = selected_table_name {
+                                    format!("Focar: {sel}")
+                                } else {
+                                    "Focar Tabela".to_string()
+                                };
+                                let target = selected_table_name.map(str::to_string);
+                                el.child(
+                                    Button::new("erd-toggle-focus")
+                                        .ghost()
+                                        .small()
+                                        .label(label)
+                                        .tooltip("Alternar entre tabela focada (+ vizinhas FK) e schema inteiro")
+                                        .on_click(cx.listener(move |this, _, _, cx| {
+                                            if is_focused {
+                                                this.erd_focus_table = None;
+                                            } else {
+                                                this.erd_focus_table = target.clone();
+                                            }
+                                            cx.notify();
+                                        })),
+                                )
+                            },
+                        )
                         .child(
                             Button::new("erd-reset-layout")
                                 .ghost()
@@ -318,6 +381,7 @@ pub fn render_erd_panel(
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.erd_positions.clear();
                                     this.erd_drag = None;
+                                    this.persist_workspace(cx);
                                     cx.notify();
                                 })),
                         )
@@ -367,14 +431,18 @@ pub fn render_erd_panel(
                 }))
                 .on_mouse_up(
                     MouseButton::Left,
-                    cx.listener(|this, _, _, _| {
-                        this.erd_drag = None;
+                    cx.listener(|this, _, _, cx| {
+                        if this.erd_drag.take().is_some() {
+                            this.persist_workspace(cx);
+                        }
                     }),
                 )
                 .on_mouse_up_out(
                     MouseButton::Left,
-                    cx.listener(|this, _, _, _| {
-                        this.erd_drag = None;
+                    cx.listener(|this, _, _, cx| {
+                        if this.erd_drag.take().is_some() {
+                            this.persist_workspace(cx);
+                        }
                     }),
                 )
                 .children(connector_lines)
