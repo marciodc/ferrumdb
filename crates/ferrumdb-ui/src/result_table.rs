@@ -18,7 +18,7 @@ pub struct QueryResultDelegate {
     original_rows: Vec<Vec<DbValue>>,
     filter_query: String,
     columns: Vec<Column>,
-    visible_indices: Vec<usize>,
+    visible_indices: Vec<Option<usize>>,
     hidden_cols: HashSet<String>,
     pinned_cols: HashSet<String>,
     col_widths: HashMap<String, f32>,
@@ -73,11 +73,8 @@ impl QueryResultDelegate {
         }
     }
 
-    pub fn real_col_ix(&self, visible_col_ix: usize) -> usize {
-        self.visible_indices
-            .get(visible_col_ix)
-            .copied()
-            .unwrap_or(visible_col_ix)
+    pub fn real_col_ix(&self, visible_col_ix: usize) -> Option<usize> {
+        self.visible_indices.get(visible_col_ix).copied().flatten()
     }
 
     fn rebuild_columns(&mut self) {
@@ -157,10 +154,13 @@ impl QueryResultDelegate {
     pub fn start_edit(
         &mut self,
         row_ix: usize,
-        col_ix: usize,
+        visible_col_ix: usize,
         window: &mut Window,
         cx: &mut App,
     ) {
+        let Some(col_ix) = self.real_col_ix(visible_col_ix) else {
+            return;
+        };
         let current = self
             .result
             .rows
@@ -265,9 +265,13 @@ fn build_columns(
     hidden_cols: &HashSet<String>,
     pinned_cols: &HashSet<String>,
     col_widths: &HashMap<String, f32>,
-) -> (Vec<Column>, Vec<usize>) {
+) -> (Vec<Column>, Vec<Option<usize>>) {
     let mut cols = Vec::new();
     let mut vis = Vec::new();
+    if !result.columns.is_empty() {
+        cols.push(Column::new("__row_num__", "").width(px(44.)).fixed_left());
+        vis.push(None);
+    }
     for (idx, col) in result.columns.iter().enumerate() {
         if hidden_cols.contains(&col.name) {
             continue;
@@ -280,7 +284,7 @@ fn build_columns(
             c = c.width(px(w));
         }
         cols.push(c);
-        vis.push(idx);
+        vis.push(Some(idx));
     }
     (cols, vis)
 }
@@ -321,7 +325,9 @@ impl TableDelegate for QueryResultDelegate {
         _window: &mut Window,
         cx: &mut Context<TableState<Self>>,
     ) {
-        let real_ix = self.real_col_ix(col_ix);
+        let Some(real_ix) = self.real_col_ix(col_ix) else {
+            return;
+        };
         match sort {
             ColumnSort::Default => {
                 self.apply_filter();
@@ -350,7 +356,27 @@ impl TableDelegate for QueryResultDelegate {
         _window: &mut Window,
         cx: &mut Context<TableState<Self>>,
     ) -> impl IntoElement {
-        let real_ix = self.real_col_ix(col_ix);
+        let Some(real_ix) = self.real_col_ix(col_ix) else {
+            let app_weak = self.app.clone();
+            let all_sel = self.all_selected;
+            return div()
+                .id("grid-th-select-all")
+                .size_full()
+                .flex()
+                .items_center()
+                .justify_center()
+                .cursor_pointer()
+                .text_xs()
+                .font_bold()
+                .text_color(if all_sel { rgb(0x15803d) } else { rgb(0x16a34a) })
+                .on_click(move |_, _, cx| {
+                    let _ = app_weak.update(cx, |app, cx| {
+                        app.toggle_select_all_grid(cx);
+                    });
+                })
+                .child("◎")
+                .into_any_element();
+        };
         let col_meta = self.result.columns.get(real_ix);
         let col_name = col_meta
             .map(|c| c.name.clone())
@@ -721,6 +747,7 @@ impl TableDelegate for QueryResultDelegate {
                         }),
                 )
             })
+            .into_any_element()
     }
 
     fn render_td(
@@ -730,7 +757,86 @@ impl TableDelegate for QueryResultDelegate {
         _window: &mut Window,
         cx: &mut Context<TableState<Self>>,
     ) -> impl IntoElement {
-        let col_ix = self.real_col_ix(col_ix);
+        let Some(col_ix) = self.real_col_ix(col_ix) else {
+            let theme = cx.theme();
+            let muted = theme.muted_foreground;
+            let app_weak = self.app.clone();
+            let app_ctx = self.app.clone();
+            let row_num = row_ix + 1;
+            return div()
+                .id(("grid-row-num", row_ix))
+                .h_full()
+                .flex()
+                .items_center()
+                .justify_center()
+                .text_xs()
+                .text_color(muted)
+                .cursor_pointer()
+                .when(self.all_selected, |el| el.bg(rgba(0x3b82f628)))
+                .on_click(move |_, _, cx| {
+                    let _ = app_weak.update(cx, |app, cx| {
+                        app.result_table.update(cx, |tbl, cx| {
+                            tbl.set_selected_row(row_ix, cx);
+                        });
+                    });
+                })
+                .context_menu(move |menu, _, _| {
+                    let a_copy = app_ctx.clone();
+                    let a_sel = app_ctx.clone();
+                    let a_dup = app_ctx.clone();
+                    let a_del = app_ctx.clone();
+                    let a_ref = app_ctx.clone();
+                    menu.item(
+                        PopupMenuItem::new("Copiar número de linha(s)")
+                            .icon(IconName::Copy)
+                            .on_click(move |_, _, cx| {
+                                let _ = a_copy.update(cx, |app, cx| {
+                                    app.copy_text_to_clipboard(
+                                        row_num.to_string(),
+                                        "Número da linha copiado",
+                                        cx,
+                                    );
+                                });
+                            }),
+                    )
+                    .item(
+                        PopupMenuItem::new("Selecionar Tudo (Ctrl+A)")
+                            .icon(IconName::Check)
+                            .on_click(move |_, _, cx| {
+                                let _ = a_sel.update(cx, |app, cx| app.toggle_select_all_grid(cx));
+                            }),
+                    )
+                    .separator()
+                    .item(
+                        PopupMenuItem::new("Duplicar Linha")
+                            .icon(IconName::Plus)
+                            .on_click(move |_, window, cx| {
+                                let _ = a_dup.update(cx, |app, cx| {
+                                    app.duplicate_selected_grid_row(window, cx);
+                                });
+                            }),
+                    )
+                    .item(
+                        PopupMenuItem::new("Excluir Linha")
+                            .icon(IconName::Trash)
+                            .on_click(move |_, _, cx| {
+                                let _ = a_del.update(cx, |app, cx| {
+                                    app.delete_selected_grid_row(cx);
+                                });
+                            }),
+                    )
+                    .separator()
+                    .item(
+                        PopupMenuItem::new("Atualizar (F5)")
+                            .icon(IconName::RefreshCw)
+                            .on_click(move |_, _, cx| {
+                                let _ = a_ref.update(cx, |app, cx| app.refresh_grid_data(cx));
+                            }),
+                    )
+                })
+                .child(row_num.to_string())
+                .into_any_element();
+        };
         if self.editing_cell == Some((row_ix, col_ix)) {
             let theme = cx.theme();
             let bg = theme.background;

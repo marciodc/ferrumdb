@@ -709,8 +709,15 @@ impl FerrumDbApp {
         cx.notify();
     }
 
+    fn selected_data_cell(&self, cx: &App) -> Option<(usize, usize)> {
+        let tbl = self.result_table.read(cx);
+        let (r, c) = tbl.selected_cell()?;
+        let real_c = tbl.delegate().real_col_ix(c)?;
+        Some((r, real_c))
+    }
+
     pub fn set_selected_cell_null(&mut self, cx: &mut Context<Self>) {
-        let Some((row_ix, col_ix)) = self.result_table.read(cx).selected_cell() else {
+        let Some((row_ix, col_ix)) = self.selected_data_cell(cx) else {
             self.status_message = "Selecione uma célula no grid para definir como NULL.".to_string();
             cx.notify();
             return;
@@ -723,7 +730,7 @@ impl FerrumDbApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some((row_ix, col_ix)) = self.result_table.read(cx).selected_cell() else {
+        let Some((row_ix, col_ix)) = self.selected_data_cell(cx) else {
             return;
         };
         let Some((col_name, sql_lit)) = ({
@@ -741,7 +748,7 @@ impl FerrumDbApp {
     }
 
     pub fn copy_selected_grid_cell(&mut self, cx: &mut Context<Self>) {
-        let Some((row_ix, col_ix)) = self.result_table.read(cx).selected_cell() else {
+        let Some((row_ix, col_ix)) = self.selected_data_cell(cx) else {
             return;
         };
         let val = self
@@ -795,7 +802,7 @@ impl FerrumDbApp {
             self.copy_text_to_clipboard(tsv, "Todas as linhas copiadas (TSV)", cx);
             return;
         }
-        let Some((row_ix, _)) = self.result_table.read(cx).selected_cell() else {
+        let Some((row_ix, _)) = self.selected_data_cell(cx) else {
             return;
         };
         let row_str = self
@@ -816,7 +823,7 @@ impl FerrumDbApp {
     }
 
     pub fn filter_selected_grid_cell_not_eq(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some((row_ix, col_ix)) = self.result_table.read(cx).selected_cell() else {
+        let Some((row_ix, col_ix)) = self.selected_data_cell(cx) else {
             return;
         };
         let Some((col_name, sql_lit)) = ({
@@ -848,7 +855,7 @@ impl FerrumDbApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some((_, col_ix)) = self.result_table.read(cx).selected_cell() else {
+        let Some((_, col_ix)) = self.selected_data_cell(cx) else {
             return;
         };
         let Some(col_name) = self
@@ -880,7 +887,7 @@ impl FerrumDbApp {
             self.refresh_grid_data(cx);
             return;
         };
-        let Some((_, col_ix)) = self.result_table.read(cx).selected_cell() else {
+        let Some((_, col_ix)) = self.selected_data_cell(cx) else {
             return;
         };
         let Some(col_name) = self
@@ -954,7 +961,7 @@ impl FerrumDbApp {
     }
 
     pub fn open_selected_value_modal(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some((row_ix, col_ix)) = self.result_table.read(cx).selected_cell() else {
+        let Some((row_ix, col_ix)) = self.selected_data_cell(cx) else {
             return;
         };
         let (title, content) = {
@@ -1182,7 +1189,7 @@ impl FerrumDbApp {
             cx.notify();
             return;
         }
-        let Some((row_ix, col_ix)) = self.result_table.read(cx).selected_cell() else {
+        let Some((row_ix, col_ix)) = self.selected_data_cell(cx) else {
             self.status_message = "Selecione uma célula no grid para editar.".to_string();
             cx.notify();
             return;
@@ -1299,7 +1306,7 @@ impl FerrumDbApp {
             cx.notify();
             return;
         }
-        let Some((row_ix, _)) = self.result_table.read(cx).selected_cell() else {
+        let Some((row_ix, _)) = self.selected_data_cell(cx) else {
             self.status_message = "Selecione uma linha no grid para excluir.".to_string();
             cx.notify();
             return;
@@ -1353,7 +1360,7 @@ impl FerrumDbApp {
             cx.notify();
             return;
         }
-        let Some((row_ix, _)) = self.result_table.read(cx).selected_cell() else {
+        let Some((row_ix, _)) = self.selected_data_cell(cx) else {
             self.status_message = "Selecione uma linha no grid para duplicar.".to_string();
             cx.notify();
             return;
