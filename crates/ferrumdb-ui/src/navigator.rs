@@ -962,6 +962,8 @@ pub fn render_navigator(
                     let db_expanded = !has_db_node || nav_tree_collapsed.contains(&db_key);
                     let schemas_key = format!("{tab_prefix}:schemas-open:{conn_id:?}");
                     let schemas_expanded = nav_tree_collapsed.contains(&schemas_key);
+                    let admin_key = format!("{tab_prefix}:admin-open:{conn_id:?}");
+                    let admin_expanded = nav_tree_collapsed.contains(&admin_key);
                     let active_sch_key = active_schema
                         .map(|s| format!("{tab_prefix}:schema-open:{active_connection:?}:{s}"))
                         .unwrap_or_default();
@@ -1133,7 +1135,109 @@ pub fn render_navigator(
                                     .children(objects_tree_opt.take())
                             })
                         })
-                        .when(!show_schemas, |el| el.children(objects_tree_opt.take()));
+                        .when(!show_schemas, |el| el.children(objects_tree_opt.take()))
+                        .when(has_db_node, |s| {
+                            let ak = admin_key.clone();
+                            s.child(
+                                div()
+                                    .id(("nav-admin-hdr", idx))
+                                    .pl_1()
+                                    .text_xs()
+                                    .text_color(muted)
+                                    .py_0p5()
+                                    .cursor_pointer()
+                                    .flex()
+                                    .items_center()
+                                    .gap_1()
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        if !this.nav_tree_collapsed.remove(&ak) {
+                                            this.nav_tree_collapsed.insert(ak.clone());
+                                        }
+                                        cx.notify();
+                                    }))
+                                    .child(if admin_expanded { "▾" } else { "▸" })
+                                    .child(Icon::new(IconName::Settings).size_3p5())
+                                    .child("Administrar"),
+                            )
+                            .when(admin_expanded, |el| {
+                                el.child(
+                                    div()
+                                        .pl_4()
+                                        .flex()
+                                        .flex_col()
+                                        .gap_0p5()
+                                        .child(
+                                            div()
+                                                .id(("nav-admin-sessions", idx))
+                                                .px_2()
+                                                .py_0p5()
+                                                .rounded_sm()
+                                                .text_xs()
+                                                .cursor_pointer()
+                                                .flex()
+                                                .items_center()
+                                                .gap_1p5()
+                                                .hover(move |st| st.bg(hover_bg))
+                                                .on_click(cx.listener(|this, _, window, cx| {
+                                                    this.open_workbench_view(
+                                                        "Sessões & Locks",
+                                                        BottomViewMode::Sessions,
+                                                        window,
+                                                        cx,
+                                                    );
+                                                }))
+                                                .child(Icon::new(IconName::ListFilter).size_3p5())
+                                                .child("Gerenciador de Sessões"),
+                                        )
+                                        .child(
+                                            div()
+                                                .id(("nav-admin-dash", idx))
+                                                .px_2()
+                                                .py_0p5()
+                                                .rounded_sm()
+                                                .text_xs()
+                                                .cursor_pointer()
+                                                .flex()
+                                                .items_center()
+                                                .gap_1p5()
+                                                .hover(move |st| st.bg(hover_bg))
+                                                .on_click(cx.listener(|this, _, window, cx| {
+                                                    this.open_workbench_view(
+                                                        "Dashboard",
+                                                        BottomViewMode::Dashboard,
+                                                        window,
+                                                        cx,
+                                                    );
+                                                }))
+                                                .child(Icon::new(IconName::Table).size_3p5())
+                                                .child("Dashboard"),
+                                        )
+                                        .child(
+                                            div()
+                                                .id(("nav-admin-erd", idx))
+                                                .px_2()
+                                                .py_0p5()
+                                                .rounded_sm()
+                                                .text_xs()
+                                                .cursor_pointer()
+                                                .flex()
+                                                .items_center()
+                                                .gap_1p5()
+                                                .hover(move |st| st.bg(hover_bg))
+                                                .on_click(cx.listener(|this, _, window, cx| {
+                                                    this.open_workbench_view(
+                                                        "Diagrama ER",
+                                                        BottomViewMode::Erd,
+                                                        window,
+                                                        cx,
+                                                    );
+                                                }))
+                                                .child(Icon::new(IconName::GitBranch).size_3p5())
+                                                .child("Diagrama ER"),
+                                        ),
+                                )
+                            })
+                        });
 
                     el.child(
                         div()
