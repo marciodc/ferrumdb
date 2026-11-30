@@ -30,6 +30,8 @@ pub fn render_results_panel(
     sql_output_log: &[String],
     sql_stats: Option<&QueryExecutionStats>,
     result_filter: &Entity<InputState>,
+    filter_history: &[String],
+    filter_history_open: bool,
     pending_changes: usize,
     max_rows: usize,
     max_rows_input: &Entity<InputState>,
@@ -56,6 +58,7 @@ pub fn render_results_panel(
     let border_color = theme.border;
     let bg = theme.background;
     let sidebar_bg = theme.sidebar;
+    let hover_bg = theme.accent;
     let muted = theme.muted_foreground;
     let accent_fg = theme.accent_foreground;
     let ring_color = theme.ring;
@@ -215,6 +218,19 @@ pub fn render_results_panel(
                     this.apply_grid_filter(window, cx);
                 })),
         )
+        .when(!filter_history.is_empty(), |el| {
+            el.child(
+                Button::new("toggle-filter-history")
+                    .ghost()
+                    .small()
+                    .icon(IconName::ChevronDown)
+                    .tooltip("Histórico de filtros")
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.filter_history_open = !this.filter_history_open;
+                        cx.notify();
+                    })),
+            )
+        })
         .child(
             Button::new("clear-result-filter")
                 .icon(IconName::X)
@@ -234,6 +250,43 @@ pub fn render_results_panel(
 
     let v_sep = || div().w(px(1.)).h(px(16.)).bg(border_color).mx_1();
     let export_app = cx.entity().clone();
+
+    let filter_history_list = if filter_history_open && !filter_history.is_empty() {
+        Some(
+            div()
+                .flex()
+                .flex_col()
+                .px_2()
+                .py_1()
+                .bg(sidebar_bg)
+                .border_b_1()
+                .border_color(border_color)
+                .gap_0p5()
+                .children(filter_history.iter().enumerate().map(|(fi, expr)| {
+                    let expr_apply = expr.clone();
+                    div()
+                        .id(("filter-hist-item", fi))
+                        .px_2()
+                        .py_0p5()
+                        .rounded_sm()
+                        .text_xs()
+                        .font_family(mono_font.clone())
+                        .cursor_pointer()
+                        .hover(move |s| s.bg(hover_bg))
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            let val = expr_apply.clone();
+                            this.result_filter.update(cx, |input, cx| {
+                                input.set_value(val, window, cx);
+                            });
+                            this.filter_history_open = false;
+                            this.apply_grid_filter(window, cx);
+                        }))
+                        .child(expr.clone())
+                })),
+        )
+    } else {
+        None
+    };
 
     let data_toolbar = div()
         .flex()
@@ -625,6 +678,7 @@ pub fn render_results_panel(
             .overflow_hidden()
             .when_some(multi_result_bar, |el, bar| el.child(bar))
             .child(search_bar)
+            .when_some(filter_history_list, |el, list| el.child(list))
             .child(
                 div()
                     .flex()

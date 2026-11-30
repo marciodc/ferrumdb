@@ -199,6 +199,7 @@ impl FerrumDbApp {
 
     pub fn apply_grid_filter(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
         let raw = self.result_filter.read(cx).value().trim().to_string();
+        self.filter_history_open = false;
         if raw.is_empty() {
             self.grid_sql_filter_active = false;
             self.result_table.update(cx, |table, _cx| {
@@ -211,6 +212,10 @@ impl FerrumDbApp {
             }
             return;
         }
+
+        self.filter_history.retain(|f| f != &raw);
+        self.filter_history.insert(0, raw.clone());
+        self.filter_history.truncate(15);
 
         if let Some(tbl) = self
             .selected_structure
