@@ -1,11 +1,12 @@
 use crate::app::FerrumDbApp;
 use ferrumdb_core::{ColumnInfo, ForeignKeyInfo};
 use gpui_kit::assets::IconName;
+use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::component::Sizable as _;
 use gpui_kit::component::StyledExt as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::*;
+use std::collections::HashMap;
 
 /// Entity node displayed in the ER Diagram view.
 #[derive(Debug, Clone)]
@@ -16,10 +17,11 @@ pub struct ErdTableNode {
 }
 
 /// Renders an Entity-Relationship Diagram (ERD) overview of tables and their
-/// foreign-key relationships in the active schema.
+/// foreign-key relationships in the active schema, supporting zoom and drag-to-move.
 pub fn render_erd_panel(
     nodes: &[ErdTableNode],
     zoom_pct: u16,
+    erd_positions: &HashMap<String, (f32, f32)>,
     cx: &mut Context<FerrumDbApp>,
 ) -> impl IntoElement + use<> {
     let theme = cx.theme();
@@ -28,7 +30,8 @@ pub fn render_erd_panel(
     let bg_card = theme.sidebar;
     let bg = theme.background;
     let hover_bg = theme.accent;
-    let card_width = 240.0 * (zoom_pct as f32 / 100.0);
+    let scale = zoom_pct as f32 / 100.0;
+    let card_width = 240.0 * scale;
 
     if nodes.is_empty() {
         return div()
@@ -55,10 +58,24 @@ pub fn render_erd_panel(
         }
     }
 
+    let cols_per_row = 3usize;
+    let mut max_x = 640.0f32;
+    let mut max_y = 360.0f32;
+
     let cards: Vec<_> = nodes
         .iter()
         .enumerate()
         .map(|(n_idx, node)| {
+            let default_x = (n_idx % cols_per_row) as f32 * (264.0 * scale) + 8.0;
+            let default_y = (n_idx / cols_per_row) as f32 * (220.0 * scale) + 8.0;
+            let (pos_x, pos_y) = erd_positions
+                .get(&node.name)
+                .copied()
+                .unwrap_or((default_x, default_y));
+            let est_h = (44.0 + (node.columns.len().min(12) as f32) * 20.0) * scale;
+            max_x = max_x.max(pos_x + card_width + 32.0);
+            max_y = max_y.max(pos_y + est_h + 32.0);
+
             let fk_cols: Vec<&str> = node
                 .foreign_keys
                 .iter()
@@ -89,7 +106,11 @@ pub fn render_erd_panel(
                 .collect();
 
             let tbl_open = node.name.clone();
+            let tbl_drag = node.name.clone();
             div()
+                .absolute()
+                .left(px(pos_x))
+                .top(px(pos_y))
                 .w(px(card_width))
                 .rounded_md()
                 .border_1()
@@ -109,9 +130,22 @@ pub fn render_erd_panel(
                         .font_semibold()
                         .cursor_pointer()
                         .hover(move |s| s.bg(hover_bg))
-                        .on_click(cx.listener(move |this, _, window, cx| {
-                            let q = format!("SELECT * FROM \"{}\" LIMIT 100;", tbl_open.replace('"', "\"\""));
-                            this.open_table_preview(tbl_open.clone(), q, window, cx);
+                        .on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener(move |this, ev: &MouseDownEvent, _, _| {
+                                let mx = f32::from(ev.position.x);
+                                let my = f32::from(ev.position.y);
+                                this.erd_drag = Some((tbl_drag.clone(), mx, my, pos_x, pos_y));
+                            }),
+                        )
+                        .on_click(cx.listener(move |this, ev: &ClickEvent, window, cx| {
+                            if ev.click_count() >= 2 {
+                                let q = format!(
+                                    "SELECT * FROM \"{}\" LIMIT 100;",
+                                    tbl_open.replace('"', "\"\"")
+                                );
+                                this.open_table_preview(tbl_open.clone(), q, window, cx);
+                            }
                         }))
                         .child(node.name.clone()),
                 )
@@ -122,7 +156,7 @@ pub fn render_erd_panel(
     div()
         .id("erd-scroll")
         .size_full()
-        .overflow_y_scroll()
+        .overflow_scroll()
         .flex()
         .flex_col()
         .gap_4()
@@ -137,7 +171,11 @@ pub fn render_erd_panel(
                         .text_xs()
                         .font_semibold()
                         .text_color(muted)
-                        .child(format!("ENTIDADES ({})  •  RELACIONAMENTOS ({})", nodes.len(), relations.len())),
+                        .child(format!(
+                            "ENTIDADES ({})  •  RELACIONAMENTOS ({})  •  Arraste o cabeçalho para mover; duplo clique abre",
+                            nodes.len(),
+                            relations.len()
+                        )),
                 )
                 .child(
                     div()
@@ -151,7 +189,8 @@ pub fn render_erd_panel(
                                 .label("-")
                                 .tooltip("Diminuir zoom")
                                 .on_click(cx.listener(|this, _, _, cx| {
-                                    this.erd_zoom_pct = this.erd_zoom_pct.saturating_sub(20).max(60);
+                                    this.erd_zoom_pct =
+                                        this.erd_zoom_pct.saturating_sub(20).max(60);
                                     cx.notify();
                                 })),
                         )
@@ -178,6 +217,18 @@ pub fn render_erd_panel(
                                 })),
                         )
                         .child(
+                            Button::new("erd-reset-layout")
+                                .ghost()
+                                .small()
+                                .label("Organizar")
+                                .tooltip("Restaurar posições automáticas")
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.erd_positions.clear();
+                                    this.erd_drag = None;
+                                    cx.notify();
+                                })),
+                        )
+                        .child(
                             Button::new("export-schema-ddl")
                                 .icon(IconName::Code)
                                 .label("Exportar DDL")
@@ -199,9 +250,30 @@ pub fn render_erd_panel(
         )
         .child(
             div()
-                .flex()
-                .flex_wrap()
-                .gap_4()
+                .id("erd-canvas")
+                .relative()
+                .w(px(max_x))
+                .h(px(max_y))
+                .on_mouse_move(cx.listener(|this, ev: &MouseMoveEvent, _, cx| {
+                    if let Some((name, sx, sy, ox, oy)) = &this.erd_drag {
+                        let nx = (*ox + (f32::from(ev.position.x) - *sx)).max(0.0);
+                        let ny = (*oy + (f32::from(ev.position.y) - *sy)).max(0.0);
+                        this.erd_positions.insert(name.clone(), (nx, ny));
+                        cx.notify();
+                    }
+                }))
+                .on_mouse_up(
+                    MouseButton::Left,
+                    cx.listener(|this, _, _, _| {
+                        this.erd_drag = None;
+                    }),
+                )
+                .on_mouse_up_out(
+                    MouseButton::Left,
+                    cx.listener(|this, _, _, _| {
+                        this.erd_drag = None;
+                    }),
+                )
                 .children(cards),
         )
         .child(
@@ -221,11 +293,13 @@ pub fn render_erd_panel(
                         .child(format!("RELACIONAMENTOS ({})", relations.len())),
                 )
                 .children(if relations.is_empty() {
-                    vec![div()
-                        .text_xs()
-                        .text_color(muted)
-                        .child("Nenhuma chave estrangeira definida neste schema.")
-                        .into_any_element()]
+                    vec![
+                        div()
+                            .text_xs()
+                            .text_color(muted)
+                            .child("Nenhuma chave estrangeira definida neste schema.")
+                            .into_any_element(),
+                    ]
                 } else {
                     relations
                         .into_iter()

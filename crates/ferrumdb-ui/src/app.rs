@@ -123,6 +123,8 @@ pub struct FerrumDbApp {
     pub(crate) structure_section: StructureSection,
     pub(crate) erd_nodes: Vec<ErdTableNode>,
     pub(crate) erd_zoom_pct: u16,
+    pub(crate) erd_positions: HashMap<String, (f32, f32)>,
+    pub(crate) erd_drag: Option<(String, f32, f32, f32, f32)>,
     pub(crate) dashboard_metrics: Option<DashboardMetrics>,
     pub(crate) compare_baseline: Option<(String, Vec<TableSchemaSnapshot>)>,
     pub(crate) compare_diffs: Vec<TableDiff>,
@@ -364,6 +366,8 @@ impl FerrumDbApp {
             structure_section: StructureSection::Columns,
             erd_nodes: Vec::new(),
             erd_zoom_pct: 100,
+            erd_positions: HashMap::new(),
+            erd_drag: None,
             dashboard_metrics: None,
             compare_baseline: None,
             compare_diffs: Vec::new(),
@@ -565,6 +569,7 @@ impl Render for FerrumDbApp {
             self.structure_section,
             &self.erd_nodes,
             self.erd_zoom_pct,
+            &self.erd_positions,
             self.dashboard_metrics.as_ref(),
             self.compare_baseline
                 .as_ref()

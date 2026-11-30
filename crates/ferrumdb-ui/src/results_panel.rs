@@ -39,6 +39,7 @@ pub fn render_results_panel(
     structure_section: StructureSection,
     erd_nodes: &[ErdTableNode],
     erd_zoom_pct: u16,
+    erd_positions: &std::collections::HashMap<String, (f32, f32)>,
     dashboard_metrics: Option<&DashboardMetrics>,
     compare_baseline_label: Option<&str>,
     compare_target_label: Option<&str>,
@@ -658,7 +659,7 @@ pub fn render_results_panel(
         BottomViewMode::Erd => div()
             .flex_1()
             .overflow_hidden()
-            .child(render_erd_panel(erd_nodes, erd_zoom_pct, cx))
+            .child(render_erd_panel(erd_nodes, erd_zoom_pct, erd_positions, cx))
             .into_any_element(),
         BottomViewMode::Dashboard => div()
             .flex_1()
