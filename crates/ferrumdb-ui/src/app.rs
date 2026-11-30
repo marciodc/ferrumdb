@@ -300,9 +300,10 @@ impl FerrumDbApp {
         })
         .detach();
 
+        let app_weak = cx.weak_entity();
         let result_table = cx.new(|cx| {
             TableState::new(
-                QueryResultDelegate::new(ResultSet::default(), cell_edit_input.clone()),
+                QueryResultDelegate::new(ResultSet::default(), cell_edit_input.clone(), app_weak),
                 window,
                 cx,
             )

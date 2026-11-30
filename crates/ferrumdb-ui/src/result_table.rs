@@ -1,3 +1,4 @@
+use crate::app::FerrumDbApp;
 use ferrumdb_core::{DataType, DbValue, ResultSet};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::ActiveTheme as _;
@@ -20,10 +21,15 @@ pub struct QueryResultDelegate {
     edited_cells: HashSet<(usize, usize)>,
     inserted_rows: HashSet<usize>,
     inline_editor: Entity<InputState>,
+    app: WeakEntity<FerrumDbApp>,
 }
 
 impl QueryResultDelegate {
-    pub fn new(result: ResultSet, inline_editor: Entity<InputState>) -> Self {
+    pub fn new(
+        result: ResultSet,
+        inline_editor: Entity<InputState>,
+        app: WeakEntity<FerrumDbApp>,
+    ) -> Self {
         let columns = build_columns(&result);
         let original_rows = result.rows.clone();
         Self {
@@ -35,6 +41,7 @@ impl QueryResultDelegate {
             edited_cells: HashSet::new(),
             inserted_rows: HashSet::new(),
             inline_editor,
+            app,
         }
     }
 
@@ -274,14 +281,39 @@ impl TableDelegate for QueryResultDelegate {
         let sidebar_bg = theme.sidebar;
         let muted = theme.muted_foreground;
 
-        let cell_content: AnyElement = match val_opt {
-            Some(DbValue::Bool(b)) => {
-                render_bool_checkbox(Some(*b), border_color, bg, sidebar_bg, muted)
+        let bool_toggle = match val_opt {
+            Some(DbValue::Bool(b)) => Some(Some(*b)),
+            Some(DbValue::Null) if is_bool_col => Some(None),
+            _ => None,
+        };
+        let app_weak = self.app.clone();
+
+        let cell_content: AnyElement = match bool_toggle {
+            Some(cur_bool) => {
+                let next_val = match cur_bool {
+                    Some(true) => DbValue::Bool(false),
+                    Some(false) | None => DbValue::Bool(true),
+                };
+                div()
+                    .id(("bool-chk", row_ix * 1024 + col_ix))
+                    .cursor_pointer()
+                    .on_click(move |_, _, cx| {
+                        cx.stop_propagation();
+                        let val = next_val.clone();
+                        let _ = app_weak.update(cx, |app, cx| {
+                            app.apply_cell_value(row_ix, col_ix, val, cx);
+                        });
+                    })
+                    .child(render_bool_checkbox(
+                        cur_bool,
+                        border_color,
+                        bg,
+                        sidebar_bg,
+                        muted,
+                    ))
+                    .into_any_element()
             }
-            Some(DbValue::Null) if is_bool_col => {
-                render_bool_checkbox(None, border_color, bg, sidebar_bg, muted)
-            }
-            _ => div()
+            None => div()
                 .child(val_opt.map(|val| val.display_string()).unwrap_or_default())
                 .into_any_element(),
         };

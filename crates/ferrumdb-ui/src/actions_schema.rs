@@ -867,46 +867,37 @@ impl FerrumDbApp {
         cx.notify();
     }
 
-    pub fn commit_inline_cell_edit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn apply_cell_value(
+        &mut self,
+        row_ix: usize,
+        col_ix: usize,
+        new_val: ferrumdb_core::DbValue,
+        cx: &mut Context<Self>,
+    ) {
         if self.active_connection().is_some_and(|c| c.read_only) {
-            self.cancel_inline_cell_edit(cx);
             self.status_message = "Conexão em modo somente leitura: edição bloqueada.".to_string();
             cx.notify();
             return;
         }
-        let Some((row_ix, col_ix)) = self.result_table.read(cx).delegate().editing_cell() else {
-            return;
-        };
         let Some(table_name) = self
             .selected_structure
             .as_ref()
             .map(|s| s.table_name.clone())
         else {
-            self.cancel_inline_cell_edit(cx);
             self.status_message = "Selecione uma tabela no Navigator para editar no grid.".to_string();
             cx.notify();
             return;
         };
 
-        let raw_input = self.cell_edit_input.read(cx).value().to_string();
-        let new_val = parse_cell_input(&raw_input);
-
         let sql_opt = {
             let rs = self.result_table.read(cx).delegate().result();
             let Some(col) = rs.columns.get(col_ix) else {
-                self.cancel_inline_cell_edit(cx);
                 return;
             };
             let Some(row) = rs.rows.get(row_ix) else {
-                self.cancel_inline_cell_edit(cx);
                 return;
             };
-            let unchanged = row.get(col_ix).is_some_and(|old| *old == new_val);
-            if unchanged {
-                self.cancel_inline_cell_edit(cx);
-                self.cell_edit_input.update(cx, |input, cx| {
-                    input.set_value(String::new(), window, cx);
-                });
+            if row.get(col_ix).is_some_and(|old| *old == new_val) {
                 return;
             }
             if self.pending_new_row == Some(row_ix) {
@@ -930,11 +921,28 @@ impl FerrumDbApp {
         if let Some(sql) = sql_opt {
             self.pending_grid_sql.push(sql);
         }
+        self.status_message =
+            "Alteração aplicada no grid. Clique em Save para gravar no banco.".to_string();
+        cx.notify();
+    }
+
+    pub fn commit_inline_cell_edit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.active_connection().is_some_and(|c| c.read_only) {
+            self.cancel_inline_cell_edit(cx);
+            self.status_message = "Conexão em modo somente leitura: edição bloqueada.".to_string();
+            cx.notify();
+            return;
+        }
+        let Some((row_ix, col_ix)) = self.result_table.read(cx).delegate().editing_cell() else {
+            return;
+        };
+        let raw_input = self.cell_edit_input.read(cx).value().to_string();
+        let new_val = parse_cell_input(&raw_input);
+        self.apply_cell_value(row_ix, col_ix, new_val, cx);
+        self.cancel_inline_cell_edit(cx);
         self.cell_edit_input.update(cx, |input, cx| {
             input.set_value(String::new(), window, cx);
         });
-        self.status_message = "Alteração aplicada no grid. Clique em Save para gravar no banco.".to_string();
-        cx.notify();
     }
 
     pub fn delete_selected_grid_row(&mut self, cx: &mut Context<Self>) {
