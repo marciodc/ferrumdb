@@ -1,3 +1,4 @@
+use crate::alter_column_modal::render_alter_column_modal;
 use crate::connection_dialog::{ConnectionFormState, render_connection_modal, render_project_modal};
 use crate::create_table_modal::{CreateColumnDraft, render_create_table_modal};
 use crate::dashboard_panel::DashboardMetrics;
@@ -174,8 +175,12 @@ pub struct FerrumDbApp {
     pub(crate) create_table_open: bool,
     pub(crate) create_table_name: Entity<InputState>,
     pub(crate) create_table_cols: Vec<CreateColumnDraft>,
+    pub(crate) alter_col_modal_open: bool,
+    pub(crate) alter_col_original: Option<ferrumdb_core::ColumnInfo>,
+    pub(crate) alter_col_nullable: bool,
     pub(crate) alter_col_name_input: Entity<InputState>,
     pub(crate) alter_col_type_input: Entity<InputState>,
+    pub(crate) alter_col_default_input: Entity<InputState>,
     pub(crate) status_message: String,
 }
 
@@ -310,6 +315,8 @@ impl FerrumDbApp {
             cx.new(|cx| InputState::new(window, cx).placeholder("Nova coluna"));
         let alter_col_type_input =
             cx.new(|cx| InputState::new(window, cx).placeholder("Tipo (ex: TEXT, INTEGER)"));
+        let alter_col_default_input =
+            cx.new(|cx| InputState::new(window, cx).placeholder("Opcional (ex: 0, 'ativo', now())"));
         let value_modal_editor = cx.new(|cx| EditorState::new(window, cx));
         let create_table_name =
             cx.new(|cx| InputState::new(window, cx).placeholder("nome_da_tabela"));
@@ -408,8 +415,12 @@ impl FerrumDbApp {
             create_table_open: false,
             create_table_name,
             create_table_cols: Vec::new(),
+            alter_col_modal_open: false,
+            alter_col_original: None,
+            alter_col_nullable: true,
             alter_col_name_input,
             alter_col_type_input,
+            alter_col_default_input,
             status_message:
                 "Nenhuma conexão ativa. Clique em '+' para conectar ou criar o banco de exemplo."
                     .to_string(),
@@ -627,6 +638,24 @@ impl Render for FerrumDbApp {
             Some(render_create_table_modal(
                 &self.create_table_name,
                 &self.create_table_cols,
+                cx,
+            ))
+        } else {
+            None
+        };
+        let alter_col_modal = if self.alter_col_modal_open {
+            let tbl = self
+                .selected_structure
+                .as_ref()
+                .map(|s| s.table_name.as_str())
+                .unwrap_or("tabela");
+            Some(render_alter_column_modal(
+                self.alter_col_original.is_some(),
+                tbl,
+                &self.alter_col_name_input,
+                &self.alter_col_type_input,
+                &self.alter_col_default_input,
+                self.alter_col_nullable,
                 cx,
             ))
         } else {
@@ -938,6 +967,7 @@ impl Render for FerrumDbApp {
             .when_some(value_modal, |el, modal| el.child(modal))
             .when_some(param_modal, |el, modal| el.child(modal))
             .when_some(create_table_modal, |el, modal| el.child(modal))
+            .when_some(alter_col_modal, |el, modal| el.child(modal))
     }
 }
 

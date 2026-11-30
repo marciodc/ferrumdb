@@ -10,6 +10,7 @@ use mysql_async::{
     prelude::Queryable as _,
 };
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Instant;
 
 pub struct MysqlDriverFactory {
@@ -52,6 +53,7 @@ impl DriverFactory for MysqlDriverFactory {
         let session = Arc::new(MysqlSession {
             pool: pool.clone(),
             default_schema: config.database.clone(),
+            active_conn_id: AtomicU32::new(0),
         });
 
         Ok(Arc::new(MysqlDataSource { config, session }))
@@ -115,6 +117,15 @@ impl DataSource for MysqlDataSource {
 pub struct MysqlSession {
     pool: Pool,
     default_schema: Option<String>,
+    active_conn_id: AtomicU32,
+}
+
+struct ActiveConnGuard<'a>(&'a AtomicU32);
+
+impl Drop for ActiveConnGuard<'_> {
+    fn drop(&mut self) {
+        self.0.store(0, Ordering::Relaxed);
+    }
 }
 
 #[async_trait]
@@ -126,6 +137,8 @@ impl Session for MysqlSession {
             .get_conn()
             .await
             .map_err(|e| DbError::ConnectionFailed(e.to_string()))?;
+        self.active_conn_id.store(conn.id(), Ordering::Relaxed);
+        let _guard = ActiveConnGuard(&self.active_conn_id);
 
         let rows_raw: Vec<Row> = conn
             .query(sql)
@@ -176,6 +189,8 @@ impl Session for MysqlSession {
             .get_conn()
             .await
             .map_err(|e| DbError::ConnectionFailed(e.to_string()))?;
+        self.active_conn_id.store(conn.id(), Ordering::Relaxed);
+        let _guard = ActiveConnGuard(&self.active_conn_id);
 
         conn.query_drop(sql)
             .await
@@ -370,6 +385,21 @@ impl Session for MysqlSession {
         conn.ping()
             .await
             .map_err(|e| DbError::ConnectionFailed(e.to_string()))
+    }
+
+    async fn cancel_query(&self) -> DbResult<()> {
+        let target_id = self.active_conn_id.load(Ordering::Relaxed);
+        if target_id == 0 {
+            return Ok(());
+        }
+        let mut conn = self
+            .pool
+            .get_conn()
+            .await
+            .map_err(|e| DbError::ConnectionFailed(e.to_string()))?;
+        conn.query_drop(format!("KILL QUERY {target_id}"))
+            .await
+            .map_err(|e| DbError::QueryError(e.to_string()))
     }
 }
 

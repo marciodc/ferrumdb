@@ -4,7 +4,7 @@ use ferrumdb_core::{
     DriverFactory, DriverKind, ExecutionStats, ForeignKeyInfo, IndexInfo, ResultSet, SchemaInfo,
     Session, TableInfo,
 };
-use rusqlite::{Connection, OpenFlags, types::ValueRef};
+use rusqlite::{Connection, InterruptHandle, OpenFlags, types::ValueRef};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
@@ -31,8 +31,10 @@ impl DriverFactory for SqliteDriverFactory {
         let conn = Connection::open_with_flags(&path, flags)
             .map_err(|e| DbError::ConnectionFailed(e.to_string()))?;
 
+        let interrupt = conn.get_interrupt_handle();
         let shared_session = Arc::new(SqliteSession {
             conn: Mutex::new(conn),
+            interrupt,
         });
 
         Ok(Arc::new(SqliteDataSource {
@@ -62,6 +64,7 @@ impl DataSource for SqliteDataSource {
 
 pub struct SqliteSession {
     conn: Mutex<Connection>,
+    interrupt: InterruptHandle,
 }
 
 #[async_trait]
@@ -343,6 +346,11 @@ impl Session for SqliteSession {
             .map_err(|_| DbError::Internal("sqlite mutex poisoned".into()))?;
         conn.execute_batch("SELECT 1")
             .map_err(|e| DbError::ConnectionFailed(e.to_string()))
+    }
+
+    async fn cancel_query(&self) -> DbResult<()> {
+        self.interrupt.interrupt();
+        Ok(())
     }
 }
 

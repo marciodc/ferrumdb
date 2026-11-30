@@ -40,6 +40,11 @@ pub trait Session: Send + Sync {
 
     /// Verifies that the underlying connection is alive.
     async fn ping(&self) -> DbResult<()>;
+
+    /// Requests cancellation of any currently running query on this session.
+    async fn cancel_query(&self) -> DbResult<()> {
+        Ok(())
+    }
 }
 
 /// No-op session used when no database connection is currently active.

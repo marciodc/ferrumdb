@@ -335,6 +335,14 @@ impl Session for PostgresSession {
             .map(|_| ())
             .map_err(|e| DbError::ConnectionFailed(e.to_string()))
     }
+
+    async fn cancel_query(&self) -> DbResult<()> {
+        self.client
+            .cancel_token()
+            .cancel_query(NoTls)
+            .await
+            .map_err(|e| DbError::QueryError(e.to_string()))
+    }
 }
 
 fn map_pg_type(ty: &Type) -> DataType {

@@ -4,7 +4,7 @@ use gpui_kit::assets::IconName;
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::component::Icon;
 use gpui_kit::component::StyledExt as _;
-use gpui_kit::component::button::Button;
+use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::InputState;
 use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenuItem};
 use gpui_kit::prelude::FluentBuilder as _;
@@ -120,6 +120,7 @@ pub fn render_structure_panel(
                     let pk = if col.is_primary_key { "PK" } else { "" };
                     let default_str = col.default_value.as_deref().unwrap_or("");
                     let drop_name = col.name.clone();
+                    let edit_col = col.clone();
                     let row_app = app_entity.clone();
                     div()
                         .id(("prop-col-row", c_idx))
@@ -132,13 +133,36 @@ pub fn render_structure_panel(
                         .border_color(border_color)
                         .text_xs()
                         .context_menu(move |menu, _, _| {
-                            let a = row_app.clone();
+                            let a_add = row_app.clone();
+                            let a_edit = row_app.clone();
+                            let a_drop = row_app.clone();
                             let cname = drop_name.clone();
+                            let col_for_edit = edit_col.clone();
                             menu.item(
+                                PopupMenuItem::new("Nova Coluna...")
+                                    .icon(IconName::Plus)
+                                    .on_click(move |_, window, cx| {
+                                        a_add.update(cx, |app, cx| {
+                                            app.open_add_column_modal(window, cx);
+                                        });
+                                    }),
+                            )
+                            .item(
+                                PopupMenuItem::new(format!("Alterar Coluna ({cname})..."))
+                                    .icon(IconName::Pencil)
+                                    .on_click(move |_, window, cx| {
+                                        let col = col_for_edit.clone();
+                                        a_edit.update(cx, |app, cx| {
+                                            app.open_edit_column_modal(col, window, cx);
+                                        });
+                                    }),
+                            )
+                            .separator()
+                            .item(
                                 PopupMenuItem::new(format!("Remover Coluna ({cname})"))
                                     .icon(IconName::Trash)
                                     .on_click(move |_, _, cx| {
-                                        a.update(cx, |app, cx| {
+                                        a_drop.update(cx, |app, cx| {
                                             app.alter_table_drop_column(cname.clone(), cx);
                                         });
                                     }),
@@ -153,6 +177,7 @@ pub fn render_structure_panel(
                 })
                 .collect();
 
+            let empty_app = app_entity.clone();
             let body = div()
                 .id("prop-cols-scroll")
                 .flex_1()
@@ -161,6 +186,24 @@ pub fn render_structure_panel(
                 .flex_col()
                 .child(header)
                 .children(rows)
+                .child(
+                    div()
+                        .id("prop-cols-empty")
+                        .flex_1()
+                        .min_h_12()
+                        .context_menu(move |menu, _, _| {
+                            let a = empty_app.clone();
+                            menu.item(
+                                PopupMenuItem::new("Nova Coluna...")
+                                    .icon(IconName::Plus)
+                                    .on_click(move |_, window, cx| {
+                                        a.update(cx, |app, cx| {
+                                            app.open_add_column_modal(window, cx);
+                                        });
+                                    }),
+                            )
+                        }),
+                )
                 .into_any_element();
             (info.columns.len(), body)
         }
@@ -346,6 +389,17 @@ pub fn render_structure_panel(
                             this.refresh_active_table_structure(cx);
                         })),
                 )
+                .when(active_section == StructureSection::Columns, |el| {
+                    el.child(
+                        Button::new("add-column-properties")
+                            .ghost()
+                            .icon(IconName::Plus)
+                            .label("Nova Coluna")
+                            .on_click(cx.listener(|this, _, window, cx| {
+                                this.open_add_column_modal(window, cx);
+                            })),
+                    )
+                })
                 .child(
                     div()
                         .text_xs()

@@ -515,6 +515,10 @@ impl FerrumDbApp {
     pub fn cancel_running_query(&mut self, cx: &mut Context<Self>) {
         if let Some(tx) = self.query_cancel_tx.take() {
             let _ = tx.send(());
+            let session = self.session.clone();
+            self.rt.spawn(async move {
+                let _ = session.cancel_query().await;
+            });
             self.query_running = false;
             self.status_message = "Cancelando consulta...".to_string();
             cx.notify();

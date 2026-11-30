@@ -1,6 +1,7 @@
 mod actions_connection;
 mod actions_query;
 mod actions_schema;
+mod alter_column_modal;
 mod app;
 mod compare_panel;
 mod connection_dialog;

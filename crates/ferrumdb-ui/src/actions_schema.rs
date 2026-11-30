@@ -340,6 +340,215 @@ impl FerrumDbApp {
         self.refresh_grid_data(cx);
     }
 
+    pub fn open_add_column_modal(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.active_connection().is_some_and(|c| c.read_only) {
+            self.status_message = "Conexão em modo somente leitura: ALTER TABLE bloqueado.".to_string();
+            cx.notify();
+            return;
+        }
+        if self.selected_structure.is_none() {
+            return;
+        }
+        self.alter_col_original = None;
+        self.alter_col_nullable = true;
+        self.alter_col_name_input
+            .update(cx, |i, cx| i.set_value(String::new(), window, cx));
+        self.alter_col_type_input
+            .update(cx, |i, cx| i.set_value("TEXT".to_string(), window, cx));
+        self.alter_col_default_input
+            .update(cx, |i, cx| i.set_value(String::new(), window, cx));
+        self.alter_col_modal_open = true;
+        cx.notify();
+    }
+
+    pub fn open_edit_column_modal(
+        &mut self,
+        col: ferrumdb_core::ColumnInfo,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.active_connection().is_some_and(|c| c.read_only) {
+            self.status_message = "Conexão em modo somente leitura: ALTER TABLE bloqueado.".to_string();
+            cx.notify();
+            return;
+        }
+        self.alter_col_nullable = col.nullable;
+        self.alter_col_name_input
+            .update(cx, |i, cx| i.set_value(col.name.clone(), window, cx));
+        self.alter_col_type_input
+            .update(cx, |i, cx| i.set_value(col.type_name.clone(), window, cx));
+        self.alter_col_default_input.update(cx, |i, cx| {
+            i.set_value(col.default_value.clone().unwrap_or_default(), window, cx)
+        });
+        self.alter_col_original = Some(col);
+        self.alter_col_modal_open = true;
+        cx.notify();
+    }
+
+    pub fn close_alter_column_modal(&mut self, cx: &mut Context<Self>) {
+        self.alter_col_modal_open = false;
+        self.alter_col_original = None;
+        cx.notify();
+    }
+
+    pub fn submit_alter_column_modal(&mut self, cx: &mut Context<Self>) {
+        if self.active_connection().is_some_and(|c| c.read_only) {
+            self.status_message = "Conexão em modo somente leitura: ALTER TABLE bloqueado.".to_string();
+            cx.notify();
+            return;
+        }
+        let Some(table_name) = self
+            .selected_structure
+            .as_ref()
+            .map(|s| s.table_name.clone())
+        else {
+            return;
+        };
+        let new_name = self.alter_col_name_input.read(cx).value().trim().to_string();
+        let new_type = self.alter_col_type_input.read(cx).value().trim().to_string();
+        let new_default = self.alter_col_default_input.read(cx).value().trim().to_string();
+        if new_name.is_empty() || new_type.is_empty() {
+            self.status_message = "Informe nome e tipo da coluna.".to_string();
+            cx.notify();
+            return;
+        }
+
+        let driver = self
+            .active_connection()
+            .map(|c| c.driver.clone())
+            .unwrap_or(ferrumdb_core::DriverKind::Sqlite);
+        let is_mysql = matches!(
+            driver,
+            ferrumdb_core::DriverKind::MySql | ferrumdb_core::DriverKind::MariaDb
+        );
+        let quote = |ident: &str| {
+            if is_mysql {
+                format!("`{}`", ident.replace('`', "``"))
+            } else {
+                format!("\"{}\"", ident.replace('"', "\"\""))
+            }
+        };
+        let qualified = match self.active_schema.as_deref() {
+            Some(s) if s != "main" => format!("{}.{}", quote(s), quote(&table_name)),
+            _ => quote(&table_name),
+        };
+
+        let mut statements = Vec::new();
+        if let Some(orig) = self.alter_col_original.clone() {
+            if is_mysql {
+                let null_clause = if self.alter_col_nullable {
+                    "NULL"
+                } else {
+                    "NOT NULL"
+                };
+                let default_clause = if new_default.is_empty() {
+                    String::new()
+                } else {
+                    format!(" DEFAULT {new_default}")
+                };
+                statements.push(format!(
+                    "ALTER TABLE {qualified} CHANGE COLUMN {} {} {new_type} {null_clause}{default_clause};",
+                    quote(&orig.name),
+                    quote(&new_name)
+                ));
+            } else if matches!(driver, ferrumdb_core::DriverKind::Sqlite) {
+                if new_name != orig.name {
+                    statements.push(format!(
+                        "ALTER TABLE {qualified} RENAME COLUMN {} TO {};",
+                        quote(&orig.name),
+                        quote(&new_name)
+                    ));
+                }
+                if statements.is_empty()
+                    && (!new_type.eq_ignore_ascii_case(&orig.type_name)
+                        || self.alter_col_nullable != orig.nullable
+                        || new_default != orig.default_value.as_deref().unwrap_or(""))
+                {
+                    self.status_message =
+                        "SQLite suporta apenas renomear/adicionar/remover coluna via ALTER TABLE.".to_string();
+                    cx.notify();
+                    return;
+                }
+            } else {
+                let mut cur_name = orig.name.clone();
+                if new_name != orig.name {
+                    statements.push(format!(
+                        "ALTER TABLE {qualified} RENAME COLUMN {} TO {};",
+                        quote(&orig.name),
+                        quote(&new_name)
+                    ));
+                    cur_name = new_name.clone();
+                }
+                if !new_type.eq_ignore_ascii_case(&orig.type_name) {
+                    statements.push(format!(
+                        "ALTER TABLE {qualified} ALTER COLUMN {} TYPE {new_type};",
+                        quote(&cur_name)
+                    ));
+                }
+                if self.alter_col_nullable != orig.nullable {
+                    let action = if self.alter_col_nullable {
+                        "DROP NOT NULL"
+                    } else {
+                        "SET NOT NULL"
+                    };
+                    statements.push(format!(
+                        "ALTER TABLE {qualified} ALTER COLUMN {} {action};",
+                        quote(&cur_name)
+                    ));
+                }
+                let orig_def = orig.default_value.as_deref().unwrap_or("");
+                if new_default != orig_def {
+                    if new_default.is_empty() {
+                        statements.push(format!(
+                            "ALTER TABLE {qualified} ALTER COLUMN {} DROP DEFAULT;",
+                            quote(&cur_name)
+                        ));
+                    } else {
+                        statements.push(format!(
+                            "ALTER TABLE {qualified} ALTER COLUMN {} SET DEFAULT {new_default};",
+                            quote(&cur_name)
+                        ));
+                    }
+                }
+            }
+        } else {
+            let null_clause = if self.alter_col_nullable {
+                ""
+            } else {
+                " NOT NULL"
+            };
+            let default_clause = if new_default.is_empty() {
+                String::new()
+            } else {
+                format!(" DEFAULT {new_default}")
+            };
+            statements.push(format!(
+                "ALTER TABLE {qualified} ADD COLUMN {} {new_type}{null_clause}{default_clause};",
+                quote(&new_name)
+            ));
+        }
+
+        if statements.is_empty() {
+            self.alter_col_modal_open = false;
+            self.alter_col_original = None;
+            cx.notify();
+            return;
+        }
+
+        for sql in &statements {
+            if let Err(err) = self.rt.block_on(self.session.execute(sql)) {
+                self.status_message = format!("Erro ao alterar tabela: {err}");
+                cx.notify();
+                return;
+            }
+        }
+        self.alter_col_modal_open = false;
+        self.alter_col_original = None;
+        self.load_table_structure(&table_name);
+        self.status_message = format!("Tabela '{table_name}' alterada com sucesso.");
+        cx.notify();
+    }
+
     pub fn alter_table_drop_column(&mut self, col_name: String, cx: &mut Context<Self>) {
         if self.active_connection().is_some_and(|c| c.read_only) {
             self.status_message = "Conexão em modo somente leitura: ALTER TABLE bloqueado.".to_string();
