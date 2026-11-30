@@ -118,6 +118,8 @@ pub struct FerrumDbApp {
     pub(crate) pending_grid_sql: Vec<String>,
     pub(crate) pending_new_row: Option<usize>,
     pub(crate) expanded_columns: HashMap<String, Vec<ColumnInfo>>,
+    pub(crate) expanded_table_meta:
+        HashMap<String, (Vec<ferrumdb_core::IndexInfo>, Vec<ferrumdb_core::ForeignKeyInfo>)>,
     pub(crate) tabs: Vec<QueryTab>,
     pub(crate) active_tab: usize,
     pub(crate) next_tab_number: usize,
@@ -371,6 +373,7 @@ impl FerrumDbApp {
             pending_grid_sql: Vec::new(),
             pending_new_row: None,
             expanded_columns: HashMap::new(),
+            expanded_table_meta: HashMap::new(),
             tabs,
             active_tab,
             next_tab_number,
@@ -547,6 +550,7 @@ impl Render for FerrumDbApp {
             &self.table_filter,
             &filter_text,
             &self.expanded_columns,
+            &self.expanded_table_meta,
             cx,
         );
         let active_tab_is_script = self.tabs.get(self.active_tab).is_some_and(|t| t.is_script());

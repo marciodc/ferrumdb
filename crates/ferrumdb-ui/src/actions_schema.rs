@@ -1,4 +1,4 @@
-use crate::app::{BottomViewMode, FerrumDbApp};
+use crate::app::{BottomViewMode, FerrumDbApp, NavObjectKind};
 use crate::dashboard_panel::DashboardMetrics;
 use crate::erd_panel::ErdTableNode;
 use crate::structure_panel::{StructureSection, TableStructure};
@@ -98,6 +98,7 @@ impl FerrumDbApp {
     pub fn select_schema(&mut self, schema: String, cx: &mut Context<Self>) {
         self.active_schema = Some(schema);
         self.expanded_columns.clear();
+        self.expanded_table_meta.clear();
         self.nav_objects.clear();
         self.nav_expanded.clear();
         self.refresh_tables();
@@ -111,22 +112,108 @@ impl FerrumDbApp {
 
     pub fn toggle_table_columns(&mut self, table_name: &str, cx: &mut Context<Self>) {
         if self.expanded_columns.remove(table_name).is_some() {
+            self.expanded_table_meta.remove(table_name);
             cx.notify();
             return;
         }
 
         let schema = self.active_schema.as_deref();
-        match self
-            .rt
-            .block_on(self.session.list_columns(schema, table_name))
-        {
-            Ok(cols) => {
+        match self.rt.block_on(async {
+            let cols = self.session.list_columns(schema, table_name).await?;
+            let idxs = self
+                .session
+                .list_indexes(schema, table_name)
+                .await
+                .unwrap_or_default();
+            let fks = self
+                .session
+                .list_foreign_keys(schema, table_name)
+                .await
+                .unwrap_or_default();
+            Ok::<_, ferrumdb_core::DbError>((cols, idxs, fks))
+        }) {
+            Ok((cols, idxs, fks)) => {
                 self.expanded_columns.insert(table_name.to_string(), cols);
+                self.expanded_table_meta
+                    .insert(table_name.to_string(), (idxs, fks));
             }
             Err(err) => {
                 self.status_message = format!("Erro ao listar colunas de {table_name}: {err}");
             }
         }
+        cx.notify();
+    }
+
+    pub fn inspect_nav_object(
+        &mut self,
+        kind: NavObjectKind,
+        name: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let driver = self
+            .active_connection()
+            .map(|c| c.driver.clone())
+            .unwrap_or(DriverKind::Sqlite);
+        let schema = self.active_schema.as_deref().unwrap_or("public");
+        let safe_name = name.replace('\'', "''");
+        let safe_schema = schema.replace('\'', "''");
+        let sql_opt = match driver {
+            DriverKind::PostgreSql => match kind {
+                NavObjectKind::Indexes => Some(format!(
+                    "SELECT indexdef FROM pg_indexes WHERE schemaname = '{safe_schema}' AND indexname = '{safe_name}';"
+                )),
+                NavObjectKind::Functions => Some(format!(
+                    "SELECT pg_get_functiondef(p.oid) FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = '{safe_schema}' AND p.proname = '{safe_name}' LIMIT 1;"
+                )),
+                NavObjectKind::Sequences => Some(format!(
+                    "SELECT * FROM pg_sequences WHERE schemaname = '{safe_schema}' AND sequencename = '{safe_name}';"
+                )),
+                NavObjectKind::Triggers => Some(format!(
+                    "SELECT pg_get_triggerdef(t.oid) FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = '{safe_schema}' AND t.tgname = '{safe_name}' LIMIT 1;"
+                )),
+            },
+            DriverKind::MySql | DriverKind::MariaDb => match kind {
+                NavObjectKind::Indexes => Some(format!(
+                    "SELECT table_name, index_name, column_name, non_unique FROM information_schema.statistics WHERE table_schema = DATABASE() AND index_name = '{safe_name}';"
+                )),
+                NavObjectKind::Functions => Some(format!(
+                    "SELECT routine_definition FROM information_schema.routines WHERE routine_schema = DATABASE() AND routine_name = '{safe_name}';"
+                )),
+                NavObjectKind::Triggers => Some(format!(
+                    "SELECT action_statement FROM information_schema.triggers WHERE trigger_schema = DATABASE() AND trigger_name = '{safe_name}';"
+                )),
+                NavObjectKind::Sequences => None,
+            },
+            DriverKind::Sqlite => Some(format!(
+                "SELECT sql FROM sqlite_master WHERE name = '{safe_name}';"
+            )),
+            _ => None,
+        };
+
+        let Some(query_sql) = sql_opt else {
+            self.status_message = format!("Inspeção de '{name}' não suportada neste driver.");
+            cx.notify();
+            return;
+        };
+        let def_text = match self.rt.block_on(self.session.query(&query_sql, Some(20))) {
+            Ok(rs) if !rs.rows.is_empty() => rs
+                .rows
+                .into_iter()
+                .map(|r| {
+                    r.into_iter()
+                        .map(|v| v.display_string())
+                        .collect::<Vec<_>>()
+                        .join(" | ")
+                })
+                .collect::<Vec<_>>()
+                .join("\n"),
+            Ok(_) => format!("-- Nenhuma definição encontrada para '{name}'."),
+            Err(err) => format!("-- Erro ao inspecionar '{name}': {err}"),
+        };
+        self.new_tab(window, cx);
+        self.load_sql_into_active_tab(format!("-- Objeto: {name}\n{def_text}"), window, cx);
+        self.status_message = format!("Definição de '{name}' aberta.");
         cx.notify();
     }
 

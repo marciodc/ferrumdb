@@ -1,6 +1,7 @@
 use crate::app::{BottomViewMode, ConnectionNavCache, FerrumDbApp, NavObjectKind, SidebarTab};
 use ferrumdb_core::{
-    ColumnInfo, ConnectionConfig, ConnectionId, DriverKind, SchemaInfo, SqlSnippet, TableInfo,
+    ColumnInfo, ConnectionConfig, ConnectionId, DriverKind, ForeignKeyInfo, IndexInfo, SchemaInfo,
+    SqlSnippet, TableInfo,
 };
 use gpui_kit::assets::IconName;
 use gpui_kit::component::Sizable as _;
@@ -41,6 +42,7 @@ pub fn render_navigator(
     table_filter: &Entity<InputState>,
     filter_text: &str,
     expanded_columns: &HashMap<String, Vec<ColumnInfo>>,
+    expanded_table_meta: &HashMap<String, (Vec<IndexInfo>, Vec<ForeignKeyInfo>)>,
     cx: &mut Context<FerrumDbApp>,
 ) -> impl IntoElement + use<> {
     let theme = cx.theme();
@@ -347,6 +349,16 @@ pub fn render_navigator(
                     let cols_open = !nav_tree_collapsed.contains(&cols_closed_key);
                     let keys_open_key = format!("tbl-keys-open:{table_name}");
                     let keys_open = nav_tree_collapsed.contains(&keys_open_key);
+                    let fks_open_key = format!("tbl-fks-open:{table_name}");
+                    let fks_open = nav_tree_collapsed.contains(&fks_open_key);
+                    let idxs_open_key = format!("tbl-idxs-open:{table_name}");
+                    let idxs_open = nav_tree_collapsed.contains(&idxs_open_key);
+                    let (tbl_idxs, tbl_fks) = expanded_table_meta
+                        .get(&table_name)
+                        .cloned()
+                        .unwrap_or_default();
+                    let fk_count = tbl_fks.len();
+                    let idx_count = tbl_idxs.len();
                     parent.child(
                         div()
                             .flex()
@@ -467,6 +479,99 @@ pub fn render_navigator(
                                                     Icon::new(IconName::KeyRound).flex_shrink_0(),
                                                 )
                                                 .child(format!("PRIMARY KEY ({})", pk.name))
+                                        })),
+                                )
+                            })
+                            .child(
+                                div()
+                                    .id(("nav-tbl-fks", idx))
+                                    .flex()
+                                    .items_center()
+                                    .gap_1()
+                                    .text_xs()
+                                    .text_color(muted)
+                                    .py_0p5()
+                                    .cursor_pointer()
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        if !this.nav_tree_collapsed.remove(&fks_open_key) {
+                                            this.nav_tree_collapsed.insert(fks_open_key.clone());
+                                        }
+                                        cx.notify();
+                                    }))
+                                    .child(if fks_open { "▾" } else { "▸" })
+                                    .child(Icon::new(IconName::GitBranch).size_3p5())
+                                    .child(format!("Chaves Estrangeiras ({fk_count})")),
+                            )
+                            .when(fks_open, |d| {
+                                d.child(
+                                    div()
+                                        .flex()
+                                        .flex_col()
+                                        .pl_3()
+                                        .children(tbl_fks.into_iter().map(|fk| {
+                                            div()
+                                                .flex()
+                                                .items_center()
+                                                .gap_1()
+                                                .py_0p5()
+                                                .text_xs()
+                                                .whitespace_nowrap()
+                                                .text_color(muted)
+                                                .child(
+                                                    Icon::new(IconName::GitBranch).flex_shrink_0(),
+                                                )
+                                                .child(format!(
+                                                    "{} → {}({})",
+                                                    fk.columns.join(", "),
+                                                    fk.referenced_table,
+                                                    fk.referenced_columns.join(", ")
+                                                ))
+                                        })),
+                                )
+                            })
+                            .child(
+                                div()
+                                    .id(("nav-tbl-idxs", idx))
+                                    .flex()
+                                    .items_center()
+                                    .gap_1()
+                                    .text_xs()
+                                    .text_color(muted)
+                                    .py_0p5()
+                                    .cursor_pointer()
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        if !this.nav_tree_collapsed.remove(&idxs_open_key) {
+                                            this.nav_tree_collapsed.insert(idxs_open_key.clone());
+                                        }
+                                        cx.notify();
+                                    }))
+                                    .child(if idxs_open { "▾" } else { "▸" })
+                                    .child(Icon::new(IconName::ListFilter).size_3p5())
+                                    .child(format!("Índices ({idx_count})")),
+                            )
+                            .when(idxs_open, |d| {
+                                d.child(
+                                    div()
+                                        .flex()
+                                        .flex_col()
+                                        .pl_3()
+                                        .children(tbl_idxs.into_iter().map(|ix| {
+                                            div()
+                                                .flex()
+                                                .items_center()
+                                                .gap_1()
+                                                .py_0p5()
+                                                .text_xs()
+                                                .whitespace_nowrap()
+                                                .text_color(muted)
+                                                .child(
+                                                    Icon::new(IconName::ListFilter).flex_shrink_0(),
+                                                )
+                                                .child(format!(
+                                                    "{} ({})",
+                                                    ix.name,
+                                                    ix.columns.join(", ")
+                                                ))
                                         })),
                                 )
                             }),
@@ -1119,13 +1224,67 @@ pub fn render_navigator(
                                     .when(expanded, |d| {
                                         d.child(
                                             div().pl_5().flex().flex_col().children(
-                                                items.into_iter().map(|name| {
+                                                items.into_iter().enumerate().map(|(oi, name)| {
+                                                    let obj_name = name.clone();
+                                                    let obj_copy = name.clone();
+                                                    let obj_app = app_entity.clone();
                                                     div()
+                                                        .id(("nav-obj-item", idx * 1000 + oi))
                                                         .px_2()
                                                         .py_0p5()
+                                                        .rounded_sm()
                                                         .text_xs()
                                                         .text_color(muted)
+                                                        .cursor_pointer()
                                                         .truncate()
+                                                        .hover(move |s| s.bg(hover_bg))
+                                                        .on_click(cx.listener(
+                                                            move |this, ev: &ClickEvent, window, cx| {
+                                                                if ev.click_count() >= 2 {
+                                                                    this.inspect_nav_object(
+                                                                        kind,
+                                                                        obj_name.clone(),
+                                                                        window,
+                                                                        cx,
+                                                                    );
+                                                                }
+                                                            },
+                                                        ))
+                                                        .context_menu(move |menu, _, _| {
+                                                            let a1 = obj_app.clone();
+                                                            let a2 = obj_app.clone();
+                                                            let n1 = obj_copy.clone();
+                                                            let n2 = obj_copy.clone();
+                                                            menu.item(
+                                                                PopupMenuItem::new(
+                                                                    "Inspecionar Definição",
+                                                                )
+                                                                .icon(IconName::Code)
+                                                                .on_click(move |_, window, cx| {
+                                                                    a1.update(cx, |app, cx| {
+                                                                        app.inspect_nav_object(
+                                                                            kind,
+                                                                            n1.clone(),
+                                                                            window,
+                                                                            cx,
+                                                                        );
+                                                                    });
+                                                                }),
+                                                            )
+                                                            .item(
+                                                                PopupMenuItem::new("Copiar Nome")
+                                                                    .icon(IconName::Copy)
+                                                                    .on_click(move |_, _, cx| {
+                                                                        a2.update(cx, |app, cx| {
+                                                                            app.copy_text_to_clipboard(
+                                                                                n2.clone(),
+                                                                                "Nome copiado",
+                                                                                cx,
+                                                                            );
+                                                                        });
+                                                                    }),
+                                                            )
+                                                        })
                                                         .child(name)
                                                 }),
                                             ),
@@ -1906,6 +2065,7 @@ pub fn render_navigator(
                                     .map(|(tab_idx, title, _)| {
                                 let tname = title.clone();
                                 let tidx = *tab_idx;
+                                let s_app = app_entity.clone();
                                 div()
                                     .id(("proj-script-item", p_idx * 1000 + tidx))
                                     .pl_9()
@@ -1921,6 +2081,40 @@ pub fn render_navigator(
                                     .on_click(cx.listener(move |this, _, window, cx| {
                                         this.select_tab(tidx, window, cx);
                                     }))
+                                    .context_menu(move |menu, _, _| {
+                                        let a1 = s_app.clone();
+                                        let a2 = s_app.clone();
+                                        let a3 = s_app.clone();
+                                        menu.item(
+                                            PopupMenuItem::new("Abrir Script")
+                                                .icon(IconName::FileText)
+                                                .on_click(move |_, window, cx| {
+                                                    a1.update(cx, |app, cx| {
+                                                        app.select_tab(tidx, window, cx);
+                                                    });
+                                                }),
+                                        )
+                                        .item(
+                                            PopupMenuItem::new("Duplicar Script")
+                                                .icon(IconName::Copy)
+                                                .on_click(move |_, window, cx| {
+                                                    a2.update(cx, |app, cx| {
+                                                        app.select_tab(tidx, window, cx);
+                                                        app.duplicate_active_tab(window, cx);
+                                                    });
+                                                }),
+                                        )
+                                        .separator()
+                                        .item(
+                                            PopupMenuItem::new("Excluir Script")
+                                                .icon(IconName::Trash)
+                                                .on_click(move |_, window, cx| {
+                                                    a3.update(cx, |app, cx| {
+                                                        app.close_tab(tidx, window, cx);
+                                                    });
+                                                }),
+                                        )
+                                    })
                                     .child(Icon::new(IconName::FileText).size_3p5())
                                     .child(tname)
                             }))
