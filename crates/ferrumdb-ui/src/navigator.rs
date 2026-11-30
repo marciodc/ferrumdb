@@ -46,6 +46,7 @@ pub fn render_navigator(
     let theme = cx.theme();
     let muted = theme.muted_foreground;
     let bg_sidebar = theme.sidebar;
+    let bg_main = theme.background;
     let hover_bg = theme.accent;
     let active_bg = theme.accent;
     let border_color = theme.border;
@@ -1951,7 +1952,7 @@ pub fn render_navigator(
         .flex_col()
         .size_full()
         .overflow_hidden()
-        .bg(bg_sidebar)
+        .bg(bg_main)
         .border_r_1()
         .border_color(border_color)
         .child(
