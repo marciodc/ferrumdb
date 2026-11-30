@@ -172,8 +172,32 @@ impl FerrumDbApp {
         self.grid_offset = 0;
         self.grid_order_by = None;
         self.load_table_structure(&table_name);
+        self.refresh_grid_total_rows(&table_name, None);
         self.bottom_view = BottomViewMode::Data;
         self.run_internal_grid_query(&query, Some(&table_name), cx);
+    }
+
+    fn refresh_grid_total_rows(&mut self, table_name: &str, where_expr: Option<&str>) {
+        let qualified = self.qualified_table_ident(table_name);
+        let count_sql = match where_expr.map(str::trim).filter(|s| !s.is_empty()) {
+            Some(expr) => {
+                let body = expr
+                    .strip_prefix("WHERE ")
+                    .or_else(|| expr.strip_prefix("where "))
+                    .unwrap_or(expr);
+                format!("SELECT COUNT(*) FROM {qualified} WHERE {body};")
+            }
+            None => format!("SELECT COUNT(*) FROM {qualified};"),
+        };
+        self.grid_total_rows = self
+            .rt
+            .block_on(self.session.query(&count_sql, Some(1)))
+            .ok()
+            .and_then(|rs| rs.rows.first().and_then(|r| r.first()).cloned())
+            .and_then(|v| match v {
+                ferrumdb_core::DbValue::Int(n) if n >= 0 => Some(n as u64),
+                _ => v.display_string().parse::<u64>().ok(),
+            });
     }
 
     pub fn refresh_grid_data(&mut self, cx: &mut Context<Self>) {
@@ -187,11 +211,15 @@ impl FerrumDbApp {
             return;
         };
         let filter_raw = self.result_filter.read(cx).value().trim().to_string();
-        let query = if self.grid_sql_filter_active && !filter_raw.is_empty() {
-            self.qualified_select_where_sql(&tbl, &filter_raw)
+        let (query, where_opt) = if self.grid_sql_filter_active && !filter_raw.is_empty() {
+            (
+                self.qualified_select_where_sql(&tbl, &filter_raw),
+                Some(filter_raw.as_str()),
+            )
         } else {
-            self.qualified_select_sql(&tbl)
+            (self.qualified_select_sql(&tbl), None)
         };
+        self.refresh_grid_total_rows(&tbl, where_opt);
         self.pending_grid_sql.clear();
         self.pending_new_row = None;
         self.run_internal_grid_query(&query, Some(&tbl), cx);
@@ -968,7 +996,15 @@ impl FerrumDbApp {
             return;
         };
         let raw_input = self.cell_edit_input.read(cx).value().to_string();
-        let new_val = parse_cell_input(&raw_input);
+        let col_type = self
+            .result_table
+            .read(cx)
+            .delegate()
+            .result()
+            .columns
+            .get(col_ix)
+            .map(|c| c.data_type.clone());
+        let new_val = parse_cell_input_for_type(&raw_input, col_type.as_ref());
         self.apply_cell_value(row_ix, col_ix, new_val, cx);
         self.cancel_inline_cell_edit(cx);
         self.cell_edit_input.update(cx, |input, cx| {
@@ -2292,20 +2328,63 @@ fn build_erd_svg(
     out
 }
 
-fn parse_cell_input(raw: &str) -> ferrumdb_core::DbValue {
+fn parse_cell_input_for_type(
+    raw: &str,
+    data_type: Option<&ferrumdb_core::DataType>,
+) -> ferrumdb_core::DbValue {
     let trimmed = raw.trim();
     if trimmed.eq_ignore_ascii_case("NULL") {
-        ferrumdb_core::DbValue::Null
-    } else if trimmed.eq_ignore_ascii_case("TRUE") {
-        ferrumdb_core::DbValue::Bool(true)
-    } else if trimmed.eq_ignore_ascii_case("FALSE") {
-        ferrumdb_core::DbValue::Bool(false)
-    } else if let Ok(i) = trimmed.parse::<i64>() {
-        ferrumdb_core::DbValue::Int(i)
-    } else if let Ok(f) = trimmed.parse::<f64>() {
-        ferrumdb_core::DbValue::Float(f)
-    } else {
-        ferrumdb_core::DbValue::Text(raw.to_string())
+        return ferrumdb_core::DbValue::Null;
+    }
+    match data_type {
+        Some(
+            ferrumdb_core::DataType::Text
+            | ferrumdb_core::DataType::Date
+            | ferrumdb_core::DataType::Time
+            | ferrumdb_core::DataType::Timestamp
+            | ferrumdb_core::DataType::Uuid
+            | ferrumdb_core::DataType::Blob,
+        ) => ferrumdb_core::DbValue::Text(raw.to_string()),
+        Some(ferrumdb_core::DataType::Boolean) => {
+            if trimmed.eq_ignore_ascii_case("TRUE")
+                || trimmed == "1"
+                || trimmed.eq_ignore_ascii_case("sim")
+            {
+                ferrumdb_core::DbValue::Bool(true)
+            } else if trimmed.eq_ignore_ascii_case("FALSE")
+                || trimmed == "0"
+                || trimmed.eq_ignore_ascii_case("nao")
+                || trimmed.eq_ignore_ascii_case("não")
+            {
+                ferrumdb_core::DbValue::Bool(false)
+            } else {
+                ferrumdb_core::DbValue::Text(raw.to_string())
+            }
+        }
+        Some(ferrumdb_core::DataType::Integer) => trimmed
+            .parse::<i64>()
+            .map(ferrumdb_core::DbValue::Int)
+            .unwrap_or_else(|_| ferrumdb_core::DbValue::Text(raw.to_string())),
+        Some(ferrumdb_core::DataType::Float | ferrumdb_core::DataType::Decimal) => trimmed
+            .parse::<f64>()
+            .map(ferrumdb_core::DbValue::Float)
+            .unwrap_or_else(|_| ferrumdb_core::DbValue::Text(raw.to_string())),
+        Some(ferrumdb_core::DataType::Json) => serde_json::from_str::<serde_json::Value>(trimmed)
+            .map(ferrumdb_core::DbValue::Json)
+            .unwrap_or_else(|_| ferrumdb_core::DbValue::Text(raw.to_string())),
+        _ => {
+            if trimmed.eq_ignore_ascii_case("TRUE") {
+                ferrumdb_core::DbValue::Bool(true)
+            } else if trimmed.eq_ignore_ascii_case("FALSE") {
+                ferrumdb_core::DbValue::Bool(false)
+            } else if let Ok(i) = trimmed.parse::<i64>() {
+                ferrumdb_core::DbValue::Int(i)
+            } else if let Ok(f) = trimmed.parse::<f64>() {
+                ferrumdb_core::DbValue::Float(f)
+            } else {
+                ferrumdb_core::DbValue::Text(raw.to_string())
+            }
+        }
     }
 }
 
@@ -2392,5 +2471,28 @@ mod tests {
         assert!(svg.contains("<polyline "));
         assert_eq!(xml_escape("a<b>&\"c"), "a&lt;b&gt;&amp;&quot;c");
         assert!(looks_like_sql_where("id = 1"));
+    }
+
+    #[test]
+    fn parses_cell_input_respecting_column_type() {
+        use super::parse_cell_input_for_type;
+        use ferrumdb_core::{DataType, DbValue};
+
+        assert_eq!(
+            parse_cell_input_for_type("01234", Some(&DataType::Text)),
+            DbValue::Text("01234".to_string())
+        );
+        assert_eq!(
+            parse_cell_input_for_type("01234", Some(&DataType::Integer)),
+            DbValue::Int(1234)
+        );
+        assert_eq!(
+            parse_cell_input_for_type("null", Some(&DataType::Integer)),
+            DbValue::Null
+        );
+        assert_eq!(
+            parse_cell_input_for_type("sim", Some(&DataType::Boolean)),
+            DbValue::Bool(true)
+        );
     }
 }

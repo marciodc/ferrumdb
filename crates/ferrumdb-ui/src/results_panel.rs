@@ -36,6 +36,7 @@ pub fn render_results_panel(
     max_rows: usize,
     max_rows_input: &Entity<InputState>,
     grid_offset: usize,
+    grid_total_rows: Option<u64>,
     grid_order_by: Option<&(String, bool)>,
     active_schema: Option<&str>,
     selected_structure: Option<&TableStructure>,
@@ -151,10 +152,15 @@ pub fn render_results_panel(
     let result_snapshot = table_read.result().clone();
     let total_rows = table_read.total_rows();
     let shown_rows = result_snapshot.row_count();
-    let rows_badge = if shown_rows == total_rows {
-        format!("{total_rows} linha(s)")
-    } else {
-        format!("{shown_rows} / {total_rows} linha(s)")
+    let rows_badge = match grid_total_rows {
+        Some(total) if shown_rows > 0 => {
+            let start = grid_offset + 1;
+            let end = grid_offset + shown_rows;
+            format!("{start} - {end} de {total}")
+        }
+        Some(total) => format!("0 de {total}"),
+        None if shown_rows == total_rows => format!("{total_rows} linha(s)"),
+        None => format!("{shown_rows} / {total_rows} linha(s)"),
     };
     let value_inspector = if bottom_view == BottomViewMode::Data {
         render_value_inspector(
