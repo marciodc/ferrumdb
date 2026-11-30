@@ -3,6 +3,137 @@ use crate::error::{DbError, DbResult};
 use std::fs;
 use std::path::{Path, PathBuf};
 
+/// Returns the OS-standard configuration directory for FerrumDB
+/// (`$XDG_CONFIG_HOME/ferrumdb` or `~/.config/ferrumdb` on Linux).
+pub fn default_config_dir() -> PathBuf {
+    #[cfg(target_os = "windows")]
+    {
+        if let Ok(appdata) = std::env::var("APPDATA")
+            && !appdata.trim().is_empty()
+        {
+            return PathBuf::from(appdata).join("ferrumdb");
+        }
+    }
+    #[cfg(target_os = "macos")]
+    {
+        if let Ok(home) = std::env::var("HOME")
+            && !home.trim().is_empty()
+        {
+            return PathBuf::from(home)
+                .join("Library")
+                .join("Application Support")
+                .join("ferrumdb");
+        }
+    }
+    if let Ok(xdg) = std::env::var("XDG_CONFIG_HOME")
+        && !xdg.trim().is_empty()
+    {
+        return PathBuf::from(xdg).join("ferrumdb");
+    }
+    if let Ok(home) = std::env::var("HOME")
+        && !home.trim().is_empty()
+    {
+        return PathBuf::from(home).join(".config").join("ferrumdb");
+    }
+    PathBuf::from(".ferrumdb")
+}
+
+/// Returns the OS-standard data directory for FerrumDB
+/// (`$XDG_DATA_HOME/ferrumdb` or `~/.local/share/ferrumdb` on Linux).
+pub fn default_data_dir() -> PathBuf {
+    #[cfg(target_os = "windows")]
+    {
+        if let Ok(local) = std::env::var("LOCALAPPDATA")
+            && !local.trim().is_empty()
+        {
+            return PathBuf::from(local).join("ferrumdb");
+        }
+        return default_config_dir();
+    }
+    #[cfg(target_os = "macos")]
+    {
+        return default_config_dir();
+    }
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    {
+        if let Ok(xdg) = std::env::var("XDG_DATA_HOME")
+            && !xdg.trim().is_empty()
+        {
+            return PathBuf::from(xdg).join("ferrumdb");
+        }
+        if let Ok(home) = std::env::var("HOME")
+            && !home.trim().is_empty()
+        {
+            return PathBuf::from(home)
+                .join(".local")
+                .join("share")
+                .join("ferrumdb");
+        }
+        PathBuf::from(".ferrumdb")
+    }
+}
+
+/// Returns the OS-standard directory for saved `.sql` scripts.
+pub fn default_scripts_dir() -> PathBuf {
+    default_data_dir().join("scripts")
+}
+
+/// Returns the OS-standard cache directory for FerrumDB
+/// (`$XDG_CACHE_HOME/ferrumdb` or `~/.cache/ferrumdb` on Linux).
+pub fn default_cache_dir() -> PathBuf {
+    #[cfg(target_os = "windows")]
+    {
+        return default_data_dir().join("cache");
+    }
+    #[cfg(target_os = "macos")]
+    {
+        if let Ok(home) = std::env::var("HOME")
+            && !home.trim().is_empty()
+        {
+            return PathBuf::from(home)
+                .join("Library")
+                .join("Caches")
+                .join("ferrumdb");
+        }
+        return PathBuf::from(".ferrumdb-cache");
+    }
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    {
+        if let Ok(xdg) = std::env::var("XDG_CACHE_HOME")
+            && !xdg.trim().is_empty()
+        {
+            return PathBuf::from(xdg).join("ferrumdb");
+        }
+        if let Ok(home) = std::env::var("HOME")
+            && !home.trim().is_empty()
+        {
+            return PathBuf::from(home).join(".cache").join("ferrumdb");
+        }
+        PathBuf::from(".ferrumdb-cache")
+    }
+}
+
+/// Sanitizes a tab or script title into a safe `.sql` filename stem.
+pub fn sanitize_script_filename(title: &str) -> String {
+    let cleaned: String = title
+        .trim()
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.') {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    let trimmed = cleaned.trim_matches(|c| c == '_' || c == '.');
+    if trimmed.is_empty() {
+        "query".to_string()
+    } else {
+        trimmed.trim_end_matches(".sql").to_string()
+    }
+}
+
 /// Persists saved connection profiles as a JSON file.
 #[derive(Debug, Clone)]
 pub struct ConnectionStore {

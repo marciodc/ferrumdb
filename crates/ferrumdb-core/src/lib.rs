@@ -38,6 +38,9 @@ pub use schema::{
     TableInfo,
 };
 pub use snippets::{ProjectBookmark, SnippetId, SnippetStore, SqlSnippet};
-pub use store::ConnectionStore;
+pub use store::{
+    ConnectionStore, default_cache_dir, default_config_dir, default_data_dir, default_scripts_dir,
+    sanitize_script_filename,
+};
 pub use value::{ColumnMeta, DataType, DbValue, ExecutionStats, ResultSet};
 pub use workspace::{SavedTab, WorkspaceSnapshot, WorkspaceStore};

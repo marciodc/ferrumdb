@@ -1294,9 +1294,5 @@ fn default_snippets_path() -> PathBuf {
 }
 
 fn config_dir() -> PathBuf {
-    if let Ok(home) = std::env::var("HOME") {
-        PathBuf::from(home).join(".config").join("ferrumdb")
-    } else {
-        PathBuf::from(".")
-    }
+    ferrumdb_core::default_config_dir()
 }

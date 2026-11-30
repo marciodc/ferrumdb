@@ -1278,6 +1278,15 @@ impl FerrumDbApp {
             active_project: Some(self.active_project.clone()),
             erd_positions: self.erd_positions.clone(),
         };
+        let scripts_root = ferrumdb_core::default_scripts_dir();
+        for tab in &snap.tabs {
+            let proj = tab.project.as_deref().unwrap_or("General");
+            let proj_dir = scripts_root.join(ferrumdb_core::sanitize_script_filename(proj));
+            if std::fs::create_dir_all(&proj_dir).is_ok() {
+                let fname = format!("{}.sql", ferrumdb_core::sanitize_script_filename(&tab.title));
+                let _ = std::fs::write(proj_dir.join(fname), &tab.sql);
+            }
+        }
         let _ = self.workspace_store.save(&snap);
     }
 
@@ -1728,18 +1737,22 @@ impl FerrumDbApp {
     }
 
     pub fn save_sql_file(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(ed) = self
-            .tabs
-            .get(self.active_tab)
-            .and_then(|t| t.editor.as_ref())
-        else {
+        let Some(tab) = self.tabs.get(self.active_tab) else {
+            return;
+        };
+        let Some(ed) = tab.editor.as_ref() else {
             return;
         };
         let sql = ed.read(cx).value().to_string();
-        let start_dir = std::env::var("HOME")
-            .map(std::path::PathBuf::from)
-            .unwrap_or_else(|_| std::env::current_dir().unwrap_or_default());
-        let rx = cx.prompt_for_new_path(&start_dir, Some("query.sql"));
+        let proj = tab.project.as_deref().unwrap_or("General");
+        let start_dir = ferrumdb_core::default_scripts_dir()
+            .join(ferrumdb_core::sanitize_script_filename(proj));
+        let _ = std::fs::create_dir_all(&start_dir);
+        let default_name = format!(
+            "{}.sql",
+            ferrumdb_core::sanitize_script_filename(&tab.title)
+        );
+        let rx = cx.prompt_for_new_path(&start_dir, Some(&default_name));
         cx.spawn_in(window, async move |this, cx| {
             if let Ok(Ok(Some(path))) = rx.await {
                 let msg = match std::fs::write(&path, sql) {

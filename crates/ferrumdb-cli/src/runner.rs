@@ -618,14 +618,7 @@ fn format_diff_report(diffs: &[TableDiff]) -> String {
 }
 
 fn default_connections_path() -> std::path::PathBuf {
-    if let Ok(home) = std::env::var("HOME") {
-        std::path::PathBuf::from(home)
-            .join(".config")
-            .join("ferrumdb")
-            .join("connections.json")
-    } else {
-        std::path::PathBuf::from("connections.json")
-    }
+    ferrumdb_core::default_config_dir().join("connections.json")
 }
 
 fn resolve_named_connection(path: &std::path::Path, name: &str) -> Result<ConnectionConfig, String> {
