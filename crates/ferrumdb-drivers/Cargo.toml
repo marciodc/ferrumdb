@@ -12,3 +12,5 @@ serde_json.workspace = true
 tokio.workspace = true
 tokio-postgres.workspace = true
 mysql_async.workspace = true
+native-tls = "0.2"
+tokio-native-tls = "0.3"

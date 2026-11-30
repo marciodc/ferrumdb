@@ -29,6 +29,7 @@ pub struct ConnectionFormState {
     pub read_only: bool,
     pub is_production: bool,
     pub auto_begin_transaction: bool,
+    pub ask_password: bool,
     pub ssh_enabled: bool,
     pub name_input: Entity<InputState>,
     pub url_input: Entity<InputState>,
@@ -58,6 +59,7 @@ impl ConnectionFormState {
             read_only: false,
             is_production: false,
             auto_begin_transaction: false,
+            ask_password: false,
             ssh_enabled: false,
             name_input: cx
                 .new(|cx| InputState::new(window, cx).placeholder("Nome da conexão")),
@@ -243,7 +245,35 @@ pub fn render_connection_modal(
                             .child(Input::new(&form.port_input))
                             .child(Input::new(&form.database_input))
                             .child(Input::new(&form.user_input))
-                            .child(Input::new(&form.password_input))
+                            .child(
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .gap_2()
+                                    .when(!form.ask_password, |el| {
+                                        el.child(div().flex_1().child(Input::new(&form.password_input)))
+                                    })
+                                    .when(form.ask_password, |el| {
+                                        el.child(
+                                            div()
+                                                .flex_1()
+                                                .text_xs()
+                                                .text_color(muted)
+                                                .child("A senha será solicitada ao conectar e não será salva em disco."),
+                                        )
+                                    })
+                                    .child(
+                                        Button::new("toggle-ask-password")
+                                            .label(if form.ask_password {
+                                                "✓ Pedir ao conectar"
+                                            } else {
+                                                "Pedir ao conectar"
+                                            })
+                                            .on_click(cx.listener(|this, _, _, cx| {
+                                                this.toggle_form_ask_password(cx);
+                                            })),
+                                    ),
+                            )
                     })
                 })
                 .when(active_tab == ConnectionModalTab::General, |el| {
@@ -566,6 +596,113 @@ pub fn render_project_modal(
                                 .label(if is_rename { "Salvar" } else { "Criar Projeto" })
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.create_project_from_modal(cx);
+                                })),
+                        ),
+                ),
+        )
+}
+
+pub fn render_password_prompt_modal(
+    conn_name: &str,
+    input: &Entity<InputState>,
+    cx: &Context<FerrumDbApp>,
+) -> impl IntoElement + use<> {
+    let theme = cx.theme();
+    let border_color = theme.border;
+    let bg = theme.background;
+    let fg = theme.foreground;
+    let muted = theme.muted_foreground;
+
+    div()
+        .id("password-prompt-backdrop")
+        .absolute()
+        .inset_0()
+        .flex()
+        .items_center()
+        .justify_center()
+        .bg(gpui_kit::black().opacity(0.45))
+        .occlude()
+        .on_click(cx.listener(|this, _, _, cx| {
+            this.close_password_prompt(cx);
+        }))
+        .child(
+            div()
+                .id("password-prompt-card")
+                .w(px(360.))
+                .flex()
+                .flex_col()
+                .gap_3()
+                .p_5()
+                .rounded_lg()
+                .border_1()
+                .border_color(border_color)
+                .bg(bg)
+                .text_color(fg)
+                .shadow_lg()
+                .on_click(|_, _, cx| {
+                    cx.stop_propagation();
+                })
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .pb_2()
+                        .border_b_1()
+                        .border_color(border_color)
+                        .child(
+                            div()
+                                .text_base()
+                                .font_semibold()
+                                .child("Autenticação da Conexão"),
+                        )
+                        .child(
+                            div()
+                                .id("close-password-prompt")
+                                .text_sm()
+                                .text_color(muted)
+                                .cursor_pointer()
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.close_password_prompt(cx);
+                                }))
+                                .child("✕"),
+                        ),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap_1p5()
+                        .child(
+                            div()
+                                .text_xs()
+                                .text_color(muted)
+                                .child(format!("Informe a senha para '{conn_name}':")),
+                        )
+                        .child(Input::new(input)),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_end()
+                        .gap_2()
+                        .pt_2()
+                        .border_t_1()
+                        .border_color(border_color)
+                        .child(
+                            Button::new("cancel-password-prompt")
+                                .label("Cancelar")
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.close_password_prompt(cx);
+                                })),
+                        )
+                        .child(
+                            Button::new("submit-password-prompt")
+                                .primary()
+                                .label("Conectar")
+                                .on_click(cx.listener(|this, _, window, cx| {
+                                    this.submit_password_prompt(window, cx);
                                 })),
                         ),
                 ),

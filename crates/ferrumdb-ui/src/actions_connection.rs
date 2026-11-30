@@ -133,6 +133,7 @@ impl FerrumDbApp {
         self.connection_form.read_only = false;
         self.connection_form.is_production = false;
         self.connection_form.auto_begin_transaction = false;
+        self.connection_form.ask_password = false;
         self.connection_form.ssh_enabled = false;
         self.connection_form.test_status = None;
         cx.notify();
@@ -336,6 +337,7 @@ impl FerrumDbApp {
         self.connection_form.read_only = cfg.read_only;
         self.connection_form.is_production = cfg.is_production;
         self.connection_form.auto_begin_transaction = cfg.auto_begin_transaction;
+        self.connection_form.ask_password = cfg.ask_password;
         self.connection_form.ssh_enabled = cfg.ssh_tunnel.is_some();
         if let Some(ssh) = cfg.ssh_tunnel {
             self.connection_form
@@ -449,6 +451,11 @@ impl FerrumDbApp {
 
     pub fn toggle_form_auto_begin(&mut self, cx: &mut Context<Self>) {
         self.connection_form.auto_begin_transaction = !self.connection_form.auto_begin_transaction;
+        cx.notify();
+    }
+
+    pub fn toggle_form_ask_password(&mut self, cx: &mut Context<Self>) {
+        self.connection_form.ask_password = !self.connection_form.ask_password;
         cx.notify();
     }
 
@@ -636,6 +643,10 @@ impl FerrumDbApp {
         cfg.read_only = self.connection_form.read_only;
         cfg.is_production = self.connection_form.is_production;
         cfg.auto_begin_transaction = self.connection_form.auto_begin_transaction;
+        cfg.ask_password = self.connection_form.ask_password;
+        if cfg.ask_password {
+            cfg.password = None;
+        }
         cfg.ssh_tunnel = if self.connection_form.ssh_enabled {
             let ssh_host = self
                 .connection_form
@@ -776,12 +787,43 @@ impl FerrumDbApp {
     pub fn switch_connection(
         &mut self,
         id: ConnectionId,
-        _window: &mut Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         let Some(cfg) = self.connections.iter().find(|c| c.id == id).cloned() else {
             return;
         };
+        if cfg.ask_password && cfg.password.is_none() {
+            self.password_prompt_target = Some((id, cfg.name.clone()));
+            self.password_prompt_input.update(cx, |input, cx| {
+                input.set_value(String::new(), window, cx);
+                input.focus(window, cx);
+            });
+            cx.notify();
+            return;
+        }
+        self.connect_with_config(cfg, cx);
+    }
+
+    pub fn close_password_prompt(&mut self, cx: &mut Context<Self>) {
+        self.password_prompt_target = None;
+        cx.notify();
+    }
+
+    pub fn submit_password_prompt(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
+        let Some((id, _)) = self.password_prompt_target.take() else {
+            return;
+        };
+        let Some(mut cfg) = self.connections.iter().find(|c| c.id == id).cloned() else {
+            return;
+        };
+        let entered = self.password_prompt_input.read(cx).value().to_string();
+        cfg.password = Some(entered);
+        self.connect_with_config(cfg, cx);
+    }
+
+    fn connect_with_config(&mut self, cfg: ConnectionConfig, cx: &mut Context<Self>) {
+        let id = cfg.id;
         if self.active_connection_id != id {
             self.save_active_to_nav_cache();
         }

@@ -92,6 +92,8 @@ pub struct ConnectionConfig {
     pub username: Option<String>,
     #[serde(default)]
     pub password: Option<String>,
+    #[serde(default)]
+    pub ask_password: bool,
     /// Path for file-based databases (SQLite, DuckDB).
     pub file_path: Option<String>,
     pub ssl_mode: SslMode,
@@ -125,6 +127,7 @@ impl ConnectionConfig {
             database: None,
             username: None,
             password: None,
+            ask_password: false,
             file_path: Some(":memory:".to_string()),
             ssl_mode: SslMode::Disable,
             ssh_tunnel: None,
@@ -159,6 +162,7 @@ impl ConnectionConfig {
             database: Some(database.into()),
             username: Some(username.into()),
             password,
+            ask_password: false,
             file_path: None,
             ssl_mode: SslMode::Prefer,
             ssh_tunnel: None,
@@ -188,6 +192,7 @@ impl ConnectionConfig {
             database: Some(database.into()),
             username: Some(username.into()),
             password,
+            ask_password: false,
             file_path: None,
             ssl_mode: SslMode::Disable,
             ssh_tunnel: None,

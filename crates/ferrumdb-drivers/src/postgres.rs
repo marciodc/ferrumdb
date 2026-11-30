@@ -2,14 +2,122 @@ use async_trait::async_trait;
 use ferrumdb_core::{
     ColumnInfo, ColumnMeta, ConnectionConfig, DataSource, DataType, DbError, DbResult, DbValue,
     DriverFactory, DriverKind, ExecutionStats, ForeignKeyInfo, IndexInfo, ResultSet, SchemaInfo,
-    Session, TableInfo,
+    Session, SslMode, TableInfo,
 };
+use std::future::Future;
+use std::pin::Pin;
 use std::sync::Arc;
+use std::task::{Context, Poll};
 use std::time::Instant;
+use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use tokio_postgres::{
     Client, NoTls, Row,
+    config::SslMode as PgSslMode,
+    tls::{ChannelBinding, MakeTlsConnect, TlsConnect, TlsStream},
     types::{FromSql, Type},
 };
+
+#[derive(Clone)]
+struct MakeNativeTls {
+    connector: tokio_native_tls::TlsConnector,
+}
+
+impl MakeNativeTls {
+    fn from_ssl_mode(mode: SslMode) -> DbResult<Self> {
+        let mut builder = native_tls::TlsConnector::builder();
+        match mode {
+            SslMode::Disable | SslMode::Prefer | SslMode::Require => {
+                builder
+                    .danger_accept_invalid_certs(true)
+                    .danger_accept_invalid_hostnames(true);
+            }
+            SslMode::VerifyCa => {
+                builder.danger_accept_invalid_hostnames(true);
+            }
+            SslMode::VerifyFull => {}
+        }
+        let connector = builder
+            .build()
+            .map_err(|e| DbError::ConnectionFailed(format!("TLS init failed: {e}")))?;
+        Ok(Self {
+            connector: tokio_native_tls::TlsConnector::from(connector),
+        })
+    }
+}
+
+struct NativeTlsConnect {
+    connector: tokio_native_tls::TlsConnector,
+    domain: String,
+}
+
+struct NativeTlsStream<S>(tokio_native_tls::TlsStream<S>);
+
+impl<S: AsyncRead + AsyncWrite + Unpin> AsyncRead for NativeTlsStream<S> {
+    fn poll_read(
+        mut self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        buf: &mut ReadBuf<'_>,
+    ) -> Poll<std::io::Result<()>> {
+        Pin::new(&mut self.0).poll_read(cx, buf)
+    }
+}
+
+impl<S: AsyncRead + AsyncWrite + Unpin> AsyncWrite for NativeTlsStream<S> {
+    fn poll_write(
+        mut self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        buf: &[u8],
+    ) -> Poll<std::io::Result<usize>> {
+        Pin::new(&mut self.0).poll_write(cx, buf)
+    }
+
+    fn poll_flush(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
+        Pin::new(&mut self.0).poll_flush(cx)
+    }
+
+    fn poll_shutdown(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
+        Pin::new(&mut self.0).poll_shutdown(cx)
+    }
+}
+
+impl<S: AsyncRead + AsyncWrite + Unpin> TlsStream for NativeTlsStream<S> {
+    fn channel_binding(&self) -> ChannelBinding {
+        ChannelBinding::none()
+    }
+}
+
+impl<S> MakeTlsConnect<S> for MakeNativeTls
+where
+    S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
+{
+    type Stream = NativeTlsStream<S>;
+    type TlsConnect = NativeTlsConnect;
+    type Error = std::convert::Infallible;
+
+    fn make_tls_connect(&mut self, domain: &str) -> Result<Self::TlsConnect, Self::Error> {
+        Ok(NativeTlsConnect {
+            connector: self.connector.clone(),
+            domain: domain.to_string(),
+        })
+    }
+}
+
+impl<S> TlsConnect<S> for NativeTlsConnect
+where
+    S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
+{
+    type Stream = NativeTlsStream<S>;
+    type Error = native_tls::Error;
+    type Future =
+        Pin<Box<dyn Future<Output = Result<Self::Stream, Self::Error>> + Send>>;
+
+    fn connect(self, stream: S) -> Self::Future {
+        Box::pin(async move {
+            let tls = self.connector.connect(&self.domain, stream).await?;
+            Ok(NativeTlsStream(tls))
+        })
+    }
+}
 
 pub struct PostgresDriverFactory;
 
@@ -21,16 +129,33 @@ impl DriverFactory for PostgresDriverFactory {
 
     async fn connect(&self, config: ConnectionConfig) -> DbResult<Arc<dyn DataSource>> {
         let pg_cfg = build_pg_config(&config)?;
-        let (client, connection) = pg_cfg
-            .connect(NoTls)
-            .await
-            .map_err(|e| DbError::ConnectionFailed(e.to_string()))?;
-
-        tokio::spawn(async move {
-            if let Err(err) = connection.await {
-                eprintln!("postgres connection background error: {err}");
+        let client = match config.ssl_mode {
+            SslMode::Disable => {
+                let (client, connection) = pg_cfg
+                    .connect(NoTls)
+                    .await
+                    .map_err(|e| DbError::ConnectionFailed(e.to_string()))?;
+                tokio::spawn(async move {
+                    if let Err(err) = connection.await {
+                        eprintln!("postgres connection background error: {err}");
+                    }
+                });
+                client
             }
-        });
+            mode => {
+                let tls = MakeNativeTls::from_ssl_mode(mode)?;
+                let (client, connection) = pg_cfg
+                    .connect(tls)
+                    .await
+                    .map_err(|e| DbError::ConnectionFailed(e.to_string()))?;
+                tokio::spawn(async move {
+                    if let Err(err) = connection.await {
+                        eprintln!("postgres connection background error: {err}");
+                    }
+                });
+                client
+            }
+        };
 
         let session = Arc::new(PostgresSession {
             client: Arc::new(client),
@@ -64,6 +189,11 @@ pub fn build_pg_config(config: &ConnectionConfig) -> DbResult<tokio_postgres::Co
     if let Some(password) = config.password.as_deref() {
         pg.password(password);
     }
+    pg.ssl_mode(match config.ssl_mode {
+        SslMode::Disable => PgSslMode::Disable,
+        SslMode::Prefer => PgSslMode::Prefer,
+        SslMode::Require | SslMode::VerifyCa | SslMode::VerifyFull => PgSslMode::Require,
+    });
 
     Ok(pg)
 }
@@ -501,5 +631,18 @@ mod tests {
         cfg.database = None;
         let err = build_pg_config(&cfg).unwrap_err();
         assert!(matches!(err, DbError::InvalidConfig(_)));
+    }
+
+    #[test]
+    fn builds_native_tls_connector_for_all_ssl_modes() {
+        for mode in [
+            SslMode::Disable,
+            SslMode::Prefer,
+            SslMode::Require,
+            SslMode::VerifyCa,
+            SslMode::VerifyFull,
+        ] {
+            MakeNativeTls::from_ssl_mode(mode).expect("tls connector should build");
+        }
     }
 }

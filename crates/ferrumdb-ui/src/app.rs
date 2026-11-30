@@ -1,5 +1,8 @@
 use crate::alter_column_modal::render_alter_column_modal;
-use crate::connection_dialog::{ConnectionFormState, render_connection_modal, render_project_modal};
+use crate::connection_dialog::{
+    ConnectionFormState, render_connection_modal, render_password_prompt_modal,
+    render_project_modal,
+};
 use crate::create_table_modal::{CreateColumnDraft, render_create_table_modal};
 use crate::dashboard_panel::DashboardMetrics;
 use crate::editor_panel::render_editor_panel;
@@ -183,6 +186,8 @@ pub struct FerrumDbApp {
     pub(crate) project_rename_target: Option<String>,
     pub(crate) project_name_input: Entity<InputState>,
     pub(crate) project_modal_error: Option<String>,
+    pub(crate) password_prompt_target: Option<(ConnectionId, String)>,
+    pub(crate) password_prompt_input: Entity<InputState>,
     pub(crate) quick_search_open: bool,
     pub(crate) quick_search_input: Entity<InputState>,
     pub(crate) value_modal_open: bool,
@@ -337,6 +342,8 @@ impl FerrumDbApp {
         });
         let project_name_input =
             cx.new(|cx| InputState::new(window, cx).placeholder("Nome do projeto (ex: RW3)"));
+        let password_prompt_input =
+            cx.new(|cx| InputState::new(window, cx).placeholder("Senha da conexão"));
         let alter_col_name_input =
             cx.new(|cx| InputState::new(window, cx).placeholder("Nova coluna"));
         let alter_col_type_input =
@@ -437,6 +444,8 @@ impl FerrumDbApp {
             project_rename_target: None,
             project_name_input,
             project_modal_error: None,
+            password_prompt_target: None,
+            password_prompt_input,
             quick_search_open: false,
             quick_search_input,
             value_modal_open: false,
@@ -666,6 +675,16 @@ impl Render for FerrumDbApp {
         } else {
             None
         };
+        let password_prompt_modal =
+            if let Some((_, conn_name)) = self.password_prompt_target.as_ref() {
+                Some(render_password_prompt_modal(
+                    conn_name,
+                    &self.password_prompt_input,
+                    cx,
+                ))
+            } else {
+                None
+            };
         let quick_search_query = self.quick_search_input.read(cx).value().to_string();
         let value_modal = if self.value_modal_open {
             Some(render_value_modal(
@@ -1047,6 +1066,7 @@ impl Render for FerrumDbApp {
             })
             .when_some(connection_modal, |el, modal| el.child(modal))
             .when_some(project_modal, |el, modal| el.child(modal))
+            .when_some(password_prompt_modal, |el, modal| el.child(modal))
             .when_some(quick_search_modal, |el, modal| el.child(modal))
             .when_some(value_modal, |el, modal| el.child(modal))
             .when_some(param_modal, |el, modal| el.child(modal))
