@@ -288,6 +288,9 @@ impl TableDelegate for QueryResultDelegate {
 
         div()
             .id(("grid-cell", row_ix * 1024 + col_ix))
+            .h_full()
+            .flex()
+            .items_center()
             .px_2()
             .text_sm()
             .when(is_inserted, |el| el.bg(rgba(0x22c55e22)))
