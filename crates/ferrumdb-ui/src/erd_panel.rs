@@ -62,6 +62,7 @@ pub fn render_erd_panel(
     let mut col_y = vec![8.0f32; cols_per_row];
     let mut max_x = 640.0f32;
     let mut max_y = 360.0f32;
+    let mut node_rects: HashMap<&str, (f32, f32, f32, f32)> = HashMap::new();
 
     let cards: Vec<_> = nodes
         .iter()
@@ -69,7 +70,7 @@ pub fn render_erd_panel(
         .map(|(n_idx, node)| {
             let col_idx = n_idx % cols_per_row;
             let est_h = (38.0 + (node.columns.len() as f32) * 20.0 + 12.0) * scale;
-            let default_x = col_idx as f32 * (card_width + 24.0 * scale) + 8.0;
+            let default_x = col_idx as f32 * (card_width + 36.0 * scale) + 8.0;
             let default_y = col_y[col_idx];
             col_y[col_idx] += est_h + 24.0 * scale;
             let (pos_x, pos_y) = erd_positions
@@ -78,6 +79,7 @@ pub fn render_erd_panel(
                 .unwrap_or((default_x, default_y));
             max_x = max_x.max(pos_x + card_width + 32.0);
             max_y = max_y.max(pos_y + est_h + 32.0);
+            node_rects.insert(node.name.as_str(), (pos_x, pos_y, card_width, est_h));
 
             let fk_cols: Vec<&str> = node
                 .foreign_keys
@@ -155,6 +157,85 @@ pub fn render_erd_panel(
                 .child(div().py_1().children(col_items))
         })
         .collect();
+
+    let line_color = rgba(0x64748b66);
+    let dot_color = rgba(0x3b82f6aa);
+    let mut connector_lines: Vec<AnyElement> = Vec::new();
+    for node in nodes {
+        let Some(&(sx, sy, sw, sh)) = node_rects.get(node.name.as_str()) else {
+            continue;
+        };
+        for fk in &node.foreign_keys {
+            let Some(&(dx, dy, dw, dh)) = node_rects.get(fk.referenced_table.as_str()) else {
+                continue;
+            };
+            if node.name == fk.referenced_table {
+                continue;
+            }
+            let src_y = sy + (sh * 0.5).min(48.0 * scale);
+            let dst_y = dy + (dh * 0.5).min(48.0 * scale);
+            let (src_x, dst_x) = if dx >= sx + sw {
+                (sx + sw, dx)
+            } else if sx >= dx + dw {
+                (sx, dx + dw)
+            } else {
+                (sx + sw, dx + dw)
+            };
+            let mid_x = if (src_x - dst_x).abs() < 12.0 {
+                src_x.max(dst_x) + 18.0
+            } else {
+                (src_x + dst_x) * 0.5
+            };
+            let h1_x = src_x.min(mid_x);
+            let h1_w = (src_x - mid_x).abs().max(1.5);
+            let v_y = src_y.min(dst_y);
+            let v_h = (src_y - dst_y).abs().max(1.5);
+            let h2_x = mid_x.min(dst_x);
+            let h2_w = (mid_x - dst_x).abs().max(1.5);
+
+            connector_lines.push(
+                div()
+                    .absolute()
+                    .left(px(h1_x))
+                    .top(px(src_y))
+                    .w(px(h1_w))
+                    .h(px(1.5))
+                    .bg(line_color)
+                    .into_any_element(),
+            );
+            connector_lines.push(
+                div()
+                    .absolute()
+                    .left(px(mid_x))
+                    .top(px(v_y))
+                    .w(px(1.5))
+                    .h(px(v_h))
+                    .bg(line_color)
+                    .into_any_element(),
+            );
+            connector_lines.push(
+                div()
+                    .absolute()
+                    .left(px(h2_x))
+                    .top(px(dst_y))
+                    .w(px(h2_w))
+                    .h(px(1.5))
+                    .bg(line_color)
+                    .into_any_element(),
+            );
+            connector_lines.push(
+                div()
+                    .absolute()
+                    .left(px(dst_x - 3.0))
+                    .top(px(dst_y - 3.0))
+                    .w(px(6.0))
+                    .h(px(6.0))
+                    .rounded_full()
+                    .bg(dot_color)
+                    .into_any_element(),
+            );
+        }
+    }
 
     div()
         .id("erd-scroll")
@@ -279,6 +360,7 @@ pub fn render_erd_panel(
                         this.erd_drag = None;
                     }),
                 )
+                .children(connector_lines)
                 .children(cards),
         )
         .child(
