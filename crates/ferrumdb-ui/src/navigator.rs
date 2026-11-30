@@ -103,6 +103,8 @@ pub fn render_navigator(
     filter_text: &str,
     expanded_columns: &HashMap<String, Vec<ColumnInfo>>,
     expanded_table_meta: &HashMap<String, (Vec<IndexInfo>, Vec<ForeignKeyInfo>)>,
+    nav_only_connected: bool,
+    nav_link_editor: bool,
     cx: &mut Context<FerrumDbApp>,
 ) -> impl IntoElement + use<> {
     let theme = cx.theme();
@@ -422,6 +424,59 @@ pub fn render_navigator(
                                     })
                             })
                             .separator()
+                            .submenu_with_icon(
+                                Some(Icon::new(IconName::ListFilter)),
+                                "Filtro",
+                                window,
+                                cx,
+                                {
+                                    let a_flt = menu_app.clone();
+                                    let t_flt = menu_table.clone();
+                                    move |sub, _, _| {
+                                        let a1 = a_flt.clone();
+                                        let a2 = a_flt.clone();
+                                        let a3 = a_flt.clone();
+                                        let t1 = t_flt.clone();
+                                        let t2 = t_flt.clone();
+                                        sub.item(
+                                            PopupMenuItem::new("Ocultar esta tabela")
+                                                .on_click(move |_, _, cx| {
+                                                    a1.update(cx, |app, cx| {
+                                                        app.add_nav_filter_exclude(&t1, cx);
+                                                    });
+                                                }),
+                                        )
+                                        .item(
+                                            PopupMenuItem::new("Mostrar apenas esta tabela")
+                                                .on_click(move |_, _, cx| {
+                                                    a2.update(cx, |app, cx| {
+                                                        app.add_nav_filter_include(&t2, cx);
+                                                    });
+                                                }),
+                                        )
+                                        .separator()
+                                        .item(
+                                            PopupMenuItem::new("Limpar filtros de objeto")
+                                                .on_click(move |_, _, cx| {
+                                                    a3.update(cx, |app, cx| {
+                                                        app.clear_nav_object_filters(cx);
+                                                    });
+                                                }),
+                                        )
+                                    }
+                                },
+                            )
+                            .item({
+                                let a_ren = menu_app.clone();
+                                let t_ren = menu_table.clone();
+                                PopupMenuItem::new("Renomear Tabela (F2)")
+                                    .icon(IconName::Pencil)
+                                    .on_click(move |_, window, cx| {
+                                        a_ren.update(cx, |app, cx| {
+                                            app.start_rename_table(&t_ren, window, cx);
+                                        });
+                                    })
+                            })
                             .item(
                                 PopupMenuItem::new("Truncar Tabela")
                                     .icon(IconName::Trash)
@@ -595,7 +650,7 @@ pub fn render_navigator(
                                         .flex()
                                         .flex_col()
                                         .pl_3()
-                                        .children(pk_cols.into_iter().map(|pk| {
+                                        .children(pk_cols.clone().into_iter().map(|pk| {
                                             div()
                                                 .flex()
                                                 .items_center()
@@ -637,7 +692,7 @@ pub fn render_navigator(
                                         .flex()
                                         .flex_col()
                                         .pl_3()
-                                        .children(tbl_fks.into_iter().map(|fk| {
+                                        .children(tbl_fks.clone().into_iter().map(|fk| {
                                             div()
                                                 .flex()
                                                 .items_center()
@@ -684,7 +739,7 @@ pub fn render_navigator(
                                         .flex()
                                         .flex_col()
                                         .pl_3()
-                                        .children(tbl_idxs.into_iter().map(|ix| {
+                                        .children(tbl_idxs.clone().into_iter().map(|ix| {
                                             div()
                                                 .flex()
                                                 .items_center()
@@ -703,6 +758,117 @@ pub fn render_navigator(
                                                 ))
                                         })),
                                 )
+                            })
+                            .child({
+                                let cons_open_key = format!("tbl-cons-open:{table_name}");
+                                let cons_open = nav_tree_collapsed.contains(&cons_open_key);
+                                let mut cons_items: Vec<String> = Vec::new();
+                                if !pk_cols.is_empty() {
+                                    let pk_names: Vec<_> =
+                                        pk_cols.iter().map(|c| c.name.clone()).collect();
+                                    cons_items.push(format!("PK ({})", pk_names.join(", ")));
+                                }
+                                for fk in &tbl_fks {
+                                    cons_items.push(format!(
+                                        "FK {} → {}",
+                                        fk.columns.join(", "),
+                                        fk.referenced_table
+                                    ));
+                                }
+                                for ix in tbl_idxs.iter().filter(|i| i.unique) {
+                                    cons_items.push(format!(
+                                        "UQ {} ({})",
+                                        ix.name,
+                                        ix.columns.join(", ")
+                                    ));
+                                }
+                                let cons_count = cons_items.len();
+                                div()
+                                    .flex()
+                                    .flex_col()
+                                    .child(
+                                        div()
+                                            .id(("nav-tbl-cons", idx))
+                                            .flex()
+                                            .items_center()
+                                            .gap_1()
+                                            .text_xs()
+                                            .text_color(muted)
+                                            .py_0p5()
+                                            .cursor_pointer()
+                                            .on_click(cx.listener(move |this, _, _, cx| {
+                                                if !this.nav_tree_collapsed.remove(&cons_open_key) {
+                                                    this.nav_tree_collapsed
+                                                        .insert(cons_open_key.clone());
+                                                }
+                                                cx.notify();
+                                            }))
+                                            .child(if cons_open { "▾" } else { "▸" })
+                                            .child(Icon::new(IconName::Check).size_3p5())
+                                            .child(format!("Constraints ({cons_count})")),
+                                    )
+                                    .when(cons_open, |d| {
+                                        d.child(div().flex().flex_col().pl_3().children(
+                                            cons_items.into_iter().map(|label| {
+                                                div()
+                                                    .py_0p5()
+                                                    .text_xs()
+                                                    .text_color(muted)
+                                                    .whitespace_nowrap()
+                                                    .child(label)
+                                            }),
+                                        ))
+                                    })
+                            })
+                            .child({
+                                let trig_open_key = format!("tbl-trig-open:{table_name}");
+                                let trig_open = nav_tree_collapsed.contains(&trig_open_key);
+                                let trig_list: Vec<String> = nav_objects
+                                    .get(&NavObjectKind::Triggers)
+                                    .cloned()
+                                    .unwrap_or_default()
+                                    .into_iter()
+                                    .filter(|t| {
+                                        t.to_lowercase().contains(&table_name.to_lowercase())
+                                    })
+                                    .collect();
+                                let trig_count = trig_list.len();
+                                div()
+                                    .flex()
+                                    .flex_col()
+                                    .child(
+                                        div()
+                                            .id(("nav-tbl-trig", idx))
+                                            .flex()
+                                            .items_center()
+                                            .gap_1()
+                                            .text_xs()
+                                            .text_color(muted)
+                                            .py_0p5()
+                                            .cursor_pointer()
+                                            .on_click(cx.listener(move |this, _, _, cx| {
+                                                if !this.nav_tree_collapsed.remove(&trig_open_key) {
+                                                    this.nav_tree_collapsed
+                                                        .insert(trig_open_key.clone());
+                                                }
+                                                cx.notify();
+                                            }))
+                                            .child(if trig_open { "▾" } else { "▸" })
+                                            .child(Icon::new(IconName::Zap).size_3p5())
+                                            .child(format!("Triggers ({trig_count})")),
+                                    )
+                                    .when(trig_open, |d| {
+                                        d.child(div().flex().flex_col().pl_3().children(
+                                            trig_list.into_iter().map(|t| {
+                                                div()
+                                                    .py_0p5()
+                                                    .text_xs()
+                                                    .text_color(muted)
+                                                    .whitespace_nowrap()
+                                                    .child(t)
+                                            }),
+                                        ))
+                                    })
                             }),
                     )
                 });
@@ -1103,8 +1269,21 @@ pub fn render_navigator(
                             let e4 = menu_app_conn.clone();
                             let e5 = menu_app_conn.clone();
                             let e6 = menu_app_conn.clone();
+                            let e7 = menu_app_conn.clone();
+                            let e8 = menu_app_conn.clone();
+                            let e9 = menu_app_conn.clone();
+                            let e10 = menu_app_conn.clone();
+                            let m = menu.item(
+                                PopupMenuItem::new("Definir como padrão (Ctrl+Shift+A)")
+                                    .icon(IconName::Check)
+                                    .on_click(move |_, window, cx| {
+                                        e7.update(cx, |app, cx| {
+                                            app.set_default_connection(conn_id, window, cx);
+                                        });
+                                    }),
+                            );
                             let m = if is_connected {
-                                menu.item(
+                                m.item(
                                     PopupMenuItem::new("Desconectar")
                                         .icon(IconName::X)
                                         .on_click(move |_, _, cx| {
@@ -1113,8 +1292,35 @@ pub fn render_navigator(
                                             });
                                         }),
                                 )
+                                .item(
+                                    PopupMenuItem::new("Invalidar / Reconectar")
+                                        .icon(IconName::RefreshCw)
+                                        .on_click(move |_, window, cx| {
+                                            e8.update(cx, |app, cx| {
+                                                app.invalidate_reconnect_connection(
+                                                    conn_id, window, cx,
+                                                );
+                                            });
+                                        }),
+                                )
+                                .item(
+                                    PopupMenuItem::new("Desconectar outros")
+                                        .on_click(move |_, _, cx| {
+                                            e9.update(cx, |app, cx| {
+                                                app.disconnect_other_connections(conn_id, cx);
+                                            });
+                                        }),
+                                )
+                                .item(
+                                    PopupMenuItem::new("Desconectar de todos")
+                                        .on_click(move |_, _, cx| {
+                                            e10.update(cx, |app, cx| {
+                                                app.disconnect_all_connections(cx);
+                                            });
+                                        }),
+                                )
                             } else {
-                                menu.item(
+                                m.item(
                                     PopupMenuItem::new("Conectar")
                                         .icon(IconName::Database)
                                         .on_click(move |_, window, cx| {
@@ -1848,7 +2054,10 @@ pub fn render_navigator(
     if sidebar_tab == SidebarTab::Connections {
         for (idx, conn) in connections
             .iter()
-            .filter(|c| c.project_name() == active_project)
+            .filter(|c| {
+                c.project_name() == active_project
+                    && (!nav_only_connected || connected_connections.contains(&c.id))
+            })
             .enumerate()
         {
             connection_items.push(build_conn_node(idx, conn, false));
@@ -2544,6 +2753,44 @@ pub fn render_navigator(
                                 })),
                         )
                         .child(
+                            Button::new("nav-only-connected")
+                                .ghost()
+                                .small()
+                                .icon(IconName::Database)
+                                .tooltip(if nav_only_connected {
+                                    "Mostrando apenas conexões ativas (clique para mostrar todas)"
+                                } else {
+                                    "Filtrar apenas conexões conectadas"
+                                })
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.toggle_nav_only_connected(cx);
+                                })),
+                        )
+                        .child(
+                            Button::new("nav-link-editor")
+                                .ghost()
+                                .small()
+                                .icon(IconName::GitBranch)
+                                .tooltip(if nav_link_editor {
+                                    "Link com editor: Ativo"
+                                } else {
+                                    "Link com editor: Inativo"
+                                })
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.toggle_nav_link_editor(cx);
+                                })),
+                        )
+                        .child(
+                            Button::new("nav-collapse-all")
+                                .ghost()
+                                .small()
+                                .icon(IconName::ChevronsLeft)
+                                .tooltip("Recolher Tudo")
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.collapse_all_navigator(cx);
+                                })),
+                        )
+                        .child(
                             Button::new("nav-refresh-conn")
                                 .ghost()
                                 .small()
@@ -2873,6 +3120,67 @@ pub fn render_bookmark_rename_modal(
                                 .label("Salvar")
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.submit_bookmark_rename(cx);
+                                })),
+                        ),
+                ),
+        )
+}
+
+pub fn render_table_rename_modal(
+    name_input: &Entity<InputState>,
+    cx: &mut Context<FerrumDbApp>,
+) -> impl IntoElement + use<> {
+    let theme = cx.theme();
+    let bg = theme.background;
+    let border_color = theme.border;
+    div()
+        .id("tbl-rename-backdrop")
+        .absolute()
+        .inset_0()
+        .bg(rgba(0x00000066))
+        .flex()
+        .items_center()
+        .justify_center()
+        .on_click(cx.listener(|this, _, _, cx| {
+            this.close_rename_table(cx);
+        }))
+        .child(
+            div()
+                .id("tbl-rename-card")
+                .w(px(360.))
+                .bg(bg)
+                .border_1()
+                .border_color(border_color)
+                .rounded_md()
+                .shadow_lg()
+                .p_4()
+                .flex()
+                .flex_col()
+                .gap_3()
+                .on_click(|_, _, cx| cx.stop_propagation())
+                .child(div().text_sm().font_semibold().child("Renomear Tabela"))
+                .child(Input::new(name_input).small())
+                .child(
+                    div()
+                        .flex()
+                        .justify_end()
+                        .gap_2()
+                        .child(
+                            Button::new("tbl-rename-cancel")
+                                .outline()
+                                .small()
+                                .label("Cancelar")
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.close_rename_table(cx);
+                                })),
+                        )
+                        .child(
+                            Button::new("tbl-rename-save")
+                                .primary()
+                                .small()
+                                .label("Renomear")
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.submit_rename_table(cx);
                                 })),
                         ),
                 ),

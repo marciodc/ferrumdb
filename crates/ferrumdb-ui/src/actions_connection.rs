@@ -1037,6 +1037,218 @@ impl FerrumDbApp {
         cx.notify();
     }
 
+    pub fn set_default_connection(
+        &mut self,
+        id: ConnectionId,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if id == ConnectionId::default() {
+            return;
+        }
+        if let Some(pos) = self.connections.iter().position(|c| c.id == id) {
+            let name = self.connections[pos].name.clone();
+            if pos > 0 {
+                let cfg = self.connections.remove(pos);
+                self.connections.insert(0, cfg);
+                let _ = self.store.save(&self.connections);
+            }
+            if self.active_connection_id != id || !self.connected_connections.contains(&id) {
+                self.switch_connection(id, window, cx);
+            }
+            self.status_message = format!("Conexão padrão definida: '{name}'.");
+        }
+        cx.notify();
+    }
+
+    pub fn invalidate_reconnect_connection(
+        &mut self,
+        id: ConnectionId,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.connected_connections.remove(&id);
+        self.ssh_tunnels.remove(&id);
+        self.nav_cache.remove(&id);
+        self.nav_expanded_connections.insert(id);
+        self.switch_connection(id, window, cx);
+        self.status_message = "Conexão invalidada e reconectada.".to_string();
+        cx.notify();
+    }
+
+    pub fn disconnect_all_connections(&mut self, cx: &mut Context<Self>) {
+        self.connected_connections.clear();
+        self.ssh_tunnels.clear();
+        self.nav_expanded_connections.clear();
+        self.nav_cache.clear();
+        self.active_connection_id = ConnectionId::default();
+        self.schemas.clear();
+        self.active_schema = None;
+        self.tables.clear();
+        self.expanded_columns.clear();
+        self.expanded_table_meta.clear();
+        self.nav_objects.clear();
+        self.sync_completion_catalog();
+        self.status_message = "Todas as conexões foram encerradas.".to_string();
+        cx.notify();
+    }
+
+    pub fn disconnect_other_connections(&mut self, keep_id: ConnectionId, cx: &mut Context<Self>) {
+        let others: Vec<ConnectionId> = self
+            .connected_connections
+            .iter()
+            .copied()
+            .filter(|id| *id != keep_id)
+            .collect();
+        for id in others {
+            self.disconnect_connection(id, cx);
+        }
+        self.status_message = "Outras conexões encerradas.".to_string();
+        cx.notify();
+    }
+
+    pub fn collapse_all_navigator(&mut self, cx: &mut Context<Self>) {
+        self.nav_expanded_connections.clear();
+        self.nav_expanded.clear();
+        self.nav_tree_collapsed.clear();
+        self.expanded_columns.clear();
+        self.expanded_table_meta.clear();
+        self.nav_tables_expanded = false;
+        self.nav_views_expanded = false;
+        self.projects_expanded.clear();
+        self.status_message = "Navegador recolhido.".to_string();
+        cx.notify();
+    }
+
+    pub fn toggle_nav_link_editor(&mut self, cx: &mut Context<Self>) {
+        self.nav_link_editor = !self.nav_link_editor;
+        if self.nav_link_editor
+            && let Some(tbl) = self
+                .selected_structure
+                .as_ref()
+                .map(|s| s.table_name.clone())
+        {
+            self.nav_selected_key = Some(format!("tbl:{tbl}"));
+        }
+        self.status_message = if self.nav_link_editor {
+            "Link com editor ativado.".to_string()
+        } else {
+            "Link com editor desativado.".to_string()
+        };
+        cx.notify();
+    }
+
+    pub fn toggle_nav_only_connected(&mut self, cx: &mut Context<Self>) {
+        self.nav_only_connected = !self.nav_only_connected;
+        self.status_message = if self.nav_only_connected {
+            "Exibindo apenas conexões ativas.".to_string()
+        } else {
+            "Exibindo todas as conexões.".to_string()
+        };
+        cx.notify();
+    }
+
+    pub fn add_nav_filter_exclude(&mut self, table_name: &str, cx: &mut Context<Self>) {
+        if let Some(conn) = self
+            .connections
+            .iter_mut()
+            .find(|c| c.id == self.active_connection_id)
+        {
+            if !conn.filter_exclude.iter().any(|p| p == table_name) {
+                conn.filter_exclude.push(table_name.to_string());
+                let _ = self.store.save(&self.connections);
+            }
+            self.status_message = format!("Objeto '{table_name}' ocultado no navegador.");
+        }
+        cx.notify();
+    }
+
+    pub fn add_nav_filter_include(&mut self, table_name: &str, cx: &mut Context<Self>) {
+        if let Some(conn) = self
+            .connections
+            .iter_mut()
+            .find(|c| c.id == self.active_connection_id)
+        {
+            if !conn.filter_include.iter().any(|p| p == table_name) {
+                conn.filter_include.push(table_name.to_string());
+                let _ = self.store.save(&self.connections);
+            }
+            self.status_message = format!("Filtro incluir adicionado: '{table_name}'.");
+        }
+        cx.notify();
+    }
+
+    pub fn clear_nav_object_filters(&mut self, cx: &mut Context<Self>) {
+        if let Some(conn) = self
+            .connections
+            .iter_mut()
+            .find(|c| c.id == self.active_connection_id)
+        {
+            conn.filter_include.clear();
+            conn.filter_exclude.clear();
+            let _ = self.store.save(&self.connections);
+            self.status_message = "Filtros de objeto da conexão limpos.".to_string();
+        }
+        cx.notify();
+    }
+
+    pub fn start_rename_table(
+        &mut self,
+        table_name: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.table_rename_target = Some(table_name.to_string());
+        let current = table_name.to_string();
+        self.table_rename_input.update(cx, |inp, cx| {
+            inp.set_value(current, window, cx);
+        });
+        cx.notify();
+    }
+
+    pub fn close_rename_table(&mut self, cx: &mut Context<Self>) {
+        self.table_rename_target = None;
+        cx.notify();
+    }
+
+    pub fn submit_rename_table(&mut self, cx: &mut Context<Self>) {
+        let Some(old_name) = self.table_rename_target.take() else {
+            return;
+        };
+        let new_name = self.table_rename_input.read(cx).value().trim().to_string();
+        if new_name.is_empty() || new_name == old_name {
+            cx.notify();
+            return;
+        }
+        let q = |ident: &str| format!("\"{}\"", ident.replace('"', "\"\""));
+        let driver = self
+            .active_connection()
+            .map(|c| c.driver.clone())
+            .unwrap_or(DriverKind::Sqlite);
+        let sql = match (driver, self.active_schema.as_deref()) {
+            (DriverKind::MySql | DriverKind::MariaDb, Some(s)) if !s.is_empty() && s != "main" => {
+                format!("RENAME TABLE {}.{} TO {}.{};", q(s), q(&old_name), q(s), q(&new_name))
+            }
+            (DriverKind::MySql | DriverKind::MariaDb, _) => {
+                format!("RENAME TABLE {} TO {};", q(&old_name), q(&new_name))
+            }
+            (_, Some(s)) if !s.is_empty() && s != "main" => {
+                format!("ALTER TABLE {}.{} RENAME TO {};", q(s), q(&old_name), q(&new_name))
+            }
+            _ => format!("ALTER TABLE {} RENAME TO {};", q(&old_name), q(&new_name)),
+        };
+        match self.rt.block_on(self.session.execute(&sql)) {
+            Ok(_) => {
+                self.refresh_tables();
+                self.status_message = format!("Tabela '{old_name}' renomeada para '{new_name}'.");
+            }
+            Err(err) => {
+                self.status_message = format!("Erro ao renomear tabela: {err}");
+            }
+        }
+        cx.notify();
+    }
+
     fn save_active_to_nav_cache(&mut self) {
         let prev_id = self.active_connection_id;
         if prev_id != ConnectionId::default() && self.connected_connections.contains(&prev_id) {

@@ -243,6 +243,10 @@ pub struct FerrumDbApp {
     pub(crate) bookmarks_path: PathBuf,
     pub(crate) bookmark_rename_target: Option<u64>,
     pub(crate) bookmark_name_input: Entity<InputState>,
+    pub(crate) nav_only_connected: bool,
+    pub(crate) nav_link_editor: bool,
+    pub(crate) table_rename_target: Option<String>,
+    pub(crate) table_rename_input: Entity<InputState>,
     pub(crate) status_message: String,
 }
 
@@ -405,6 +409,8 @@ impl FerrumDbApp {
             .unwrap_or_default();
         let bookmark_name_input =
             cx.new(|cx| InputState::new(window, cx).placeholder("Nome do bookmark"));
+        let table_rename_input =
+            cx.new(|cx| InputState::new(window, cx).placeholder("Novo nome da tabela"));
         let mut app = Self {
             rt,
             registry,
@@ -536,6 +542,10 @@ impl FerrumDbApp {
             bookmarks_path,
             bookmark_rename_target: None,
             bookmark_name_input,
+            nav_only_connected: false,
+            nav_link_editor: false,
+            table_rename_target: None,
+            table_rename_input,
             status_message:
                 "Nenhuma conexão ativa. Clique em '+' para conectar ou criar o banco de exemplo."
                     .to_string(),
@@ -628,6 +638,8 @@ impl Render for FerrumDbApp {
             &filter_text,
             &self.expanded_columns,
             &self.expanded_table_meta,
+            self.nav_only_connected,
+            self.nav_link_editor,
             cx,
         );
         let active_tab_is_script = self.tabs.get(self.active_tab).is_some_and(|t| t.is_script());
@@ -831,6 +843,14 @@ impl Render for FerrumDbApp {
         } else {
             None
         };
+        let table_rename_modal = if self.table_rename_target.is_some() {
+            Some(crate::navigator::render_table_rename_modal(
+                &self.table_rename_input,
+                cx,
+            ))
+        } else {
+            None
+        };
         let alter_col_modal = if self.alter_col_modal_open {
             let tbl = self
                 .selected_structure
@@ -972,6 +992,22 @@ impl Render for FerrumDbApp {
             .bg(bg)
             .text_color(fg)
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
+                if this.bookmark_rename_target.is_some() && event.keystroke.key == "escape" {
+                    this.close_bookmark_rename(cx);
+                    return;
+                }
+                if this.table_rename_target.is_some() && event.keystroke.key == "escape" {
+                    this.close_rename_table(cx);
+                    return;
+                }
+                if event.keystroke.modifiers.control
+                    && event.keystroke.modifiers.shift
+                    && event.keystroke.key.eq_ignore_ascii_case("a")
+                {
+                    let cid = this.active_connection_id;
+                    this.set_default_connection(cid, window, cx);
+                    return;
+                }
                 if this.export_modal.open && event.keystroke.key == "escape" {
                     this.close_export_modal(cx);
                     return;
@@ -1008,6 +1044,22 @@ impl Render for FerrumDbApp {
                 }
                 if this.connection_form.visible && event.keystroke.key == "escape" {
                     this.close_connection_form(cx);
+                    return;
+                }
+                if this.bookmark_rename_target.is_some() && event.keystroke.key == "escape" {
+                    this.close_bookmark_rename(cx);
+                    return;
+                }
+                if this.table_rename_target.is_some() && event.keystroke.key == "escape" {
+                    this.close_rename_table(cx);
+                    return;
+                }
+                if event.keystroke.modifiers.control
+                    && event.keystroke.modifiers.shift
+                    && event.keystroke.key.eq_ignore_ascii_case("a")
+                {
+                    let cid = this.active_connection_id;
+                    this.set_default_connection(cid, window, cx);
                     return;
                 }
                 if this.export_modal.open && event.keystroke.key == "escape" {
@@ -1270,6 +1322,7 @@ impl Render for FerrumDbApp {
             .when_some(export_modal_el, |el, modal| el.child(modal))
             .when_some(import_modal_el, |el, modal| el.child(modal))
             .when_some(bookmark_rename_modal, |el, modal| el.child(modal))
+            .when_some(table_rename_modal, |el, modal| el.child(modal))
     }
 }
 
