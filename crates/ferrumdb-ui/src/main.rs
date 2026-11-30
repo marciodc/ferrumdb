@@ -1,3 +1,5 @@
+#![recursion_limit = "512"]
+
 mod actions_connection;
 mod actions_query;
 mod actions_schema;

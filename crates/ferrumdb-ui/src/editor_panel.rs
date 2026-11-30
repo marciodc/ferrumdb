@@ -1,10 +1,10 @@
 use crate::app::FerrumDbApp;
 use gpui_kit::assets::IconName;
 use gpui_kit::base::Disableable as _;
-use gpui_kit::component::button::Button;
-use gpui_kit::component::input::{Editor, EditorState};
+use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::input::{Editor, EditorState, Input, InputState};
 use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenuItem};
-use gpui_kit::component::{ActiveTheme as _, Placement};
+use gpui_kit::component::{ActiveTheme as _, Placement, Sizable as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
@@ -17,11 +17,18 @@ pub fn render_editor_panel(
     is_read_only: bool,
     is_production: bool,
     query_running: bool,
+    sql_find_open: bool,
+    sql_find_replace_open: bool,
+    sql_find_input: &Entity<InputState>,
+    sql_replace_input: &Entity<InputState>,
+    find_matches: usize,
+    find_match_index: usize,
     cx: &mut Context<FerrumDbApp>,
 ) -> impl IntoElement + use<> {
     let theme = cx.theme();
     let border_color = theme.border;
     let sidebar_bg = theme.sidebar;
+    let muted = theme.muted_foreground;
     let editor_entity = active_editor.clone();
     let env_strip = if is_production {
         Some(rgb(0xdc2626))
@@ -178,11 +185,96 @@ pub fn render_editor_panel(
                 .child(
                     div()
                         .id("sql-editor-surface")
+                        .flex()
+                        .flex_col()
                         .flex_1()
                         .h_full()
                         .overflow_hidden()
-                        .p_2()
-                        .child(Editor::new(&editor_entity).h(relative(1.)))
+                        .when(sql_find_open, |el| {
+                            let match_label = if find_matches == 0 {
+                                "0/0".to_string()
+                            } else {
+                                format!("{}/{}", (find_match_index % find_matches) + 1, find_matches)
+                            };
+                            el.child(
+                                div()
+                                    .flex()
+                                    .flex_col()
+                                    .gap_1()
+                                    .px_2()
+                                    .py_1p5()
+                                    .border_b_1()
+                                    .border_color(border_color)
+                                    .bg(sidebar_bg)
+                                    .child(
+                                        div()
+                                            .flex()
+                                            .items_center()
+                                            .gap_1p5()
+                                            .child(div().w(px(220.)).child(Input::new(sql_find_input)))
+                                            .child(div().text_xs().text_color(muted).child(match_label))
+                                            .child(
+                                                Button::new("sql-find-next")
+                                                    .ghost()
+                                                    .small()
+                                                    .label("Próximo")
+                                                    .on_click(cx.listener(|this, _, _, cx| {
+                                                        this.sql_find_next(cx);
+                                                    })),
+                                            )
+                                            .child(
+                                                Button::new("sql-toggle-replace")
+                                                    .ghost()
+                                                    .small()
+                                                    .label(if sql_find_replace_open {
+                                                        "Ocultar Substituir"
+                                                    } else {
+                                                        "Substituir…"
+                                                    })
+                                                    .on_click(cx.listener(|this, _, window, cx| {
+                                                        this.open_sql_find(!this.sql_find_replace_open, window, cx);
+                                                    })),
+                                            )
+                                            .child(
+                                                Button::new("sql-find-close")
+                                                    .ghost()
+                                                    .small()
+                                                    .label("✕")
+                                                    .on_click(cx.listener(|this, _, _, cx| {
+                                                        this.close_sql_find(cx);
+                                                    })),
+                                            ),
+                                    )
+                                    .when(sql_find_replace_open, |bar| {
+                                        bar.child(
+                                            div()
+                                                .flex()
+                                                .items_center()
+                                                .gap_1p5()
+                                                .child(div().w(px(220.)).child(Input::new(sql_replace_input)))
+                                                .child(
+                                                    Button::new("sql-replace-one")
+                                                        .ghost()
+                                                        .small()
+                                                        .label("Substituir")
+                                                        .on_click(cx.listener(|this, _, window, cx| {
+                                                            this.sql_replace_one(window, cx);
+                                                        })),
+                                                )
+                                                .child(
+                                                    Button::new("sql-replace-all")
+                                                        .ghost()
+                                                        .small()
+                                                        .label("Substituir Tudo")
+                                                        .on_click(cx.listener(|this, _, window, cx| {
+                                                            this.sql_replace_all(window, cx);
+                                                        })),
+                                                ),
+                                        )
+                                    }),
+                            )
+                        })
+                        .child(div().flex_1().overflow_hidden().p_2().child(Editor::new(&editor_entity).h(relative(1.))))
                         .context_menu({
                             let app_entity = cx.entity().clone();
                             move |menu, _window, _cx| {
@@ -214,6 +306,40 @@ pub fn render_editor_panel(
                                             e3.update(cx, |app, cx| {
                                                 app.format_active_sql(window, cx);
                                             });
+                                        }),
+                                )
+                                .item(
+                                    PopupMenuItem::new("Localizar / Substituir (Ctrl+F)")
+                                        .icon(IconName::Search)
+                                        .on_click({
+                                            let app_entity = app_entity.clone();
+                                            move |_, window, cx| {
+                                                app_entity.update(cx, |app, cx| {
+                                                    app.open_sql_find(false, window, cx);
+                                                });
+                                            }
+                                        }),
+                                )
+                                .item(
+                                    PopupMenuItem::new("Comentar / Descomentar (Ctrl+/)")
+                                        .on_click({
+                                            let app_entity = app_entity.clone();
+                                            move |_, window, cx| {
+                                                app_entity.update(cx, |app, cx| {
+                                                    app.toggle_comment_active_sql(window, cx);
+                                                });
+                                            }
+                                        }),
+                                )
+                                .item(
+                                    PopupMenuItem::new("Alternar Maiúsculas/Minúsculas (Ctrl+Shift+U)")
+                                        .on_click({
+                                            let app_entity = app_entity.clone();
+                                            move |_, window, cx| {
+                                                app_entity.update(cx, |app, cx| {
+                                                    app.toggle_case_active_sql(window, cx);
+                                                });
+                                            }
                                         }),
                                 )
                                 .separator()

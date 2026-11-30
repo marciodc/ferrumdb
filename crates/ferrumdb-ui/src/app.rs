@@ -188,6 +188,11 @@ pub struct FerrumDbApp {
     pub(crate) project_modal_error: Option<String>,
     pub(crate) password_prompt_target: Option<(ConnectionId, String)>,
     pub(crate) password_prompt_input: Entity<InputState>,
+    pub(crate) sql_find_open: bool,
+    pub(crate) sql_find_replace_open: bool,
+    pub(crate) sql_find_input: Entity<InputState>,
+    pub(crate) sql_replace_input: Entity<InputState>,
+    pub(crate) sql_find_match_index: usize,
     pub(crate) quick_search_open: bool,
     pub(crate) quick_search_input: Entity<InputState>,
     pub(crate) value_modal_open: bool,
@@ -344,6 +349,10 @@ impl FerrumDbApp {
             cx.new(|cx| InputState::new(window, cx).placeholder("Nome do projeto (ex: RW3)"));
         let password_prompt_input =
             cx.new(|cx| InputState::new(window, cx).placeholder("Senha da conexão"));
+        let sql_find_input =
+            cx.new(|cx| InputState::new(window, cx).placeholder("Localizar no SQL..."));
+        let sql_replace_input =
+            cx.new(|cx| InputState::new(window, cx).placeholder("Substituir por..."));
         let alter_col_name_input =
             cx.new(|cx| InputState::new(window, cx).placeholder("Nova coluna"));
         let alter_col_type_input =
@@ -446,6 +455,11 @@ impl FerrumDbApp {
             project_modal_error: None,
             password_prompt_target: None,
             password_prompt_input,
+            sql_find_open: false,
+            sql_find_replace_open: false,
+            sql_find_input,
+            sql_replace_input,
+            sql_find_match_index: 0,
             quick_search_open: false,
             quick_search_input,
             value_modal_open: false,
@@ -569,12 +583,26 @@ impl Render for FerrumDbApp {
             .and_then(|t| t.editor.clone())
             .or_else(|| self.tabs.iter().find_map(|t| t.editor.clone()));
         let editor_pane = active_editor.map(|ed| {
+            let find_query = self.sql_find_input.read(cx).value().to_string();
+            let find_matches = if self.sql_find_open && !find_query.is_empty() {
+                let text = ed.read(cx).value().to_string();
+                let q_lower = find_query.to_lowercase();
+                text.to_lowercase().match_indices(&q_lower).count()
+            } else {
+                0
+            };
             render_editor_panel(
                 &ed,
                 active_auto_tx,
                 active_ro,
                 active_prod,
                 self.query_running,
+                self.sql_find_open,
+                self.sql_find_replace_open,
+                &self.sql_find_input,
+                &self.sql_replace_input,
+                find_matches,
+                self.sql_find_match_index,
                 cx,
             )
         });
@@ -858,6 +886,10 @@ impl Render for FerrumDbApp {
                     this.close_value_modal(cx);
                     return;
                 }
+                if this.sql_find_open && event.keystroke.key == "escape" {
+                    this.close_sql_find(cx);
+                    return;
+                }
                 if this.quick_search_open && event.keystroke.key == "escape" {
                     this.close_quick_search(cx);
                     return;
@@ -963,8 +995,20 @@ impl Render for FerrumDbApp {
                     this.save_sql_file(window, cx);
                 } else if ctrl_or_cmd && event.keystroke.key == "o" {
                     this.open_sql_file(window, cx);
-                } else if ctrl_or_cmd && event.keystroke.key == "h" {
+                } else if ctrl_or_cmd && event.keystroke.key == "f" && !event.keystroke.modifiers.shift {
+                    this.open_sql_find(false, window, cx);
+                } else if ctrl_or_cmd && event.keystroke.key == "h" && !event.keystroke.modifiers.shift {
+                    if this.tabs.get(this.active_tab).and_then(|t| t.editor.as_ref()).is_some() {
+                        this.open_sql_find(true, window, cx);
+                    } else {
+                        this.toggle_history_panel(cx);
+                    }
+                } else if ctrl_or_cmd && event.keystroke.modifiers.shift && event.keystroke.key.eq_ignore_ascii_case("h") {
                     this.toggle_history_panel(cx);
+                } else if ctrl_or_cmd && event.keystroke.key == "/" {
+                    this.toggle_comment_active_sql(window, cx);
+                } else if ctrl_or_cmd && event.keystroke.modifiers.shift && event.keystroke.key.eq_ignore_ascii_case("u") {
+                    this.toggle_case_active_sql(window, cx);
                 } else if ctrl_or_cmd && event.keystroke.key == "b" {
                     this.toggle_snippets_panel(cx);
                 } else if ctrl_or_cmd

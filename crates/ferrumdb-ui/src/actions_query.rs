@@ -387,6 +387,145 @@ impl FerrumDbApp {
         cx.notify();
     }
 
+    pub fn open_sql_find(&mut self, replace: bool, window: &mut Window, cx: &mut Context<Self>) {
+        self.sql_find_open = true;
+        self.sql_find_replace_open = replace;
+        self.sql_find_match_index = 0;
+        self.sql_find_input.update(cx, |input, cx| {
+            input.focus(window, cx);
+        });
+        cx.notify();
+    }
+
+    pub fn close_sql_find(&mut self, cx: &mut Context<Self>) {
+        self.sql_find_open = false;
+        self.sql_find_replace_open = false;
+        cx.notify();
+    }
+
+    pub fn sql_find_next(&mut self, cx: &mut Context<Self>) {
+        let Some(ed) = self
+            .tabs
+            .get(self.active_tab)
+            .and_then(|t| t.editor.as_ref())
+            .cloned()
+        else {
+            return;
+        };
+        let query = self.sql_find_input.read(cx).value().to_string();
+        if query.is_empty() {
+            return;
+        }
+        let text = ed.read(cx).value().to_string();
+        let q_lower = query.to_lowercase();
+        let count = text.to_lowercase().match_indices(&q_lower).count();
+        if count == 0 {
+            self.status_message = format!("Nenhuma ocorrência de '{query}'.");
+        } else {
+            self.sql_find_match_index = (self.sql_find_match_index + 1) % count;
+            self.status_message = format!(
+                "Ocorrência {}/{} de '{}'.",
+                self.sql_find_match_index + 1,
+                count,
+                query
+            );
+        }
+        cx.notify();
+    }
+
+    pub fn sql_replace_one(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(ed) = self
+            .tabs
+            .get(self.active_tab)
+            .and_then(|t| t.editor.as_ref())
+            .cloned()
+        else {
+            return;
+        };
+        let query = self.sql_find_input.read(cx).value().to_string();
+        if query.is_empty() {
+            return;
+        }
+        let replacement = self.sql_replace_input.read(cx).value().to_string();
+        let text = ed.read(cx).value().to_string();
+        if let Some((updated, next_idx)) =
+            replace_nth_case_insensitive(&text, &query, &replacement, self.sql_find_match_index)
+        {
+            self.sql_find_match_index = next_idx;
+            ed.update(cx, |editor, cx| {
+                editor.set_value(updated, window, cx);
+            });
+            self.status_message = "1 ocorrência substituída.".to_string();
+        } else {
+            self.status_message = format!("Nenhuma ocorrência de '{query}'.");
+        }
+        cx.notify();
+    }
+
+    pub fn sql_replace_all(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(ed) = self
+            .tabs
+            .get(self.active_tab)
+            .and_then(|t| t.editor.as_ref())
+            .cloned()
+        else {
+            return;
+        };
+        let query = self.sql_find_input.read(cx).value().to_string();
+        if query.is_empty() {
+            return;
+        }
+        let replacement = self.sql_replace_input.read(cx).value().to_string();
+        let text = ed.read(cx).value().to_string();
+        let (updated, count) = replace_all_case_insensitive(&text, &query, &replacement);
+        if count > 0 {
+            self.sql_find_match_index = 0;
+            ed.update(cx, |editor, cx| {
+                editor.set_value(updated, window, cx);
+            });
+            self.status_message = format!("{count} ocorrência(s) substituída(s).");
+        } else {
+            self.status_message = format!("Nenhuma ocorrência de '{query}'.");
+        }
+        cx.notify();
+    }
+
+    pub fn toggle_comment_active_sql(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(ed) = self
+            .tabs
+            .get(self.active_tab)
+            .and_then(|t| t.editor.as_ref())
+            .cloned()
+        else {
+            return;
+        };
+        let raw = ed.read(cx).value().to_string();
+        let updated = toggle_sql_comments(&raw);
+        ed.update(cx, |editor, cx| {
+            editor.set_value(updated, window, cx);
+        });
+        self.status_message = "Comentários SQL alternados.".to_string();
+        cx.notify();
+    }
+
+    pub fn toggle_case_active_sql(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(ed) = self
+            .tabs
+            .get(self.active_tab)
+            .and_then(|t| t.editor.as_ref())
+            .cloned()
+        else {
+            return;
+        };
+        let raw = ed.read(cx).value().to_string();
+        let updated = toggle_sql_case(&raw);
+        ed.update(cx, |editor, cx| {
+            editor.set_value(updated, window, cx);
+        });
+        self.status_message = "Maiúsculas/Minúsculas alternadas.".to_string();
+        cx.notify();
+    }
+
     pub fn set_max_rows_with_input(
         &mut self,
         max_rows: usize,
@@ -1447,5 +1586,133 @@ fn statement_at_cursor(editor: &EditorState) -> String {
         tail.to_string()
     } else {
         full
+    }
+}
+
+pub fn toggle_sql_comments(sql: &str) -> String {
+    let lines: Vec<&str> = sql.lines().collect();
+    let non_empty: Vec<&&str> = lines.iter().filter(|l| !l.trim().is_empty()).collect();
+    if non_empty.is_empty() {
+        return sql.to_string();
+    }
+    let all_commented = non_empty
+        .iter()
+        .all(|l| l.trim_start().starts_with("--"));
+    let out: Vec<String> = lines
+        .into_iter()
+        .map(|line| {
+            if line.trim().is_empty() {
+                line.to_string()
+            } else if all_commented {
+                let leading_ws_len = line.len() - line.trim_start().len();
+                let prefix = &line[..leading_ws_len];
+                let rest = &line[leading_ws_len..];
+                let stripped = rest
+                    .strip_prefix("-- ")
+                    .or_else(|| rest.strip_prefix("--"))
+                    .unwrap_or(rest);
+                format!("{prefix}{stripped}")
+            } else {
+                format!("-- {line}")
+            }
+        })
+        .collect();
+    let mut res = out.join("\n");
+    if sql.ends_with('\n') {
+        res.push('\n');
+    }
+    res
+}
+
+pub fn toggle_sql_case(sql: &str) -> String {
+    let has_lower = sql.chars().any(|c| c.is_lowercase());
+    if has_lower {
+        sql.to_uppercase()
+    } else {
+        sql.to_lowercase()
+    }
+}
+
+pub fn replace_nth_case_insensitive(
+    haystack: &str,
+    needle: &str,
+    replacement: &str,
+    nth: usize,
+) -> Option<(String, usize)> {
+    if needle.is_empty() {
+        return None;
+    }
+    let h_lower = haystack.to_lowercase();
+    let n_lower = needle.to_lowercase();
+    let matches: Vec<(usize, &str)> = h_lower.match_indices(&n_lower).collect();
+    if matches.is_empty() {
+        return None;
+    }
+    let idx = nth % matches.len();
+    let (byte_start, matched_lower) = matches[idx];
+    let byte_end = (byte_start + matched_lower.len()).min(haystack.len());
+    if !haystack.is_char_boundary(byte_start) || !haystack.is_char_boundary(byte_end) {
+        return None;
+    }
+    let mut out = String::with_capacity(haystack.len() + replacement.len());
+    out.push_str(&haystack[..byte_start]);
+    out.push_str(replacement);
+    out.push_str(&haystack[byte_end..]);
+    let remaining = matches.len().saturating_sub(1);
+    let next_idx = if remaining == 0 { 0 } else { idx % remaining };
+    Some((out, next_idx))
+}
+
+pub fn replace_all_case_insensitive(
+    haystack: &str,
+    needle: &str,
+    replacement: &str,
+) -> (String, usize) {
+    if needle.is_empty() {
+        return (haystack.to_string(), 0);
+    }
+    let h_lower = haystack.to_lowercase();
+    let n_lower = needle.to_lowercase();
+    let mut out = String::with_capacity(haystack.len());
+    let mut last = 0;
+    let mut count = 0;
+    for (start, m) in h_lower.match_indices(&n_lower) {
+        let end = start + m.len();
+        if start >= last
+            && end <= haystack.len()
+            && haystack.is_char_boundary(start)
+            && haystack.is_char_boundary(end)
+        {
+            out.push_str(&haystack[last..start]);
+            out.push_str(replacement);
+            last = end;
+            count += 1;
+        }
+    }
+    out.push_str(&haystack[last..]);
+    (out, count)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[::core::prelude::v1::test]
+    fn toggles_sql_comments_and_case() {
+        let sql = "select id from users;\nselect name from users;";
+        let commented = toggle_sql_comments(sql);
+        assert_eq!(commented, "-- select id from users;\n-- select name from users;");
+        assert_eq!(toggle_sql_comments(&commented), sql);
+
+        let upper = toggle_sql_case("select id");
+        assert_eq!(upper, "SELECT ID");
+        assert_eq!(toggle_sql_case(&upper), "select id");
+    }
+
+    #[::core::prelude::v1::test]
+    fn replaces_case_insensitively() {
+        let (out, count) = replace_all_case_insensitive("SELECT a, A FROM t", "a", "b");
+        assert_eq!(count, 2);
+        assert_eq!(out, "SELECT b, b FROM t");
     }
 }

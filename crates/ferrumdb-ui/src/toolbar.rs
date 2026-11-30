@@ -127,7 +127,30 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                     let e2 = app_edit.clone();
                     let e3 = app_edit.clone();
                     let e4 = app_edit.clone();
+                    let e5 = app_edit.clone();
+                    let e6 = app_edit.clone();
+                    let e7 = app_edit.clone();
                     menu.item(
+                        PopupMenuItem::new("Localizar / Substituir (Ctrl+F / Ctrl+H)")
+                            .icon(IconName::Search)
+                            .on_click(move |_, window, cx| {
+                                e5.update(cx, |app, cx| app.open_sql_find(false, window, cx));
+                            }),
+                    )
+                    .item(
+                        PopupMenuItem::new("Comentar / Descomentar linhas (Ctrl+/)")
+                            .on_click(move |_, window, cx| {
+                                e6.update(cx, |app, cx| app.toggle_comment_active_sql(window, cx));
+                            }),
+                    )
+                    .item(
+                        PopupMenuItem::new("Alternar Maiúsculas/Minúsculas (Ctrl+Shift+U)")
+                            .on_click(move |_, window, cx| {
+                                e7.update(cx, |app, cx| app.toggle_case_active_sql(window, cx));
+                            }),
+                    )
+                    .separator()
+                    .item(
                         PopupMenuItem::new("Formatar SQL (Ctrl+Shift+F)")
                             .icon(IconName::Sparkles)
                             .on_click(move |_, window, cx| {
