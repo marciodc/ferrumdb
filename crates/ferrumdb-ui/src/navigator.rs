@@ -996,6 +996,7 @@ pub fn render_navigator(
                                     move |menu, _, _| {
                                         let a1 = tbl_menu_app.clone();
                                         let a2 = tbl_menu_app.clone();
+                                        let a3 = tbl_menu_app.clone();
                                         menu.item(
                                             PopupMenuItem::new("Criar Nova Tabela...")
                                                 .icon(IconName::Plus)
@@ -1005,6 +1006,16 @@ pub fn render_navigator(
                                                     });
                                                 }),
                                         )
+                                        .item(
+                                            PopupMenuItem::new("Importar Dados (CSV)...")
+                                                .icon(IconName::Upload)
+                                                .on_click(move |_, window, cx| {
+                                                    a3.update(cx, |app, cx| {
+                                                        app.import_csv_file(window, cx);
+                                                    });
+                                                }),
+                                        )
+                                        .separator()
                                         .item(
                                             PopupMenuItem::new("Atualizar")
                                                 .icon(IconName::RefreshCw)
@@ -1403,6 +1414,28 @@ pub fn render_navigator(
                                                 }
                                                 cx.notify();
                                             }))
+                                            .context_menu({
+                                                let db_menu_app = app_entity.clone();
+                                                move |menu, window, cx| {
+                                                    let a_ref = db_menu_app.clone();
+                                                    add_dbeaver_node_submenus(
+                                                        menu,
+                                                        db_menu_app.clone(),
+                                                        window,
+                                                        cx,
+                                                    )
+                                                    .separator()
+                                                    .item(
+                                                        PopupMenuItem::new("Atualizar")
+                                                            .icon(IconName::RefreshCw)
+                                                            .on_click(move |_, _, cx| {
+                                                                a_ref.update(cx, |app, cx| {
+                                                                    app.refresh_schema_action(cx);
+                                                                });
+                                                            }),
+                                                    )
+                                                }
+                                            })
                                             .child(
                                                 div()
                                                     .text_color(muted)
