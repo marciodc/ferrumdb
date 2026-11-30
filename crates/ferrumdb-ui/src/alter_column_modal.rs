@@ -8,7 +8,7 @@ use gpui_kit::component::{ActiveTheme as _, Sizable as _, StyledExt as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-fn data_types_for_driver(driver: &DriverKind) -> &'static [&'static str] {
+pub(crate) fn data_types_for_driver(driver: &DriverKind) -> &'static [&'static str] {
     match driver {
         DriverKind::PostgreSql => &[
             "integer",

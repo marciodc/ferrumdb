@@ -1,8 +1,12 @@
+use crate::alter_column_modal::data_types_for_driver;
 use crate::app::FerrumDbApp;
+use ferrumdb_core::DriverKind;
+use gpui_kit::Focusable as _;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::component::{ActiveTheme as _, Sizable as _, StyledExt as _};
+use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 #[derive(Clone)]
@@ -15,15 +19,19 @@ pub struct CreateColumnDraft {
 
 /// Renders the DBeaver-style Create New Table modal using `generate_table_ddl`.
 pub fn render_create_table_modal(
+    driver: &DriverKind,
     table_name_input: &Entity<InputState>,
     columns: &[CreateColumnDraft],
+    type_dropdown_row: Option<usize>,
     cx: &mut Context<FerrumDbApp>,
 ) -> impl IntoElement + use<> {
     let theme = cx.theme();
     let bg = theme.background;
     let sidebar_bg = theme.sidebar;
     let border_color = theme.border;
+    let hover_bg = theme.accent;
     let muted = theme.muted_foreground;
+    let type_options = data_types_for_driver(driver);
 
     div()
         .id("create-table-backdrop")
@@ -119,43 +127,146 @@ pub fn render_create_table_modal(
                                 .child(div().w(px(28.))),
                         )
                         .children(columns.iter().enumerate().map(|(idx, col)| {
+                            let is_dd_open = type_dropdown_row == Some(idx);
                             div()
                                 .flex()
-                                .items_center()
-                                .gap_2()
-                                .child(div().flex_1().child(Input::new(&col.name_input).small()))
-                                .child(div().w(px(160.)).child(Input::new(&col.type_input).small()))
+                                .flex_col()
+                                .gap_1()
                                 .child(
-                                    div().w(px(46.)).child(
-                                        Button::new(("col-pk", idx))
-                                            .ghost()
-                                            .small()
-                                            .label(if col.is_pk { "[v]" } else { "[ ]" })
-                                            .on_click(cx.listener(move |this, _, _, cx| {
-                                                this.toggle_create_col_pk(idx, cx);
-                                            })),
-                                    ),
+                                    div()
+                                        .flex()
+                                        .items_center()
+                                        .gap_2()
+                                        .child(
+                                            div()
+                                                .flex_1()
+                                                .child(Input::new(&col.name_input).small()),
+                                        )
+                                        .child(
+                                            div()
+                                                .w(px(160.))
+                                                .flex()
+                                                .items_center()
+                                                .gap_1()
+                                                .child(
+                                                    div()
+                                                        .flex_1()
+                                                        .child(Input::new(&col.type_input).small()),
+                                                )
+                                                .child(
+                                                    Button::new(("col-type-dd", idx))
+                                                        .ghost()
+                                                        .small()
+                                                        .icon(IconName::ChevronDown)
+                                                        .tooltip("Selecionar tipo de dados")
+                                                        .on_click(cx.listener(
+                                                            move |this, _, _, cx| {
+                                                                this.create_table_type_dropdown =
+                                                                    if this.create_table_type_dropdown
+                                                                        == Some(idx)
+                                                                    {
+                                                                        None
+                                                                    } else {
+                                                                        Some(idx)
+                                                                    };
+                                                                cx.notify();
+                                                            },
+                                                        )),
+                                                ),
+                                        )
+                                        .child(
+                                            div().w(px(46.)).child(
+                                                Button::new(("col-pk", idx))
+                                                    .ghost()
+                                                    .small()
+                                                    .label(if col.is_pk { "[v]" } else { "[ ]" })
+                                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                                        this.toggle_create_col_pk(idx, cx);
+                                                    })),
+                                            ),
+                                        )
+                                        .child(
+                                            div().w(px(58.)).child(
+                                                Button::new(("col-null", idx))
+                                                    .ghost()
+                                                    .small()
+                                                    .label(if col.nullable { "[v]" } else { "[ ]" })
+                                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                                        this.toggle_create_col_nullable(idx, cx);
+                                                    })),
+                                            ),
+                                        )
+                                        .child(
+                                            Button::new(("col-del", idx))
+                                                .ghost()
+                                                .small()
+                                                .icon(IconName::Trash)
+                                                .on_click(cx.listener(move |this, _, _, cx| {
+                                                    this.create_table_type_dropdown = None;
+                                                    this.remove_create_table_column(idx, cx);
+                                                })),
+                                        ),
                                 )
-                                .child(
-                                    div().w(px(58.)).child(
-                                        Button::new(("col-null", idx))
-                                            .ghost()
-                                            .small()
-                                            .label(if col.nullable { "[v]" } else { "[ ]" })
-                                            .on_click(cx.listener(move |this, _, _, cx| {
-                                                this.toggle_create_col_nullable(idx, cx);
-                                            })),
-                                    ),
-                                )
-                                .child(
-                                    Button::new(("col-del", idx))
-                                        .ghost()
-                                        .small()
-                                        .icon(IconName::Trash)
-                                        .on_click(cx.listener(move |this, _, _, cx| {
-                                            this.remove_create_table_column(idx, cx);
-                                        })),
-                                )
+                                .when(is_dd_open, |el| {
+                                    el.child(
+                                        div()
+                                            .id(("create-col-type-list", idx))
+                                            .max_h(px(140.))
+                                            .overflow_y_scroll()
+                                            .bg(bg)
+                                            .border_1()
+                                            .border_color(border_color)
+                                            .rounded_sm()
+                                            .shadow_md()
+                                            .flex()
+                                            .flex_wrap()
+                                            .gap_1()
+                                            .p_1p5()
+                                            .children(type_options.iter().enumerate().map(
+                                                |(ti, dtype)| {
+                                                    let val = (*dtype).to_string();
+                                                    div()
+                                                        .id(("create-col-dtype", idx * 100 + ti))
+                                                        .px_2()
+                                                        .py_0p5()
+                                                        .rounded_sm()
+                                                        .border_1()
+                                                        .border_color(border_color)
+                                                        .text_xs()
+                                                        .cursor_pointer()
+                                                        .hover(move |s| s.bg(hover_bg))
+                                                        .on_click(cx.listener(
+                                                            move |this, _, window, cx| {
+                                                                if let Some(draft) =
+                                                                    this.create_table_cols.get(idx)
+                                                                {
+                                                                    let ti_ent =
+                                                                        draft.type_input.clone();
+                                                                    ti_ent.update(
+                                                                        cx,
+                                                                        |input, cx| {
+                                                                            input.set_value(
+                                                                                val.clone(),
+                                                                                window,
+                                                                                cx,
+                                                                            );
+                                                                        },
+                                                                    );
+                                                                    let handle = ti_ent
+                                                                        .read(cx)
+                                                                        .focus_handle(cx);
+                                                                    window.focus(&handle, cx);
+                                                                }
+                                                                this.create_table_type_dropdown =
+                                                                    None;
+                                                                cx.notify();
+                                                            },
+                                                        ))
+                                                        .child(*dtype)
+                                                },
+                                            )),
+                                    )
+                                })
                         })),
                 )
                 .child(

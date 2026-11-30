@@ -178,6 +178,7 @@ pub struct FerrumDbApp {
     pub(crate) create_table_open: bool,
     pub(crate) create_table_name: Entity<InputState>,
     pub(crate) create_table_cols: Vec<CreateColumnDraft>,
+    pub(crate) create_table_type_dropdown: Option<usize>,
     pub(crate) alter_col_modal_open: bool,
     pub(crate) alter_col_original: Option<ferrumdb_core::ColumnInfo>,
     pub(crate) alter_col_nullable: bool,
@@ -422,6 +423,7 @@ impl FerrumDbApp {
             create_table_open: false,
             create_table_name,
             create_table_cols: Vec::new(),
+            create_table_type_dropdown: None,
             alter_col_modal_open: false,
             alter_col_original: None,
             alter_col_nullable: true,
@@ -644,9 +646,15 @@ impl Render for FerrumDbApp {
             None
         };
         let create_table_modal = if self.create_table_open {
+            let driver = self
+                .active_connection()
+                .map(|c| c.driver.clone())
+                .unwrap_or(ferrumdb_core::DriverKind::Sqlite);
             Some(render_create_table_modal(
+                &driver,
                 &self.create_table_name,
                 &self.create_table_cols,
+                self.create_table_type_dropdown,
                 cx,
             ))
         } else {

@@ -1368,6 +1368,7 @@ impl FerrumDbApp {
             nullable: false,
         };
         self.create_table_cols = vec![id_col, name_col];
+        self.create_table_type_dropdown = None;
         self.create_table_open = true;
         let handle = self.create_table_name.read(cx).focus_handle(cx);
         window.focus(&handle, cx);
@@ -1376,6 +1377,7 @@ impl FerrumDbApp {
 
     pub fn close_create_table_modal(&mut self, cx: &mut Context<Self>) {
         self.create_table_open = false;
+        self.create_table_type_dropdown = None;
         self.create_table_cols.clear();
         cx.notify();
     }
