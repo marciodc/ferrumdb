@@ -991,6 +991,16 @@ impl Render for FerrumDbApp {
                     this.run_sql_script(window, cx);
                 } else if ctrl_or_cmd && event.keystroke.key == "]" {
                     this.new_sql_script(window, cx);
+                } else if ctrl_or_cmd
+                    && event.keystroke.key == "a"
+                    && !event.keystroke.modifiers.shift
+                    && this
+                        .result_table
+                        .read(cx)
+                        .focus_handle(cx)
+                        .is_focused(window)
+                {
+                    this.toggle_select_all_grid(cx);
                 } else if ctrl_or_cmd && event.keystroke.key == "k" {
                     this.open_quick_search(window, cx);
                 } else if ctrl_or_cmd && event.keystroke.key == "t" {

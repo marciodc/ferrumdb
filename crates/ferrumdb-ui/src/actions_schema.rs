@@ -757,7 +757,44 @@ impl FerrumDbApp {
         self.copy_text_to_clipboard(val, "Valor da célula copiado", cx);
     }
 
+    pub fn toggle_select_all_grid(&mut self, cx: &mut Context<Self>) {
+        let mut count = 0usize;
+        let mut selected = false;
+        self.result_table.update(cx, |table, cx| {
+            table.delegate_mut().toggle_select_all();
+            selected = table.delegate().is_all_selected();
+            count = table.delegate().result().rows.len();
+            table.refresh(cx);
+        });
+        self.status_message = if selected {
+            format!("Todas as {count} linha(s) selecionadas.")
+        } else {
+            "Seleção limpa.".to_string()
+        };
+        cx.notify();
+    }
+
     pub fn copy_selected_grid_row(&mut self, cx: &mut Context<Self>) {
+        let all_sel = self.result_table.read(cx).delegate().is_all_selected();
+        if all_sel {
+            let tsv = self
+                .result_table
+                .read(cx)
+                .delegate()
+                .result()
+                .rows
+                .iter()
+                .map(|r| {
+                    r.iter()
+                        .map(|v| v.display_string())
+                        .collect::<Vec<_>>()
+                        .join("\t")
+                })
+                .collect::<Vec<_>>()
+                .join("\n");
+            self.copy_text_to_clipboard(tsv, "Todas as linhas copiadas (TSV)", cx);
+            return;
+        }
         let Some((row_ix, _)) = self.result_table.read(cx).selected_cell() else {
             return;
         };

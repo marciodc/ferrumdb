@@ -25,6 +25,7 @@ pub struct QueryResultDelegate {
     editing_cell: Option<(usize, usize)>,
     edited_cells: HashSet<(usize, usize)>,
     inserted_rows: HashSet<usize>,
+    all_selected: bool,
     inline_editor: Entity<InputState>,
     app: WeakEntity<FerrumDbApp>,
 }
@@ -50,6 +51,7 @@ impl QueryResultDelegate {
             editing_cell: None,
             edited_cells: HashSet::new(),
             inserted_rows: HashSet::new(),
+            all_selected: false,
             inline_editor,
             app,
         }
@@ -63,6 +65,7 @@ impl QueryResultDelegate {
         self.editing_cell = None;
         self.edited_cells.clear();
         self.inserted_rows.clear();
+        self.all_selected = false;
         self.result = result;
         self.rebuild_columns();
         if !self.filter_query.is_empty() {
@@ -137,6 +140,14 @@ impl QueryResultDelegate {
     pub fn fit_columns_to_screen(&mut self) {
         self.col_widths.clear();
         self.rebuild_columns();
+    }
+
+    pub fn is_all_selected(&self) -> bool {
+        self.all_selected
+    }
+
+    pub fn toggle_select_all(&mut self) {
+        self.all_selected = !self.all_selected;
     }
 
     pub fn editing_cell(&self) -> Option<(usize, usize)> {
@@ -818,6 +829,9 @@ impl TableDelegate for QueryResultDelegate {
             .items_center()
             .px_2()
             .text_sm()
+            .when(self.all_selected && !is_edited && !is_inserted, |el| {
+                el.bg(rgba(0x3b82f628))
+            })
             .when(is_inserted, |el| el.bg(rgba(0x22c55e22)))
             .when(!is_inserted && is_edited, |el| {
                 el.bg(rgba(0xf59e0b2a)).font_semibold()

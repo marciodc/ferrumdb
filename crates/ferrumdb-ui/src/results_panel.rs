@@ -212,6 +212,22 @@ pub fn render_results_panel(
         .border_color(border_color)
         .child(
             div()
+                .id("select-all-grid-btn")
+                .px_1()
+                .py_0p5()
+                .rounded_sm()
+                .text_xs()
+                .font_bold()
+                .text_color(rgb(0x16a34a))
+                .cursor_pointer()
+                .hover(move |s| s.bg(hover_bg))
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.toggle_select_all_grid(cx);
+                }))
+                .child("◎"),
+        )
+        .child(
+            div()
                 .id("show-grid-sql-btn")
                 .flex()
                 .items_center()
@@ -1022,6 +1038,7 @@ pub fn render_results_panel(
 }
 
 fn add_export_menu_items(menu: PopupMenu, app_entity: Entity<FerrumDbApp>) -> PopupMenu {
+    let e_sel_all = app_entity.clone();
     let e_copy_cell = app_entity.clone();
     let e_copy_row = app_entity.clone();
     let e_edit = app_entity.clone();
@@ -1044,6 +1061,14 @@ fn add_export_menu_items(menu: PopupMenu, app_entity: Entity<FerrumDbApp>) -> Po
     let e7 = app_entity.clone();
     let e8 = app_entity;
     menu.item(
+        PopupMenuItem::new("Selecionar Tudo (Ctrl+A)")
+            .icon(IconName::Check)
+            .on_click(move |_, _, cx| {
+                e_sel_all.update(cx, |app, cx| app.toggle_select_all_grid(cx));
+            }),
+    )
+    .separator()
+    .item(
         PopupMenuItem::new("Copiar Célula")
             .icon(IconName::Copy)
             .on_click(move |_, _, cx| {
