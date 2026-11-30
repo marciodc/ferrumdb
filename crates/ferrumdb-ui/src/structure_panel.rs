@@ -4,8 +4,9 @@ use gpui_kit::assets::IconName;
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::component::Icon;
 use gpui_kit::component::StyledExt as _;
+use gpui_kit::component::Sizable as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::input::InputState;
+use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenuItem};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -16,6 +17,7 @@ pub enum StructureSection {
     Columns,
     ForeignKeys,
     Indexes,
+    Triggers,
     Ddl,
 }
 
@@ -26,14 +28,44 @@ pub struct TableStructure {
     pub columns: Vec<ColumnInfo>,
     pub indexes: Vec<IndexInfo>,
     pub foreign_keys: Vec<ForeignKeyInfo>,
+    pub triggers: Vec<(String, String)>,
     pub ddl: String,
 }
 
+/// Inline creation form state for Foreign Keys and Indexes in Properties.
+pub struct StructureFormState {
+    pub fk_create_open: bool,
+    pub fk_col_input: Entity<InputState>,
+    pub fk_ref_table_input: Entity<InputState>,
+    pub fk_ref_col_input: Entity<InputState>,
+    pub idx_create_open: bool,
+    pub idx_unique: bool,
+    pub idx_name_input: Entity<InputState>,
+    pub idx_cols_input: Entity<InputState>,
+}
+
+impl StructureFormState {
+    pub fn new(window: &mut Window, cx: &mut Context<FerrumDbApp>) -> Self {
+        Self {
+            fk_create_open: false,
+            fk_col_input: cx.new(|cx| InputState::new(window, cx).placeholder("Coluna local (ex: user_id)")),
+            fk_ref_table_input: cx.new(|cx| InputState::new(window, cx).placeholder("Tabela ref. (ex: users)")),
+            fk_ref_col_input: cx.new(|cx| InputState::new(window, cx).placeholder("Coluna ref. (ex: id)")),
+            idx_create_open: false,
+            idx_unique: false,
+            idx_name_input: cx.new(|cx| InputState::new(window, cx).placeholder("Nome do índice (ex: idx_users_email)")),
+            idx_cols_input: cx.new(|cx| InputState::new(window, cx).placeholder("Colunas (ex: email, created_at)")),
+        }
+    }
+}
+
 /// Renders the DBeaver-style Properties (`Propriedades`) inspector with a left
-/// section list (`Colunas`, `Chaves estrangeiras`, `Índices`, `DDL`).
+/// section list (`Colunas`, `Chaves estrangeiras`, `Índices`, `Triggers`, `DDL`).
+#[allow(clippy::too_many_arguments)]
 pub fn render_structure_panel(
     structure: Option<&TableStructure>,
     active_section: StructureSection,
+    structure_form: &StructureFormState,
     _alter_col_name: &Entity<InputState>,
     _alter_col_type: &Entity<InputState>,
     scroll_handle: &ScrollHandle,
@@ -66,6 +98,7 @@ pub fn render_structure_panel(
             StructureSection::ForeignKeys,
         ),
         ("Índices", IconName::ListFilter, StructureSection::Indexes),
+        ("Triggers", IconName::Zap, StructureSection::Triggers),
         ("DDL", IconName::Code, StructureSection::Ddl),
     ]
     .into_iter()
@@ -237,13 +270,15 @@ pub fn render_structure_panel(
             let rows: Vec<_> = info
                 .foreign_keys
                 .iter()
-                .map(|fk| {
+                .enumerate()
+                .map(|(i, fk)| {
                     let mapping = format!(
                         "{} → {}.({})",
                         fk.columns.join(", "),
                         fk.referenced_table,
                         fk.referenced_columns.join(", ")
                     );
+                    let fk_name_drop = fk.name.clone();
                     div()
                         .flex()
                         .items_center()
@@ -255,22 +290,73 @@ pub fn render_structure_panel(
                         .text_xs()
                         .child(div().w_48().font_semibold().truncate().child(fk.name.clone()))
                         .child(div().flex_1().truncate().child(mapping))
+                        .child(
+                            Button::new(("drop-fk", i))
+                                .ghost()
+                                .small()
+                                .icon(IconName::Trash)
+                                .tooltip("Excluir chave estrangeira")
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.drop_fk_from_structure(fk_name_drop.clone(), cx);
+                                })),
+                        )
                 })
                 .collect();
-            let body = crate::results_panel::scroll_both(
-                "prop-fks-scroll",
-                scroll_handle,
-                div().flex().flex_col().children(rows),
-            )
-            .into_any_element();
+            let body = div()
+                .flex_1()
+                .flex()
+                .flex_col()
+                .overflow_hidden()
+                .when(structure_form.fk_create_open, |el| {
+                    el.child(
+                        div()
+                            .flex()
+                            .flex_wrap()
+                            .items_center()
+                            .gap_1p5()
+                            .p_2()
+                            .bg(bg_sidebar)
+                            .border_b_1()
+                            .border_color(border_color)
+                            .child(div().w(px(150.)).child(Input::new(&structure_form.fk_col_input)))
+                            .child(div().w(px(150.)).child(Input::new(&structure_form.fk_ref_table_input)))
+                            .child(div().w(px(150.)).child(Input::new(&structure_form.fk_ref_col_input)))
+                            .child(
+                                Button::new("confirm-create-fk")
+                                    .primary()
+                                    .small()
+                                    .label("Criar FK")
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.create_fk_from_structure(cx);
+                                    })),
+                            )
+                            .child(
+                                Button::new("cancel-create-fk")
+                                    .ghost()
+                                    .small()
+                                    .label("Cancelar")
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.toggle_fk_create_form(cx);
+                                    })),
+                            ),
+                    )
+                })
+                .child(crate::results_panel::scroll_both(
+                    "prop-fks-scroll",
+                    scroll_handle,
+                    div().flex().flex_col().children(rows),
+                ))
+                .into_any_element();
             (info.foreign_keys.len(), body)
         }
         StructureSection::Indexes => {
             let rows: Vec<_> = info
                 .indexes
                 .iter()
-                .map(|idx| {
+                .enumerate()
+                .map(|(i, idx)| {
                     let kind = if idx.unique { "UNIQUE" } else { "INDEX" };
+                    let idx_name_drop = idx.name.clone();
                     div()
                         .flex()
                         .items_center()
@@ -283,15 +369,131 @@ pub fn render_structure_panel(
                         .child(div().w_48().font_semibold().truncate().child(idx.name.clone()))
                         .child(div().w_20().text_color(muted).child(kind))
                         .child(div().flex_1().truncate().child(idx.columns.join(", ")))
+                        .child(
+                            Button::new(("drop-idx", i))
+                                .ghost()
+                                .small()
+                                .icon(IconName::Trash)
+                                .tooltip("Excluir índice")
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.drop_index_from_structure(idx_name_drop.clone(), cx);
+                                })),
+                        )
                 })
                 .collect();
+            let body = div()
+                .flex_1()
+                .flex()
+                .flex_col()
+                .overflow_hidden()
+                .when(structure_form.idx_create_open, |el| {
+                    el.child(
+                        div()
+                            .flex()
+                            .flex_wrap()
+                            .items_center()
+                            .gap_1p5()
+                            .p_2()
+                            .bg(bg_sidebar)
+                            .border_b_1()
+                            .border_color(border_color)
+                            .child(div().w(px(180.)).child(Input::new(&structure_form.idx_name_input)))
+                            .child(div().w(px(190.)).child(Input::new(&structure_form.idx_cols_input)))
+                            .child(
+                                Button::new("toggle-idx-unique")
+                                    .ghost()
+                                    .small()
+                                    .label(if structure_form.idx_unique {
+                                        "✓ UNIQUE"
+                                    } else {
+                                        "UNIQUE"
+                                    })
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.toggle_idx_unique(cx);
+                                    })),
+                            )
+                            .child(
+                                Button::new("confirm-create-idx")
+                                    .primary()
+                                    .small()
+                                    .label("Criar Índice")
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.create_index_from_structure(cx);
+                                    })),
+                            )
+                            .child(
+                                Button::new("cancel-create-idx")
+                                    .ghost()
+                                    .small()
+                                    .label("Cancelar")
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.toggle_idx_create_form(cx);
+                                    })),
+                            ),
+                    )
+                })
+                .child(crate::results_panel::scroll_both(
+                    "prop-idxs-scroll",
+                    scroll_handle,
+                    div().flex().flex_col().children(rows),
+                ))
+                .into_any_element();
+            (info.indexes.len(), body)
+        }
+        StructureSection::Triggers => {
+            let rows: Vec<_> = info
+                .triggers
+                .iter()
+                .enumerate()
+                .map(|(i, (name, def))| {
+                    let def_copy = def.clone();
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap_3()
+                        .px_2()
+                        .py_1()
+                        .border_b_1()
+                        .border_color(border_color)
+                        .text_xs()
+                        .child(div().w_48().font_semibold().truncate().child(name.clone()))
+                        .child(div().flex_1().text_color(muted).truncate().child(def.clone()))
+                        .child(
+                            Button::new(("copy-trg", i))
+                                .ghost()
+                                .small()
+                                .icon(IconName::Copy)
+                                .tooltip("Copiar definição")
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.copy_text_to_clipboard(
+                                        def_copy.clone(),
+                                        "Definição do trigger copiada",
+                                        cx,
+                                    );
+                                })),
+                        )
+                })
+                .collect();
+            let empty_msg = info.triggers.is_empty();
             let body = crate::results_panel::scroll_both(
-                "prop-idxs-scroll",
+                "prop-trgs-scroll",
                 scroll_handle,
-                div().flex().flex_col().children(rows),
+                div()
+                    .flex()
+                    .flex_col()
+                    .children(rows)
+                    .when(empty_msg, |el| {
+                        el.child(
+                            div()
+                                .p_4()
+                                .text_xs()
+                                .text_color(muted)
+                                .child("Nenhum trigger encontrado para esta tabela."),
+                        )
+                    }),
             )
             .into_any_element();
-            (info.indexes.len(), body)
+            (info.triggers.len(), body)
         }
         StructureSection::Ddl => {
             let ddl_copy = info.ddl.clone();
@@ -415,6 +617,28 @@ pub fn render_structure_panel(
                             .label("Nova Coluna")
                             .on_click(cx.listener(|this, _, window, cx| {
                                 this.open_add_column_modal(window, cx);
+                            })),
+                    )
+                })
+                .when(active_section == StructureSection::ForeignKeys, |el| {
+                    el.child(
+                        Button::new("add-fk-properties")
+                            .ghost()
+                            .icon(IconName::Plus)
+                            .label("Nova FK")
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.toggle_fk_create_form(cx);
+                            })),
+                    )
+                })
+                .when(active_section == StructureSection::Indexes, |el| {
+                    el.child(
+                        Button::new("add-idx-properties")
+                            .ghost()
+                            .icon(IconName::Plus)
+                            .label("Novo Índice")
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.toggle_idx_create_form(cx);
                             })),
                     )
                 })

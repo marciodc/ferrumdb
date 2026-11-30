@@ -1742,6 +1742,7 @@ impl FerrumDbApp {
             let fks = self.session.list_foreign_keys(schema, table_name).await?;
             Ok::<_, ferrumdb_core::DbError>((cols, idxs, fks))
         }) {
+            let triggers = self.load_table_triggers(&driver, schema, table_name);
             let ddl = generate_table_ddl(
                 &driver,
                 schema,
@@ -1755,9 +1756,280 @@ impl FerrumDbApp {
                 columns,
                 indexes,
                 foreign_keys,
+                triggers,
                 ddl,
             });
         }
+    }
+
+    fn load_table_triggers(
+        &self,
+        driver: &DriverKind,
+        schema: Option<&str>,
+        table_name: &str,
+    ) -> Vec<(String, String)> {
+        let tbl_esc = table_name.replace('\'', "''");
+        let sql = match driver {
+            DriverKind::Sqlite => format!(
+                "SELECT name, COALESCE(sql, '') FROM sqlite_master WHERE type = 'trigger' AND tbl_name = '{tbl_esc}' ORDER BY name"
+            ),
+            DriverKind::PostgreSql => {
+                let sch = schema.unwrap_or("public").replace('\'', "''");
+                format!(
+                    "SELECT trigger_name, action_timing || ' ' || event_manipulation || ' — ' || COALESCE(action_statement, '') \
+                     FROM information_schema.triggers WHERE event_object_table = '{tbl_esc}' AND trigger_schema = '{sch}' ORDER BY trigger_name"
+                )
+            }
+            DriverKind::MySql | DriverKind::MariaDb => {
+                let sch = schema.unwrap_or("").replace('\'', "''");
+                if sch.is_empty() {
+                    format!(
+                        "SELECT TRIGGER_NAME, CONCAT(ACTION_TIMING, ' ', EVENT_MANIPULATION, ' — ', COALESCE(ACTION_STATEMENT, '')) \
+                         FROM information_schema.TRIGGERS WHERE EVENT_OBJECT_TABLE = '{tbl_esc}' ORDER BY TRIGGER_NAME"
+                    )
+                } else {
+                    format!(
+                        "SELECT TRIGGER_NAME, CONCAT(ACTION_TIMING, ' ', EVENT_MANIPULATION, ' — ', COALESCE(ACTION_STATEMENT, '')) \
+                         FROM information_schema.TRIGGERS WHERE EVENT_OBJECT_TABLE = '{tbl_esc}' AND TRIGGER_SCHEMA = '{sch}' ORDER BY TRIGGER_NAME"
+                    )
+                }
+            }
+            _ => return Vec::new(),
+        };
+        let Ok(rs) = self.rt.block_on(self.session.query(&sql, Some(200))) else {
+            return Vec::new();
+        };
+        rs.rows
+            .into_iter()
+            .filter_map(|row| {
+                let name = row.first().map(|v| v.display_string()).unwrap_or_default();
+                let def = row.get(1).map(|v| v.display_string()).unwrap_or_default();
+                if name.is_empty() { None } else { Some((name, def)) }
+            })
+            .collect()
+    }
+
+    fn guard_writable(&mut self, cx: &mut Context<Self>) -> bool {
+        if self.active_connection().is_some_and(|c| c.read_only) {
+            self.status_message = "Conexão em modo somente leitura: operação bloqueada.".to_string();
+            cx.notify();
+            false
+        } else {
+            true
+        }
+    }
+
+    pub fn toggle_fk_create_form(&mut self, cx: &mut Context<Self>) {
+        self.structure_form.fk_create_open = !self.structure_form.fk_create_open;
+        cx.notify();
+    }
+
+    pub fn toggle_idx_create_form(&mut self, cx: &mut Context<Self>) {
+        self.structure_form.idx_create_open = !self.structure_form.idx_create_open;
+        cx.notify();
+    }
+
+    pub fn toggle_idx_unique(&mut self, cx: &mut Context<Self>) {
+        self.structure_form.idx_unique = !self.structure_form.idx_unique;
+        cx.notify();
+    }
+
+    pub fn create_index_from_structure(&mut self, cx: &mut Context<Self>) {
+        if !self.guard_writable(cx) {
+            return;
+        }
+        let Some(table_name) = self
+            .selected_structure
+            .as_ref()
+            .map(|s| s.table_name.clone())
+        else {
+            return;
+        };
+        let idx_name = self
+            .structure_form
+            .idx_name_input
+            .read(cx)
+            .value()
+            .trim()
+            .to_string();
+        let cols_raw = self
+            .structure_form
+            .idx_cols_input
+            .read(cx)
+            .value()
+            .trim()
+            .to_string();
+        let cols: Vec<&str> = cols_raw
+            .split(',')
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .collect();
+        if idx_name.is_empty() || cols.is_empty() {
+            self.status_message = "Informe o nome do índice e ao menos uma coluna.".to_string();
+            cx.notify();
+            return;
+        }
+        let driver = self
+            .active_connection()
+            .map(|c| c.driver.clone())
+            .unwrap_or(DriverKind::Sqlite);
+        let schema = self.active_schema.as_deref();
+        let sql = build_create_index_sql(
+            &driver,
+            schema,
+            &table_name,
+            &idx_name,
+            &cols,
+            self.structure_form.idx_unique,
+        );
+        match self.rt.block_on(self.session.execute(&sql)) {
+            Ok(_) => {
+                self.structure_form.idx_create_open = false;
+                self.load_table_structure(&table_name);
+                self.status_message = format!("Índice '{idx_name}' criado em '{table_name}'.");
+            }
+            Err(err) => {
+                self.status_message = format!("Erro ao criar índice '{idx_name}': {err}");
+            }
+        }
+        cx.notify();
+    }
+
+    pub fn drop_index_from_structure(&mut self, idx_name: String, cx: &mut Context<Self>) {
+        if !self.guard_writable(cx) {
+            return;
+        }
+        let Some(table_name) = self
+            .selected_structure
+            .as_ref()
+            .map(|s| s.table_name.clone())
+        else {
+            return;
+        };
+        let driver = self
+            .active_connection()
+            .map(|c| c.driver.clone())
+            .unwrap_or(DriverKind::Sqlite);
+        let schema = self.active_schema.as_deref();
+        let sql = build_drop_index_sql(&driver, schema, &table_name, &idx_name);
+        match self.rt.block_on(self.session.execute(&sql)) {
+            Ok(_) => {
+                self.load_table_structure(&table_name);
+                self.status_message = format!("Índice '{idx_name}' excluído.");
+            }
+            Err(err) => {
+                self.status_message = format!("Erro ao excluir índice '{idx_name}': {err}");
+            }
+        }
+        cx.notify();
+    }
+
+    pub fn create_fk_from_structure(&mut self, cx: &mut Context<Self>) {
+        if !self.guard_writable(cx) {
+            return;
+        }
+        let Some(table_name) = self
+            .selected_structure
+            .as_ref()
+            .map(|s| s.table_name.clone())
+        else {
+            return;
+        };
+        let col = self
+            .structure_form
+            .fk_col_input
+            .read(cx)
+            .value()
+            .trim()
+            .to_string();
+        let ref_table = self
+            .structure_form
+            .fk_ref_table_input
+            .read(cx)
+            .value()
+            .trim()
+            .to_string();
+        let ref_col = self
+            .structure_form
+            .fk_ref_col_input
+            .read(cx)
+            .value()
+            .trim()
+            .to_string();
+        if col.is_empty() || ref_table.is_empty() || ref_col.is_empty() {
+            self.status_message =
+                "Informe coluna local, tabela referenciada e coluna referenciada.".to_string();
+            cx.notify();
+            return;
+        }
+        let driver = self
+            .active_connection()
+            .map(|c| c.driver.clone())
+            .unwrap_or(DriverKind::Sqlite);
+        if matches!(driver, DriverKind::Sqlite) {
+            self.status_message =
+                "SQLite não suporta ALTER TABLE ADD CONSTRAINT FOREIGN KEY diretamente.".to_string();
+            cx.notify();
+            return;
+        }
+        let schema = self.active_schema.as_deref();
+        let fk_name = format!("fk_{table_name}_{col}");
+        let sql = build_add_fk_sql(
+            &driver,
+            schema,
+            &table_name,
+            &fk_name,
+            &col,
+            &ref_table,
+            &ref_col,
+        );
+        match self.rt.block_on(self.session.execute(&sql)) {
+            Ok(_) => {
+                self.structure_form.fk_create_open = false;
+                self.load_table_structure(&table_name);
+                self.status_message = format!("FK '{fk_name}' criada em '{table_name}'.");
+            }
+            Err(err) => {
+                self.status_message = format!("Erro ao criar FK '{fk_name}': {err}");
+            }
+        }
+        cx.notify();
+    }
+
+    pub fn drop_fk_from_structure(&mut self, fk_name: String, cx: &mut Context<Self>) {
+        if !self.guard_writable(cx) {
+            return;
+        }
+        let Some(table_name) = self
+            .selected_structure
+            .as_ref()
+            .map(|s| s.table_name.clone())
+        else {
+            return;
+        };
+        let driver = self
+            .active_connection()
+            .map(|c| c.driver.clone())
+            .unwrap_or(DriverKind::Sqlite);
+        if matches!(driver, DriverKind::Sqlite) {
+            self.status_message =
+                "SQLite não suporta ALTER TABLE DROP CONSTRAINT FOREIGN KEY diretamente."
+                    .to_string();
+            cx.notify();
+            return;
+        }
+        let schema = self.active_schema.as_deref();
+        let sql = build_drop_fk_sql(&driver, schema, &table_name, &fk_name);
+        match self.rt.block_on(self.session.execute(&sql)) {
+            Ok(_) => {
+                self.load_table_structure(&table_name);
+                self.status_message = format!("FK '{fk_name}' excluída.");
+            }
+            Err(err) => {
+                self.status_message = format!("Erro ao excluir FK '{fk_name}': {err}");
+            }
+        }
+        cx.notify();
     }
 
     pub(crate) fn load_erd_diagram(&mut self) {
@@ -2581,5 +2853,149 @@ mod tests {
             parse_cell_input_for_type("sim", Some(&DataType::Boolean)),
             DbValue::Bool(true)
         );
+    }
+
+    #[::core::prelude::v1::test]
+    fn builds_index_and_fk_ddl_for_drivers() {
+        use super::{
+            build_add_fk_sql, build_create_index_sql, build_drop_fk_sql, build_drop_index_sql,
+        };
+        use ferrumdb_core::DriverKind;
+
+        assert_eq!(
+            build_create_index_sql(
+                &DriverKind::PostgreSql,
+                Some("public"),
+                "users",
+                "idx_users_email",
+                &["email"],
+                true
+            ),
+            "CREATE UNIQUE INDEX \"idx_users_email\" ON \"public\".\"users\" (\"email\")"
+        );
+        assert_eq!(
+            build_drop_index_sql(
+                &DriverKind::MySql,
+                Some("app"),
+                "users",
+                "idx_users_email"
+            ),
+            "DROP INDEX `idx_users_email` ON `app`.`users`"
+        );
+        assert_eq!(
+            build_add_fk_sql(
+                &DriverKind::PostgreSql,
+                Some("public"),
+                "orders",
+                "fk_orders_user",
+                "user_id",
+                "users",
+                "id"
+            ),
+            "ALTER TABLE \"public\".\"orders\" ADD CONSTRAINT \"fk_orders_user\" FOREIGN KEY (\"user_id\") REFERENCES \"public\".\"users\" (\"id\")"
+        );
+        assert_eq!(
+            build_drop_fk_sql(
+                &DriverKind::MySql,
+                None,
+                "orders",
+                "fk_orders_user"
+            ),
+            "ALTER TABLE `orders` DROP FOREIGN KEY `fk_orders_user`"
+        );
+    }
+}
+
+fn quote_ident(driver: &DriverKind, ident: &str) -> String {
+    match driver {
+        DriverKind::MySql | DriverKind::MariaDb => {
+            format!("`{}`", ident.replace('`', "``"))
+        }
+        _ => format!("\"{}\"", ident.replace('"', "\"\"")),
+    }
+}
+
+fn quote_table_name(driver: &DriverKind, schema: Option<&str>, table: &str) -> String {
+    let q_tbl = quote_ident(driver, table);
+    match schema.filter(|s| !s.is_empty() && *s != "main") {
+        Some(s) => format!("{}.{q_tbl}", quote_ident(driver, s)),
+        None => q_tbl,
+    }
+}
+
+pub fn build_create_index_sql(
+    driver: &DriverKind,
+    schema: Option<&str>,
+    table_name: &str,
+    index_name: &str,
+    columns: &[&str],
+    unique: bool,
+) -> String {
+    let uniq = if unique { "UNIQUE " } else { "" };
+    let q_idx = quote_ident(driver, index_name);
+    let q_tbl = quote_table_name(driver, schema, table_name);
+    let q_cols = columns
+        .iter()
+        .map(|c| quote_ident(driver, c))
+        .collect::<Vec<_>>()
+        .join(", ");
+    format!("CREATE {uniq}INDEX {q_idx} ON {q_tbl} ({q_cols})")
+}
+
+pub fn build_drop_index_sql(
+    driver: &DriverKind,
+    schema: Option<&str>,
+    table_name: &str,
+    index_name: &str,
+) -> String {
+    let q_idx = quote_ident(driver, index_name);
+    match driver {
+        DriverKind::MySql | DriverKind::MariaDb => {
+            let q_tbl = quote_table_name(driver, schema, table_name);
+            format!("DROP INDEX {q_idx} ON {q_tbl}")
+        }
+        DriverKind::PostgreSql => {
+            let qualified_idx = match schema.filter(|s| !s.is_empty()) {
+                Some(s) => format!("{}.{q_idx}", quote_ident(driver, s)),
+                None => q_idx,
+            };
+            format!("DROP INDEX {qualified_idx}")
+        }
+        _ => format!("DROP INDEX {q_idx}"),
+    }
+}
+
+pub fn build_add_fk_sql(
+    driver: &DriverKind,
+    schema: Option<&str>,
+    table_name: &str,
+    fk_name: &str,
+    col: &str,
+    ref_table: &str,
+    ref_col: &str,
+) -> String {
+    let q_tbl = quote_table_name(driver, schema, table_name);
+    let q_fk = quote_ident(driver, fk_name);
+    let q_col = quote_ident(driver, col);
+    let q_ref_tbl = quote_table_name(driver, schema, ref_table);
+    let q_ref_col = quote_ident(driver, ref_col);
+    format!(
+        "ALTER TABLE {q_tbl} ADD CONSTRAINT {q_fk} FOREIGN KEY ({q_col}) REFERENCES {q_ref_tbl} ({q_ref_col})"
+    )
+}
+
+pub fn build_drop_fk_sql(
+    driver: &DriverKind,
+    schema: Option<&str>,
+    table_name: &str,
+    fk_name: &str,
+) -> String {
+    let q_tbl = quote_table_name(driver, schema, table_name);
+    let q_fk = quote_ident(driver, fk_name);
+    match driver {
+        DriverKind::MySql | DriverKind::MariaDb => {
+            format!("ALTER TABLE {q_tbl} DROP FOREIGN KEY {q_fk}")
+        }
+        _ => format!("ALTER TABLE {q_tbl} DROP CONSTRAINT {q_fk}"),
     }
 }
