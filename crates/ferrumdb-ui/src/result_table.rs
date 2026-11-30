@@ -1141,7 +1141,7 @@ impl TableDelegate for QueryResultDelegate {
                 let app_weak = self.app.clone();
                 move |menu, _window, _cx| {
                     if let Some(app_entity) = app_weak.upgrade() {
-                        crate::results_panel::add_export_menu_items(menu, app_entity)
+                        crate::results_panel::add_grid_row_menu_items(menu, app_entity)
                     } else {
                         menu
                     }

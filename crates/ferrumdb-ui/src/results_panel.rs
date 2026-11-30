@@ -1116,6 +1116,85 @@ pub fn render_results_panel(
 }
 
 pub(crate) fn add_export_menu_items(menu: PopupMenu, app_entity: Entity<FerrumDbApp>) -> PopupMenu {
+    let e0 = app_entity.clone();
+    let e1 = app_entity.clone();
+    let e2 = app_entity.clone();
+    let e3 = app_entity.clone();
+    let e4 = app_entity.clone();
+    let e5 = app_entity.clone();
+    let e6 = app_entity.clone();
+    let e7 = app_entity.clone();
+    let e8 = app_entity;
+    menu.item(
+        PopupMenuItem::new("Exportar para arquivo (Configurar)...")
+            .icon(IconName::Download)
+            .on_click(move |_, _, cx| {
+                e0.update(cx, |app, cx| {
+                    app.open_export_modal(ferrumdb_core::ExportFormat::Csv, cx);
+                });
+            }),
+    )
+    .separator()
+    .item(
+        PopupMenuItem::new("Copiar como CSV (Ctrl+Shift+C)")
+            .icon(IconName::FileSpreadsheet)
+            .on_click(move |_, _, cx| {
+                e1.update(cx, |app, cx| app.export_current_csv(cx));
+            }),
+    )
+    .item(
+        PopupMenuItem::new("Copiar como JSON")
+            .icon(IconName::Braces)
+            .on_click(move |_, _, cx| {
+                e2.update(cx, |app, cx| app.export_current_json(cx));
+            }),
+    )
+    .item(
+        PopupMenuItem::new("Copiar como Markdown")
+            .icon(IconName::FileText)
+            .on_click(move |_, _, cx| {
+                e3.update(cx, |app, cx| app.export_current_markdown(cx));
+            }),
+    )
+    .item(
+        PopupMenuItem::new("Copiar como Tabela ASCII")
+            .icon(IconName::Table)
+            .on_click(move |_, _, cx| {
+                e4.update(cx, |app, cx| app.export_current_ascii_table(cx));
+            }),
+    )
+    .item(
+        PopupMenuItem::new("Copiar como SQL INSERTs")
+            .icon(IconName::Code)
+            .on_click(move |_, _, cx| {
+                e5.update(cx, |app, cx| app.export_current_sql(cx));
+            }),
+    )
+    .separator()
+    .item(
+        PopupMenuItem::new("Exportar CSV...")
+            .icon(IconName::Download)
+            .on_click(move |_, _, cx| {
+                e6.update(cx, |app, cx| app.save_current_csv(cx));
+            }),
+    )
+    .item(
+        PopupMenuItem::new("Exportar JSON...")
+            .icon(IconName::Save)
+            .on_click(move |_, _, cx| {
+                e7.update(cx, |app, cx| app.save_current_json(cx));
+            }),
+    )
+    .item(
+        PopupMenuItem::new("Exportar Markdown...")
+            .icon(IconName::Download)
+            .on_click(move |_, _, cx| {
+                e8.update(cx, |app, cx| app.save_current_markdown(cx));
+            }),
+    )
+}
+
+pub(crate) fn add_grid_row_menu_items(menu: PopupMenu, app_entity: Entity<FerrumDbApp>) -> PopupMenu {
     let e_sel_all = app_entity.clone();
     let e_copy_cell = app_entity.clone();
     let e_copy_row = app_entity.clone();
