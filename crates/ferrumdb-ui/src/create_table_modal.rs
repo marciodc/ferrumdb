@@ -13,16 +13,22 @@ use gpui_kit::*;
 pub struct CreateColumnDraft {
     pub name_input: Entity<InputState>,
     pub type_input: Entity<InputState>,
+    pub default_input: Entity<InputState>,
+    pub check_input: Entity<InputState>,
+    pub comment_input: Entity<InputState>,
     pub is_pk: bool,
     pub nullable: bool,
+    pub is_unique: bool,
+    pub auto_increment: bool,
 }
 
-/// Renders the DBeaver-style Create New Table modal using `generate_table_ddl`.
+/// Renders the DBeaver-style Create New Table modal with constraints and SQL preview.
 pub fn render_create_table_modal(
     driver: &DriverKind,
     table_name_input: &Entity<InputState>,
     columns: &[CreateColumnDraft],
     type_dropdown_row: Option<usize>,
+    preview_sql: Option<&str>,
     cx: &mut Context<FerrumDbApp>,
 ) -> impl IntoElement + use<> {
     let theme = cx.theme();
@@ -47,8 +53,8 @@ pub fn render_create_table_modal(
         .child(
             div()
                 .id("create-table-card")
-                .w(px(620.))
-                .max_h(px(500.))
+                .w(px(840.))
+                .max_h(px(620.))
                 .bg(bg)
                 .border_1()
                 .border_color(border_color)
@@ -117,13 +123,18 @@ pub fn render_create_table_modal(
                             div()
                                 .flex()
                                 .items_center()
-                                .gap_2()
+                                .gap_1p5()
                                 .text_xs()
                                 .text_color(muted)
-                                .child(div().flex_1().child("Nome"))
-                                .child(div().w(px(160.)).child("Tipo"))
-                                .child(div().w(px(46.)).child("PK"))
-                                .child(div().w(px(58.)).child("Nulo"))
+                                .child(div().w(px(140.)).child("Nome"))
+                                .child(div().w(px(130.)).child("Tipo"))
+                                .child(div().w(px(36.)).child("PK"))
+                                .child(div().w(px(38.)).child("Nulo"))
+                                .child(div().w(px(36.)).child("UQ"))
+                                .child(div().w(px(36.)).child("AI"))
+                                .child(div().w(px(96.)).child("Default"))
+                                .child(div().w(px(100.)).child("CHECK"))
+                                .child(div().flex_1().child("Comentário"))
                                 .child(div().w(px(28.))),
                         )
                         .children(columns.iter().enumerate().map(|(idx, col)| {
@@ -136,15 +147,15 @@ pub fn render_create_table_modal(
                                     div()
                                         .flex()
                                         .items_center()
-                                        .gap_2()
+                                        .gap_1p5()
                                         .child(
                                             div()
-                                                .flex_1()
+                                                .w(px(140.))
                                                 .child(Input::new(&col.name_input).small()),
                                         )
                                         .child(
                                             div()
-                                                .w(px(160.))
+                                                .w(px(130.))
                                                 .flex()
                                                 .items_center()
                                                 .gap_1()
@@ -175,26 +186,63 @@ pub fn render_create_table_modal(
                                                 ),
                                         )
                                         .child(
-                                            div().w(px(46.)).child(
+                                            div().w(px(36.)).child(
                                                 Button::new(("col-pk", idx))
                                                     .ghost()
-                                                    .small()
-                                                    .label(if col.is_pk { "[v]" } else { "[ ]" })
+                                                    .xsmall()
+                                                    .label(if col.is_pk { "✓" } else { "—" })
                                                     .on_click(cx.listener(move |this, _, _, cx| {
                                                         this.toggle_create_col_pk(idx, cx);
                                                     })),
                                             ),
                                         )
                                         .child(
-                                            div().w(px(58.)).child(
+                                            div().w(px(38.)).child(
                                                 Button::new(("col-null", idx))
                                                     .ghost()
-                                                    .small()
-                                                    .label(if col.nullable { "[v]" } else { "[ ]" })
+                                                    .xsmall()
+                                                    .label(if col.nullable { "✓" } else { "—" })
                                                     .on_click(cx.listener(move |this, _, _, cx| {
                                                         this.toggle_create_col_nullable(idx, cx);
                                                     })),
                                             ),
+                                        )
+                                        .child(
+                                            div().w(px(36.)).child(
+                                                Button::new(("col-uq", idx))
+                                                    .ghost()
+                                                    .xsmall()
+                                                    .label(if col.is_unique { "✓" } else { "—" })
+                                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                                        this.toggle_create_col_unique(idx, cx);
+                                                    })),
+                                            ),
+                                        )
+                                        .child(
+                                            div().w(px(36.)).child(
+                                                Button::new(("col-ai", idx))
+                                                    .ghost()
+                                                    .xsmall()
+                                                    .label(if col.auto_increment { "✓" } else { "—" })
+                                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                                        this.toggle_create_col_auto_inc(idx, cx);
+                                                    })),
+                                            ),
+                                        )
+                                        .child(
+                                            div()
+                                                .w(px(96.))
+                                                .child(Input::new(&col.default_input).small()),
+                                        )
+                                        .child(
+                                            div()
+                                                .w(px(100.))
+                                                .child(Input::new(&col.check_input).small()),
+                                        )
+                                        .child(
+                                            div()
+                                                .flex_1()
+                                                .child(Input::new(&col.comment_input).small()),
                                         )
                                         .child(
                                             Button::new(("col-del", idx))
@@ -269,11 +317,29 @@ pub fn render_create_table_modal(
                                 })
                         })),
                 )
+                .when_some(preview_sql.map(str::to_string), |el, sql| {
+                    el.child(
+                        div()
+                            .id("create-table-preview-scroll")
+                            .mx_3()
+                            .mb_2()
+                            .p_2p5()
+                            .max_h(px(140.))
+                            .overflow_y_scroll()
+                            .bg(sidebar_bg)
+                            .border_1()
+                            .border_color(border_color)
+                            .rounded_sm()
+                            .font_family("monospace")
+                            .text_xs()
+                            .child(sql),
+                    )
+                })
                 .child(
                     div()
                         .flex()
                         .items_center()
-                        .justify_end()
+                        .justify_between()
                         .gap_2()
                         .px_3()
                         .py_2()
@@ -281,22 +347,43 @@ pub fn render_create_table_modal(
                         .border_t_1()
                         .border_color(border_color)
                         .child(
-                            Button::new("cancel-create-table")
-                                .ghost()
+                            Button::new("preview-create-table")
+                                .outline()
                                 .small()
-                                .label("Cancelar")
+                                .icon(IconName::Code)
+                                .label(if preview_sql.is_some() {
+                                    "Ocultar SQL"
+                                } else {
+                                    "Preview SQL"
+                                })
                                 .on_click(cx.listener(|this, _, _, cx| {
-                                    this.close_create_table_modal(cx);
+                                    this.toggle_create_table_preview(cx);
                                 })),
                         )
                         .child(
-                            Button::new("submit-create-table")
-                                .small()
-                                .icon(IconName::Check)
-                                .label("Criar Tabela")
-                                .on_click(cx.listener(|this, _, _, cx| {
-                                    this.submit_create_table(cx);
-                                })),
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap_2()
+                                .child(
+                                    Button::new("cancel-create-table")
+                                        .ghost()
+                                        .small()
+                                        .label("Cancelar")
+                                        .on_click(cx.listener(|this, _, _, cx| {
+                                            this.close_create_table_modal(cx);
+                                        })),
+                                )
+                                .child(
+                                    Button::new("submit-create-table")
+                                        .primary()
+                                        .small()
+                                        .icon(IconName::Check)
+                                        .label("Criar Tabela")
+                                        .on_click(cx.listener(|this, _, _, cx| {
+                                            this.submit_create_table(cx);
+                                        })),
+                                ),
                         ),
                 ),
         )

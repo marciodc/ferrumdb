@@ -1,7 +1,9 @@
-use crate::app::{BottomViewMode, ConnectionNavCache, FerrumDbApp, NavObjectKind, SidebarTab};
+use crate::app::{
+    BottomViewMode, ConnectionNavCache, FerrumDbApp, NavObjectKind, SidebarTab,
+};
 use ferrumdb_core::{
-    ColumnInfo, ConnectionConfig, ConnectionId, DriverKind, ForeignKeyInfo, IndexInfo, SchemaInfo,
-    SqlSnippet, TableInfo,
+    ColumnInfo, ConnectionConfig, ConnectionId, DriverKind, ForeignKeyInfo, IndexInfo,
+    ProjectBookmark, SchemaInfo, SqlSnippet, TableInfo,
 };
 use gpui_kit::assets::IconName;
 use gpui_kit::component::Sizable as _;
@@ -90,6 +92,7 @@ pub fn render_navigator(
     active_project: &str,
     projects_expanded: &HashSet<String>,
     snippets: &[SqlSnippet],
+    bookmarks: &[ProjectBookmark],
     script_titles: &[(usize, String, String)],
     connections: &[ConnectionConfig],
     active_connection: ConnectionId,
@@ -413,6 +416,17 @@ pub fn render_navigator(
                                     .on_click(move |_, _, cx| {
                                         a_ref.update(cx, |app, cx| {
                                             app.refresh_schema_action(cx);
+                                        });
+                                    })
+                            })
+                            .item({
+                                let a_bm = menu_app.clone();
+                                let t_bm = menu_table.clone();
+                                PopupMenuItem::new("Adicionar aos Bookmarks")
+                                    .icon(IconName::Bookmark)
+                                    .on_click(move |_, _, cx| {
+                                        a_bm.update(cx, |app, cx| {
+                                            app.add_table_bookmark(&t_bm, cx);
                                         });
                                     })
                             })
@@ -2079,15 +2093,94 @@ pub fn render_navigator(
                             }),
                         )
                         .when(conn_expanded, |el| el.children(proj_conn_items))
-                        .child(folder_row(
-                            ("proj-bm", p_idx),
-                            bm_key,
-                            IconName::Bookmark,
-                            "Bookmarks",
-                            bm_expanded,
-                        ))
+                        .child(
+                            folder_row(
+                                ("proj-bm", p_idx),
+                                bm_key,
+                                IconName::Bookmark,
+                                "Bookmarks",
+                                bm_expanded,
+                            )
+                            .context_menu({
+                                let a_bm = app_entity.clone();
+                                let p_bm = proj_name.clone();
+                                move |menu, _, _| {
+                                    let a1 = a_bm.clone();
+                                    let p1 = p_bm.clone();
+                                    menu.item(
+                                        PopupMenuItem::new("Adicionar SQL atual aos Bookmarks")
+                                            .icon(IconName::Bookmark)
+                                            .on_click(move |_, _, cx| {
+                                                a1.update(cx, |app, cx| {
+                                                    app.add_sql_bookmark(p1.clone(), cx);
+                                                });
+                                            }),
+                                    )
+                                }
+                            }),
+                        )
                         .when(bm_expanded, |el| {
-                            el.children(
+                            let proj_bms: Vec<_> = bookmarks
+                                .iter()
+                                .filter(|bm| bm.project == *proj)
+                                .cloned()
+                                .collect();
+                            el.children(proj_bms.into_iter().enumerate().map(|(bi, bm)| {
+                                let bm_id = bm.id;
+                                let bm_title = bm.title.clone();
+                                let a_bm = app_entity.clone();
+                                div()
+                                    .id(("proj-bm-saved", p_idx * 1000 + bi))
+                                    .pl_9()
+                                    .pr_2()
+                                    .py_0p5()
+                                    .rounded_sm()
+                                    .flex()
+                                    .items_center()
+                                    .gap_1p5()
+                                    .text_xs()
+                                    .cursor_pointer()
+                                    .hover(move |s| s.bg(hover_bg))
+                                    .on_click(cx.listener(move |this, _, window, cx| {
+                                        this.open_bookmark(bm_id, window, cx);
+                                    }))
+                                    .context_menu(move |menu, _, _| {
+                                        let a1 = a_bm.clone();
+                                        let a2 = a_bm.clone();
+                                        let a3 = a_bm.clone();
+                                        menu.item(
+                                            PopupMenuItem::new("Abrir Bookmark")
+                                                .icon(IconName::ExternalLink)
+                                                .on_click(move |_, window, cx| {
+                                                    a1.update(cx, |app, cx| {
+                                                        app.open_bookmark(bm_id, window, cx);
+                                                    });
+                                                }),
+                                        )
+                                        .item(
+                                            PopupMenuItem::new("Renomear Bookmark")
+                                                .icon(IconName::Pencil)
+                                                .on_click(move |_, window, cx| {
+                                                    a2.update(cx, |app, cx| {
+                                                        app.start_rename_bookmark(bm_id, window, cx);
+                                                    });
+                                                }),
+                                        )
+                                        .separator()
+                                        .item(
+                                            PopupMenuItem::new("Excluir Bookmark")
+                                                .icon(IconName::Trash)
+                                                .on_click(move |_, _, cx| {
+                                                    a3.update(cx, |app, cx| {
+                                                        app.delete_bookmark(bm_id, cx);
+                                                    });
+                                                }),
+                                        )
+                                    })
+                                    .child(Icon::new(IconName::Bookmark).size_3p5().text_color(rgb(0xd97706)))
+                                    .child(bm_title)
+                            }))
+                            .children(
                                 snippets
                                     .iter()
                                     .enumerate()
@@ -2699,7 +2792,7 @@ fn add_dbeaver_node_submenus(
     )
 }
 
-fn format_table_size(bytes: u64) -> String {
+pub fn format_table_size(bytes: u64) -> String {
     const KB: u64 = 1024;
     const MB: u64 = 1024 * 1024;
     const GB: u64 = 1024 * 1024 * 1024;
@@ -2722,6 +2815,67 @@ fn format_table_size(bytes: u64) -> String {
             format!("{gb:.1}G")
         }
     }
+}
+
+pub fn render_bookmark_rename_modal(
+    name_input: &Entity<InputState>,
+    cx: &mut Context<FerrumDbApp>,
+) -> impl IntoElement + use<> {
+    let theme = cx.theme();
+    let bg = theme.background;
+    let border_color = theme.border;
+    div()
+        .id("bm-rename-backdrop")
+        .absolute()
+        .inset_0()
+        .bg(rgba(0x00000066))
+        .flex()
+        .items_center()
+        .justify_center()
+        .on_click(cx.listener(|this, _, _, cx| {
+            this.close_bookmark_rename(cx);
+        }))
+        .child(
+            div()
+                .id("bm-rename-card")
+                .w(px(360.))
+                .bg(bg)
+                .border_1()
+                .border_color(border_color)
+                .rounded_md()
+                .shadow_lg()
+                .p_4()
+                .flex()
+                .flex_col()
+                .gap_3()
+                .on_click(|_, _, cx| cx.stop_propagation())
+                .child(div().text_sm().font_semibold().child("Renomear Bookmark"))
+                .child(Input::new(name_input).small())
+                .child(
+                    div()
+                        .flex()
+                        .justify_end()
+                        .gap_2()
+                        .child(
+                            Button::new("bm-rename-cancel")
+                                .outline()
+                                .small()
+                                .label("Cancelar")
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.close_bookmark_rename(cx);
+                                })),
+                        )
+                        .child(
+                            Button::new("bm-rename-save")
+                                .primary()
+                                .small()
+                                .label("Salvar")
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.submit_bookmark_rename(cx);
+                                })),
+                        ),
+                ),
+        )
 }
 
 #[cfg(test)]

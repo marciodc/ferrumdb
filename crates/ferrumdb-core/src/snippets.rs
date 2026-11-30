@@ -4,6 +4,18 @@ use std::fs;
 use std::path::PathBuf;
 use uuid::Uuid;
 
+/// A saved project bookmark pointing to a table or SQL query.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProjectBookmark {
+    pub id: u64,
+    pub title: String,
+    pub project: String,
+    pub connection_id: Option<crate::ConnectionId>,
+    pub schema: Option<String>,
+    pub table_name: Option<String>,
+    pub sql: Option<String>,
+}
+
 /// Unique identifier for a saved SQL snippet.
 pub type SnippetId = Uuid;
 

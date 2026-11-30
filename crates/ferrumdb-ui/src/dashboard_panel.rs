@@ -1,8 +1,10 @@
 use crate::app::FerrumDbApp;
+use crate::navigator::format_table_size;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::component::StyledExt as _;
 use gpui_kit::component::button::Button;
+use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 /// Aggregated database, schema, and session telemetry for the Dashboard tab.
@@ -19,6 +21,9 @@ pub struct DashboardMetrics {
     pub queries_run: usize,
     pub success_rate_pct: usize,
     pub avg_elapsed_ms: u64,
+    pub active_sessions_count: usize,
+    pub total_size_bytes: Option<u64>,
+    pub top_table_sizes: Vec<(String, u64)>,
 }
 
 /// Renders the DBeaver-style Database Dashboard with KPI cards and table distribution.
@@ -154,8 +159,64 @@ pub fn render_dashboard_panel(
                     border_color,
                     bg_card,
                     muted,
+                ))
+                .child(kpi_card(
+                    "Sessões Ativas",
+                    format!("{} sessão(ões)", m.active_sessions_count),
+                    m.total_size_bytes
+                        .map(|b| format!("Tamanho total: {}", format_table_size(b)))
+                        .unwrap_or_else(|| "Tamanho do banco indisponível".to_string()),
+                    border_color,
+                    bg_card,
+                    muted,
                 )),
         )
+        .when(!m.top_table_sizes.is_empty(), |el| {
+            let max_bytes = m
+                .top_table_sizes
+                .iter()
+                .map(|(_, b)| *b)
+                .max()
+                .unwrap_or(1)
+                .max(1);
+            let size_rows: Vec<_> = m
+                .top_table_sizes
+                .iter()
+                .take(10)
+                .map(|(name, bytes)| {
+                    let ratio = (*bytes as f32) / (max_bytes as f32);
+                    let bar_w = px((ratio * 220.0).max(12.0));
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap_3()
+                        .px_2()
+                        .py_1()
+                        .text_xs()
+                        .child(div().w_40().truncate().child(name.clone()))
+                        .child(div().h_3().w(bar_w).rounded_sm().bg(rgb(0x16a34a)))
+                        .child(div().text_color(muted).child(format_table_size(*bytes)))
+                })
+                .collect();
+            el.child(
+                div()
+                    .rounded_md()
+                    .border_1()
+                    .border_color(border_color)
+                    .child(
+                        div()
+                            .px_3()
+                            .py_1p5()
+                            .bg(bg_card)
+                            .border_b_1()
+                            .border_color(border_color)
+                            .text_xs()
+                            .font_semibold()
+                            .child("Tamanho das Maiores Tabelas"),
+                    )
+                    .child(div().p_2().flex().flex_col().gap_1().children(size_rows)),
+            )
+        })
         .child(
             div()
                 .rounded_md()

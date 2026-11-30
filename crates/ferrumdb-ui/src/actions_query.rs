@@ -1969,6 +1969,130 @@ impl FerrumDbApp {
         cx.notify();
     }
 
+    fn save_bookmarks_to_disk(&self) {
+        if let Some(parent) = self.bookmarks_path.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        if let Ok(json) = serde_json::to_string_pretty(&self.bookmarks) {
+            let _ = std::fs::write(&self.bookmarks_path, json);
+        }
+    }
+
+    pub fn add_table_bookmark(&mut self, table_name: &str, cx: &mut Context<Self>) {
+        let id = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_millis() as u64)
+            .unwrap_or(self.bookmarks.len() as u64 + 1);
+        let bm = ferrumdb_core::ProjectBookmark {
+            id,
+            title: table_name.to_string(),
+            project: self.active_project.clone(),
+            connection_id: Some(self.active_connection_id),
+            schema: self.active_schema.clone(),
+            table_name: Some(table_name.to_string()),
+            sql: None,
+        };
+        self.bookmarks.insert(0, bm);
+        self.save_bookmarks_to_disk();
+        self.status_message = format!("Bookmark '{table_name}' adicionado ao projeto '{}'.", self.active_project);
+        cx.notify();
+    }
+
+    pub fn add_sql_bookmark(&mut self, project: String, cx: &mut Context<Self>) {
+        let sql = self
+            .tabs
+            .get(self.active_tab)
+            .and_then(|t| t.editor.as_ref())
+            .map(|ed| active_sql_or_selection(ed.read(cx)))
+            .unwrap_or_default();
+        if sql.trim().is_empty() {
+            self.status_message = "Editor SQL vazio: nada para adicionar aos Bookmarks.".to_string();
+            cx.notify();
+            return;
+        }
+        let title: String = sql.trim().lines().next().unwrap_or("Bookmark SQL").chars().take(32).collect();
+        let id = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_millis() as u64)
+            .unwrap_or(self.bookmarks.len() as u64 + 1);
+        let bm = ferrumdb_core::ProjectBookmark {
+            id,
+            title: title.clone(),
+            project: project.clone(),
+            connection_id: Some(self.active_connection_id),
+            schema: self.active_schema.clone(),
+            table_name: None,
+            sql: Some(sql),
+        };
+        self.bookmarks.insert(0, bm);
+        self.save_bookmarks_to_disk();
+        self.status_message = format!("Bookmark '{title}' adicionado ao projeto '{project}'.");
+        cx.notify();
+    }
+
+    pub fn open_bookmark(&mut self, id: u64, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(bm) = self.bookmarks.iter().find(|b| b.id == id).cloned() else {
+            return;
+        };
+        if let Some(cid) = bm.connection_id
+            && cid != self.active_connection_id
+        {
+            self.switch_connection(cid, window, cx);
+        }
+        if let Some(tbl) = bm.table_name {
+            let query = match bm.schema.as_deref() {
+                Some(s) if s != "main" => {
+                    format!("SELECT * FROM \"{s}\".\"{tbl}\" LIMIT {};", self.max_rows)
+                }
+                _ => format!("SELECT * FROM \"{tbl}\" LIMIT {};", self.max_rows),
+            };
+            self.open_table_preview(tbl, query, window, cx);
+        } else if let Some(sql) = bm.sql {
+            self.new_tab(window, cx);
+            self.load_sql_into_active_tab(sql, window, cx);
+        }
+        cx.notify();
+    }
+
+    pub fn start_rename_bookmark(&mut self, id: u64, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(bm) = self.bookmarks.iter().find(|b| b.id == id) else {
+            return;
+        };
+        let title = bm.title.clone();
+        self.bookmark_rename_target = Some(id);
+        self.bookmark_name_input.update(cx, |inp, cx| {
+            inp.set_value(title, window, cx);
+        });
+        cx.notify();
+    }
+
+    pub fn close_bookmark_rename(&mut self, cx: &mut Context<Self>) {
+        self.bookmark_rename_target = None;
+        cx.notify();
+    }
+
+    pub fn submit_bookmark_rename(&mut self, cx: &mut Context<Self>) {
+        let Some(id) = self.bookmark_rename_target.take() else {
+            return;
+        };
+        let new_name = self.bookmark_name_input.read(cx).value().trim().to_string();
+        if !new_name.is_empty()
+            && let Some(bm) = self.bookmarks.iter_mut().find(|b| b.id == id)
+        {
+            bm.title = new_name.clone();
+            self.save_bookmarks_to_disk();
+            self.status_message = format!("Bookmark renomeado para '{new_name}'.");
+        }
+        cx.notify();
+    }
+
+    pub fn delete_bookmark(&mut self, id: u64, cx: &mut Context<Self>) {
+        self.bookmarks.retain(|b| b.id != id);
+        self.save_bookmarks_to_disk();
+        self.status_message = "Bookmark removido.".to_string();
+        cx.notify();
+    }
+
     fn record_history(
         &mut self,
         connection_name: &str,

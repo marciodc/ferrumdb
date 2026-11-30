@@ -998,6 +998,8 @@ impl FerrumDbApp {
         };
         self.value_modal_title = title;
         self.value_modal_cell = Some((row_ix, col_ix));
+        self.value_modal_raw_text = content.clone();
+        self.value_modal_view_mode = crate::value_modal::ValueModalViewMode::Text;
         self.value_modal_open = true;
         self.value_modal_editor.update(cx, |ed, cx| {
             ed.set_value(content, window, cx);
@@ -1011,8 +1013,81 @@ impl FerrumDbApp {
         cx.notify();
     }
 
+    pub fn set_value_modal_view_mode(
+        &mut self,
+        mode: crate::value_modal::ValueModalViewMode,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.value_modal_view_mode == crate::value_modal::ValueModalViewMode::Text {
+            self.value_modal_raw_text = self.value_modal_editor.read(cx).value().to_string();
+        }
+        self.value_modal_view_mode = mode;
+        let display = match mode {
+            crate::value_modal::ValueModalViewMode::Text => self.value_modal_raw_text.clone(),
+            crate::value_modal::ValueModalViewMode::Json => {
+                match serde_json::from_str::<serde_json::Value>(&self.value_modal_raw_text) {
+                    Ok(v) => serde_json::to_string_pretty(&v)
+                        .unwrap_or_else(|_| self.value_modal_raw_text.clone()),
+                    Err(_) => {
+                        self.status_message = "Valor atual não é JSON válido.".to_string();
+                        self.value_modal_raw_text.clone()
+                    }
+                }
+            }
+            crate::value_modal::ValueModalViewMode::Hex => {
+                crate::value_modal::format_hex_dump(self.value_modal_raw_text.as_bytes())
+            }
+        };
+        self.value_modal_editor.update(cx, |ed, cx| {
+            ed.set_value(display, window, cx);
+        });
+        cx.notify();
+    }
+
+    pub fn set_value_modal_null(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some((row_ix, col_ix)) = self.value_modal_cell else {
+            return;
+        };
+        self.result_table.update(cx, |table, cx| {
+            table.delegate_mut().start_edit(row_ix, col_ix, window, cx);
+        });
+        self.set_selected_cell_null(cx);
+        self.close_value_modal(cx);
+    }
+
+    pub fn save_value_modal_to_file(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let text = if self.value_modal_view_mode == crate::value_modal::ValueModalViewMode::Hex {
+            self.value_modal_raw_text.clone()
+        } else {
+            self.value_modal_editor.read(cx).value().to_string()
+        };
+        let start_dir = std::env::var("HOME")
+            .ok()
+            .map(|h| std::path::PathBuf::from(h).join("Downloads"))
+            .unwrap_or_else(std::env::temp_dir);
+        let rx = cx.prompt_for_new_path(&start_dir, Some("valor.txt"));
+        cx.spawn_in(window, async move |this, cx| {
+            if let Ok(Ok(Some(path))) = rx.await {
+                let res = std::fs::write(&path, text);
+                let _ = this.update(cx, |app, cx| {
+                    app.status_message = match res {
+                        Ok(()) => format!("Valor salvo em {}", path.display()),
+                        Err(e) => format!("Erro ao salvar valor: {e}"),
+                    };
+                    cx.notify();
+                });
+            }
+        })
+        .detach();
+    }
+
     pub fn format_value_modal_json(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let raw = self.value_modal_editor.read(cx).value().to_string();
+        let raw = if self.value_modal_view_mode == crate::value_modal::ValueModalViewMode::Hex {
+            self.value_modal_raw_text.clone()
+        } else {
+            self.value_modal_editor.read(cx).value().to_string()
+        };
         match serde_json::from_str::<serde_json::Value>(&raw) {
             Ok(val) => {
                 if let Ok(pretty) = serde_json::to_string_pretty(&val) {
@@ -1038,7 +1113,11 @@ impl FerrumDbApp {
         let Some((row_ix, col_ix)) = self.value_modal_cell else {
             return;
         };
-        let raw = self.value_modal_editor.read(cx).value().to_string();
+        let raw = if self.value_modal_view_mode == crate::value_modal::ValueModalViewMode::Hex {
+            self.value_modal_raw_text.clone()
+        } else {
+            self.value_modal_editor.read(cx).value().to_string()
+        };
         self.result_table.update(cx, |table, cx| {
             table.delegate_mut().start_edit(row_ix, col_ix, window, cx);
         });
@@ -1725,8 +1804,13 @@ impl FerrumDbApp {
                 i.set_value("uuid", window, cx);
                 i
             }),
+            default_input: cx.new(|cx| InputState::new(window, cx).placeholder("default")),
+            check_input: cx.new(|cx| InputState::new(window, cx).placeholder("CHECK")),
+            comment_input: cx.new(|cx| InputState::new(window, cx).placeholder("comentário")),
             is_pk: true,
             nullable: false,
+            is_unique: false,
+            auto_increment: false,
         };
         let name_col = crate::create_table_modal::CreateColumnDraft {
             name_input: cx.new(|cx| {
@@ -1739,11 +1823,17 @@ impl FerrumDbApp {
                 i.set_value("varchar(255)", window, cx);
                 i
             }),
+            default_input: cx.new(|cx| InputState::new(window, cx).placeholder("default")),
+            check_input: cx.new(|cx| InputState::new(window, cx).placeholder("CHECK")),
+            comment_input: cx.new(|cx| InputState::new(window, cx).placeholder("comentário")),
             is_pk: false,
             nullable: false,
+            is_unique: false,
+            auto_increment: false,
         };
         self.create_table_cols = vec![id_col, name_col];
         self.create_table_type_dropdown = None;
+        self.create_table_preview_open = false;
         self.create_table_open = true;
         let handle = self.create_table_name.read(cx).focus_handle(cx);
         window.focus(&handle, cx);
@@ -1766,8 +1856,13 @@ impl FerrumDbApp {
                 i.set_value("varchar(255)", window, cx);
                 i
             }),
+            default_input: cx.new(|cx| InputState::new(window, cx).placeholder("default")),
+            check_input: cx.new(|cx| InputState::new(window, cx).placeholder("CHECK")),
+            comment_input: cx.new(|cx| InputState::new(window, cx).placeholder("comentário")),
             is_pk: false,
             nullable: true,
+            is_unique: false,
+            auto_increment: false,
         });
         cx.notify();
     }
@@ -1796,50 +1891,138 @@ impl FerrumDbApp {
         }
     }
 
-    pub fn submit_create_table(&mut self, cx: &mut Context<Self>) {
+    pub fn toggle_create_col_unique(&mut self, idx: usize, cx: &mut Context<Self>) {
+        if let Some(col) = self.create_table_cols.get_mut(idx) {
+            col.is_unique = !col.is_unique;
+            cx.notify();
+        }
+    }
+
+    pub fn toggle_create_col_auto_inc(&mut self, idx: usize, cx: &mut Context<Self>) {
+        if let Some(col) = self.create_table_cols.get_mut(idx) {
+            col.auto_increment = !col.auto_increment;
+            if col.auto_increment {
+                col.nullable = false;
+            }
+            cx.notify();
+        }
+    }
+
+    pub fn toggle_create_table_preview(&mut self, cx: &mut Context<Self>) {
+        self.create_table_preview_open = !self.create_table_preview_open;
+        cx.notify();
+    }
+
+    pub fn build_create_table_ddl(&self, cx: &App) -> Result<(String, String), String> {
         let table_name = self.create_table_name.read(cx).value().trim().to_string();
         if table_name.is_empty() {
-            self.status_message = "Informe o nome da nova tabela.".to_string();
-            cx.notify();
-            return;
-        }
-        let mut columns = Vec::new();
-        for (idx, draft) in self.create_table_cols.iter().enumerate() {
-            let col_name = draft.name_input.read(cx).value().trim().to_string();
-            let col_type = draft.type_input.read(cx).value().trim().to_string();
-            if col_name.is_empty() || col_type.is_empty() {
-                continue;
-            }
-            columns.push(ferrumdb_core::ColumnInfo {
-                name: col_name,
-                ordinal_position: (idx + 1) as u32,
-                type_name: col_type,
-                nullable: draft.nullable,
-                default_value: None,
-                is_primary_key: draft.is_pk,
-                comment: None,
-            });
-        }
-        if columns.is_empty() {
-            self.status_message = "Adicione ao menos uma coluna válida.".to_string();
-            cx.notify();
-            return;
+            return Err("Informe o nome da nova tabela.".to_string());
         }
         let driver = self
             .active_connection()
             .map(|c| c.driver.clone())
             .unwrap_or(ferrumdb_core::DriverKind::Sqlite);
-        let ddl = ferrumdb_sql::generate_table_ddl(
-            &driver,
-            self.active_schema.as_deref(),
-            &table_name,
-            &columns,
-            &[],
-            &[],
-        );
+        let q = |ident: &str| format!("\"{}\"", ident.replace('"', "\"\""));
+        let full_name = match self.active_schema.as_deref() {
+            Some(s) if !s.is_empty() && s != "main" => format!("{}.{}", q(s), q(&table_name)),
+            _ => q(&table_name),
+        };
+
+        let mut defs = Vec::new();
+        let mut pk_cols = Vec::new();
+        let mut post_stmts = Vec::new();
+
+        for draft in &self.create_table_cols {
+            let col_name = draft.name_input.read(cx).value().trim().to_string();
+            let col_type = draft.type_input.read(cx).value().trim().to_string();
+            if col_name.is_empty() || col_type.is_empty() {
+                continue;
+            }
+            let def_val = draft.default_input.read(cx).value().trim().to_string();
+            let check_expr = draft.check_input.read(cx).value().trim().to_string();
+            let comment = draft.comment_input.read(cx).value().trim().to_string();
+
+            let mut parts = Vec::new();
+            let effective_type = if draft.auto_increment
+                && driver == ferrumdb_core::DriverKind::PostgreSql
+            {
+                "SERIAL".to_string()
+            } else {
+                col_type
+            };
+            parts.push(format!("{} {}", q(&col_name), effective_type));
+            if !draft.nullable {
+                parts.push("NOT NULL".to_string());
+            }
+            if draft.auto_increment {
+                match driver {
+                    ferrumdb_core::DriverKind::MySql | ferrumdb_core::DriverKind::MariaDb => {
+                        parts.push("AUTO_INCREMENT".to_string())
+                    }
+                    ferrumdb_core::DriverKind::Sqlite if draft.is_pk => {
+                        parts.push("PRIMARY KEY AUTOINCREMENT".to_string());
+                    }
+                    _ => {}
+                }
+            }
+            if !def_val.is_empty() {
+                parts.push(format!("DEFAULT {def_val}"));
+            }
+            if draft.is_unique {
+                parts.push("UNIQUE".to_string());
+            }
+            if !check_expr.is_empty() {
+                parts.push(format!("CHECK ({check_expr})"));
+            }
+            if !comment.is_empty() {
+                let esc = comment.replace('\'', "''");
+                if matches!(
+                    driver,
+                    ferrumdb_core::DriverKind::MySql | ferrumdb_core::DriverKind::MariaDb
+                ) {
+                    parts.push(format!("COMMENT '{esc}'"));
+                } else if driver == ferrumdb_core::DriverKind::PostgreSql {
+                    post_stmts.push(format!(
+                        "COMMENT ON COLUMN {full_name}.{} IS '{esc}';",
+                        q(&col_name)
+                    ));
+                }
+            }
+            if draft.is_pk
+                && !(draft.auto_increment && driver == ferrumdb_core::DriverKind::Sqlite)
+            {
+                pk_cols.push(q(&col_name));
+            }
+            defs.push(format!("    {}", parts.join(" ")));
+        }
+
+        if defs.is_empty() {
+            return Err("Adicione ao menos uma coluna válida.".to_string());
+        }
+        if !pk_cols.is_empty() {
+            defs.push(format!("    PRIMARY KEY ({})", pk_cols.join(", ")));
+        }
+        let mut ddl = format!("CREATE TABLE {full_name} (\n{}\n);", defs.join(",\n"));
+        for st in post_stmts {
+            ddl.push('\n');
+            ddl.push_str(&st);
+        }
+        Ok((table_name, ddl))
+    }
+
+    pub fn submit_create_table(&mut self, cx: &mut Context<Self>) {
+        let (table_name, ddl) = match self.build_create_table_ddl(cx) {
+            Ok(v) => v,
+            Err(msg) => {
+                self.status_message = msg;
+                cx.notify();
+                return;
+            }
+        };
         match self.rt.block_on(self.session.execute(&ddl)) {
             Ok(_) => {
                 self.create_table_open = false;
+                self.create_table_preview_open = false;
                 self.create_table_cols.clear();
                 self.refresh_tables();
                 self.status_message = format!("Tabela '{table_name}' criada.");
@@ -2325,6 +2508,31 @@ impl FerrumDbApp {
             total_ms / (queries_run as u64)
         };
 
+        let mut top_table_sizes: Vec<(String, u64)> = self
+            .tables
+            .iter()
+            .filter_map(|t| t.size_bytes.map(|b| (t.name.clone(), b)))
+            .collect();
+        top_table_sizes.sort_by_key(|a| std::cmp::Reverse(a.1));
+        let total_size_bytes = if top_table_sizes.is_empty() {
+            None
+        } else {
+            Some(top_table_sizes.iter().map(|(_, b)| *b).sum())
+        };
+        let active_sessions_count = match self.active_connection().map(|c| c.driver.clone()) {
+            Some(ferrumdb_core::DriverKind::PostgreSql) => self
+                .rt
+                .block_on(self.session.query("SELECT pid FROM pg_stat_activity;", Some(200)))
+                .map(|rs| rs.row_count())
+                .unwrap_or_else(|_| self.connected_connections.len().max(1)),
+            Some(ferrumdb_core::DriverKind::MySql | ferrumdb_core::DriverKind::MariaDb) => self
+                .rt
+                .block_on(self.session.query("SHOW PROCESSLIST;", Some(200)))
+                .map(|rs| rs.row_count())
+                .unwrap_or_else(|_| self.connected_connections.len().max(1)),
+            _ => self.connected_connections.len().max(1),
+        };
+
         self.dashboard_metrics = Some(DashboardMetrics {
             driver_name,
             server_version,
@@ -2337,6 +2545,9 @@ impl FerrumDbApp {
             queries_run,
             success_rate_pct,
             avg_elapsed_ms,
+            active_sessions_count,
+            total_size_bytes,
+            top_table_sizes,
         });
     }
 

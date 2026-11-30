@@ -20,11 +20,11 @@ use crate::sql_completion::{CompletionCatalog, SqlCompletionProvider};
 use crate::structure_panel::{StructureFormState, StructureSection, TableStructure};
 use crate::tabs::{QueryTab, render_tabs_bar};
 use crate::toolbar::{render_menubar, render_toolbar};
-use crate::value_modal::render_value_modal;
+use crate::value_modal::{ValueModalViewMode, render_value_modal};
 use ferrumdb_core::{
     ColumnInfo, ConnectionConfig, ConnectionId, ConnectionStore, DisconnectedSession,
-    DriverRegistry, QueryHistory, ResultSet, SchemaInfo, Session, SnippetStore, SqlSnippet,
-    TableDiff, TableInfo, TableSchemaSnapshot, WorkspaceStore,
+    DriverRegistry, ProjectBookmark, QueryHistory, ResultSet, SchemaInfo, Session, SnippetStore,
+    SqlSnippet, TableDiff, TableInfo, TableSchemaSnapshot, WorkspaceStore,
 };
 use ferrumdb_drivers::register_builtin_drivers;
 use gpui_kit::component::input::{EditorState, InputState};
@@ -212,6 +212,8 @@ pub struct FerrumDbApp {
     pub(crate) value_modal_title: String,
     pub(crate) value_modal_cell: Option<(usize, usize)>,
     pub(crate) value_modal_editor: Entity<EditorState>,
+    pub(crate) value_modal_view_mode: ValueModalViewMode,
+    pub(crate) value_modal_raw_text: String,
     pub(crate) param_modal_open: bool,
     pub(crate) param_pending_sql: String,
     pub(crate) param_inputs: Vec<(String, Entity<InputState>)>,
@@ -219,6 +221,7 @@ pub struct FerrumDbApp {
     pub(crate) query_running: bool,
     pub(crate) query_cancel_tx: Option<tokio::sync::oneshot::Sender<()>>,
     pub(crate) create_table_open: bool,
+    pub(crate) create_table_preview_open: bool,
     pub(crate) create_table_name: Entity<InputState>,
     pub(crate) create_table_cols: Vec<CreateColumnDraft>,
     pub(crate) create_table_type_dropdown: Option<usize>,
@@ -236,6 +239,10 @@ pub struct FerrumDbApp {
     pub(crate) editor_var_inputs: Vec<(String, Entity<InputState>)>,
     pub(crate) tx_log: Vec<String>,
     pub(crate) tx_pending_count: usize,
+    pub(crate) bookmarks: Vec<ProjectBookmark>,
+    pub(crate) bookmarks_path: PathBuf,
+    pub(crate) bookmark_rename_target: Option<u64>,
+    pub(crate) bookmark_name_input: Entity<InputState>,
     pub(crate) status_message: String,
 }
 
@@ -391,6 +398,13 @@ impl FerrumDbApp {
 
         let export_modal = ExportModalState::new(window, cx);
         let import_modal = ImportModalState::new(window, cx);
+        let bookmarks_path = default_bookmarks_path();
+        let bookmarks: Vec<ProjectBookmark> = std::fs::read_to_string(&bookmarks_path)
+            .ok()
+            .and_then(|s| serde_json::from_str(&s).ok())
+            .unwrap_or_default();
+        let bookmark_name_input =
+            cx.new(|cx| InputState::new(window, cx).placeholder("Nome do bookmark"));
         let mut app = Self {
             rt,
             registry,
@@ -491,6 +505,8 @@ impl FerrumDbApp {
             value_modal_title: String::new(),
             value_modal_cell: None,
             value_modal_editor,
+            value_modal_view_mode: ValueModalViewMode::Text,
+            value_modal_raw_text: String::new(),
             param_modal_open: false,
             param_pending_sql: String::new(),
             param_inputs: Vec::new(),
@@ -498,6 +514,7 @@ impl FerrumDbApp {
             query_running: false,
             query_cancel_tx: None,
             create_table_open: false,
+            create_table_preview_open: false,
             create_table_name,
             create_table_cols: Vec::new(),
             create_table_type_dropdown: None,
@@ -515,6 +532,10 @@ impl FerrumDbApp {
             editor_var_inputs: Vec::new(),
             tx_log: Vec::new(),
             tx_pending_count: 0,
+            bookmarks,
+            bookmarks_path,
+            bookmark_rename_target: None,
+            bookmark_name_input,
             status_message:
                 "Nenhuma conexão ativa. Clique em '+' para conectar ou criar o banco de exemplo."
                     .to_string(),
@@ -596,6 +617,7 @@ impl Render for FerrumDbApp {
             &self.active_project,
             &self.projects_expanded,
             &self.snippets,
+            &self.bookmarks,
             &script_titles,
             &self.connections,
             self.active_connection_id,
@@ -764,6 +786,7 @@ impl Render for FerrumDbApp {
             Some(render_value_modal(
                 &self.value_modal_title,
                 &self.value_modal_editor,
+                self.value_modal_view_mode,
                 self.selected_structure.is_some() && !active_ro,
                 cx,
             ))
@@ -780,11 +803,29 @@ impl Render for FerrumDbApp {
                 .active_connection()
                 .map(|c| c.driver.clone())
                 .unwrap_or(ferrumdb_core::DriverKind::Sqlite);
+            let preview_sql = if self.create_table_preview_open {
+                Some(
+                    self.build_create_table_ddl(cx)
+                        .map(|(_, sql)| sql)
+                        .unwrap_or_else(|e| format!("-- {e}")),
+                )
+            } else {
+                None
+            };
             Some(render_create_table_modal(
                 &driver,
                 &self.create_table_name,
                 &self.create_table_cols,
                 self.create_table_type_dropdown,
+                preview_sql.as_deref(),
+                cx,
+            ))
+        } else {
+            None
+        };
+        let bookmark_rename_modal = if self.bookmark_rename_target.is_some() {
+            Some(crate::navigator::render_bookmark_rename_modal(
+                &self.bookmark_name_input,
                 cx,
             ))
         } else {
@@ -1228,6 +1269,7 @@ impl Render for FerrumDbApp {
             .when_some(alter_col_modal, |el, modal| el.child(modal))
             .when_some(export_modal_el, |el, modal| el.child(modal))
             .when_some(import_modal_el, |el, modal| el.child(modal))
+            .when_some(bookmark_rename_modal, |el, modal| el.child(modal))
     }
 }
 
@@ -1241,6 +1283,10 @@ fn default_workspace_path() -> PathBuf {
 
 fn default_history_path() -> PathBuf {
     config_dir().join("history.json")
+}
+
+fn default_bookmarks_path() -> PathBuf {
+    config_dir().join("bookmarks.json")
 }
 
 fn default_snippets_path() -> PathBuf {
