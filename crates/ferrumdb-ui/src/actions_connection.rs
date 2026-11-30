@@ -6,6 +6,113 @@ use ferrumdb_core::{
 };
 use gpui_kit::*;
 
+use std::net::{TcpListener, TcpStream};
+use std::process::{Child, Command, Stdio};
+use std::time::{Duration, Instant};
+
+/// Owns a spawned `ssh -N -L ...` port-forward process and terminates it on drop.
+pub struct SshTunnelGuard {
+    child: Child,
+}
+
+impl Drop for SshTunnelGuard {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+fn default_port_for_driver(driver: &DriverKind) -> u16 {
+    match driver {
+        DriverKind::PostgreSql => 5432,
+        DriverKind::MySql | DriverKind::MariaDb => 3306,
+        DriverKind::SqlServer => 1433,
+        DriverKind::ClickHouse => 8123,
+        _ => 5432,
+    }
+}
+
+/// Opens an SSH local port-forward if `cfg.ssh_tunnel` is configured, returning
+/// a rewritten `ConnectionConfig` pointing at `127.0.0.1:<local_port>`.
+pub fn open_ssh_tunnel_if_needed(
+    cfg: &ConnectionConfig,
+) -> Result<(ConnectionConfig, Option<SshTunnelGuard>), String> {
+    let Some(ssh) = cfg.ssh_tunnel.as_ref() else {
+        return Ok((cfg.clone(), None));
+    };
+    if ssh.host.trim().is_empty() {
+        return Err("Host SSH não informado.".to_string());
+    }
+    let listener = TcpListener::bind("127.0.0.1:0")
+        .map_err(|e| format!("Falha ao alocar porta local para túnel SSH: {e}"))?;
+    let local_port = listener
+        .local_addr()
+        .map_err(|e| format!("Falha ao ler porta local SSH: {e}"))?
+        .port();
+    drop(listener);
+
+    let remote_host = cfg
+        .host
+        .as_deref()
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or("127.0.0.1");
+    let remote_port = cfg
+        .port
+        .unwrap_or_else(|| default_port_for_driver(&cfg.driver));
+    let forward = format!("{local_port}:{remote_host}:{remote_port}");
+    let target = if ssh.username.trim().is_empty() {
+        ssh.host.trim().to_string()
+    } else {
+        format!("{}@{}", ssh.username.trim(), ssh.host.trim())
+    };
+
+    let mut cmd = Command::new("ssh");
+    cmd.arg("-N")
+        .arg("-o")
+        .arg("ExitOnForwardFailure=yes")
+        .arg("-o")
+        .arg("BatchMode=yes")
+        .arg("-o")
+        .arg("ConnectTimeout=5")
+        .arg("-p")
+        .arg(ssh.port.to_string())
+        .arg("-L")
+        .arg(&forward);
+    if let Some(key) = ssh
+        .private_key_path
+        .as_deref()
+        .filter(|s| !s.trim().is_empty())
+    {
+        cmd.arg("-i").arg(key.trim());
+    }
+    cmd.arg(&target)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped());
+
+    let mut child = cmd
+        .spawn()
+        .map_err(|e| format!("Falha ao iniciar processo ssh: {e}"))?;
+
+    let deadline = Instant::now() + Duration::from_secs(3);
+    while Instant::now() < deadline {
+        if let Ok(Some(status)) = child.try_wait() {
+            return Err(format!("Túnel SSH encerrou com status {status}."));
+        }
+        if TcpStream::connect(("127.0.0.1", local_port)).is_ok() {
+            let mut tunneled = cfg.clone();
+            tunneled.host = Some("127.0.0.1".to_string());
+            tunneled.port = Some(local_port);
+            return Ok((tunneled, Some(SshTunnelGuard { child })));
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+
+    let _ = child.kill();
+    let _ = child.wait();
+    Err("Tempo esgotado aguardando túnel SSH abrir porta local.".to_string())
+}
+
 impl FerrumDbApp {
     pub fn active_connection(&self) -> Option<&ConnectionConfig> {
         self.connections
@@ -378,8 +485,17 @@ impl FerrumDbApp {
             return;
         };
 
+        let (eff_cfg, _tunnel_guard) = match open_ssh_tunnel_if_needed(&cfg) {
+            Ok(res) => res,
+            Err(err) => {
+                self.connection_form.test_status = Some((false, format!("Falha no túnel SSH: {err}")));
+                cx.notify();
+                return;
+            }
+        };
+
         let result = self.rt.block_on(async {
-            let ds = self.registry.connect(cfg).await?;
+            let ds = self.registry.connect(eff_cfg).await?;
             ds.test_connection().await
         });
 
@@ -625,6 +741,7 @@ impl FerrumDbApp {
 
     pub fn disconnect_connection(&mut self, id: ConnectionId, cx: &mut Context<Self>) {
         self.connected_connections.remove(&id);
+        self.ssh_tunnels.remove(&id);
         self.nav_expanded_connections.remove(&id);
         self.projects_expanded.remove(&format!("proj-conn:{id:?}"));
         self.nav_cache.remove(&id);
@@ -688,9 +805,19 @@ impl FerrumDbApp {
             return;
         }
 
-        let auto_begin = cfg.auto_begin_transaction;
+        self.ssh_tunnels.remove(&id);
+        let (eff_cfg, tunnel_guard) = match open_ssh_tunnel_if_needed(&cfg) {
+            Ok(res) => res,
+            Err(err) => {
+                self.status_message = format!("Falha no túnel SSH de '{}': {err}", cfg.name);
+                cx.notify();
+                return;
+            }
+        };
+
+        let auto_begin = eff_cfg.auto_begin_transaction;
         match self.rt.block_on(async {
-            let ds = self.registry.connect(cfg.clone()).await?;
+            let ds = self.registry.connect(eff_cfg).await?;
             let session = ds.open_session().await?;
             if auto_begin {
                 session.execute("BEGIN").await?;
@@ -701,6 +828,9 @@ impl FerrumDbApp {
             Ok::<_, ferrumdb_core::DbError>((session, schemas, default_schema, tables))
         }) {
             Ok((session, schemas, default_schema, tables)) => {
+                if let Some(guard) = tunnel_guard {
+                    self.ssh_tunnels.insert(id, guard);
+                }
                 self.session = session;
                 self.schemas = schemas;
                 self.active_schema = default_schema;
