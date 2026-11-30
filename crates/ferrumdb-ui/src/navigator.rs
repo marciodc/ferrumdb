@@ -14,6 +14,63 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use std::collections::{HashMap, HashSet};
 
+fn is_system_schema_name(name: &str) -> bool {
+    let lower = name.to_lowercase();
+    matches!(
+        lower.as_str(),
+        "pg_catalog"
+            | "information_schema"
+            | "pg_toast"
+            | "mysql"
+            | "sys"
+            | "performance_schema"
+            | "sqlite_master"
+    ) || lower.starts_with("pg_temp_")
+        || lower.starts_with("pg_toast_temp_")
+}
+
+fn wildcard_match(pattern: &str, text: &str) -> bool {
+    let p: Vec<char> = pattern.to_lowercase().chars().collect();
+    let t: Vec<char> = text.to_lowercase().chars().collect();
+    if !p.iter().any(|&c| c == '*' || c == '%' || c == '?') {
+        let p_str: String = p.into_iter().collect();
+        let t_str: String = t.into_iter().collect();
+        return t_str.contains(&p_str);
+    }
+    let (mut pi, mut ti) = (0usize, 0usize);
+    let (mut star_pi, mut star_ti) = (None, 0usize);
+    while ti < t.len() {
+        if pi < p.len() && (p[pi] == '?' || p[pi] == t[ti]) {
+            pi += 1;
+            ti += 1;
+        } else if pi < p.len() && (p[pi] == '*' || p[pi] == '%') {
+            star_pi = Some(pi);
+            star_ti = ti;
+            pi += 1;
+        } else if let Some(sp) = star_pi {
+            pi = sp + 1;
+            star_ti += 1;
+            ti = star_ti;
+        } else {
+            return false;
+        }
+    }
+    while pi < p.len() && (p[pi] == '*' || p[pi] == '%') {
+        pi += 1;
+    }
+    pi == p.len()
+}
+
+fn matches_object_filter(name: &str, include: &[String], exclude: &[String]) -> bool {
+    if !include.is_empty() && !include.iter().any(|p| wildcard_match(p, name)) {
+        return false;
+    }
+    if exclude.iter().any(|p| wildcard_match(p, name)) {
+        return false;
+    }
+    true
+}
+
 /// Renders the left-hand DBeaver-style Database Navigator tree.
 #[allow(clippy::too_many_arguments)]
 pub fn render_navigator(
@@ -54,6 +111,16 @@ pub fn render_navigator(
     let border_color = theme.border;
     let app_entity = cx.entity().clone();
 
+    let active_conn_cfg = connections.iter().find(|c| c.id == active_connection);
+    let hide_system_schemas = active_conn_cfg
+        .is_some_and(|c| c.navigator_view == ferrumdb_core::NavigatorViewMode::Simple);
+    let filter_inc: Vec<String> = active_conn_cfg
+        .map(|c| c.filter_include.clone())
+        .unwrap_or_default();
+    let filter_exc: Vec<String> = active_conn_cfg
+        .map(|c| c.filter_exclude.clone())
+        .unwrap_or_default();
+
     let filter_lower = filter_text.trim().to_lowercase();
     let mut table_items = Vec::new();
     let mut view_items = Vec::new();
@@ -61,7 +128,8 @@ pub fn render_navigator(
         .iter()
         .enumerate()
         .filter(|(_, tbl)| {
-            filter_lower.is_empty() || tbl.name.to_lowercase().contains(&filter_lower)
+            (filter_lower.is_empty() || tbl.name.to_lowercase().contains(&filter_lower))
+                && matches_object_filter(&tbl.name, &filter_inc, &filter_exc)
         })
     {
         let is_view = tbl.is_view;
@@ -632,6 +700,7 @@ pub fn render_navigator(
     let schema_items: Vec<AnyElement> = schemas
         .iter()
         .enumerate()
+        .filter(|(_, sch)| !hide_system_schemas || !is_system_schema_name(&sch.name))
         .map(|(idx, sch)| {
             let name = sch.name.clone();
             let select_name = name.clone();
@@ -788,6 +857,7 @@ pub fn render_navigator(
                             !t.is_view
                                 && (filter_lower.is_empty()
                                     || t.name.to_lowercase().contains(&filter_lower))
+                                && matches_object_filter(&t.name, &conn.filter_include, &conn.filter_exclude)
                         })
                         .map(|(ti, tbl)| {
                             let tname = tbl.name.clone();
@@ -830,6 +900,7 @@ pub fn render_navigator(
                             t.is_view
                                 && (filter_lower.is_empty()
                                     || t.name.to_lowercase().contains(&filter_lower))
+                                && matches_object_filter(&t.name, &conn.filter_include, &conn.filter_exclude)
                         })
                         .map(|(vi, tbl)| {
                             let tname = tbl.name.clone();
@@ -864,10 +935,13 @@ pub fn render_navigator(
                                 .into_any_element()
                         })
                         .collect();
+                    let cached_hide_sys =
+                        conn.navigator_view == ferrumdb_core::NavigatorViewMode::Simple;
                     let cached_schemas: Vec<_> = cached
                         .schemas
                         .iter()
                         .enumerate()
+                        .filter(|(_, sch)| !cached_hide_sys || !is_system_schema_name(&sch.name))
                         .map(|(si, sch)| {
                             let is_act = cached.active_schema.as_deref() == Some(sch.name.as_str());
                             div()

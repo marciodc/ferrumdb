@@ -18,7 +18,10 @@ pub mod value;
 pub mod workspace;
 
 pub use compare::{ColumnDiff, TableDiff, TableSchemaSnapshot, diff_schemas, generate_diff_sql};
-pub use connection::{ConnectionConfig, ConnectionId, ConnectionType, DriverKind, SshTunnelConfig, SslMode};
+pub use connection::{
+    ConnectionConfig, ConnectionId, ConnectionType, DriverKind, IsolationLevel,
+    NavigatorViewMode, ScriptErrorPolicy, SshTunnelConfig, SslMode,
+};
 pub use datasource::{DataSource, DisconnectedSession, DriverFactory, DriverRegistry, Session};
 pub use error::{DbError, DbResult};
 pub use export::{export_ascii_table, export_csv, export_json, export_markdown, export_sql_inserts};

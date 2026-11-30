@@ -702,6 +702,8 @@ impl FerrumDbApp {
             .map(|c| c.driver.clone())
             .unwrap_or(DriverKind::Sqlite);
         let is_read_only = self.active_connection().is_some_and(|c| c.read_only);
+        let block_ddl = self.active_connection().is_some_and(|c| c.block_ddl);
+        let block_dml = self.active_connection().is_some_and(|c| c.block_dml);
 
         let parsed = match parse_script(&sql, &driver) {
             Ok(stmts) if !stmts.is_empty() => stmts,
@@ -722,6 +724,22 @@ impl FerrumDbApp {
             if is_read_only && matches!(stmt.kind, StatementKind::Dml | StatementKind::Ddl) {
                 let msg =
                     "Conexão em modo somente leitura: comandos DML/DDL bloqueados.".to_string();
+                self.sql_output_log.clear();
+                self.sql_output_log.push(format!("[BLOQUEADO] {msg}"));
+                self.status_message = msg;
+                cx.notify();
+                return;
+            }
+            if block_ddl && matches!(stmt.kind, StatementKind::Ddl) {
+                let msg = "Conexão bloqueia comandos DDL (Tipo de conexão).".to_string();
+                self.sql_output_log.clear();
+                self.sql_output_log.push(format!("[BLOQUEADO] {msg}"));
+                self.status_message = msg;
+                cx.notify();
+                return;
+            }
+            if block_dml && matches!(stmt.kind, StatementKind::Dml) {
+                let msg = "Conexão bloqueia comandos DML (Tipo de conexão).".to_string();
                 self.sql_output_log.clear();
                 self.sql_output_log.push(format!("[BLOQUEADO] {msg}"));
                 self.status_message = msg;
@@ -1095,6 +1113,11 @@ impl FerrumDbApp {
         label: &str,
         cx: &mut Context<Self>,
     ) {
+        if self.active_connection().is_some_and(|c| c.block_export) {
+            self.status_message = "Exportação de dados bloqueada para esta conexão.".to_string();
+            cx.notify();
+            return;
+        }
         let out_path = std::env::var("HOME")
             .map(std::path::PathBuf::from)
             .map(|h| h.join("Downloads").join(filename))

@@ -2022,6 +2022,10 @@ impl FerrumDbApp {
             self.status_message = "Conexão em modo somente leitura: operação bloqueada.".to_string();
             cx.notify();
             false
+        } else if self.active_connection().is_some_and(|c| c.block_ddl) {
+            self.status_message = "Operações DDL bloqueadas para esta conexão.".to_string();
+            cx.notify();
+            false
         } else {
             true
         }

@@ -98,12 +98,80 @@ pub enum SslMode {
     VerifyFull,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum IsolationLevel {
+    #[default]
+    DriverDefault,
+    ReadUncommitted,
+    ReadCommitted,
+    RepeatableRead,
+    Serializable,
+}
+
+impl IsolationLevel {
+    pub fn display_name(&self) -> &'static str {
+        match self {
+            Self::DriverDefault => "Padrão do Driver",
+            Self::ReadUncommitted => "READ UNCOMMITTED",
+            Self::ReadCommitted => "READ COMMITTED",
+            Self::RepeatableRead => "REPEATABLE READ",
+            Self::Serializable => "SERIALIZABLE",
+        }
+    }
+
+    pub fn sql_statement(&self) -> Option<&'static str> {
+        match self {
+            Self::DriverDefault => None,
+            Self::ReadUncommitted => Some("SET TRANSACTION ISOLATION LEVEL READ UNCOMMITTED"),
+            Self::ReadCommitted => Some("SET TRANSACTION ISOLATION LEVEL READ COMMITTED"),
+            Self::RepeatableRead => Some("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ"),
+            Self::Serializable => Some("SET TRANSACTION ISOLATION LEVEL SERIALIZABLE"),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum NavigatorViewMode {
+    Simple,
+    #[default]
+    Advanced,
+}
+
+impl NavigatorViewMode {
+    pub fn display_name(&self) -> &'static str {
+        match self {
+            Self::Simple => "Simples",
+            Self::Advanced => "Avançado",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum ScriptErrorPolicy {
+    #[default]
+    StopOnError,
+    ContinueOnError,
+}
+
+impl ScriptErrorPolicy {
+    pub fn display_name(&self) -> &'static str {
+        match self {
+            Self::StopOnError => "Parar no erro",
+            Self::ContinueOnError => "Continuar ao errar",
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SshTunnelConfig {
     pub host: String,
     pub port: u16,
     pub username: String,
     pub private_key_path: Option<String>,
+    #[serde(default)]
+    pub passphrase: Option<String>,
+    #[serde(default)]
+    pub local_port: Option<u16>,
 }
 
 /// Complete configuration required to open a database connection.
@@ -123,8 +191,20 @@ pub struct ConnectionConfig {
     /// Path for file-based databases (SQLite, DuckDB).
     pub file_path: Option<String>,
     pub ssl_mode: SslMode,
+    #[serde(default)]
+    pub ssl_ca_cert: Option<String>,
+    #[serde(default)]
+    pub ssl_client_cert: Option<String>,
+    #[serde(default)]
+    pub ssl_client_key: Option<String>,
     pub ssh_tunnel: Option<SshTunnelConfig>,
     pub read_only: bool,
+    #[serde(default)]
+    pub block_ddl: bool,
+    #[serde(default)]
+    pub block_dml: bool,
+    #[serde(default)]
+    pub block_export: bool,
     #[serde(default)]
     pub is_production: bool,
     #[serde(default)]
@@ -137,6 +217,24 @@ pub struct ConnectionConfig {
     pub confirm_data_changes: bool,
     #[serde(default)]
     pub auto_begin_transaction: bool,
+    #[serde(default)]
+    pub bootstrap_queries: Vec<String>,
+    #[serde(default)]
+    pub isolation_level: IsolationLevel,
+    #[serde(default)]
+    pub keep_alive_secs: Option<u32>,
+    #[serde(default)]
+    pub navigator_view: NavigatorViewMode,
+    #[serde(default)]
+    pub filter_include: Vec<String>,
+    #[serde(default)]
+    pub filter_exclude: Vec<String>,
+    #[serde(default)]
+    pub connect_timeout_secs: Option<u32>,
+    #[serde(default)]
+    pub query_timeout_secs: Option<u32>,
+    #[serde(default)]
+    pub script_error_policy: ScriptErrorPolicy,
     #[serde(default)]
     pub project: Option<String>,
     pub properties: HashMap<String, String>,
@@ -164,14 +262,29 @@ impl ConnectionConfig {
             ask_password: false,
             file_path: Some(":memory:".to_string()),
             ssl_mode: SslMode::Disable,
+            ssl_ca_cert: None,
+            ssl_client_cert: None,
+            ssl_client_key: None,
             ssh_tunnel: None,
             read_only: false,
+            block_ddl: false,
+            block_dml: false,
+            block_export: false,
             is_production: false,
             connection_type: ConnectionType::Dev,
             description: None,
             confirm_sql_execution: false,
             confirm_data_changes: false,
             auto_begin_transaction: false,
+            bootstrap_queries: Vec::new(),
+            isolation_level: IsolationLevel::DriverDefault,
+            keep_alive_secs: None,
+            navigator_view: NavigatorViewMode::Advanced,
+            filter_include: Vec::new(),
+            filter_exclude: Vec::new(),
+            connect_timeout_secs: None,
+            query_timeout_secs: None,
+            script_error_policy: ScriptErrorPolicy::StopOnError,
             project: None,
             properties: HashMap::new(),
         }
@@ -203,14 +316,29 @@ impl ConnectionConfig {
             ask_password: false,
             file_path: None,
             ssl_mode: SslMode::Prefer,
+            ssl_ca_cert: None,
+            ssl_client_cert: None,
+            ssl_client_key: None,
             ssh_tunnel: None,
             read_only: false,
+            block_ddl: false,
+            block_dml: false,
+            block_export: false,
             is_production: false,
             connection_type: ConnectionType::Dev,
             description: None,
             confirm_sql_execution: false,
             confirm_data_changes: false,
             auto_begin_transaction: false,
+            bootstrap_queries: Vec::new(),
+            isolation_level: IsolationLevel::DriverDefault,
+            keep_alive_secs: None,
+            navigator_view: NavigatorViewMode::Advanced,
+            filter_include: Vec::new(),
+            filter_exclude: Vec::new(),
+            connect_timeout_secs: None,
+            query_timeout_secs: None,
+            script_error_policy: ScriptErrorPolicy::StopOnError,
             project: None,
             properties: HashMap::new(),
         }
@@ -237,14 +365,29 @@ impl ConnectionConfig {
             ask_password: false,
             file_path: None,
             ssl_mode: SslMode::Disable,
+            ssl_ca_cert: None,
+            ssl_client_cert: None,
+            ssl_client_key: None,
             ssh_tunnel: None,
             read_only: false,
+            block_ddl: false,
+            block_dml: false,
+            block_export: false,
             is_production: false,
             connection_type: ConnectionType::Dev,
             description: None,
             confirm_sql_execution: false,
             confirm_data_changes: false,
             auto_begin_transaction: false,
+            bootstrap_queries: Vec::new(),
+            isolation_level: IsolationLevel::DriverDefault,
+            keep_alive_secs: None,
+            navigator_view: NavigatorViewMode::Advanced,
+            filter_include: Vec::new(),
+            filter_exclude: Vec::new(),
+            connect_timeout_secs: None,
+            query_timeout_secs: None,
+            script_error_policy: ScriptErrorPolicy::StopOnError,
             project: None,
             properties: HashMap::new(),
         }

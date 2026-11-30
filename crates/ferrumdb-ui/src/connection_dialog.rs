@@ -1,7 +1,11 @@
 use crate::app::FerrumDbApp;
-use ferrumdb_core::{ConnectionId, ConnectionType, DriverKind, SslMode};
+use ferrumdb_core::{
+    ConnectionId, ConnectionType, DriverKind, IsolationLevel, NavigatorViewMode, ScriptErrorPolicy,
+    SslMode,
+};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::ActiveTheme as _;
+use gpui_kit::component::Sizable as _;
 use gpui_kit::component::StyledExt as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Input, InputState};
@@ -13,10 +17,14 @@ use gpui_kit::*;
 pub enum ConnectionModalTab {
     #[default]
     Main,
-    General,
-    ConnectionTypes,
+    DriverProperties,
+    Initialization,
     Ssl,
     Ssh,
+    General,
+    Metadata,
+    ErrorsTimeouts,
+    ConnectionTypes,
 }
 
 /// State for the "New Connection" modal dialog supporting SQLite, PostgreSQL, and MySQL.
@@ -28,13 +36,20 @@ pub struct ConnectionFormState {
     pub driver: DriverKind,
     pub ssl_mode: SslMode,
     pub read_only: bool,
+    pub block_ddl: bool,
+    pub block_dml: bool,
+    pub block_export: bool,
     pub is_production: bool,
     pub connection_type: ConnectionType,
     pub confirm_sql_execution: bool,
     pub confirm_data_changes: bool,
     pub auto_begin_transaction: bool,
+    pub isolation_level: IsolationLevel,
+    pub navigator_view: NavigatorViewMode,
+    pub script_error_policy: ScriptErrorPolicy,
     pub ask_password: bool,
     pub ssh_enabled: bool,
+    pub prop_entries: Vec<(String, String)>,
     pub name_input: Entity<InputState>,
     pub description_input: Entity<InputState>,
     pub url_input: Entity<InputState>,
@@ -44,10 +59,23 @@ pub struct ConnectionFormState {
     pub database_input: Entity<InputState>,
     pub user_input: Entity<InputState>,
     pub password_input: Entity<InputState>,
+    pub prop_key_input: Entity<InputState>,
+    pub prop_val_input: Entity<InputState>,
+    pub bootstrap_input: Entity<InputState>,
+    pub keep_alive_input: Entity<InputState>,
+    pub ssl_ca_input: Entity<InputState>,
+    pub ssl_cert_input: Entity<InputState>,
+    pub ssl_key_input: Entity<InputState>,
     pub ssh_host_input: Entity<InputState>,
     pub ssh_port_input: Entity<InputState>,
     pub ssh_user_input: Entity<InputState>,
     pub ssh_key_input: Entity<InputState>,
+    pub ssh_passphrase_input: Entity<InputState>,
+    pub ssh_local_port_input: Entity<InputState>,
+    pub filter_include_input: Entity<InputState>,
+    pub filter_exclude_input: Entity<InputState>,
+    pub connect_timeout_input: Entity<InputState>,
+    pub query_timeout_input: Entity<InputState>,
     /// Result of the last "Testar" check: `Some((success, message))`.
     pub test_status: Option<(bool, String)>,
 }
@@ -62,13 +90,20 @@ impl ConnectionFormState {
             driver: DriverKind::Sqlite,
             ssl_mode: SslMode::Prefer,
             read_only: false,
+            block_ddl: false,
+            block_dml: false,
+            block_export: false,
             is_production: false,
             connection_type: ConnectionType::Dev,
             confirm_sql_execution: false,
             confirm_data_changes: false,
             auto_begin_transaction: false,
+            isolation_level: IsolationLevel::DriverDefault,
+            navigator_view: NavigatorViewMode::Advanced,
+            script_error_policy: ScriptErrorPolicy::StopOnError,
             ask_password: false,
             ssh_enabled: false,
+            prop_entries: Vec::new(),
             name_input: cx.new(|cx| InputState::new(window, cx).placeholder("Nome da conexão")),
             description_input: cx
                 .new(|cx| InputState::new(window, cx).placeholder("Descrição (opcional)")),
@@ -83,12 +118,41 @@ impl ConnectionFormState {
             database_input: cx.new(|cx| InputState::new(window, cx).placeholder("Database")),
             user_input: cx.new(|cx| InputState::new(window, cx).placeholder("Usuário")),
             password_input: cx.new(|cx| InputState::new(window, cx).placeholder("Senha")),
+            prop_key_input: cx
+                .new(|cx| InputState::new(window, cx).placeholder("Propriedade (ex: application_name)")),
+            prop_val_input: cx.new(|cx| InputState::new(window, cx).placeholder("Valor")),
+            bootstrap_input: cx.new(|cx| {
+                InputState::new(window, cx)
+                    .placeholder("Queries de inicialização (separadas por ';')")
+            }),
+            keep_alive_input: cx
+                .new(|cx| InputState::new(window, cx).placeholder("Keep-alive em seg (opcional)")),
+            ssl_ca_input: cx
+                .new(|cx| InputState::new(window, cx).placeholder("Caminho Certificado CA (opcional)")),
+            ssl_cert_input: cx
+                .new(|cx| InputState::new(window, cx).placeholder("Caminho Certificado Cliente (opcional)")),
+            ssl_key_input: cx
+                .new(|cx| InputState::new(window, cx).placeholder("Caminho Chave Privada (opcional)")),
             ssh_host_input: cx.new(|cx| InputState::new(window, cx).placeholder("SSH Host")),
             ssh_port_input: cx.new(|cx| InputState::new(window, cx).placeholder("SSH Porta (22)")),
             ssh_user_input: cx.new(|cx| InputState::new(window, cx).placeholder("SSH Usuário")),
             ssh_key_input: cx.new(|cx| {
                 InputState::new(window, cx).placeholder("Caminho chave privada (opcional)")
             }),
+            ssh_passphrase_input: cx
+                .new(|cx| InputState::new(window, cx).placeholder("Senha/Passphrase SSH (opcional)")),
+            ssh_local_port_input: cx
+                .new(|cx| InputState::new(window, cx).placeholder("Porta local (automática)")),
+            filter_include_input: cx.new(|cx| {
+                InputState::new(window, cx).placeholder("Incluir padrões (ex: public, app_*)")
+            }),
+            filter_exclude_input: cx.new(|cx| {
+                InputState::new(window, cx).placeholder("Excluir padrões (ex: tmp_*, pg_*)")
+            }),
+            connect_timeout_input: cx
+                .new(|cx| InputState::new(window, cx).placeholder("Timeout de conexão (seg)")),
+            query_timeout_input: cx
+                .new(|cx| InputState::new(window, cx).placeholder("Timeout de query (seg)")),
             test_status: None,
         }
     }
@@ -103,6 +167,8 @@ pub fn render_connection_modal(
     let theme = cx.theme();
     let border_color = theme.border;
     let bg = theme.background;
+    let sidebar_bg = theme.sidebar;
+    let hover_bg = theme.accent;
     let fg = theme.foreground;
     let muted = theme.muted_foreground;
     let success_color = theme.success;
@@ -111,21 +177,37 @@ pub fn render_connection_modal(
     let is_pg = form.driver == DriverKind::PostgreSql;
     let is_mysql = form.driver == DriverKind::MySql;
     let is_read_only = form.read_only;
+    let block_ddl = form.block_ddl;
+    let block_dml = form.block_dml;
+    let block_export = form.block_export;
     let conn_type = form.connection_type;
     let confirm_sql = form.confirm_sql_execution;
     let confirm_data = form.confirm_data_changes;
     let auto_begin = form.auto_begin_transaction;
+    let isolation_level = form.isolation_level;
+    let navigator_view = form.navigator_view;
+    let script_error_policy = form.script_error_policy;
     let active_tab = form.active_tab;
     let test_status = form.test_status.clone();
 
-    let modal_tab_btn = |id: &'static str, tab: ConnectionModalTab, label: &'static str| {
+    let sidebar_item = |id: &'static str, tab: ConnectionModalTab, label: &'static str, indent: bool| {
         let active = active_tab == tab;
-        let btn = Button::new(id).label(label);
-        if active { btn.primary() } else { btn.ghost() }.on_click(cx.listener(
-            move |this, _, _, cx| {
+        div()
+            .id(id)
+            .px_2p5()
+            .py_1()
+            .when(indent, |el| el.pl_5())
+            .rounded_sm()
+            .text_xs()
+            .cursor_pointer()
+            .bg(if active { Hsla::from(rgb(0x2563eb)) } else { sidebar_bg })
+            .text_color(if active { Hsla::from(rgb(0xffffff)) } else { fg })
+            .when(active, |el| el.font_semibold())
+            .when(!active, |el| el.hover(move |s| s.bg(hover_bg)))
+            .on_click(cx.listener(move |this, _, _, cx| {
                 this.set_form_tab(tab, cx);
-            },
-        ))
+            }))
+            .child(label)
     };
 
     div()
@@ -143,17 +225,17 @@ pub fn render_connection_modal(
         .child(
             div()
                 .id("connection-modal-card")
-                .w(px(540.))
+                .w(px(740.))
+                .h(px(540.))
                 .flex()
                 .flex_col()
-                .gap_3()
-                .p_5()
                 .rounded_lg()
                 .border_1()
                 .border_color(border_color)
                 .bg(bg)
                 .text_color(fg)
                 .shadow_lg()
+                .overflow_hidden()
                 .on_click(|_, _, cx| {
                     cx.stop_propagation();
                 })
@@ -162,16 +244,35 @@ pub fn render_connection_modal(
                         .flex()
                         .items_center()
                         .justify_between()
-                        .pb_2()
+                        .px_4()
+                        .py_2p5()
+                        .bg(sidebar_bg)
                         .border_b_1()
                         .border_color(border_color)
-                        .child(div().text_base().font_semibold().child(
-                            if form.editing_id.is_some() {
-                                "Editar Conexão"
-                            } else {
-                                "Nova Conexão"
-                            },
-                        ))
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap_2()
+                                .child(div().text_sm().font_semibold().child(
+                                    if form.editing_id.is_some() {
+                                        "Configuração da conexão"
+                                    } else {
+                                        "Nova Conexão"
+                                    },
+                                ))
+                                .child(
+                                    div()
+                                        .px_2()
+                                        .py_0p5()
+                                        .rounded_sm()
+                                        .bg(rgb(0x0284c7))
+                                        .text_color(rgb(0xffffff))
+                                        .text_xs()
+                                        .font_semibold()
+                                        .child(form.driver.display_name().to_string()),
+                                ),
+                        )
                         .child(
                             div()
                                 .id("close-connection-modal")
@@ -189,26 +290,50 @@ pub fn render_connection_modal(
                 )
                 .child(
                     div()
+                        .flex_1()
                         .flex()
-                        .items_center()
-                        .gap_1()
-                        .pb_1()
-                        .border_b_1()
-                        .border_color(border_color)
-                        .child(modal_tab_btn("conn-tab-main", ConnectionModalTab::Main, "Principal"))
-                        .child(modal_tab_btn(
-                            "conn-tab-general",
-                            ConnectionModalTab::General,
-                            "Geral",
-                        ))
-                        .child(modal_tab_btn(
-                            "conn-tab-types",
-                            ConnectionModalTab::ConnectionTypes,
-                            "Tipos de conexão",
-                        ))
-                        .child(modal_tab_btn("conn-tab-ssl", ConnectionModalTab::Ssl, "SSL"))
-                        .child(modal_tab_btn("conn-tab-ssh", ConnectionModalTab::Ssh, "SSH")),
-                )
+                        .overflow_hidden()
+                        .child(
+                            div()
+                                .w(px(195.))
+                                .h_full()
+                                .p_2()
+                                .bg(sidebar_bg)
+                                .border_r_1()
+                                .border_color(border_color)
+                                .flex()
+                                .flex_col()
+                                .gap_0p5()
+                                .child(
+                                    div()
+                                        .px_1p5()
+                                        .py_1()
+                                        .text_xs()
+                                        .font_semibold()
+                                        .text_color(muted)
+                                        .child("▾ Configurações de conexão"),
+                                )
+                                .child(sidebar_item("conn-tab-main", ConnectionModalTab::Main, "Principal", true))
+                                .child(sidebar_item("conn-tab-props", ConnectionModalTab::DriverProperties, "Propriedades do Driver", true))
+                                .child(sidebar_item("conn-tab-init", ConnectionModalTab::Initialization, "Inicialização", true))
+                                .child(sidebar_item("conn-tab-ssl", ConnectionModalTab::Ssl, "SSL", true))
+                                .child(sidebar_item("conn-tab-ssh", ConnectionModalTab::Ssh, "SSH", true))
+                                .child(div().h(px(1.)).my_1().bg(border_color))
+                                .child(sidebar_item("conn-tab-general", ConnectionModalTab::General, "Geral", false))
+                                .child(sidebar_item("conn-tab-meta", ConnectionModalTab::Metadata, "Metadados", false))
+                                .child(sidebar_item("conn-tab-err", ConnectionModalTab::ErrorsTimeouts, "Erros e timeouts", false))
+                                .child(sidebar_item("conn-tab-types", ConnectionModalTab::ConnectionTypes, "Tipos de conexão", false)),
+                        )
+                        .child(
+                            div()
+                                .id("conn-modal-content")
+                                .flex_1()
+                                .h_full()
+                                .overflow_y_scroll()
+                                .p_4()
+                                .flex()
+                                .flex_col()
+                                .gap_3()
                 .when(active_tab == ConnectionModalTab::Main, |el| {
                     el.child(
                         div()
@@ -353,18 +478,52 @@ pub fn render_connection_modal(
                         .child(
                             div()
                                 .flex()
+                                .flex_wrap()
                                 .items_center()
                                 .gap_2()
                                 .child(div().text_xs().text_color(muted).child("Segurança:"))
                                 .child(
                                     Button::new("toggle-read-only")
                                         .label(if is_read_only {
-                                            "✓ Conexão somente-leitura"
+                                            "✓ Somente leitura"
                                         } else {
-                                            "Conexão somente-leitura"
+                                            "Somente leitura"
                                         })
                                         .on_click(cx.listener(|this, _, _, cx| {
                                             this.toggle_form_read_only(cx);
+                                        })),
+                                )
+                                .child(
+                                    Button::new("toggle-block-ddl")
+                                        .label(if block_ddl {
+                                            "✓ Bloquear DDL"
+                                        } else {
+                                            "Bloquear DDL"
+                                        })
+                                        .on_click(cx.listener(|this, _, _, cx| {
+                                            this.toggle_form_block_ddl(cx);
+                                        })),
+                                )
+                                .child(
+                                    Button::new("toggle-block-dml")
+                                        .label(if block_dml {
+                                            "✓ Bloquear DML"
+                                        } else {
+                                            "Bloquear DML"
+                                        })
+                                        .on_click(cx.listener(|this, _, _, cx| {
+                                            this.toggle_form_block_dml(cx);
+                                        })),
+                                )
+                                .child(
+                                    Button::new("toggle-block-export")
+                                        .label(if block_export {
+                                            "✓ Bloquear Export"
+                                        } else {
+                                            "Bloquear Export"
+                                        })
+                                        .on_click(cx.listener(|this, _, _, cx| {
+                                            this.toggle_form_block_export(cx);
                                         })),
                                 ),
                         )
@@ -567,8 +726,33 @@ pub fn render_connection_modal(
                                                 .on_click(cx.listener(|this, _, _, cx| {
                                                     this.set_form_ssl_mode(SslMode::Require, cx);
                                                 })),
+                                        )
+                                        .child(
+                                            Button::new("ssl-verify-ca")
+                                                .label(if ssl == SslMode::VerifyCa {
+                                                    "• Verify-CA"
+                                                } else {
+                                                    "Verify-CA"
+                                                })
+                                                .on_click(cx.listener(|this, _, _, cx| {
+                                                    this.set_form_ssl_mode(SslMode::VerifyCa, cx);
+                                                })),
+                                        )
+                                        .child(
+                                            Button::new("ssl-verify-full")
+                                                .label(if ssl == SslMode::VerifyFull {
+                                                    "• Verify-Full"
+                                                } else {
+                                                    "Verify-Full"
+                                                })
+                                                .on_click(cx.listener(|this, _, _, cx| {
+                                                    this.set_form_ssl_mode(SslMode::VerifyFull, cx);
+                                                })),
                                         ),
-                                ),
+                                )
+                                .child(Input::new(&form.ssl_ca_input))
+                                .child(Input::new(&form.ssl_cert_input))
+                                .child(Input::new(&form.ssl_key_input)),
                         )
                     }
                 })
@@ -590,7 +774,173 @@ pub fn render_connection_modal(
                             .child(Input::new(&form.ssh_port_input))
                             .child(Input::new(&form.ssh_user_input))
                             .child(Input::new(&form.ssh_key_input))
+                            .child(Input::new(&form.ssh_passphrase_input))
+                            .child(Input::new(&form.ssh_local_port_input))
                     })
+                })
+                .when(active_tab == ConnectionModalTab::DriverProperties, |el| {
+                    el.child(
+                        div()
+                            .text_xs()
+                            .text_color(muted)
+                            .child("Propriedades avançadas do driver (chave = valor):"),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .child(div().flex_1().child(Input::new(&form.prop_key_input)))
+                            .child(div().flex_1().child(Input::new(&form.prop_val_input)))
+                            .child(
+                                Button::new("add-driver-prop")
+                                    .primary()
+                                    .small()
+                                    .label("Adicionar")
+                                    .on_click(cx.listener(|this, _, window, cx| {
+                                        this.add_form_driver_property(window, cx);
+                                    })),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .rounded_sm()
+                            .border_1()
+                            .border_color(border_color)
+                            .when(form.prop_entries.is_empty(), |box_el| {
+                                box_el.child(
+                                    div()
+                                        .p_2()
+                                        .text_xs()
+                                        .text_color(muted)
+                                        .child("Nenhuma propriedade customizada configurada."),
+                                )
+                            })
+                            .children(form.prop_entries.iter().enumerate().map(|(i, (k, v))| {
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .justify_between()
+                                    .px_2()
+                                    .py_1()
+                                    .border_b_1()
+                                    .border_color(border_color)
+                                    .text_xs()
+                                    .child(format!("{k} = {v}"))
+                                    .child(
+                                        Button::new(("rm-driver-prop", i))
+                                            .ghost()
+                                            .small()
+                                            .icon(IconName::Trash)
+                                            .on_click(cx.listener(move |this, _, _, cx| {
+                                                this.remove_form_driver_property(i, cx);
+                                            })),
+                                    )
+                            })),
+                    )
+                })
+                .when(active_tab == ConnectionModalTab::Initialization, |el| {
+                    el.child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap_1p5()
+                            .child(div().text_xs().text_color(muted).child("Nível de isolamento padrão:"))
+                            .child(
+                                div()
+                                    .flex()
+                                    .flex_wrap()
+                                    .gap_1()
+                                    .children(
+                                        [
+                                            IsolationLevel::DriverDefault,
+                                            IsolationLevel::ReadUncommitted,
+                                            IsolationLevel::ReadCommitted,
+                                            IsolationLevel::RepeatableRead,
+                                            IsolationLevel::Serializable,
+                                        ]
+                                        .into_iter()
+                                        .enumerate()
+                                        .map(|(i, iso)| {
+                                            let selected = isolation_level == iso;
+                                            let btn = Button::new(("iso-lvl", i))
+                                                .small()
+                                                .label(iso.display_name());
+                                            if selected { btn.primary() } else { btn.ghost() }
+                                                .on_click(cx.listener(move |this, _, _, cx| {
+                                                    this.set_form_isolation_level(iso, cx);
+                                                }))
+                                        }),
+                                    ),
+                            ),
+                    )
+                    .child(Input::new(&form.bootstrap_input))
+                    .child(Input::new(&form.keep_alive_input))
+                })
+                .when(active_tab == ConnectionModalTab::Metadata, |el| {
+                    el.child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .child(div().text_xs().text_color(muted).child("Visão do navegador:"))
+                            .children(
+                                [NavigatorViewMode::Simple, NavigatorViewMode::Advanced]
+                                    .into_iter()
+                                    .enumerate()
+                                    .map(|(i, vm)| {
+                                        let selected = navigator_view == vm;
+                                        let btn = Button::new(("nav-view-mode", i))
+                                            .small()
+                                            .label(vm.display_name());
+                                        if selected { btn.primary() } else { btn.ghost() }.on_click(
+                                            cx.listener(move |this, _, _, cx| {
+                                                this.set_form_navigator_view(vm, cx);
+                                            }),
+                                        )
+                                    }),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(muted)
+                            .child("Filtros persistentes de objetos (tabelas/schemas separados por vírgula):"),
+                    )
+                    .child(Input::new(&form.filter_include_input))
+                    .child(Input::new(&form.filter_exclude_input))
+                })
+                .when(active_tab == ConnectionModalTab::ErrorsTimeouts, |el| {
+                    el.child(Input::new(&form.connect_timeout_input))
+                        .child(Input::new(&form.query_timeout_input))
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap_2()
+                                .child(div().text_xs().text_color(muted).child("Em erro de script:"))
+                                .children(
+                                    [
+                                        ScriptErrorPolicy::StopOnError,
+                                        ScriptErrorPolicy::ContinueOnError,
+                                    ]
+                                    .into_iter()
+                                    .enumerate()
+                                    .map(|(i, pol)| {
+                                        let selected = script_error_policy == pol;
+                                        let btn = Button::new(("err-pol", i))
+                                            .small()
+                                            .label(pol.display_name());
+                                        if selected { btn.primary() } else { btn.ghost() }.on_click(
+                                            cx.listener(move |this, _, _, cx| {
+                                                this.set_form_script_error_policy(pol, cx);
+                                            }),
+                                        )
+                                    }),
+                                ),
+                        )
                 })
                 .when_some(test_status, |el, (ok, msg)| {
                     el.child(
@@ -605,12 +955,16 @@ pub fn render_connection_modal(
                             .child(msg),
                     )
                 })
+                        ),
+                )
                 .child(
                     div()
                         .flex()
                         .items_center()
                         .justify_between()
-                        .pt_2()
+                        .px_4()
+                        .py_2p5()
+                        .bg(sidebar_bg)
                         .border_t_1()
                         .border_color(border_color)
                         .child(

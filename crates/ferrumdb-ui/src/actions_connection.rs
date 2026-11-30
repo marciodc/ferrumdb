@@ -4,6 +4,7 @@ use crate::demo::{INITIAL_SQL, setup_demo_session};
 use ferrumdb_core::{
     ConnectionConfig, ConnectionId, DriverKind, SchemaInfo, SshTunnelConfig, SslMode,
 };
+use gpui_kit::component::input::InputState;
 use gpui_kit::*;
 
 use std::net::{TcpListener, TcpStream};
@@ -131,11 +132,18 @@ impl FerrumDbApp {
         self.connection_form.editing_id = None;
         self.connection_form.project = project;
         self.connection_form.read_only = false;
+        self.connection_form.block_ddl = false;
+        self.connection_form.block_dml = false;
+        self.connection_form.block_export = false;
         self.connection_form.is_production = false;
         self.connection_form.connection_type = ferrumdb_core::ConnectionType::Dev;
         self.connection_form.confirm_sql_execution = false;
         self.connection_form.confirm_data_changes = false;
         self.connection_form.auto_begin_transaction = false;
+        self.connection_form.isolation_level = ferrumdb_core::IsolationLevel::DriverDefault;
+        self.connection_form.navigator_view = ferrumdb_core::NavigatorViewMode::Advanced;
+        self.connection_form.script_error_policy = ferrumdb_core::ScriptErrorPolicy::StopOnError;
+        self.connection_form.prop_entries.clear();
         self.connection_form.ask_password = false;
         self.connection_form.ssh_enabled = false;
         self.connection_form.test_status = None;
@@ -338,7 +346,19 @@ impl FerrumDbApp {
         self.connection_form.driver = cfg.driver.clone();
         self.connection_form.ssl_mode = cfg.ssl_mode;
         self.connection_form.read_only = cfg.read_only;
+        self.connection_form.block_ddl = cfg.block_ddl;
+        self.connection_form.block_dml = cfg.block_dml;
+        self.connection_form.block_export = cfg.block_export;
         self.connection_form.is_production = cfg.is_production;
+        self.connection_form.isolation_level = cfg.isolation_level;
+        self.connection_form.navigator_view = cfg.navigator_view;
+        self.connection_form.script_error_policy = cfg.script_error_policy;
+        self.connection_form.prop_entries = cfg
+            .properties
+            .iter()
+            .map(|(k, v)| (k.clone(), v.clone()))
+            .collect();
+        self.connection_form.prop_entries.sort_by(|a, b| a.0.cmp(&b.0));
         self.connection_form.connection_type = if cfg.is_production
             && cfg.connection_type == ferrumdb_core::ConnectionType::Dev
         {
@@ -364,7 +384,70 @@ impl FerrumDbApp {
             self.connection_form.ssh_key_input.update(cx, |i, cx| {
                 i.set_value(ssh.private_key_path.unwrap_or_default(), window, cx);
             });
+            self.connection_form
+                .ssh_passphrase_input
+                .update(cx, |i, cx| i.set_value(ssh.passphrase.unwrap_or_default(), window, cx));
+            self.connection_form
+                .ssh_local_port_input
+                .update(cx, |i, cx| {
+                    i.set_value(
+                        ssh.local_port.map(|p| p.to_string()).unwrap_or_default(),
+                        window,
+                        cx,
+                    );
+                });
         }
+        self.connection_form.ssl_ca_input.update(cx, |i, cx| {
+            i.set_value(cfg.ssl_ca_cert.unwrap_or_default(), window, cx);
+        });
+        self.connection_form.ssl_cert_input.update(cx, |i, cx| {
+            i.set_value(cfg.ssl_client_cert.unwrap_or_default(), window, cx);
+        });
+        self.connection_form.ssl_key_input.update(cx, |i, cx| {
+            i.set_value(cfg.ssl_client_key.unwrap_or_default(), window, cx);
+        });
+        self.connection_form.bootstrap_input.update(cx, |i, cx| {
+            i.set_value(cfg.bootstrap_queries.join("; "), window, cx);
+        });
+        self.connection_form.keep_alive_input.update(cx, |i, cx| {
+            i.set_value(
+                cfg.keep_alive_secs.map(|v| v.to_string()).unwrap_or_default(),
+                window,
+                cx,
+            );
+        });
+        self.connection_form
+            .filter_include_input
+            .update(cx, |i, cx| {
+                i.set_value(cfg.filter_include.join(", "), window, cx);
+            });
+        self.connection_form
+            .filter_exclude_input
+            .update(cx, |i, cx| {
+                i.set_value(cfg.filter_exclude.join(", "), window, cx);
+            });
+        self.connection_form
+            .connect_timeout_input
+            .update(cx, |i, cx| {
+                i.set_value(
+                    cfg.connect_timeout_secs
+                        .map(|v| v.to_string())
+                        .unwrap_or_default(),
+                    window,
+                    cx,
+                );
+            });
+        self.connection_form
+            .query_timeout_input
+            .update(cx, |i, cx| {
+                i.set_value(
+                    cfg.query_timeout_secs
+                        .map(|v| v.to_string())
+                        .unwrap_or_default(),
+                    window,
+                    cx,
+                );
+            });
         self.connection_form.test_status = None;
 
         self.connection_form.name_input.update(cx, |i, cx| {
@@ -457,6 +540,92 @@ impl FerrumDbApp {
     pub fn toggle_form_read_only(&mut self, cx: &mut Context<Self>) {
         self.connection_form.read_only = !self.connection_form.read_only;
         cx.notify();
+    }
+
+    pub fn toggle_form_block_ddl(&mut self, cx: &mut Context<Self>) {
+        self.connection_form.block_ddl = !self.connection_form.block_ddl;
+        cx.notify();
+    }
+
+    pub fn toggle_form_block_dml(&mut self, cx: &mut Context<Self>) {
+        self.connection_form.block_dml = !self.connection_form.block_dml;
+        cx.notify();
+    }
+
+    pub fn toggle_form_block_export(&mut self, cx: &mut Context<Self>) {
+        self.connection_form.block_export = !self.connection_form.block_export;
+        cx.notify();
+    }
+
+    pub fn set_form_isolation_level(
+        &mut self,
+        iso: ferrumdb_core::IsolationLevel,
+        cx: &mut Context<Self>,
+    ) {
+        self.connection_form.isolation_level = iso;
+        cx.notify();
+    }
+
+    pub fn set_form_navigator_view(
+        &mut self,
+        view: ferrumdb_core::NavigatorViewMode,
+        cx: &mut Context<Self>,
+    ) {
+        self.connection_form.navigator_view = view;
+        cx.notify();
+    }
+
+    pub fn set_form_script_error_policy(
+        &mut self,
+        pol: ferrumdb_core::ScriptErrorPolicy,
+        cx: &mut Context<Self>,
+    ) {
+        self.connection_form.script_error_policy = pol;
+        cx.notify();
+    }
+
+    pub fn add_form_driver_property(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let k = self
+            .connection_form
+            .prop_key_input
+            .read(cx)
+            .value()
+            .trim()
+            .to_string();
+        let v = self
+            .connection_form
+            .prop_val_input
+            .read(cx)
+            .value()
+            .trim()
+            .to_string();
+        if k.is_empty() {
+            return;
+        }
+        if let Some(existing) = self
+            .connection_form
+            .prop_entries
+            .iter_mut()
+            .find(|(ek, _)| ek == &k)
+        {
+            existing.1 = v;
+        } else {
+            self.connection_form.prop_entries.push((k, v));
+        }
+        self.connection_form
+            .prop_key_input
+            .update(cx, |i, cx| i.set_value(String::new(), window, cx));
+        self.connection_form
+            .prop_val_input
+            .update(cx, |i, cx| i.set_value(String::new(), window, cx));
+        cx.notify();
+    }
+
+    pub fn remove_form_driver_property(&mut self, idx: usize, cx: &mut Context<Self>) {
+        if idx < self.connection_form.prop_entries.len() {
+            self.connection_form.prop_entries.remove(idx);
+            cx.notify();
+        }
     }
 
     pub fn set_form_connection_type(
@@ -675,6 +844,56 @@ impl FerrumDbApp {
             }
         };
         cfg.read_only = self.connection_form.read_only;
+        cfg.block_ddl = self.connection_form.block_ddl;
+        cfg.block_dml = self.connection_form.block_dml;
+        cfg.block_export = self.connection_form.block_export;
+        cfg.isolation_level = self.connection_form.isolation_level;
+        cfg.navigator_view = self.connection_form.navigator_view;
+        cfg.script_error_policy = self.connection_form.script_error_policy;
+        cfg.properties = self.connection_form.prop_entries.iter().cloned().collect();
+        let opt_str = |e: &Entity<InputState>| {
+            let s = e.read(cx).value().trim().to_string();
+            if s.is_empty() { None } else { Some(s) }
+        };
+        cfg.ssl_ca_cert = opt_str(&self.connection_form.ssl_ca_input);
+        cfg.ssl_client_cert = opt_str(&self.connection_form.ssl_cert_input);
+        cfg.ssl_client_key = opt_str(&self.connection_form.ssl_key_input);
+        cfg.bootstrap_queries = self
+            .connection_form
+            .bootstrap_input
+            .read(cx)
+            .value()
+            .split(';')
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string)
+            .collect();
+        cfg.keep_alive_secs = opt_str(&self.connection_form.keep_alive_input)
+            .and_then(|s| s.parse::<u32>().ok());
+        cfg.filter_include = self
+            .connection_form
+            .filter_include_input
+            .read(cx)
+            .value()
+            .split(',')
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string)
+            .collect();
+        cfg.filter_exclude = self
+            .connection_form
+            .filter_exclude_input
+            .read(cx)
+            .value()
+            .split(',')
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string)
+            .collect();
+        cfg.connect_timeout_secs = opt_str(&self.connection_form.connect_timeout_input)
+            .and_then(|s| s.parse::<u32>().ok());
+        cfg.query_timeout_secs = opt_str(&self.connection_form.query_timeout_input)
+            .and_then(|s| s.parse::<u32>().ok());
         cfg.connection_type = self.connection_form.connection_type;
         cfg.is_production = self.connection_form.is_production
             || cfg.connection_type == ferrumdb_core::ConnectionType::Prod;
@@ -739,6 +958,9 @@ impl FerrumDbApp {
                     } else {
                         Some(ssh_key)
                     },
+                    passphrase: opt_str(&self.connection_form.ssh_passphrase_input),
+                    local_port: opt_str(&self.connection_form.ssh_local_port_input)
+                        .and_then(|s| s.parse::<u16>().ok()),
                 })
             }
         } else {
@@ -904,9 +1126,17 @@ impl FerrumDbApp {
         };
 
         let auto_begin = eff_cfg.auto_begin_transaction;
+        let iso_sql = eff_cfg.isolation_level.sql_statement();
+        let bootstrap_qs = eff_cfg.bootstrap_queries.clone();
         match self.rt.block_on(async {
             let ds = self.registry.connect(eff_cfg).await?;
             let session = ds.open_session().await?;
+            if let Some(sql) = iso_sql {
+                let _ = session.execute(sql).await;
+            }
+            for q in &bootstrap_qs {
+                let _ = session.execute(q).await;
+            }
             if auto_begin {
                 session.execute("BEGIN").await?;
             }
