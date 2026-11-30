@@ -143,7 +143,7 @@ pub fn render_connection_modal(
         .child(
             div()
                 .id("connection-modal-card")
-                .w(px(440.))
+                .w(px(540.))
                 .flex()
                 .flex_col()
                 .gap_3()
@@ -353,51 +353,18 @@ pub fn render_connection_modal(
                         .child(
                             div()
                                 .flex()
-                                .flex_wrap()
                                 .items_center()
                                 .gap_2()
+                                .child(div().text_xs().text_color(muted).child("Segurança:"))
                                 .child(
                                     Button::new("toggle-read-only")
                                         .label(if is_read_only {
-                                            "✓ Somente leitura"
+                                            "✓ Conexão somente-leitura"
                                         } else {
-                                            "Somente leitura"
+                                            "Conexão somente-leitura"
                                         })
                                         .on_click(cx.listener(|this, _, _, cx| {
                                             this.toggle_form_read_only(cx);
-                                        })),
-                                )
-                                .child(
-                                    Button::new("toggle-auto-begin")
-                                        .label(if auto_begin {
-                                            "✓ Auto-BEGIN"
-                                        } else {
-                                            "Auto-BEGIN"
-                                        })
-                                        .on_click(cx.listener(|this, _, _, cx| {
-                                            this.toggle_form_auto_begin(cx);
-                                        })),
-                                )
-                                .child(
-                                    Button::new("toggle-confirm-sql")
-                                        .label(if confirm_sql {
-                                            "✓ Confirmar SQL"
-                                        } else {
-                                            "Confirmar SQL"
-                                        })
-                                        .on_click(cx.listener(|this, _, _, cx| {
-                                            this.toggle_form_confirm_sql(cx);
-                                        })),
-                                )
-                                .child(
-                                    Button::new("toggle-confirm-data")
-                                        .label(if confirm_data {
-                                            "✓ Confirmar alterações"
-                                        } else {
-                                            "Confirmar alterações"
-                                        })
-                                        .on_click(cx.listener(|this, _, _, cx| {
-                                            this.toggle_form_confirm_data(cx);
                                         })),
                                 ),
                         )
