@@ -24,6 +24,7 @@ pub struct DashboardMetrics {
 /// Renders the DBeaver-style Database Dashboard with KPI cards and table distribution.
 pub fn render_dashboard_panel(
     metrics: Option<&DashboardMetrics>,
+    scroll_handle: &ScrollHandle,
     cx: &mut Context<FerrumDbApp>,
 ) -> impl IntoElement + use<> {
     let theme = cx.theme();
@@ -72,14 +73,14 @@ pub fn render_dashboard_panel(
         })
         .collect();
 
-    div()
-        .id("dashboard-scroll")
-        .size_full()
-        .overflow_y_scroll()
-        .flex()
-        .flex_col()
-        .gap_4()
-        .p_3()
+    crate::results_panel::scroll_both(
+        "dashboard-scroll",
+        scroll_handle,
+        div()
+            .flex()
+            .flex_col()
+            .gap_4()
+            .p_3()
         .child(
             div()
                 .flex()
@@ -172,8 +173,9 @@ pub fn render_dashboard_panel(
                         .child("Distribuição de Colunas por Tabela"),
                 )
                 .child(div().p_2().flex().flex_col().gap_1().children(bar_rows)),
-        )
-        .into_any_element()
+        ),
+    )
+    .into_any_element()
 }
 
 fn kpi_card(

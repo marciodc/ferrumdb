@@ -11,6 +11,7 @@ pub fn render_compare_panel(
     target_label: Option<&str>,
     diffs: &[TableDiff],
     other_connections: &[(ConnectionId, String)],
+    scroll_handle: &ScrollHandle,
     cx: &mut Context<FerrumDbApp>,
 ) -> impl IntoElement + use<> {
     let theme = cx.theme();
@@ -185,16 +186,17 @@ pub fn render_compare_panel(
             })
             .collect();
 
-        div()
-            .id("compare-scroll")
-            .flex_1()
-            .overflow_y_scroll()
-            .flex()
-            .flex_col()
-            .gap_2()
-            .p_3()
-            .children(items)
-            .into_any_element()
+        crate::results_panel::scroll_both(
+            "compare-scroll",
+            scroll_handle,
+            div()
+                .flex()
+                .flex_col()
+                .gap_2()
+                .p_3()
+                .children(items),
+        )
+        .into_any_element()
     };
 
     div()

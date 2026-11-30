@@ -5,6 +5,7 @@ use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::component::Sizable as _;
 use gpui_kit::component::StyledExt as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::scroll::{ScrollableElement as _, ScrollbarAxis};
 use gpui_kit::*;
 use std::collections::HashMap;
 
@@ -22,6 +23,7 @@ pub fn render_erd_panel(
     nodes: &[ErdTableNode],
     zoom_pct: u16,
     erd_positions: &HashMap<String, (f32, f32)>,
+    scroll_handle: &ScrollHandle,
     cx: &mut Context<FerrumDbApp>,
 ) -> impl IntoElement + use<> {
     let theme = cx.theme();
@@ -238,13 +240,19 @@ pub fn render_erd_panel(
     }
 
     div()
-        .id("erd-scroll")
         .size_full()
-        .overflow_scroll()
-        .flex()
-        .flex_col()
-        .gap_4()
-        .p_3()
+        .relative()
+        .overflow_hidden()
+        .child(
+            div()
+                .id("erd-scroll")
+                .size_full()
+                .track_scroll(scroll_handle)
+                .overflow_scroll()
+                .flex()
+                .flex_col()
+                .gap_4()
+                .p_3()
         .child(
             div()
                 .flex_shrink_0()
@@ -403,6 +411,8 @@ pub fn render_erd_panel(
                         .map(|rel| div().text_xs().child(rel).into_any_element())
                         .collect()
                 }),
+        ),
         )
+        .scrollbar(scroll_handle, ScrollbarAxis::Both)
         .into_any_element()
 }

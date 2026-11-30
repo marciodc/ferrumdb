@@ -36,6 +36,7 @@ pub fn render_structure_panel(
     active_section: StructureSection,
     _alter_col_name: &Entity<InputState>,
     _alter_col_type: &Entity<InputState>,
+    scroll_handle: &ScrollHandle,
     cx: &mut Context<FerrumDbApp>,
 ) -> impl IntoElement + use<> {
     let theme = cx.theme();
@@ -178,33 +179,34 @@ pub fn render_structure_panel(
                 .collect();
 
             let empty_app = app_entity.clone();
-            let body = div()
-                .id("prop-cols-scroll")
-                .flex_1()
-                .overflow_y_scroll()
-                .flex()
-                .flex_col()
-                .child(header)
-                .children(rows)
-                .child(
-                    div()
-                        .id("prop-cols-empty")
-                        .flex_1()
-                        .min_h_12()
-                        .context_menu(move |menu, _, _| {
-                            let a = empty_app.clone();
-                            menu.item(
-                                PopupMenuItem::new("Nova Coluna...")
-                                    .icon(IconName::Plus)
-                                    .on_click(move |_, window, cx| {
-                                        a.update(cx, |app, cx| {
-                                            app.open_add_column_modal(window, cx);
-                                        });
-                                    }),
-                            )
-                        }),
-                )
-                .into_any_element();
+            let body = crate::results_panel::scroll_both(
+                "prop-cols-scroll",
+                scroll_handle,
+                div()
+                    .flex()
+                    .flex_col()
+                    .child(header)
+                    .children(rows)
+                    .child(
+                        div()
+                            .id("prop-cols-empty")
+                            .flex_1()
+                            .min_h_12()
+                            .context_menu(move |menu, _, _| {
+                                let a = empty_app.clone();
+                                menu.item(
+                                    PopupMenuItem::new("Nova Coluna...")
+                                        .icon(IconName::Plus)
+                                        .on_click(move |_, window, cx| {
+                                            a.update(cx, |app, cx| {
+                                                app.open_add_column_modal(window, cx);
+                                            });
+                                        }),
+                                )
+                            }),
+                    ),
+            )
+            .into_any_element();
             (info.columns.len(), body)
         }
         StructureSection::ForeignKeys => {
@@ -231,14 +233,12 @@ pub fn render_structure_panel(
                         .child(div().flex_1().truncate().child(mapping))
                 })
                 .collect();
-            let body = div()
-                .id("prop-fks-scroll")
-                .flex_1()
-                .overflow_y_scroll()
-                .flex()
-                .flex_col()
-                .children(rows)
-                .into_any_element();
+            let body = crate::results_panel::scroll_both(
+                "prop-fks-scroll",
+                scroll_handle,
+                div().flex().flex_col().children(rows),
+            )
+            .into_any_element();
             (info.foreign_keys.len(), body)
         }
         StructureSection::Indexes => {
@@ -261,14 +261,12 @@ pub fn render_structure_panel(
                         .child(div().flex_1().truncate().child(idx.columns.join(", ")))
                 })
                 .collect();
-            let body = div()
-                .id("prop-idxs-scroll")
-                .flex_1()
-                .overflow_y_scroll()
-                .flex()
-                .flex_col()
-                .children(rows)
-                .into_any_element();
+            let body = crate::results_panel::scroll_both(
+                "prop-idxs-scroll",
+                scroll_handle,
+                div().flex().flex_col().children(rows),
+            )
+            .into_any_element();
             (info.indexes.len(), body)
         }
         StructureSection::Ddl => {
@@ -334,15 +332,11 @@ pub fn render_structure_panel(
                                 ),
                         ),
                 )
-                .child(
-                    div()
-                        .id("prop-ddl-scroll")
-                        .flex_1()
-                        .overflow_y_scroll()
-                        .p_3()
-                        .text_xs()
-                        .child(info.ddl.clone()),
-                )
+                .child(crate::results_panel::scroll_both(
+                    "prop-ddl-scroll",
+                    scroll_handle,
+                    div().p_3().text_xs().whitespace_nowrap().child(info.ddl.clone()),
+                ))
                 .into_any_element();
             (1, body)
         }

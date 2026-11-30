@@ -43,6 +43,9 @@ pub fn render_results_panel(
     erd_nodes: &[ErdTableNode],
     erd_zoom_pct: u16,
     erd_positions: &std::collections::HashMap<String, (f32, f32)>,
+    erd_scroll_handle: &ScrollHandle,
+    structure_scroll_handle: &ScrollHandle,
+    aux_scroll_handle: &ScrollHandle,
     dashboard_metrics: Option<&DashboardMetrics>,
     compare_baseline_label: Option<&str>,
     compare_target_label: Option<&str>,
@@ -171,6 +174,7 @@ pub fn render_results_panel(
             structure_section,
             alter_col_name,
             alter_col_type,
+            structure_scroll_handle,
             cx,
         ))
     } else {
@@ -515,8 +519,16 @@ pub fn render_results_panel(
         DataDisplayMode::Grid => div()
             .id("results-grid-surface")
             .flex_1()
+            .min_w_0()
+            .min_h_0()
+            .overflow_hidden()
             .p_1()
-            .child(DataTable::new(&table_entity).stripe(true).bordered(true))
+            .child(
+                DataTable::new(&table_entity)
+                    .stripe(true)
+                    .bordered(true)
+                    .scrollbar_visible(true, true),
+            )
             .context_menu({
                 let app_entity = cx.entity().clone();
                 move |menu, _window, _cx| add_export_menu_items(menu, app_entity.clone())
@@ -571,11 +583,10 @@ pub fn render_results_panel(
                                 })),
                         ),
                 )
-                .child(
+                .child(scroll_both(
+                    "record-view-scroll",
+                    aux_scroll_handle,
                     div()
-                        .id("record-view-scroll")
-                        .flex_1()
-                        .overflow_y_scroll()
                         .p_2()
                         .flex()
                         .flex_col()
@@ -594,9 +605,11 @@ pub fn render_results_panel(
                                 .py_1()
                                 .px_2()
                                 .text_xs()
+                                .whitespace_nowrap()
                                 .child(
                                     div()
                                         .w(px(220.))
+                                        .flex_shrink_0()
                                         .font_semibold()
                                         .truncate()
                                         .child(col.name.clone()),
@@ -610,23 +623,23 @@ pub fn render_results_panel(
                                         .child(val_str),
                                 )
                         })),
-                )
+                ))
                 .into_any_element()
         }
         DataDisplayMode::Text => {
             let ascii = ferrumdb_core::export_ascii_table(&result_snapshot);
-            div()
-                .id("text-view-scroll")
-                .flex_1()
-                .overflow_y_scroll()
-                .overflow_scroll()
-                .p_2()
-                .font_family("monospace")
-                .font_family(mono_font.clone())
-                .text_xs()
-                .whitespace_nowrap()
-                .child(ascii)
-                .into_any_element()
+            scroll_both(
+                "text-view-scroll",
+                aux_scroll_handle,
+                div()
+                    .p_2()
+                    .font_family("monospace")
+                    .font_family(mono_font.clone())
+                    .text_xs()
+                    .whitespace_nowrap()
+                    .child(ascii),
+            )
+            .into_any_element()
         }
     };
 
@@ -690,30 +703,32 @@ pub fn render_results_panel(
             .child(data_toolbar)
             .when_some(value_inspector, |el, inspector| el.child(inspector))
             .into_any_element(),
-        BottomViewMode::Output => div()
-            .id("sql-output-scroll")
-            .flex_1()
-            .overflow_y_scroll()
-            .p_2()
-            .font_family("monospace")
-            .text_xs()
-            .flex()
-            .flex_col()
-            .gap_1()
-            .when(output_lines.is_empty(), |el| {
-                el.child(
+        BottomViewMode::Output => scroll_both(
+            "sql-output-scroll",
+            aux_scroll_handle,
+            div()
+                .p_2()
+                .font_family("monospace")
+                .text_xs()
+                .flex()
+                .flex_col()
+                .gap_1()
+                .when(output_lines.is_empty(), |el| {
+                    el.child(
+                        div()
+                            .text_color(muted)
+                            .child("Nenhuma execução SQL registrada ainda."),
+                    )
+                })
+                .children(output_lines.into_iter().map(|line| {
+                    let is_err = line.starts_with("[ERRO]") || line.starts_with("[BLOQUEADO]");
                     div()
-                        .text_color(muted)
-                        .child("Nenhuma execução SQL registrada ainda."),
-                )
-            })
-            .children(output_lines.into_iter().map(|line| {
-                let is_err = line.starts_with("[ERRO]") || line.starts_with("[BLOQUEADO]");
-                div()
-                    .when(is_err, |el| el.text_color(rgb(0xdc2626)))
-                    .child(line)
-            }))
-            .into_any_element(),
+                        .whitespace_nowrap()
+                        .when(is_err, |el| el.text_color(rgb(0xdc2626)))
+                        .child(line)
+                })),
+        )
+        .into_any_element(),
         BottomViewMode::Stats => {
             let rows: Vec<(&'static str, String)> = match sql_stats {
                 Some(st) => vec![
@@ -726,35 +741,36 @@ pub fn render_results_panel(
                 ],
                 None => Vec::new(),
             };
-            div()
-                .id("sql-stats-scroll")
-                .flex_1()
-                .overflow_y_scroll()
-                .p_3()
-                .flex()
-                .flex_col()
-                .gap_1p5()
-                .when(rows.is_empty(), |el| {
-                    el.child(
+            scroll_both(
+                "sql-stats-scroll",
+                aux_scroll_handle,
+                div()
+                    .p_3()
+                    .flex()
+                    .flex_col()
+                    .gap_1p5()
+                    .when(rows.is_empty(), |el| {
+                        el.child(
+                            div()
+                                .text_xs()
+                                .text_color(muted)
+                                .child("Nenhuma estatística de execução disponível."),
+                        )
+                    })
+                    .children(rows.into_iter().map(|(k, v)| {
                         div()
+                            .flex()
+                            .items_center()
+                            .gap_3()
+                            .py_1()
+                            .border_b_1()
+                            .border_color(border_color)
                             .text_xs()
-                            .text_color(muted)
-                            .child("Nenhuma estatística de execução disponível."),
-                    )
-                })
-                .children(rows.into_iter().map(|(k, v)| {
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap_3()
-                        .py_1()
-                        .border_b_1()
-                        .border_color(border_color)
-                        .text_xs()
-                        .child(div().w(px(160.)).font_semibold().text_color(muted).child(k))
-                        .child(div().flex_1().child(v))
-                }))
-                .into_any_element()
+                            .child(div().w(px(160.)).font_semibold().text_color(muted).child(k))
+                            .child(div().flex_1().child(v))
+                    })),
+            )
+            .into_any_element()
         }
         BottomViewMode::Structure => div()
             .flex_1()
@@ -764,12 +780,18 @@ pub fn render_results_panel(
         BottomViewMode::Erd => div()
             .flex_1()
             .overflow_hidden()
-            .child(render_erd_panel(erd_nodes, erd_zoom_pct, erd_positions, cx))
+            .child(render_erd_panel(
+                erd_nodes,
+                erd_zoom_pct,
+                erd_positions,
+                erd_scroll_handle,
+                cx,
+            ))
             .into_any_element(),
         BottomViewMode::Dashboard => div()
             .flex_1()
             .overflow_hidden()
-            .child(render_dashboard_panel(dashboard_metrics, cx))
+            .child(render_dashboard_panel(dashboard_metrics, aux_scroll_handle, cx))
             .into_any_element(),
         BottomViewMode::Compare => div()
             .flex_1()
@@ -779,6 +801,7 @@ pub fn render_results_panel(
                 compare_target_label,
                 compare_diffs,
                 compare_other_connections,
+                aux_scroll_handle,
                 cx,
             ))
             .into_any_element(),
@@ -849,11 +872,10 @@ pub fn render_results_panel(
                                 })),
                         ),
                 )
-                .child(
+                .child(scroll_both(
+                    "sessions-scroll",
+                    aux_scroll_handle,
                     div()
-                        .id("sessions-scroll")
-                        .flex_1()
-                        .overflow_y_scroll()
                         .p_2()
                         .flex()
                         .flex_col()
@@ -920,7 +942,7 @@ pub fn render_results_panel(
                                     ),
                                 )
                         })),
-                )
+                ))
                 .into_any_element()
         }
     };
@@ -1007,4 +1029,24 @@ fn add_export_menu_items(menu: PopupMenu, app_entity: Entity<FerrumDbApp>) -> Po
                 e8.update(cx, |app, cx| app.save_current_markdown(cx));
             }),
     )
+}
+
+/// Wraps `inner` in a flex-constrained container with both vertical and horizontal scrollbars.
+pub(crate) fn scroll_both(id: impl Into<ElementId>, handle: &ScrollHandle, inner: Div) -> Div {
+    use gpui_kit::component::scroll::{ScrollableElement as _, ScrollbarAxis};
+    div()
+        .flex_1()
+        .min_w_0()
+        .min_h_0()
+        .relative()
+        .overflow_hidden()
+        .child(
+            div()
+                .id(id)
+                .size_full()
+                .track_scroll(handle)
+                .overflow_scroll()
+                .child(inner.min_w_full().flex_shrink_0()),
+        )
+        .scrollbar(handle, ScrollbarAxis::Both)
 }
