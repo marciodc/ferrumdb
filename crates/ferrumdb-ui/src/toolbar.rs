@@ -53,6 +53,9 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
     let app_file = app.clone();
     let app_sql = app.clone();
     let app_db = app.clone();
+    let app_edit = app.clone();
+    let app_nav = app.clone();
+    let app_help = app.clone();
     let app_win = app;
 
     div()
@@ -110,6 +113,86 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                             .icon(IconName::FileSpreadsheet)
                             .on_click(move |_, window, cx| {
                                 a5.update(cx, |app, cx| app.import_csv_file(window, cx));
+                            }),
+                    )
+                }),
+        )
+        .child(
+            DropdownButton::new("menu-editar")
+                .ghost()
+                .small()
+                .button(Button::new("menu-editar-btn").ghost().small().label("Editar"))
+                .dropdown_menu(move |menu, _, _| {
+                    let e1 = app_edit.clone();
+                    let e2 = app_edit.clone();
+                    let e3 = app_edit.clone();
+                    let e4 = app_edit.clone();
+                    menu.item(
+                        PopupMenuItem::new("Formatar SQL (Ctrl+Shift+F)")
+                            .icon(IconName::Sparkles)
+                            .on_click(move |_, window, cx| {
+                                e1.update(cx, |app, cx| app.format_active_sql(window, cx));
+                            }),
+                    )
+                    .item(
+                        PopupMenuItem::new("Salvar como Snippet")
+                            .icon(IconName::Bookmark)
+                            .on_click(move |_, _, cx| {
+                                e2.update(cx, |app, cx| app.save_active_sql_as_snippet(cx));
+                            }),
+                    )
+                    .separator()
+                    .item(
+                        PopupMenuItem::new("Copiar Resultado como CSV (Ctrl+Shift+C)")
+                            .icon(IconName::FileSpreadsheet)
+                            .on_click(move |_, _, cx| {
+                                e3.update(cx, |app, cx| app.export_current_csv(cx));
+                            }),
+                    )
+                    .item(
+                        PopupMenuItem::new("Copiar Resultado como JSON")
+                            .icon(IconName::Braces)
+                            .on_click(move |_, _, cx| {
+                                e4.update(cx, |app, cx| app.export_current_json(cx));
+                            }),
+                    )
+                }),
+        )
+        .child(
+            DropdownButton::new("menu-navegar")
+                .ghost()
+                .small()
+                .button(Button::new("menu-navegar-btn").ghost().small().label("Navegar"))
+                .dropdown_menu(move |menu, _, _| {
+                    let n1 = app_nav.clone();
+                    let n2 = app_nav.clone();
+                    let n3 = app_nav.clone();
+                    menu.item(
+                        PopupMenuItem::new("Busca Rápida de Objetos (Ctrl+K)")
+                            .icon(IconName::Search)
+                            .on_click(move |_, window, cx| {
+                                n1.update(cx, |app, cx| app.open_quick_search(window, cx));
+                            }),
+                    )
+                    .separator()
+                    .item(
+                        PopupMenuItem::new("Aba Conexões")
+                            .icon(IconName::Database)
+                            .on_click(move |_, _, cx| {
+                                n2.update(cx, |app, cx| {
+                                    app.sidebar_tab = crate::app::SidebarTab::Connections;
+                                    cx.notify();
+                                });
+                            }),
+                    )
+                    .item(
+                        PopupMenuItem::new("Aba Projetos")
+                            .icon(IconName::Folder)
+                            .on_click(move |_, _, cx| {
+                                n3.update(cx, |app, cx| {
+                                    app.sidebar_tab = crate::app::SidebarTab::Projects;
+                                    cx.notify();
+                                });
                             }),
                     )
                 }),
@@ -280,6 +363,36 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                             .icon(IconName::SunMoon)
                             .on_click(move |_, _, cx| {
                                 w4.update(cx, |app, cx| app.toggle_theme(cx));
+                            }),
+                    )
+                }),
+        )
+        .child(
+            DropdownButton::new("menu-ajuda")
+                .ghost()
+                .small()
+                .button(Button::new("menu-ajuda-btn").ghost().small().label("Ajuda"))
+                .dropdown_menu(move |menu, _, _| {
+                    let h1 = app_help.clone();
+                    let h2 = app_help.clone();
+                    menu.item(
+                        PopupMenuItem::new("Atalhos de Teclado")
+                            .icon(IconName::Info)
+                            .on_click(move |_, _, cx| {
+                                h1.update(cx, |app, cx| {
+                                    app.status_message = "Atalhos: Ctrl+Enter (Executar) | Alt+X (Script) | Ctrl+Shift+F (Formatar) | Ctrl+K (Buscar) | Ctrl+H (Histórico) | Ctrl+B (Snippets)".to_string();
+                                    cx.notify();
+                                });
+                            }),
+                    )
+                    .item(
+                        PopupMenuItem::new("Sobre o FerrumDB")
+                            .icon(IconName::Database)
+                            .on_click(move |_, _, cx| {
+                                h2.update(cx, |app, cx| {
+                                    app.status_message = "FerrumDB v0.1.0 — Cliente SQL multi-banco em Rust + GPUI".to_string();
+                                    cx.notify();
+                                });
                             }),
                     )
                 }),
