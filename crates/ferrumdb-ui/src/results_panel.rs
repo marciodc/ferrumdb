@@ -70,7 +70,6 @@ pub fn render_results_panel(
     let sidebar_bg = theme.sidebar;
     let hover_bg = theme.accent;
     let muted = theme.muted_foreground;
-    let accent_fg = theme.accent_foreground;
     let ring_color = theme.ring;
     let mono_font = theme.mono_font_family.clone();
 
@@ -213,14 +212,38 @@ pub fn render_results_panel(
         .border_color(border_color)
         .child(
             div()
+                .id("show-grid-sql-btn")
                 .flex()
                 .items_center()
                 .gap_1()
+                .px_1p5()
+                .py_0p5()
+                .rounded_sm()
                 .text_xs()
-                .text_color(accent_fg)
-                .child(gpui_kit::component::Icon::new(IconName::Table).size_3p5())
-                .child(div().font_family("monospace").child(where_prefix)),
+                .font_semibold()
+                .text_color(rgb(0x16a34a))
+                .cursor_pointer()
+                .hover(move |s| s.bg(hover_bg))
+                .on_click(cx.listener(|this, _, window, cx| {
+                    this.show_current_grid_sql(window, cx);
+                }))
+                .child(
+                    gpui_kit::component::Icon::new(IconName::Table)
+                        .size_3p5()
+                        .text_color(rgb(0x0284c7)),
+                )
+                .child("Mostrar SQL"),
         )
+        .child(div().w(px(1.)).h(px(14.)).bg(border_color))
+        .when(active_table.is_some(), |el| {
+            el.child(
+                div()
+                    .text_xs()
+                    .text_color(muted)
+                    .font_family("monospace")
+                    .child(where_prefix),
+            )
+        })
         .child(
             div()
                 .flex_1()

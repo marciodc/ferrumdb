@@ -861,6 +861,42 @@ impl FerrumDbApp {
         self.refresh_grid_data(cx);
     }
 
+    pub fn show_current_grid_sql(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(tbl) = self
+            .selected_structure
+            .as_ref()
+            .map(|s| s.table_name.clone())
+        else {
+            self.status_message = "Nenhuma tabela selecionada.".to_string();
+            cx.notify();
+            return;
+        };
+        let driver = self
+            .active_connection()
+            .map(|c| c.driver.clone())
+            .unwrap_or(DriverKind::Sqlite);
+        let q_tbl = quote_table_name(&driver, self.active_schema.as_deref(), &tbl);
+        let filter = self.result_filter.read(cx).value().trim().to_string();
+        let where_clause = if !filter.is_empty() && looks_like_sql_where(&filter) {
+            format!(" WHERE {filter}")
+        } else {
+            String::new()
+        };
+        let order_clause = match &self.grid_order_by {
+            Some((col, asc)) => format!(
+                " ORDER BY {} {}",
+                quote_ident(&driver, col),
+                if *asc { "ASC" } else { "DESC" }
+            ),
+            None => String::new(),
+        };
+        let sql = format!(
+            "SELECT * FROM {q_tbl}{where_clause}{order_clause} LIMIT {} OFFSET {};",
+            self.max_rows, self.grid_offset
+        );
+        self.load_sql_into_active_tab(sql, window, cx);
+    }
+
     pub fn filter_grid_by_cell_sql(
         &mut self,
         col_name: String,

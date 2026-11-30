@@ -347,6 +347,23 @@ impl TableDelegate for QueryResultDelegate {
         let (badge, badge_color) = col_meta
             .map(|c| data_type_badge(&c.data_type))
             .unwrap_or(("AZ", rgb(0x0284c7)));
+        let (is_pk, is_fk) = self
+            .app
+            .upgrade()
+            .and_then(|app| {
+                app.read(cx).selected_structure.as_ref().map(|st| {
+                    let pk = st
+                        .columns
+                        .iter()
+                        .any(|c| c.name == col_name && c.is_primary_key);
+                    let fk = st
+                        .foreign_keys
+                        .iter()
+                        .any(|f| f.columns.iter().any(|fc| fc == &col_name));
+                    (pk, fk)
+                })
+            })
+            .unwrap_or((false, false));
         let is_pinned = self.pinned_cols.contains(&col_name);
         let has_hidden = !self.hidden_cols.is_empty();
         let app_weak = self.app.clone();
@@ -367,6 +384,12 @@ impl TableDelegate for QueryResultDelegate {
                     .text_color(badge_color)
                     .child(badge),
             )
+            .when(is_pk, |el| {
+                el.child(div().text_xs().text_color(rgb(0xca8a04)).child("🔑"))
+            })
+            .when(is_fk, |el| {
+                el.child(div().text_xs().text_color(rgb(0xea580c)).child("↗"))
+            })
             .when(is_pinned, |el| {
                 el.child(div().text_xs().text_color(rgb(0xd97706)).child("📌"))
             })
