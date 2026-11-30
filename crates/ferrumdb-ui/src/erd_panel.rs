@@ -59,6 +59,7 @@ pub fn render_erd_panel(
     }
 
     let cols_per_row = 3usize;
+    let mut col_y = vec![8.0f32; cols_per_row];
     let mut max_x = 640.0f32;
     let mut max_y = 360.0f32;
 
@@ -66,13 +67,15 @@ pub fn render_erd_panel(
         .iter()
         .enumerate()
         .map(|(n_idx, node)| {
-            let default_x = (n_idx % cols_per_row) as f32 * (264.0 * scale) + 8.0;
-            let default_y = (n_idx / cols_per_row) as f32 * (220.0 * scale) + 8.0;
+            let col_idx = n_idx % cols_per_row;
+            let est_h = (38.0 + (node.columns.len() as f32) * 20.0 + 12.0) * scale;
+            let default_x = col_idx as f32 * (card_width + 24.0 * scale) + 8.0;
+            let default_y = col_y[col_idx];
+            col_y[col_idx] += est_h + 24.0 * scale;
             let (pos_x, pos_y) = erd_positions
                 .get(&node.name)
                 .copied()
                 .unwrap_or((default_x, default_y));
-            let est_h = (44.0 + (node.columns.len().min(12) as f32) * 20.0) * scale;
             max_x = max_x.max(pos_x + card_width + 32.0);
             max_y = max_y.max(pos_y + est_h + 32.0);
 
@@ -163,6 +166,7 @@ pub fn render_erd_panel(
         .p_3()
         .child(
             div()
+                .flex_shrink_0()
                 .flex()
                 .items_center()
                 .justify_between()
@@ -251,6 +255,7 @@ pub fn render_erd_panel(
         .child(
             div()
                 .id("erd-canvas")
+                .flex_shrink_0()
                 .relative()
                 .w(px(max_x))
                 .h(px(max_y))
@@ -278,6 +283,7 @@ pub fn render_erd_panel(
         )
         .child(
             div()
+                .flex_shrink_0()
                 .rounded_md()
                 .border_1()
                 .border_color(border_color)
