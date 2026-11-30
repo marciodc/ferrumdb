@@ -44,6 +44,7 @@ pub fn render_structure_panel(
     let muted = theme.muted_foreground;
     let bg_sidebar = theme.sidebar;
     let active_bg = theme.accent;
+    let hover_bg = theme.accent;
 
     let Some(info) = structure else {
         return div()
@@ -122,6 +123,7 @@ pub fn render_structure_panel(
                     let default_str = col.default_value.as_deref().unwrap_or("");
                     let drop_name = col.name.clone();
                     let edit_col = col.clone();
+                    let dbl_col = col.clone();
                     let row_app = app_entity.clone();
                     div()
                         .id(("prop-col-row", c_idx))
@@ -133,11 +135,20 @@ pub fn render_structure_panel(
                         .border_b_1()
                         .border_color(border_color)
                         .text_xs()
+                        .cursor_pointer()
+                        .hover(move |s| s.bg(hover_bg))
+                        .on_click(cx.listener(move |this, ev: &ClickEvent, window, cx| {
+                            if ev.click_count() >= 2 {
+                                this.open_edit_column_modal(dbl_col.clone(), window, cx);
+                            }
+                        }))
                         .context_menu(move |menu, _, _| {
                             let a_add = row_app.clone();
                             let a_edit = row_app.clone();
+                            let a_copy = row_app.clone();
                             let a_drop = row_app.clone();
                             let cname = drop_name.clone();
+                            let cname_copy = drop_name.clone();
                             let col_for_edit = edit_col.clone();
                             menu.item(
                                 PopupMenuItem::new("Nova Coluna...")
@@ -155,6 +166,19 @@ pub fn render_structure_panel(
                                         let col = col_for_edit.clone();
                                         a_edit.update(cx, |app, cx| {
                                             app.open_edit_column_modal(col, window, cx);
+                                        });
+                                    }),
+                            )
+                            .item(
+                                PopupMenuItem::new("Copiar Nome")
+                                    .icon(IconName::Copy)
+                                    .on_click(move |_, _, cx| {
+                                        a_copy.update(cx, |app, cx| {
+                                            app.copy_text_to_clipboard(
+                                                cname_copy.clone(),
+                                                "Nome da coluna copiado",
+                                                cx,
+                                            );
                                         });
                                     }),
                             )
