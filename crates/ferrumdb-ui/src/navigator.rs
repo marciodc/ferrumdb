@@ -457,7 +457,7 @@ pub fn render_navigator(
                                         cx.notify();
                                     }))
                                     .child(if keys_open { "▾" } else { "▸" })
-                                    .child(Icon::new(IconName::KeyRound).size_3p5())
+                                    .child(Icon::new(IconName::KeyRound).size_3p5().text_color(rgb(0x7c3aed)))
                                     .child(format!("Chaves ({pk_count})")),
                             )
                             .when(keys_open, |d| {
@@ -546,7 +546,7 @@ pub fn render_navigator(
                                         cx.notify();
                                     }))
                                     .child(if idxs_open { "▾" } else { "▸" })
-                                    .child(Icon::new(IconName::ListFilter).size_3p5())
+                                    .child(Icon::new(IconName::ListFilter).size_3p5().text_color(rgb(0x059669)))
                                     .child(format!("Índices ({idx_count})")),
                             )
                             .when(idxs_open, |d| {
@@ -648,8 +648,9 @@ pub fn render_navigator(
                 .flex()
                 .items_center()
                 .gap_1()
+                .when(active_schema == Some(name.as_str()), |el| el.font_bold())
                 .child(div().text_color(muted).child(if is_sch_expanded { "▾" } else { "▸" }))
-                .child(Icon::new(IconName::FileText).size_3p5().text_color(muted))
+                .child(Icon::new(IconName::FileText).size_3p5().text_color(rgb(0xd97706)))
                 .child(name)
                 .into_any_element()
         })
@@ -905,7 +906,7 @@ pub fn render_navigator(
                                 })
                                 .child(
                                     Icon::new(IconName::Database)
-                                        .text_color(conn_tint.unwrap_or(muted.into())),
+                                        .text_color(conn_tint.unwrap_or_else(|| rgb(0x2563eb))),
                                 )
                                 .child(
                                     div()
@@ -914,7 +915,12 @@ pub fn render_navigator(
                                         .items_center()
                                         .gap_1p5()
                                         .overflow_hidden()
-                                        .child(div().truncate().child(conn_title))
+                                        .child(
+                                            div()
+                                                .truncate()
+                                                .when(is_active, |el| el.font_bold())
+                                                .child(conn_title),
+                                        )
                                         .when(!conn_subtitle.is_empty(), |el| {
                                             el.child(
                                                 div()
@@ -1320,7 +1326,7 @@ pub fn render_navigator(
                                         cx.notify();
                                     }))
                                     .child(if schemas_expanded { "▾" } else { "▸" })
-                                    .child(Icon::new(IconName::Folder).size_3p5())
+                                    .child(Icon::new(IconName::Folder).size_3p5().text_color(rgb(0xd97706)))
                                     .child("Esquemas"),
                             )
                             .when(schemas_expanded, |el| {
@@ -1379,7 +1385,7 @@ pub fn render_navigator(
                                                         cx,
                                                     );
                                                 }))
-                                                .child(Icon::new(IconName::ListFilter).size_3p5())
+                                                .child(Icon::new(IconName::ListFilter).size_3p5().text_color(rgb(0x059669)))
                                                 .child("Gerenciador de Sessões"),
                                         )
                                         .child(
@@ -1514,7 +1520,7 @@ pub fn render_navigator(
                                                         cx,
                                                     );
                                                 }))
-                                                .child(Icon::new(IconName::Folder).size_3p5())
+                                                .child(Icon::new(IconName::Folder).size_3p5().text_color(rgb(0xd97706)))
                                                 .child("Schemas (information_schema)"),
                                         )
                                         .child(
@@ -1572,7 +1578,7 @@ pub fn render_navigator(
                                             cx.notify();
                                         }))
                                         .child(if dbs_expanded { "▾" } else { "▸" })
-                                        .child(Icon::new(IconName::Folder).size_3p5())
+                                        .child(Icon::new(IconName::Folder).size_3p5().text_color(rgb(0xd97706)))
                                         .child("Bancos de dados"),
                                 )
                                 .when(dbs_expanded, |d2| {
@@ -1620,7 +1626,7 @@ pub fn render_navigator(
                                                     .text_color(muted)
                                                     .child(if db_expanded { "▾" } else { "▸" }),
                                             )
-                                            .child(Icon::new(IconName::Database).size_3p5())
+                                            .child(Icon::new(IconName::Database).size_3p5().text_color(rgb(0x2563eb)))
                                             .child(db_name),
                                     )
                                 })
@@ -1756,7 +1762,7 @@ pub fn render_navigator(
                             .py_1()
                             .rounded_sm()
                             .text_xs()
-                            .when(is_active_proj, |el| el.font_semibold())
+                            .when(is_active_proj, |el| el.font_bold())
                             .cursor_pointer()
                             .hover(move |s| s.bg(hover_bg))
                             .on_click(cx.listener(move |this, _, _, cx| {
@@ -1846,7 +1852,7 @@ pub fn render_navigator(
                                     .text_color(muted)
                                     .child(if proj_expanded { "▾" } else { "▸" }),
                             )
-                            .child(Icon::new(IconName::Folder).size_3p5())
+                            .child(Icon::new(IconName::Folder).size_3p5().text_color(rgb(0xd97706)))
                             .child(proj_name.clone()),
                     )
                     .when(proj_expanded, |tree| {
