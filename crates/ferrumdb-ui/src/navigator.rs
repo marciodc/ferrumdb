@@ -138,7 +138,7 @@ pub fn render_navigator(
                                     .flex_shrink_0()
                                     .text_color(muted),
                                 )
-                                .child(table_name),
+                                .child(table_name.clone()),
                         )
                         .context_menu(move |menu, window, cx| {
                             let tbl_view = menu_table.clone();
@@ -214,11 +214,13 @@ pub fn render_navigator(
                                     let s3 = e8.clone();
                                     let s4 = e4.clone();
                                     let s5 = e5.clone();
+                                    let s6 = e4.clone();
                                     let n1 = tbl_sel.clone();
                                     let n2 = tbl_ins.clone();
                                     let n3 = tbl_ddl.clone();
                                     let n4 = tbl_sel.clone();
                                     let n5 = tbl_ins.clone();
+                                    let n6 = tbl_sel.clone();
                                     sub.item(
                                         PopupMenuItem::new("SELECT")
                                             .icon(IconName::Play)
@@ -259,6 +261,17 @@ pub fn render_navigator(
                                                 s5.update(cx, |app, cx| {
                                                     app.open_update_delete_template_for_table(
                                                         &n5, true, window, cx,
+                                                    );
+                                                });
+                                            }),
+                                    )
+                                    .item(
+                                        PopupMenuItem::new("MERGE")
+                                            .icon(IconName::RefreshCw)
+                                            .on_click(move |_, window, cx| {
+                                                s6.update(cx, |app, cx| {
+                                                    app.open_merge_template_for_table(
+                                                        &n6, window, cx,
                                                     );
                                                 });
                                             }),
@@ -323,6 +336,16 @@ pub fn render_navigator(
                 )
                 .when_some(cols, |parent, column_list| {
                     let col_count = column_list.len();
+                    let pk_cols: Vec<_> = column_list
+                        .iter()
+                        .filter(|c| c.is_primary_key)
+                        .cloned()
+                        .collect();
+                    let pk_count = pk_cols.len();
+                    let cols_closed_key = format!("tbl-cols-closed:{table_name}");
+                    let cols_open = !nav_tree_collapsed.contains(&cols_closed_key);
+                    let keys_open_key = format!("tbl-keys-open:{table_name}");
+                    let keys_open = nav_tree_collapsed.contains(&keys_open_key);
                     parent.child(
                         div()
                             .flex()
@@ -330,50 +353,102 @@ pub fn render_navigator(
                             .pl_5()
                             .child(
                                 div()
+                                    .id(("nav-tbl-cols", idx))
                                     .flex()
                                     .items_center()
                                     .gap_1()
                                     .text_xs()
                                     .text_color(muted)
                                     .py_0p5()
-                                    .child("▾")
+                                    .cursor_pointer()
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        if !this.nav_tree_collapsed.remove(&cols_closed_key) {
+                                            this.nav_tree_collapsed.insert(cols_closed_key.clone());
+                                        }
+                                        cx.notify();
+                                    }))
+                                    .child(if cols_open { "▾" } else { "▸" })
                                     .child(Icon::new(IconName::Columns3).size_3p5())
                                     .child(format!("Colunas ({col_count})")),
                             )
+                            .when(cols_open, |d| {
+                                d.child(
+                                    div()
+                                        .flex()
+                                        .flex_col()
+                                        .pl_3()
+                                        .children(column_list.into_iter().map(|col| {
+                                            div()
+                                                .flex()
+                                                .items_center()
+                                                .justify_between()
+                                                .gap_3()
+                                                .pr_2()
+                                                .py_0p5()
+                                                .text_xs()
+                                                .whitespace_nowrap()
+                                                .text_color(muted)
+                                                .child(
+                                                    div()
+                                                        .flex()
+                                                        .items_center()
+                                                        .gap_1()
+                                                        .child(
+                                                            Icon::new(if col.is_primary_key {
+                                                                IconName::KeyRound
+                                                            } else {
+                                                                IconName::Columns3
+                                                            })
+                                                            .flex_shrink_0(),
+                                                        )
+                                                        .child(col.name),
+                                                )
+                                                .child(col.type_name)
+                                        })),
+                                )
+                            })
                             .child(
                                 div()
-                                    .flex()
-                                    .flex_col()
-                                    .pl_3()
-                                    .children(column_list.into_iter().map(|col| {
-                                div()
+                                    .id(("nav-tbl-keys", idx))
                                     .flex()
                                     .items_center()
-                                    .justify_between()
-                                    .gap_3()
-                                    .pr_2()
-                                    .py_0p5()
+                                    .gap_1()
                                     .text_xs()
-                                    .whitespace_nowrap()
                                     .text_color(muted)
-                                    .child(
-                                        div()
-                                            .flex()
-                                            .items_center()
-                                            .gap_1()
-                                            .child(
-                                                Icon::new(if col.is_primary_key {
-                                                    IconName::KeyRound
-                                                } else {
-                                                    IconName::Columns3
-                                                })
-                                                .flex_shrink_0(),
-                                            )
-                                            .child(col.name),
-                                    )
-                                    .child(col.type_name)
-                            })),
-                        ),
+                                    .py_0p5()
+                                    .cursor_pointer()
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        if !this.nav_tree_collapsed.remove(&keys_open_key) {
+                                            this.nav_tree_collapsed.insert(keys_open_key.clone());
+                                        }
+                                        cx.notify();
+                                    }))
+                                    .child(if keys_open { "▾" } else { "▸" })
+                                    .child(Icon::new(IconName::KeyRound).size_3p5())
+                                    .child(format!("Chaves ({pk_count})")),
+                            )
+                            .when(keys_open, |d| {
+                                d.child(
+                                    div()
+                                        .flex()
+                                        .flex_col()
+                                        .pl_3()
+                                        .children(pk_cols.into_iter().map(|pk| {
+                                            div()
+                                                .flex()
+                                                .items_center()
+                                                .gap_1()
+                                                .py_0p5()
+                                                .text_xs()
+                                                .whitespace_nowrap()
+                                                .text_color(muted)
+                                                .child(
+                                                    Icon::new(IconName::KeyRound).flex_shrink_0(),
+                                                )
+                                                .child(format!("PRIMARY KEY ({})", pk.name))
+                                        })),
+                                )
+                            }),
                     )
                 });
         if is_view {

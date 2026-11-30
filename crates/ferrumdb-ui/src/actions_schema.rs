@@ -2008,6 +2008,55 @@ impl FerrumDbApp {
         cx.notify();
     }
 
+    pub fn open_merge_template_for_table(
+        &mut self,
+        table_name: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let schema = self.active_schema.as_deref();
+        let cols = self
+            .rt
+            .block_on(self.session.list_columns(schema, table_name))
+            .unwrap_or_default();
+        let qualified = match schema {
+            Some(s) if s != "main" => format!("\"{s}\".\"{table_name}\""),
+            _ => format!("\"{table_name}\""),
+        };
+        let pk_col = cols
+            .iter()
+            .find(|c| c.is_primary_key)
+            .or_else(|| cols.first())
+            .map(|c| c.name.as_str())
+            .unwrap_or("id");
+        let non_pk: Vec<&str> = cols
+            .iter()
+            .filter(|c| c.name != pk_col)
+            .map(|c| c.name.as_str())
+            .collect();
+        let update_set = if non_pk.is_empty() {
+            format!("t.\"{pk_col}\" = s.\"{pk_col}\"")
+        } else {
+            non_pk
+                .iter()
+                .map(|c| format!("t.\"{c}\" = s.\"{c}\""))
+                .collect::<Vec<_>>()
+                .join(", ")
+        };
+        let all_cols: Vec<String> = cols.iter().map(|c| format!("\"{}\"", c.name)).collect();
+        let src_cols: Vec<String> = cols.iter().map(|c| format!("s.\"{}\"", c.name)).collect();
+        let sql = format!(
+            "MERGE INTO {qualified} AS t\nUSING (VALUES (...)) AS s ({})\nON t.\"{pk_col}\" = s.\"{pk_col}\"\nWHEN MATCHED THEN\n  UPDATE SET {update_set}\nWHEN NOT MATCHED THEN\n  INSERT ({})\n  VALUES ({});",
+            all_cols.join(", "),
+            all_cols.join(", "),
+            src_cols.join(", ")
+        );
+        self.new_tab(window, cx);
+        self.load_sql_into_active_tab(sql, window, cx);
+        self.status_message = format!("Template MERGE gerado para '{table_name}'.");
+        cx.notify();
+    }
+
     pub fn open_full_schema_ddl(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let driver = self
             .active_connection()
