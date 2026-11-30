@@ -139,7 +139,11 @@ pub fn render_navigator(
                                         IconName::Table
                                     })
                                     .flex_shrink_0()
-                                    .text_color(muted),
+                                    .text_color(if tbl.is_view {
+                                        rgb(0x0ea5e9)
+                                    } else {
+                                        rgb(0x0284c7)
+                                    }),
                                 )
                                 .child(table_name.clone()),
                         )
@@ -1218,7 +1222,7 @@ pub fn render_navigator(
                                 .items_center()
                                 .gap_1()
                                 .child(if nav_tables_expanded { "▾" } else { "▸" })
-                                .child(Icon::new(IconName::Table).size_3p5())
+                                .child(Icon::new(IconName::Table).size_3p5().text_color(rgb(0xd97706)))
                                 .child(format!("Tabelas ({tbl_count})")),
                         )
                         .when(nav_tables_expanded, |d| {
@@ -1240,7 +1244,7 @@ pub fn render_navigator(
                                     cx.notify();
                                 }))
                                 .child(if nav_views_expanded { "▾" } else { "▸" })
-                                .child(Icon::new(IconName::Eye).size_3p5())
+                                .child(Icon::new(IconName::Eye).size_3p5().text_color(rgb(0xd97706)))
                                 .child(format!("Views ({view_count})")),
                         )
                         .when(nav_views_expanded, |d| {
@@ -1646,7 +1650,7 @@ pub fn render_navigator(
                                             .items_center()
                                             .gap_1()
                                             .text_xs()
-                                            .font_semibold()
+                                            .font_bold()
                                             .py_0p5()
                                             .cursor_pointer()
                                             .on_click(cx.listener(move |this, _, _, cx| {
@@ -1821,7 +1825,14 @@ pub fn render_navigator(
                             cx.notify();
                         }))
                         .child(div().text_color(muted).child(if expanded { "▾" } else { "▸" }))
-                        .child(Icon::new(icon).size_3p5())
+                        .child(Icon::new(icon).size_3p5().text_color(match label {
+                            "Connections" => rgb(0x2563eb),
+                            "Bookmarks" => rgb(0xd97706),
+                            "Dashboards" => rgb(0x0284c7),
+                            "Diagrams" => rgb(0x7c3aed),
+                            "Scripts" => rgb(0x059669),
+                            _ => rgb(0xd97706),
+                        }))
                         .child(label)
                 };
 
