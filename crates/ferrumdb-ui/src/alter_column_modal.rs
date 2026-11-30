@@ -1,4 +1,6 @@
 use crate::app::FerrumDbApp;
+use ferrumdb_core::DriverKind;
+use gpui_kit::Focusable as _;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Input, InputState};
@@ -6,20 +8,82 @@ use gpui_kit::component::{ActiveTheme as _, Sizable as _, StyledExt as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
+fn data_types_for_driver(driver: &DriverKind) -> &'static [&'static str] {
+    match driver {
+        DriverKind::PostgreSql => &[
+            "integer",
+            "bigint",
+            "smallint",
+            "serial",
+            "bigserial",
+            "numeric(10,2)",
+            "real",
+            "double precision",
+            "boolean",
+            "varchar(255)",
+            "text",
+            "char(1)",
+            "uuid",
+            "date",
+            "time",
+            "timestamp",
+            "timestamptz",
+            "json",
+            "jsonb",
+            "bytea",
+        ],
+        DriverKind::MySql | DriverKind::MariaDb => &[
+            "INT",
+            "BIGINT",
+            "SMALLINT",
+            "TINYINT(1)",
+            "DECIMAL(10,2)",
+            "FLOAT",
+            "DOUBLE",
+            "BOOLEAN",
+            "VARCHAR(255)",
+            "TEXT",
+            "LONGTEXT",
+            "CHAR(1)",
+            "DATE",
+            "TIME",
+            "DATETIME",
+            "TIMESTAMP",
+            "JSON",
+            "BLOB",
+        ],
+        _ => &[
+            "INTEGER",
+            "TEXT",
+            "REAL",
+            "BLOB",
+            "NUMERIC",
+            "BOOLEAN",
+            "DATE",
+            "DATETIME",
+            "VARCHAR(255)",
+        ],
+    }
+}
+
 /// Renders the DBeaver-style Add/Edit Column (`ALTER TABLE`) dialog.
+#[allow(clippy::too_many_arguments)]
 pub fn render_alter_column_modal(
     is_edit: bool,
     table_name: &str,
+    driver: &DriverKind,
     name_input: &Entity<InputState>,
     type_input: &Entity<InputState>,
     default_input: &Entity<InputState>,
     nullable: bool,
+    type_dropdown_open: bool,
     cx: &mut Context<FerrumDbApp>,
 ) -> impl IntoElement + use<> {
     let theme = cx.theme();
     let bg = theme.background;
     let sidebar_bg = theme.sidebar;
     let border_color = theme.border;
+    let hover_bg = theme.accent;
     let title = if is_edit {
         format!("Alterar Coluna — {table_name}")
     } else {
@@ -30,6 +94,7 @@ pub fn render_alter_column_modal(
     } else {
         "Adicionar Coluna"
     };
+    let type_options = data_types_for_driver(driver);
 
     div()
         .id("alter-col-backdrop")
@@ -54,7 +119,13 @@ pub fn render_alter_column_modal(
                 .flex()
                 .flex_col()
                 .overflow_hidden()
-                .on_click(|_, _, cx| cx.stop_propagation())
+                .on_click(cx.listener(|this, _, _, cx| {
+                    cx.stop_propagation();
+                    if this.alter_col_type_dropdown_open {
+                        this.alter_col_type_dropdown_open = false;
+                        cx.notify();
+                    }
+                }))
                 .child(
                     div()
                         .flex()
@@ -93,17 +164,111 @@ pub fn render_alter_column_modal(
                         .child(
                             div()
                                 .flex()
-                                .items_center()
-                                .gap_2()
-                                .child(div().w(px(110.)).text_xs().font_semibold().child("Tipo de dados:"))
-                                .child(div().flex_1().child(Input::new(type_input).small())),
+                                .flex_col()
+                                .gap_1()
+                                .child(
+                                    div()
+                                        .flex()
+                                        .items_center()
+                                        .gap_2()
+                                        .child(
+                                            div()
+                                                .w(px(110.))
+                                                .text_xs()
+                                                .font_semibold()
+                                                .child("Tipo de dados:"),
+                                        )
+                                        .child(
+                                            div()
+                                                .flex_1()
+                                                .flex()
+                                                .items_center()
+                                                .gap_1()
+                                                .child(
+                                                    div()
+                                                        .flex_1()
+                                                        .child(Input::new(type_input).small()),
+                                                )
+                                                .child(
+                                                    Button::new("alter-col-type-dropdown")
+                                                        .ghost()
+                                                        .small()
+                                                        .icon(IconName::ChevronDown)
+                                                        .tooltip("Selecionar tipo de dados")
+                                                        .on_click(cx.listener(|this, _, _, cx| {
+                                                            cx.stop_propagation();
+                                                            this.alter_col_type_dropdown_open =
+                                                                !this.alter_col_type_dropdown_open;
+                                                            cx.notify();
+                                                        })),
+                                                ),
+                                        ),
+                                )
+                                .when(type_dropdown_open, |el| {
+                                    el.child(
+                                        div()
+                                            .ml(px(118.))
+                                            .id("alter-col-type-list")
+                                            .max_h(px(160.))
+                                            .overflow_y_scroll()
+                                            .bg(bg)
+                                            .border_1()
+                                            .border_color(border_color)
+                                            .rounded_sm()
+                                            .shadow_md()
+                                            .flex()
+                                            .flex_col()
+                                            .children(type_options.iter().enumerate().map(
+                                                |(i, dtype)| {
+                                                    let val = (*dtype).to_string();
+                                                    div()
+                                                        .id(("alter-col-dtype", i))
+                                                        .px_2p5()
+                                                        .py_1()
+                                                        .text_xs()
+                                                        .cursor_pointer()
+                                                        .hover(move |s| s.bg(hover_bg))
+                                                        .on_click(cx.listener(
+                                                            move |this, _, window, cx| {
+                                                                cx.stop_propagation();
+                                                                this.alter_col_type_input.update(
+                                                                    cx,
+                                                                    |input, cx| {
+                                                                        input.set_value(
+                                                                            val.clone(),
+                                                                            window,
+                                                                            cx,
+                                                                        );
+                                                                    },
+                                                                );
+                                                                let handle = this
+                                                                    .alter_col_type_input
+                                                                    .read(cx)
+                                                                    .focus_handle(cx);
+                                                                window.focus(&handle, cx);
+                                                                this.alter_col_type_dropdown_open =
+                                                                    false;
+                                                                cx.notify();
+                                                            },
+                                                        ))
+                                                        .child(*dtype)
+                                                },
+                                            )),
+                                    )
+                                }),
                         )
                         .child(
                             div()
                                 .flex()
                                 .items_center()
                                 .gap_2()
-                                .child(div().w(px(110.)).text_xs().font_semibold().child("Valor padrão:"))
+                                .child(
+                                    div()
+                                        .w(px(110.))
+                                        .text_xs()
+                                        .font_semibold()
+                                        .child("Valor padrão:"),
+                                )
                                 .child(div().flex_1().child(Input::new(default_input).small())),
                         )
                         .child(
@@ -111,13 +276,23 @@ pub fn render_alter_column_modal(
                                 .flex()
                                 .items_center()
                                 .gap_2()
-                                .child(div().w(px(110.)).text_xs().font_semibold().child("Não nulo:"))
+                                .child(
+                                    div()
+                                        .w(px(110.))
+                                        .text_xs()
+                                        .font_semibold()
+                                        .child("Não nulo:"),
+                                )
                                 .child(
                                     Button::new("alter-col-nullable-toggle")
                                         .small()
                                         .when(!nullable, |b| b.primary())
                                         .when(nullable, |b| b.ghost())
-                                        .label(if nullable { "Opcional (NULL)" } else { "NOT NULL" })
+                                        .label(if nullable {
+                                            "Opcional (NULL)"
+                                        } else {
+                                            "NOT NULL"
+                                        })
                                         .on_click(cx.listener(|this, _, _, cx| {
                                             this.alter_col_nullable = !this.alter_col_nullable;
                                             cx.notify();

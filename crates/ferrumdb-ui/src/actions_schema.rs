@@ -351,6 +351,7 @@ impl FerrumDbApp {
         }
         self.alter_col_original = None;
         self.alter_col_nullable = true;
+        self.alter_col_type_dropdown_open = false;
         self.alter_col_name_input
             .update(cx, |i, cx| i.set_value(String::new(), window, cx));
         self.alter_col_type_input
@@ -381,6 +382,7 @@ impl FerrumDbApp {
             i.set_value(col.default_value.clone().unwrap_or_default(), window, cx)
         });
         self.alter_col_original = Some(col);
+        self.alter_col_type_dropdown_open = false;
         self.alter_col_modal_open = true;
         cx.notify();
     }
@@ -388,6 +390,7 @@ impl FerrumDbApp {
     pub fn close_alter_column_modal(&mut self, cx: &mut Context<Self>) {
         self.alter_col_modal_open = false;
         self.alter_col_original = None;
+        self.alter_col_type_dropdown_open = false;
         cx.notify();
     }
 

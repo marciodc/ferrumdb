@@ -178,6 +178,7 @@ pub struct FerrumDbApp {
     pub(crate) alter_col_modal_open: bool,
     pub(crate) alter_col_original: Option<ferrumdb_core::ColumnInfo>,
     pub(crate) alter_col_nullable: bool,
+    pub(crate) alter_col_type_dropdown_open: bool,
     pub(crate) alter_col_name_input: Entity<InputState>,
     pub(crate) alter_col_type_input: Entity<InputState>,
     pub(crate) alter_col_default_input: Entity<InputState>,
@@ -418,6 +419,7 @@ impl FerrumDbApp {
             alter_col_modal_open: false,
             alter_col_original: None,
             alter_col_nullable: true,
+            alter_col_type_dropdown_open: false,
             alter_col_name_input,
             alter_col_type_input,
             alter_col_default_input,
@@ -649,13 +651,19 @@ impl Render for FerrumDbApp {
                 .as_ref()
                 .map(|s| s.table_name.as_str())
                 .unwrap_or("tabela");
+            let driver = self
+                .active_connection()
+                .map(|c| c.driver.clone())
+                .unwrap_or(ferrumdb_core::DriverKind::Sqlite);
             Some(render_alter_column_modal(
                 self.alter_col_original.is_some(),
                 tbl,
+                &driver,
                 &self.alter_col_name_input,
                 &self.alter_col_type_input,
                 &self.alter_col_default_input,
                 self.alter_col_nullable,
+                self.alter_col_type_dropdown_open,
                 cx,
             ))
         } else {
