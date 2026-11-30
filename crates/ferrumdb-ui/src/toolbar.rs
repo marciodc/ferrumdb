@@ -78,6 +78,8 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                     let a3 = app_file.clone();
                     let a4 = app_file.clone();
                     let a5 = app_file.clone();
+                    let a6 = app_file.clone();
+                    let a7 = app_file.clone();
                     menu.item(
                         PopupMenuItem::new("Nova Conexão...")
                             .icon(IconName::Database)
@@ -94,6 +96,13 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                     )
                     .separator()
                     .item(
+                        PopupMenuItem::new("Novo Script SQL")
+                            .icon(IconName::FileText)
+                            .on_click(move |_, window, cx| {
+                                a6.update(cx, |app, cx| app.new_sql_script(window, cx));
+                            }),
+                    )
+                    .item(
                         PopupMenuItem::new("Abrir Script SQL...")
                             .icon(IconName::FolderOpen)
                             .on_click(move |_, window, cx| {
@@ -101,10 +110,17 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                             }),
                     )
                     .item(
-                        PopupMenuItem::new("Salvar Script SQL")
+                        PopupMenuItem::new("Salvar Script SQL (Ctrl+S)")
                             .icon(IconName::Save)
                             .on_click(move |_, window, cx| {
                                 a4.update(cx, |app, cx| app.save_sql_file(window, cx));
+                            }),
+                    )
+                    .item(
+                        PopupMenuItem::new("Fechar Aba Atual (Ctrl+W)")
+                            .icon(IconName::X)
+                            .on_click(move |_, window, cx| {
+                                a7.update(cx, |app, cx| app.close_tab(app.active_tab, window, cx));
                             }),
                     )
                     .separator()
@@ -277,6 +293,9 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                     let d5 = app_db.clone();
                     let d6 = app_db.clone();
                     let d7 = app_db.clone();
+                    let d8 = app_db.clone();
+                    let d9 = app_db.clone();
+                    let d10 = app_db.clone();
                     menu.item(
                         PopupMenuItem::new("Atualizar Schema")
                             .icon(IconName::RefreshCw)
@@ -356,6 +375,28 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                                 d7.update(cx, |app, cx| {
                                     app.open_full_schema_ddl(window, cx);
                                 });
+                            }),
+                    )
+                    .separator()
+                    .item(
+                        PopupMenuItem::new("Commit Transação")
+                            .icon(IconName::Check)
+                            .on_click(move |_, _, cx| {
+                                d8.update(cx, |app, cx| app.commit_transaction(cx));
+                            }),
+                    )
+                    .item(
+                        PopupMenuItem::new("Rollback Transação")
+                            .icon(IconName::Undo)
+                            .on_click(move |_, _, cx| {
+                                d9.update(cx, |app, cx| app.rollback_transaction(cx));
+                            }),
+                    )
+                    .item(
+                        PopupMenuItem::new("Alternar Auto-commit")
+                            .icon(IconName::RefreshCw)
+                            .on_click(move |_, _, cx| {
+                                d10.update(cx, |app, cx| app.toggle_auto_commit(cx));
                             }),
                     )
                 }),

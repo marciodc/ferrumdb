@@ -4,7 +4,7 @@ use gpui_kit::base::Disableable as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Editor, EditorState, Input, InputState};
 use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenuItem};
-use gpui_kit::component::{ActiveTheme as _, Placement, Sizable as _};
+use gpui_kit::component::{ActiveTheme as _, Icon, Placement, Sizable as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
@@ -277,85 +277,205 @@ pub fn render_editor_panel(
                         .child(div().flex_1().overflow_hidden().p_2().child(Editor::new(&editor_entity).h(relative(1.))))
                         .context_menu({
                             let app_entity = cx.entity().clone();
-                            move |menu, _window, _cx| {
-                                let e1 = app_entity.clone();
-                                let e2 = app_entity.clone();
-                                let e3 = app_entity.clone();
-                                let e4 = app_entity.clone();
-                                let e5 = app_entity.clone();
-                                let e6 = app_entity.clone();
-                                let e7 = app_entity.clone();
-                                menu.item(
-                                    PopupMenuItem::new("Executar SQL (Ctrl+Enter)")
-                                        .icon(IconName::Play)
-                                        .on_click(move |_, window, cx| {
-                                            e1.update(cx, |app, cx| app.run_sql(window, cx));
-                                        }),
+                            move |menu, window, cx| {
+                                let e_exec = app_entity.clone();
+                                let e_file = app_entity.clone();
+                                let e_fmt = app_entity.clone();
+                                let e_pan = app_entity.clone();
+                                let e_src = app_entity.clone();
+                                let e_copy = app_entity.clone();
+                                let e_snip = app_entity.clone();
+                                let e_clr = app_entity.clone();
+                                menu.submenu_with_icon(
+                                    Some(Icon::new(IconName::Play)),
+                                    "Executar",
+                                    window,
+                                    cx,
+                                    move |sub, _, _| {
+                                        let s1 = e_exec.clone();
+                                        let s2 = e_exec.clone();
+                                        let s3 = e_exec.clone();
+                                        sub.item(
+                                            PopupMenuItem::new("Executar instrução (Ctrl+Enter)")
+                                                .icon(IconName::Play)
+                                                .on_click(move |_, window, cx| {
+                                                    s1.update(cx, |app, cx| app.run_sql(window, cx));
+                                                }),
+                                        )
+                                        .item(
+                                            PopupMenuItem::new("Executar script completo (Alt+X)")
+                                                .icon(IconName::ChevronsRight)
+                                                .on_click(move |_, window, cx| {
+                                                    s2.update(cx, |app, cx| app.run_sql_script(window, cx));
+                                                }),
+                                        )
+                                        .item(
+                                            PopupMenuItem::new("Explain Plan (Ctrl+Shift+E)")
+                                                .icon(IconName::Zap)
+                                                .on_click(move |_, _, cx| {
+                                                    s3.update(cx, |app, cx| app.explain_active_sql(cx));
+                                                }),
+                                        )
+                                    },
                                 )
+                                .submenu_with_icon(
+                                    Some(Icon::new(IconName::FolderOpen)),
+                                    "Arquivo",
+                                    window,
+                                    cx,
+                                    move |sub, _, _| {
+                                        let f1 = e_file.clone();
+                                        let f2 = e_file.clone();
+                                        let f3 = e_file.clone();
+                                        let f4 = e_file.clone();
+                                        let f5 = e_file.clone();
+                                        sub.item(
+                                            PopupMenuItem::new("Novo Script SQL")
+                                                .icon(IconName::FileText)
+                                                .on_click(move |_, window, cx| {
+                                                    f1.update(cx, |app, cx| app.new_sql_script(window, cx));
+                                                }),
+                                        )
+                                        .item(
+                                            PopupMenuItem::new("Abrir Script SQL...")
+                                                .icon(IconName::FolderOpen)
+                                                .on_click(move |_, window, cx| {
+                                                    f2.update(cx, |app, cx| app.open_sql_script(window, cx));
+                                                }),
+                                        )
+                                        .item(
+                                            PopupMenuItem::new("Salvar Script (Ctrl+S)")
+                                                .icon(IconName::Save)
+                                                .on_click(move |_, window, cx| {
+                                                    f3.update(cx, |app, cx| app.save_sql_file(window, cx));
+                                                }),
+                                        )
+                                        .separator()
+                                        .item(
+                                            PopupMenuItem::new("Nova Aba (Ctrl+T)")
+                                                .icon(IconName::Plus)
+                                                .on_click(move |_, window, cx| {
+                                                    f4.update(cx, |app, cx| app.new_tab(window, cx));
+                                                }),
+                                        )
+                                        .item(
+                                            PopupMenuItem::new("Duplicar Aba (Ctrl+D)")
+                                                .icon(IconName::Copy)
+                                                .on_click(move |_, window, cx| {
+                                                    f5.update(cx, |app, cx| {
+                                                        app.duplicate_active_tab(window, cx);
+                                                    });
+                                                }),
+                                        )
+                                    },
+                                )
+                                .submenu_with_icon(
+                                    Some(Icon::new(IconName::Sparkles)),
+                                    "Formatar",
+                                    window,
+                                    cx,
+                                    move |sub, _, _| {
+                                        let m1 = e_fmt.clone();
+                                        let m2 = e_fmt.clone();
+                                        let m3 = e_fmt.clone();
+                                        sub.item(
+                                            PopupMenuItem::new("Formatar SQL (Ctrl+Shift+F)")
+                                                .icon(IconName::Sparkles)
+                                                .on_click(move |_, window, cx| {
+                                                    m1.update(cx, |app, cx| {
+                                                        app.format_active_sql(window, cx);
+                                                    });
+                                                }),
+                                        )
+                                        .item(
+                                            PopupMenuItem::new("Comentar / Descomentar (Ctrl+/)")
+                                                .on_click(move |_, window, cx| {
+                                                    m2.update(cx, |app, cx| {
+                                                        app.toggle_comment_active_sql(window, cx);
+                                                    });
+                                                }),
+                                        )
+                                        .item(
+                                            PopupMenuItem::new("Alternar Maiúsculas/Minúsculas (Ctrl+Shift+U)")
+                                                .on_click(move |_, window, cx| {
+                                                    m3.update(cx, |app, cx| {
+                                                        app.toggle_case_active_sql(window, cx);
+                                                    });
+                                                }),
+                                        )
+                                    },
+                                )
+                                .submenu_with_icon(
+                                    Some(Icon::new(IconName::LayoutDashboard)),
+                                    "Painéis",
+                                    window,
+                                    cx,
+                                    move |sub, _, _| {
+                                        let p1 = e_pan.clone();
+                                        let p2 = e_pan.clone();
+                                        let p3 = e_pan.clone();
+                                        sub.item(
+                                            PopupMenuItem::new("Localizar / Substituir (Ctrl+F)")
+                                                .icon(IconName::Search)
+                                                .on_click(move |_, window, cx| {
+                                                    p1.update(cx, |app, cx| {
+                                                        app.open_sql_find(false, window, cx);
+                                                    });
+                                                }),
+                                        )
+                                        .item(
+                                            PopupMenuItem::new("Histórico SQL (Ctrl+Shift+H)")
+                                                .icon(IconName::Clock)
+                                                .on_click(move |_, _, cx| {
+                                                    p2.update(cx, |app, cx| app.toggle_history_panel(cx));
+                                                }),
+                                        )
+                                        .item(
+                                            PopupMenuItem::new("Snippets / Bookmarks (Ctrl+B)")
+                                                .icon(IconName::Bookmark)
+                                                .on_click(move |_, _, cx| {
+                                                    p3.update(cx, |app, cx| app.toggle_snippets_panel(cx));
+                                                }),
+                                        )
+                                    },
+                                )
+                                .separator()
                                 .item(
-                                    PopupMenuItem::new("Explain Plan")
-                                        .icon(IconName::Zap)
+                                    PopupMenuItem::new("Copiar SQL como código fonte (Shift+Ctrl+C)")
+                                        .icon(IconName::Code)
                                         .on_click(move |_, _, cx| {
-                                            e2.update(cx, |app, cx| app.explain_active_sql(cx));
-                                        }),
-                                )
-                                .item(
-                                    PopupMenuItem::new("Formatar SQL (Ctrl+Shift+F)")
-                                        .icon(IconName::Sparkles)
-                                        .on_click(move |_, window, cx| {
-                                            e3.update(cx, |app, cx| {
-                                                app.format_active_sql(window, cx);
+                                            e_src.update(cx, |app, cx| {
+                                                let sql = app
+                                                    .tabs
+                                                    .get(app.active_tab)
+                                                    .and_then(|t| t.editor.as_ref())
+                                                    .map(|ed| ed.read(cx).value().to_string())
+                                                    .unwrap_or_default();
+                                                let escaped = format!("{sql:?}");
+                                                app.copy_text_to_clipboard(
+                                                    escaped,
+                                                    "SQL copiado como string de código fonte",
+                                                    cx,
+                                                );
                                             });
                                         }),
                                 )
                                 .item(
-                                    PopupMenuItem::new("Localizar / Substituir (Ctrl+F)")
-                                        .icon(IconName::Search)
-                                        .on_click({
-                                            let app_entity = app_entity.clone();
-                                            move |_, window, cx| {
-                                                app_entity.update(cx, |app, cx| {
-                                                    app.open_sql_find(false, window, cx);
-                                                });
-                                            }
-                                        }),
-                                )
-                                .item(
-                                    PopupMenuItem::new("Comentar / Descomentar (Ctrl+/)")
-                                        .on_click({
-                                            let app_entity = app_entity.clone();
-                                            move |_, window, cx| {
-                                                app_entity.update(cx, |app, cx| {
-                                                    app.toggle_comment_active_sql(window, cx);
-                                                });
-                                            }
-                                        }),
-                                )
-                                .item(
-                                    PopupMenuItem::new("Alternar Maiúsculas/Minúsculas (Ctrl+Shift+U)")
-                                        .on_click({
-                                            let app_entity = app_entity.clone();
-                                            move |_, window, cx| {
-                                                app_entity.update(cx, |app, cx| {
-                                                    app.toggle_case_active_sql(window, cx);
-                                                });
-                                            }
-                                        }),
-                                )
-                                .separator()
-                                .item(
-                                    PopupMenuItem::new("Nova Aba (Ctrl+T)")
-                                        .icon(IconName::Plus)
-                                        .on_click(move |_, window, cx| {
-                                            e4.update(cx, |app, cx| app.new_tab(window, cx));
-                                        }),
-                                )
-                                .item(
-                                    PopupMenuItem::new("Duplicar Aba (Ctrl+D)")
+                                    PopupMenuItem::new("Copiar consulta atual")
                                         .icon(IconName::Copy)
-                                        .on_click(move |_, window, cx| {
-                                            e5.update(cx, |app, cx| {
-                                                app.duplicate_active_tab(window, cx);
+                                        .on_click(move |_, _, cx| {
+                                            e_copy.update(cx, |app, cx| {
+                                                let sql = app
+                                                    .tabs
+                                                    .get(app.active_tab)
+                                                    .and_then(|t| t.editor.as_ref())
+                                                    .map(|ed| ed.read(cx).value().to_string())
+                                                    .unwrap_or_default();
+                                                app.copy_text_to_clipboard(
+                                                    sql,
+                                                    "Consulta SQL copiada",
+                                                    cx,
+                                                );
                                             });
                                         }),
                                 )
@@ -363,7 +483,7 @@ pub fn render_editor_panel(
                                     PopupMenuItem::new("Salvar como Snippet")
                                         .icon(IconName::Bookmark)
                                         .on_click(move |_, _, cx| {
-                                            e6.update(cx, |app, cx| {
+                                            e_snip.update(cx, |app, cx| {
                                                 app.save_active_sql_as_snippet(cx);
                                             });
                                         }),
@@ -373,7 +493,7 @@ pub fn render_editor_panel(
                                     PopupMenuItem::new("Limpar Editor")
                                         .icon(IconName::Trash)
                                         .on_click(move |_, window, cx| {
-                                            e7.update(cx, |app, cx| {
+                                            e_clr.update(cx, |app, cx| {
                                                 app.clear_active_editor(window, cx);
                                             });
                                         }),
