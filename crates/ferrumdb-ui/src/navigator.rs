@@ -745,10 +745,23 @@ pub fn render_navigator(
                 })
                 .or_else(|| conn.file_path.clone())
                 .unwrap_or_default();
-            let conn_tint = if conn.is_production {
+            let conn_tint = if conn.is_production
+                || conn.connection_type == ferrumdb_core::ConnectionType::Prod
+            {
                 Some(rgb(0xdc2626))
+            } else if conn.connection_type == ferrumdb_core::ConnectionType::Test {
+                Some(rgb(0x16a34a))
             } else if conn.read_only {
                 Some(rgb(0x2563eb))
+            } else {
+                None
+            };
+            let conn_row_tint = if conn.is_production
+                || conn.connection_type == ferrumdb_core::ConnectionType::Prod
+            {
+                Some(rgba(0xdc262614))
+            } else if conn.connection_type == ferrumdb_core::ConnectionType::Test {
+                Some(rgba(0x16a34a14))
             } else {
                 None
             };
@@ -915,7 +928,10 @@ pub fn render_navigator(
                         .rounded_sm()
                         .text_xs()
                         .when(is_conn_selected, |el| el.bg(active_bg))
-                        .when(is_active, |el| el.font_semibold())
+                        .when(!is_conn_selected, |el| {
+                            el.when_some(conn_row_tint, |el, bg_c| el.bg(bg_c))
+                        })
+                        .when(is_active, |el| el.font_bold())
                         .cursor_pointer()
                         .hover(move |s| s.bg(hover_bg))
                         .when_some(conn_tint, |el, color| el.text_color(color))

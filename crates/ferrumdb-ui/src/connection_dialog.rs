@@ -313,8 +313,25 @@ pub fn render_connection_modal(
                                     .enumerate()
                                     .map(|(i, ct)| {
                                         let selected = conn_type == ct;
+                                        let badge = match ct {
+                                            ConnectionType::Dev => "●",
+                                            ConnectionType::Test => "●",
+                                            ConnectionType::Prod => "●",
+                                        };
+                                        let dot_color = match ct {
+                                            ConnectionType::Dev => rgb(0x2563eb),
+                                            ConnectionType::Test => rgb(0x16a34a),
+                                            ConnectionType::Prod => rgb(0xdc2626),
+                                        };
                                         let btn = Button::new(("conn-type-btn", i))
-                                            .label(ct.display_name());
+                                            .child(
+                                                div()
+                                                    .flex()
+                                                    .items_center()
+                                                    .gap_1()
+                                                    .child(div().text_color(dot_color).child(badge))
+                                                    .child(ct.display_name()),
+                                            );
                                         if selected { btn.primary() } else { btn.ghost() }.on_click(
                                             cx.listener(move |this, _, _, cx| {
                                                 this.set_form_connection_type(ct, cx);

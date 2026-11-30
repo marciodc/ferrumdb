@@ -16,6 +16,7 @@ pub fn render_editor_panel(
     auto_begin_tx: bool,
     is_read_only: bool,
     is_production: bool,
+    conn_type: ferrumdb_core::ConnectionType,
     query_running: bool,
     sql_find_open: bool,
     sql_find_replace_open: bool,
@@ -30,8 +31,10 @@ pub fn render_editor_panel(
     let sidebar_bg = theme.sidebar;
     let muted = theme.muted_foreground;
     let editor_entity = active_editor.clone();
-    let env_strip = if is_production {
+    let env_strip = if is_production || conn_type == ferrumdb_core::ConnectionType::Prod {
         Some(rgb(0xdc2626))
+    } else if conn_type == ferrumdb_core::ConnectionType::Test {
+        Some(rgb(0x16a34a))
     } else if is_read_only {
         Some(rgb(0x2563eb))
     } else {

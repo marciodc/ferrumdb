@@ -595,11 +595,16 @@ impl Render for FerrumDbApp {
             } else {
                 0
             };
+            let active_conn_type = self
+                .active_connection()
+                .map(|c| c.connection_type)
+                .unwrap_or(ferrumdb_core::ConnectionType::Dev);
             render_editor_panel(
                 &ed,
                 active_auto_tx,
                 active_ro,
                 active_prod,
+                active_conn_type,
                 self.query_running,
                 self.sql_find_open,
                 self.sql_find_replace_open,
