@@ -69,8 +69,7 @@ impl ConnectionFormState {
             auto_begin_transaction: false,
             ask_password: false,
             ssh_enabled: false,
-            name_input: cx
-                .new(|cx| InputState::new(window, cx).placeholder("Nome da conexão")),
+            name_input: cx.new(|cx| InputState::new(window, cx).placeholder("Nome da conexão")),
             description_input: cx
                 .new(|cx| InputState::new(window, cx).placeholder("Descrição (opcional)")),
             url_input: cx.new(|cx| {
@@ -79,18 +78,17 @@ impl ConnectionFormState {
             }),
             path_input: cx
                 .new(|cx| InputState::new(window, cx).placeholder("Arquivo .db ou :memory:")),
-            host_input: cx
-                .new(|cx| InputState::new(window, cx).placeholder("Host (localhost)")),
+            host_input: cx.new(|cx| InputState::new(window, cx).placeholder("Host (localhost)")),
             port_input: cx.new(|cx| InputState::new(window, cx).placeholder("Porta (5432)")),
-            database_input: cx
-                .new(|cx| InputState::new(window, cx).placeholder("Database")),
+            database_input: cx.new(|cx| InputState::new(window, cx).placeholder("Database")),
             user_input: cx.new(|cx| InputState::new(window, cx).placeholder("Usuário")),
             password_input: cx.new(|cx| InputState::new(window, cx).placeholder("Senha")),
             ssh_host_input: cx.new(|cx| InputState::new(window, cx).placeholder("SSH Host")),
             ssh_port_input: cx.new(|cx| InputState::new(window, cx).placeholder("SSH Porta (22)")),
             ssh_user_input: cx.new(|cx| InputState::new(window, cx).placeholder("SSH Usuário")),
-            ssh_key_input: cx
-                .new(|cx| InputState::new(window, cx).placeholder("Caminho chave privada (opcional)")),
+            ssh_key_input: cx.new(|cx| {
+                InputState::new(window, cx).placeholder("Caminho chave privada (opcional)")
+            }),
             test_status: None,
         }
     }
@@ -433,7 +431,7 @@ pub fn render_connection_modal(
                         (
                             ConnectionType::Test,
                             "Teste",
-                            "Banco de dados de teste (QA)",
+                            "Banco de dados de teste",
                             Some(rgba(0x16a34a22)),
                         ),
                         (
@@ -774,10 +772,9 @@ pub fn render_project_modal(
                         .flex_col()
                         .gap_1p5()
                         .child(
-                            div()
-                                .text_xs()
-                                .text_color(muted)
-                                .child("Os projetos agrupam suas conexões, bookmarks e scripts SQL."),
+                            div().text_xs().text_color(muted).child(
+                                "Os projetos agrupam suas conexões, bookmarks e scripts SQL.",
+                            ),
                         )
                         .child(Input::new(input)),
                 )
@@ -793,13 +790,11 @@ pub fn render_project_modal(
                         .pt_2()
                         .border_t_1()
                         .border_color(border_color)
-                        .child(
-                            Button::new("cancel-project")
-                                .label("Cancelar")
-                                .on_click(cx.listener(|this, _, _, cx| {
-                                    this.close_project_modal(cx);
-                                })),
-                        )
+                        .child(Button::new("cancel-project").label("Cancelar").on_click(
+                            cx.listener(|this, _, _, cx| {
+                                this.close_project_modal(cx);
+                            }),
+                        ))
                         .child(
                             Button::new("create-project")
                                 .primary()

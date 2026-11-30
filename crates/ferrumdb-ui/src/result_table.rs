@@ -843,6 +843,16 @@ impl TableDelegate for QueryResultDelegate {
                     cx.notify();
                 }
             }))
+            .context_menu({
+                let app_weak = self.app.clone();
+                move |menu, _window, _cx| {
+                    if let Some(app_entity) = app_weak.upgrade() {
+                        crate::results_panel::add_export_menu_items(menu, app_entity)
+                    } else {
+                        menu
+                    }
+                }
+            })
             .child(cell_content)
             .into_any_element()
     }

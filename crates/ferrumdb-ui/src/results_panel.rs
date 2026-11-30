@@ -13,7 +13,7 @@ use gpui_kit::base::Disableable as _;
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _, DropdownButton};
 use gpui_kit::component::input::{Input, InputState};
-use gpui_kit::component::menu::{ContextMenuExt as _, DropdownMenu as _, PopupMenu, PopupMenuItem};
+use gpui_kit::component::menu::{DropdownMenu as _, PopupMenu, PopupMenuItem};
 use gpui_kit::component::table::{DataTable, TableState};
 use gpui_kit::component::{Sizable as _, StyledExt as _};
 use gpui_kit::prelude::FluentBuilder as _;
@@ -581,10 +581,6 @@ pub fn render_results_panel(
                     .bordered(true)
                     .scrollbar_visible(true, true),
             )
-            .context_menu({
-                let app_entity = cx.entity().clone();
-                move |menu, _window, _cx| add_export_menu_items(menu, app_entity.clone())
-            })
             .into_any_element(),
         DataDisplayMode::Record => {
             let active_row = selected_cell
@@ -1037,7 +1033,7 @@ pub fn render_results_panel(
         .child(body)
 }
 
-fn add_export_menu_items(menu: PopupMenu, app_entity: Entity<FerrumDbApp>) -> PopupMenu {
+pub(crate) fn add_export_menu_items(menu: PopupMenu, app_entity: Entity<FerrumDbApp>) -> PopupMenu {
     let e_sel_all = app_entity.clone();
     let e_copy_cell = app_entity.clone();
     let e_copy_row = app_entity.clone();
