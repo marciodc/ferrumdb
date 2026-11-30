@@ -1486,30 +1486,54 @@ pub fn render_navigator(
                             dash_expanded,
                         ))
                         .when(dash_expanded, |el| {
-                            el.child(
-                                div()
-                                    .id(("proj-dash-default", p_idx))
-                                    .pl_9()
-                                    .pr_2()
-                                    .py_0p5()
-                                    .rounded_sm()
-                                    .flex()
-                                    .items_center()
-                                    .gap_1p5()
-                                    .text_xs()
-                                    .cursor_pointer()
-                                    .hover(move |s| s.bg(hover_bg))
-                                    .on_click(cx.listener(|this, _, window, cx| {
-                                        this.open_workbench_view(
-                                            "Dashboard",
-                                            BottomViewMode::Dashboard,
-                                            window,
-                                            cx,
-                                        );
-                                    }))
-                                    .child(Icon::new(IconName::Table).size_3p5())
-                                    .child("Dashboard da Conexão"),
-                            )
+                            let proj_conns: Vec<_> = connections
+                                .iter()
+                                .filter(|c| c.project_name() == proj)
+                                .cloned()
+                                .collect();
+                            if proj_conns.is_empty() {
+                                el.child(
+                                    div()
+                                        .pl_9()
+                                        .pr_2()
+                                        .py_0p5()
+                                        .text_xs()
+                                        .text_color(muted)
+                                        .child("Nenhuma conexão neste projeto"),
+                                )
+                            } else {
+                                el.children(proj_conns.into_iter().enumerate().map(|(di, c)| {
+                                    let cid = c.id;
+                                    let cname = c.name.clone();
+                                    let p_target = proj_name.clone();
+                                    div()
+                                        .id(("proj-dash-conn", p_idx * 1000 + di))
+                                        .pl_9()
+                                        .pr_2()
+                                        .py_0p5()
+                                        .rounded_sm()
+                                        .flex()
+                                        .items_center()
+                                        .gap_1p5()
+                                        .text_xs()
+                                        .cursor_pointer()
+                                        .hover(move |s| s.bg(hover_bg))
+                                        .on_click(cx.listener(move |this, _, window, cx| {
+                                            this.set_active_project(p_target.clone(), window, cx);
+                                            if this.active_connection_id != cid {
+                                                this.switch_connection(cid, window, cx);
+                                            }
+                                            this.open_workbench_view(
+                                                &format!("Dashboard ({cname})"),
+                                                BottomViewMode::Dashboard,
+                                                window,
+                                                cx,
+                                            );
+                                        }))
+                                        .child(Icon::new(IconName::Table).size_3p5())
+                                        .child(format!("Dashboard ({})", c.name))
+                                }))
+                            }
                         })
                         .child(folder_row(
                             ("proj-diag", p_idx),
@@ -1519,30 +1543,54 @@ pub fn render_navigator(
                             diag_expanded,
                         ))
                         .when(diag_expanded, |el| {
-                            el.child(
-                                div()
-                                    .id(("proj-diag-erd", p_idx))
-                                    .pl_9()
-                                    .pr_2()
-                                    .py_0p5()
-                                    .rounded_sm()
-                                    .flex()
-                                    .items_center()
-                                    .gap_1p5()
-                                    .text_xs()
-                                    .cursor_pointer()
-                                    .hover(move |s| s.bg(hover_bg))
-                                    .on_click(cx.listener(|this, _, window, cx| {
-                                        this.open_workbench_view(
-                                            "Diagrama ER",
-                                            BottomViewMode::Erd,
-                                            window,
-                                            cx,
-                                        );
-                                    }))
-                                    .child(Icon::new(IconName::GitBranch).size_3p5())
-                                    .child("Diagrama ER"),
-                            )
+                            let proj_conns: Vec<_> = connections
+                                .iter()
+                                .filter(|c| c.project_name() == proj)
+                                .cloned()
+                                .collect();
+                            if proj_conns.is_empty() {
+                                el.child(
+                                    div()
+                                        .pl_9()
+                                        .pr_2()
+                                        .py_0p5()
+                                        .text_xs()
+                                        .text_color(muted)
+                                        .child("Nenhuma conexão neste projeto"),
+                                )
+                            } else {
+                                el.children(proj_conns.into_iter().enumerate().map(|(di, c)| {
+                                    let cid = c.id;
+                                    let cname = c.name.clone();
+                                    let p_target = proj_name.clone();
+                                    div()
+                                        .id(("proj-diag-conn", p_idx * 1000 + di))
+                                        .pl_9()
+                                        .pr_2()
+                                        .py_0p5()
+                                        .rounded_sm()
+                                        .flex()
+                                        .items_center()
+                                        .gap_1p5()
+                                        .text_xs()
+                                        .cursor_pointer()
+                                        .hover(move |s| s.bg(hover_bg))
+                                        .on_click(cx.listener(move |this, _, window, cx| {
+                                            this.set_active_project(p_target.clone(), window, cx);
+                                            if this.active_connection_id != cid {
+                                                this.switch_connection(cid, window, cx);
+                                            }
+                                            this.open_workbench_view(
+                                                &format!("Diagrama ER ({cname})"),
+                                                BottomViewMode::Erd,
+                                                window,
+                                                cx,
+                                            );
+                                        }))
+                                        .child(Icon::new(IconName::GitBranch).size_3p5())
+                                        .child(format!("Diagrama ER ({})", c.name))
+                                }))
+                            }
                         })
                         .child(
                             folder_row(
