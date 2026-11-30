@@ -594,6 +594,37 @@ impl FerrumDbApp {
         cx.notify();
     }
 
+    pub fn set_selected_cell_null(&mut self, cx: &mut Context<Self>) {
+        let Some((row_ix, col_ix)) = self.result_table.read(cx).selected_cell() else {
+            self.status_message = "Selecione uma célula no grid para definir como NULL.".to_string();
+            cx.notify();
+            return;
+        };
+        self.apply_cell_value(row_ix, col_ix, ferrumdb_core::DbValue::Null, cx);
+    }
+
+    pub fn filter_by_selected_grid_cell(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some((row_ix, col_ix)) = self.result_table.read(cx).selected_cell() else {
+            return;
+        };
+        let Some((col_name, sql_lit)) = ({
+            let rs = self.result_table.read(cx).delegate().result();
+            rs.columns.get(col_ix).and_then(|c| {
+                rs.rows
+                    .get(row_ix)
+                    .and_then(|r| r.get(col_ix))
+                    .map(|v| (c.name.clone(), db_value_to_sql_literal(v)))
+            })
+        }) else {
+            return;
+        };
+        self.filter_grid_by_cell_sql(col_name, sql_lit, window, cx);
+    }
+
     pub fn filter_grid_by_cell_sql(
         &mut self,
         col_name: String,

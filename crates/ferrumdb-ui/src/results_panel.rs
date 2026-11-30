@@ -982,6 +982,8 @@ pub fn render_results_panel(
 }
 
 fn add_export_menu_items(menu: PopupMenu, app_entity: Entity<FerrumDbApp>) -> PopupMenu {
+    let e_null = app_entity.clone();
+    let e_flt = app_entity.clone();
     let e1 = app_entity.clone();
     let e2 = app_entity.clone();
     let e3 = app_entity.clone();
@@ -991,6 +993,21 @@ fn add_export_menu_items(menu: PopupMenu, app_entity: Entity<FerrumDbApp>) -> Po
     let e7 = app_entity.clone();
     let e8 = app_entity;
     menu.item(
+        PopupMenuItem::new("Definir Célula como NULL")
+            .icon(IconName::X)
+            .on_click(move |_, _, cx| {
+                e_null.update(cx, |app, cx| app.set_selected_cell_null(cx));
+            }),
+    )
+    .item(
+        PopupMenuItem::new("Filtrar por este Valor (WHERE)")
+            .icon(IconName::ListFilter)
+            .on_click(move |_, window, cx| {
+                e_flt.update(cx, |app, cx| app.filter_by_selected_grid_cell(window, cx));
+            }),
+    )
+    .separator()
+    .item(
         PopupMenuItem::new("Copiar como CSV (Ctrl+Shift+C)")
             .icon(IconName::FileSpreadsheet)
             .on_click(move |_, _, cx| {
