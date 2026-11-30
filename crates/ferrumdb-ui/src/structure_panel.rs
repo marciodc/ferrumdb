@@ -15,10 +15,42 @@ use gpui_kit::*;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StructureSection {
     Columns,
+    Constraints,
     ForeignKeys,
     Indexes,
     Triggers,
     Ddl,
+}
+
+pub fn column_type_badge(col: &ColumnInfo) -> (&'static str, Rgba) {
+    if col.is_primary_key {
+        return ("PK", rgb(0xca8a04));
+    }
+    let ty = col.type_name.to_lowercase();
+    if ty.contains("bool") {
+        ("[✓]", rgb(0x059669))
+    } else if ty.contains("int")
+        || ty.contains("num")
+        || ty.contains("dec")
+        || ty.contains("float")
+        || ty.contains("double")
+        || ty.contains("real")
+        || ty.contains("serial")
+    {
+        ("123", rgb(0x2563eb))
+    } else if ty.contains("date") || ty.contains("time") {
+        ("⏱", rgb(0xd97706))
+    } else if ty.contains("uuid") {
+        ("ID", rgb(0x7c3aed))
+    } else if ty.contains("json") {
+        ("{}", rgb(0xea580c))
+    } else if ty.contains("[]") || ty.contains("array") {
+        ("[]", rgb(0x0891b2))
+    } else if ty.contains("bytea") || ty.contains("blob") || ty.contains("binary") {
+        ("01", rgb(0x64748b))
+    } else {
+        ("AZ", rgb(0x0284c7))
+    }
 }
 
 /// Full metadata snapshot for the selected table's Structure tab.
@@ -91,19 +123,21 @@ pub fn render_structure_panel(
     };
 
     let nav_items: Vec<_> = [
-        ("Colunas", IconName::Columns3, StructureSection::Columns),
+        ("Colunas", IconName::Columns3, StructureSection::Columns, rgb(0x0284c7)),
+        ("Constraint", IconName::Check, StructureSection::Constraints, rgb(0x0891b2)),
         (
             "Chaves estrangeiras",
             IconName::KeyRound,
             StructureSection::ForeignKeys,
+            rgb(0x7c3aed),
         ),
-        ("Índices", IconName::ListFilter, StructureSection::Indexes),
-        ("Triggers", IconName::Zap, StructureSection::Triggers),
-        ("DDL", IconName::Code, StructureSection::Ddl),
+        ("Índices", IconName::ListFilter, StructureSection::Indexes, rgb(0x059669)),
+        ("Triggers", IconName::Zap, StructureSection::Triggers, rgb(0xea580c)),
+        ("DDL", IconName::Code, StructureSection::Ddl, rgb(0xd97706)),
     ]
     .into_iter()
     .enumerate()
-    .map(|(idx, (label, icon, sec))| {
+    .map(|(idx, (label, icon, sec, icon_color))| {
         let selected = active_section == sec;
         div()
             .id(("prop-sec", idx))
@@ -119,7 +153,7 @@ pub fn render_structure_panel(
             .on_click(cx.listener(move |this, _, _, cx| {
                 this.set_structure_section(sec, cx);
             }))
-            .child(Icon::new(icon).text_color(muted))
+            .child(Icon::new(icon).text_color(icon_color))
             .child(label)
     })
     .collect();
@@ -143,9 +177,11 @@ pub fn render_structure_panel(
                 .child(div().w_32().child("Tipo de dados"))
                 .child(div().w_20().child("Não nulo"))
                 .child(div().w_12().child("PK"))
-                .child(div().flex_1().child("Padrão"));
+                .child(div().w(px(144.)).child("Padrão"))
+                .child(div().flex_1().child("Comentário"));
 
             let app_entity = cx.entity().clone();
+            let tbl_for_idx = info.table_name.clone();
             let rows: Vec<_> = info
                 .columns
                 .iter()
@@ -154,10 +190,13 @@ pub fn render_structure_panel(
                     let not_null = if col.nullable { "[ ]" } else { "[v]" };
                     let pk = if col.is_primary_key { "PK" } else { "" };
                     let default_str = col.default_value.as_deref().unwrap_or("");
+                    let comment_str = col.comment.as_deref().unwrap_or("");
+                    let (badge, badge_color) = column_type_badge(col);
                     let drop_name = col.name.clone();
                     let edit_col = col.clone();
                     let dbl_col = col.clone();
                     let row_app = app_entity.clone();
+                    let tbl_idx_clone = tbl_for_idx.clone();
                     div()
                         .id(("prop-col-row", c_idx))
                         .flex()
@@ -178,13 +217,26 @@ pub fn render_structure_panel(
                         .context_menu(move |menu, _, _| {
                             let a_add = row_app.clone();
                             let a_edit = row_app.clone();
+                            let a_idx = row_app.clone();
+                            let a_fk = row_app.clone();
                             let a_copy = row_app.clone();
+                            let a_copy_def = row_app.clone();
                             let a_drop = row_app.clone();
+                            let a_ref = row_app.clone();
                             let cname = drop_name.clone();
                             let cname_copy = drop_name.clone();
+                            let cname_idx = drop_name.clone();
+                            let cname_fk = drop_name.clone();
+                            let tbl_idx = tbl_idx_clone.clone();
                             let col_for_edit = edit_col.clone();
+                            let col_def = format!(
+                                "{} {}{}",
+                                edit_col.name,
+                                edit_col.type_name,
+                                if edit_col.nullable { "" } else { " NOT NULL" }
+                            );
                             menu.item(
-                                PopupMenuItem::new("Nova Coluna...")
+                                PopupMenuItem::new("Criar nova Coluna (Alt+Insert)")
                                     .icon(IconName::Plus)
                                     .on_click(move |_, window, cx| {
                                         a_add.update(cx, |app, cx| {
@@ -193,7 +245,41 @@ pub fn render_structure_panel(
                                     }),
                             )
                             .item(
-                                PopupMenuItem::new(format!("Alterar Coluna ({cname})..."))
+                                PopupMenuItem::new(format!("Novo índice para ({cname_idx})"))
+                                    .icon(IconName::ListFilter)
+                                    .on_click(move |_, window, cx| {
+                                        let idx_n = format!("idx_{tbl_idx}_{cname_idx}");
+                                        let col_n = cname_idx.clone();
+                                        a_idx.update(cx, |app, cx| {
+                                            app.set_structure_section(StructureSection::Indexes, cx);
+                                            app.structure_form.idx_create_open = true;
+                                            app.structure_form.idx_name_input.update(cx, |i, cx| {
+                                                i.set_value(idx_n, window, cx);
+                                            });
+                                            app.structure_form.idx_cols_input.update(cx, |i, cx| {
+                                                i.set_value(col_n, window, cx);
+                                            });
+                                            cx.notify();
+                                        });
+                                    }),
+                            )
+                            .item(
+                                PopupMenuItem::new(format!("Novo vínculo FK para ({cname_fk})"))
+                                    .icon(IconName::KeyRound)
+                                    .on_click(move |_, window, cx| {
+                                        let col_n = cname_fk.clone();
+                                        a_fk.update(cx, |app, cx| {
+                                            app.set_structure_section(StructureSection::ForeignKeys, cx);
+                                            app.structure_form.fk_create_open = true;
+                                            app.structure_form.fk_col_input.update(cx, |i, cx| {
+                                                i.set_value(col_n, window, cx);
+                                            });
+                                            cx.notify();
+                                        });
+                                    }),
+                            )
+                            .item(
+                                PopupMenuItem::new(format!("Visualizar / Alterar Coluna ({cname}) (F4)"))
                                     .icon(IconName::Pencil)
                                     .on_click(move |_, window, cx| {
                                         let col = col_for_edit.clone();
@@ -202,8 +288,9 @@ pub fn render_structure_panel(
                                         });
                                     }),
                             )
+                            .separator()
                             .item(
-                                PopupMenuItem::new("Copiar Nome")
+                                PopupMenuItem::new("Copiar Nome (Ctrl+C)")
                                     .icon(IconName::Copy)
                                     .on_click(move |_, _, cx| {
                                         a_copy.update(cx, |app, cx| {
@@ -215,9 +302,22 @@ pub fn render_structure_panel(
                                         });
                                     }),
                             )
+                            .item(
+                                PopupMenuItem::new("Copiar Definição")
+                                    .icon(IconName::Code)
+                                    .on_click(move |_, _, cx| {
+                                        a_copy_def.update(cx, |app, cx| {
+                                            app.copy_text_to_clipboard(
+                                                col_def.clone(),
+                                                "Definição da coluna copiada",
+                                                cx,
+                                            );
+                                        });
+                                    }),
+                            )
                             .separator()
                             .item(
-                                PopupMenuItem::new(format!("Remover Coluna ({cname})"))
+                                PopupMenuItem::new(format!("Excluir Coluna ({cname})"))
                                     .icon(IconName::Trash)
                                     .on_click(move |_, _, cx| {
                                         a_drop.update(cx, |app, cx| {
@@ -225,13 +325,37 @@ pub fn render_structure_panel(
                                         });
                                     }),
                             )
+                            .item(
+                                PopupMenuItem::new("Atualizar (F5)")
+                                    .icon(IconName::RefreshCw)
+                                    .on_click(move |_, _, cx| {
+                                        a_ref.update(cx, |app, cx| {
+                                            app.refresh_active_table_structure(cx);
+                                        });
+                                    }),
+                            )
                         })
-                        .child(div().w_48().font_semibold().truncate().child(col.name.clone()))
+                        .child(
+                            div()
+                                .w_48()
+                                .flex()
+                                .items_center()
+                                .gap_1p5()
+                                .overflow_hidden()
+                                .child(
+                                    div()
+                                        .text_color(badge_color)
+                                        .font_semibold()
+                                        .child(badge),
+                                )
+                                .child(div().font_semibold().truncate().child(col.name.clone())),
+                        )
                         .child(div().w_8().text_color(muted).child(col.ordinal_position.to_string()))
                         .child(div().w_32().truncate().child(col.type_name.clone()))
                         .child(div().w_20().text_color(muted).child(not_null))
-                        .child(div().w_12().font_semibold().child(pk))
-                        .child(div().flex_1().text_color(muted).truncate().child(default_str.to_string()))
+                        .child(div().w_12().font_semibold().text_color(rgb(0xca8a04)).child(pk))
+                        .child(div().w(px(144.)).text_color(muted).truncate().child(default_str.to_string()))
+                        .child(div().flex_1().text_color(muted).truncate().child(comment_str.to_string()))
                 })
                 .collect();
 
@@ -265,6 +389,69 @@ pub fn render_structure_panel(
             )
             .into_any_element();
             (info.columns.len(), body)
+        }
+        StructureSection::Constraints => {
+            let mut items: Vec<(String, &'static str, String, Rgba)> = Vec::new();
+            let pk_cols: Vec<&str> = info
+                .columns
+                .iter()
+                .filter(|c| c.is_primary_key)
+                .map(|c| c.name.as_str())
+                .collect();
+            if !pk_cols.is_empty() {
+                items.push((
+                    format!("{}_pkey", info.table_name),
+                    "PRIMARY KEY",
+                    pk_cols.join(", "),
+                    rgb(0xca8a04),
+                ));
+            }
+            for idx in info.indexes.iter().filter(|i| i.unique) {
+                items.push((
+                    idx.name.clone(),
+                    "UNIQUE",
+                    idx.columns.join(", "),
+                    rgb(0x059669),
+                ));
+            }
+            for fk in &info.foreign_keys {
+                items.push((
+                    fk.name.clone(),
+                    "FOREIGN KEY",
+                    format!(
+                        "({}) → {}.({})",
+                        fk.columns.join(", "),
+                        fk.referenced_table,
+                        fk.referenced_columns.join(", ")
+                    ),
+                    rgb(0x7c3aed),
+                ));
+            }
+            let count = items.len();
+            let rows: Vec<_> = items
+                .into_iter()
+                .map(|(name, kind, cols, color)| {
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap_3()
+                        .px_2()
+                        .py_1()
+                        .border_b_1()
+                        .border_color(border_color)
+                        .text_xs()
+                        .child(div().w_48().font_semibold().truncate().child(name))
+                        .child(div().w(px(112.)).font_semibold().text_color(color).child(kind))
+                        .child(div().flex_1().truncate().child(cols))
+                })
+                .collect();
+            let body = crate::results_panel::scroll_both(
+                "prop-constraints-scroll",
+                scroll_handle,
+                div().flex().flex_col().children(rows),
+            )
+            .into_any_element();
+            (count, body)
         }
         StructureSection::ForeignKeys => {
             let rows: Vec<_> = info
