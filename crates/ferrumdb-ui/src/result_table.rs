@@ -6,10 +6,11 @@ use gpui_kit::component::Icon;
 use gpui_kit::component::Sizable as _;
 use gpui_kit::component::StyledExt as _;
 use gpui_kit::component::input::{Input, InputState};
+use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenuItem};
 use gpui_kit::component::table::{Column, ColumnSort, TableDelegate, TableState};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 /// Adapts a `ferrumdb_core::ResultSet` for rendering in `gpui_kit::component::table::DataTable`.
 pub struct QueryResultDelegate {
@@ -17,6 +18,10 @@ pub struct QueryResultDelegate {
     original_rows: Vec<Vec<DbValue>>,
     filter_query: String,
     columns: Vec<Column>,
+    visible_indices: Vec<usize>,
+    hidden_cols: HashSet<String>,
+    pinned_cols: HashSet<String>,
+    col_widths: HashMap<String, f32>,
     editing_cell: Option<(usize, usize)>,
     edited_cells: HashSet<(usize, usize)>,
     inserted_rows: HashSet<usize>,
@@ -30,13 +35,18 @@ impl QueryResultDelegate {
         inline_editor: Entity<InputState>,
         app: WeakEntity<FerrumDbApp>,
     ) -> Self {
-        let columns = build_columns(&result);
+        let (columns, visible_indices) =
+            build_columns(&result, &HashSet::new(), &HashSet::new(), &HashMap::new());
         let original_rows = result.rows.clone();
         Self {
             result,
             original_rows,
             filter_query: String::new(),
             columns,
+            visible_indices,
+            hidden_cols: HashSet::new(),
+            pinned_cols: HashSet::new(),
+            col_widths: HashMap::new(),
             editing_cell: None,
             edited_cells: HashSet::new(),
             inserted_rows: HashSet::new(),
@@ -46,15 +56,87 @@ impl QueryResultDelegate {
     }
 
     pub fn set_result(&mut self, result: ResultSet) {
-        self.columns = build_columns(&result);
+        self.hidden_cols.clear();
+        self.pinned_cols.clear();
+        self.col_widths.clear();
         self.original_rows = result.rows.clone();
         self.editing_cell = None;
         self.edited_cells.clear();
         self.inserted_rows.clear();
         self.result = result;
+        self.rebuild_columns();
         if !self.filter_query.is_empty() {
             self.apply_filter();
         }
+    }
+
+    pub fn real_col_ix(&self, visible_col_ix: usize) -> usize {
+        self.visible_indices
+            .get(visible_col_ix)
+            .copied()
+            .unwrap_or(visible_col_ix)
+    }
+
+    fn rebuild_columns(&mut self) {
+        let (cols, vis) = build_columns(
+            &self.result,
+            &self.hidden_cols,
+            &self.pinned_cols,
+            &self.col_widths,
+        );
+        self.columns = cols;
+        self.visible_indices = vis;
+    }
+
+    pub fn toggle_pin_column(&mut self, col_name: &str) {
+        if !self.pinned_cols.remove(col_name) {
+            self.pinned_cols.insert(col_name.to_string());
+        }
+        self.rebuild_columns();
+    }
+
+    pub fn hide_column(&mut self, col_name: &str) {
+        if self.visible_indices.len() > 1 {
+            self.hidden_cols.insert(col_name.to_string());
+            self.rebuild_columns();
+        }
+    }
+
+    pub fn hide_empty_columns(&mut self) {
+        for (idx, col) in self.result.columns.iter().enumerate() {
+            let all_empty = self.result.rows.iter().all(|row| {
+                row.get(idx)
+                    .is_none_or(|v| v.is_null() || v.display_string().trim().is_empty())
+            });
+            if all_empty && self.visible_indices.len() > 1 {
+                self.hidden_cols.insert(col.name.clone());
+            }
+        }
+        self.rebuild_columns();
+    }
+
+    pub fn show_all_columns(&mut self) {
+        self.hidden_cols.clear();
+        self.rebuild_columns();
+    }
+
+    pub fn fit_columns_to_values(&mut self) {
+        for (idx, col) in self.result.columns.iter().enumerate() {
+            let mut max_chars = col.name.chars().count();
+            for row in self.result.rows.iter().take(200) {
+                if let Some(v) = row.get(idx) {
+                    max_chars = max_chars.max(v.display_string().chars().count());
+                }
+            }
+            let width = ((max_chars as f32) * 7.5 + 28.0).clamp(80.0, 360.0);
+            self.col_widths.insert(col.name.clone(), width);
+        }
+        self.rebuild_columns();
+    }
+
+    pub fn fit_columns_to_screen(&mut self) {
+        self.col_widths.clear();
+        self.rebuild_columns();
     }
 
     pub fn editing_cell(&self) -> Option<(usize, usize)> {
@@ -167,12 +249,42 @@ impl QueryResultDelegate {
     }
 }
 
-fn build_columns(result: &ResultSet) -> Vec<Column> {
-    result
-        .columns
-        .iter()
-        .map(|col| Column::new(col.name.clone(), col.name.clone()).sortable())
-        .collect()
+fn build_columns(
+    result: &ResultSet,
+    hidden_cols: &HashSet<String>,
+    pinned_cols: &HashSet<String>,
+    col_widths: &HashMap<String, f32>,
+) -> (Vec<Column>, Vec<usize>) {
+    let mut cols = Vec::new();
+    let mut vis = Vec::new();
+    for (idx, col) in result.columns.iter().enumerate() {
+        if hidden_cols.contains(&col.name) {
+            continue;
+        }
+        let mut c = Column::new(col.name.clone(), col.name.clone()).sortable();
+        if pinned_cols.contains(&col.name) {
+            c = c.fixed_left();
+        }
+        if let Some(&w) = col_widths.get(&col.name) {
+            c = c.width(px(w));
+        }
+        cols.push(c);
+        vis.push(idx);
+    }
+    (cols, vis)
+}
+
+fn data_type_badge(dt: &DataType) -> (&'static str, Rgba) {
+    match dt {
+        DataType::Boolean => ("[✓]", rgb(0x059669)),
+        DataType::Integer | DataType::Float | DataType::Decimal => ("123", rgb(0x2563eb)),
+        DataType::Date | DataType::Time | DataType::Timestamp => ("⏱", rgb(0xd97706)),
+        DataType::Uuid => ("ID", rgb(0x7c3aed)),
+        DataType::Json => ("{}", rgb(0xea580c)),
+        DataType::Array(_) => ("[]", rgb(0x0891b2)),
+        DataType::Blob => ("01", rgb(0x64748b)),
+        _ => ("AZ", rgb(0x0284c7)),
+    }
 }
 
 impl TableDelegate for QueryResultDelegate {
@@ -198,26 +310,383 @@ impl TableDelegate for QueryResultDelegate {
         _window: &mut Window,
         cx: &mut Context<TableState<Self>>,
     ) {
+        let real_ix = self.real_col_ix(col_ix);
         match sort {
             ColumnSort::Default => {
                 self.apply_filter();
             }
             ColumnSort::Ascending => {
                 self.result.rows.sort_by(|a, b| {
-                    let va = a.get(col_ix).unwrap_or(&DbValue::Null);
-                    let vb = b.get(col_ix).unwrap_or(&DbValue::Null);
+                    let va = a.get(real_ix).unwrap_or(&DbValue::Null);
+                    let vb = b.get(real_ix).unwrap_or(&DbValue::Null);
                     va.compare_for_sort(vb)
                 });
             }
             ColumnSort::Descending => {
                 self.result.rows.sort_by(|a, b| {
-                    let va = a.get(col_ix).unwrap_or(&DbValue::Null);
-                    let vb = b.get(col_ix).unwrap_or(&DbValue::Null);
+                    let va = a.get(real_ix).unwrap_or(&DbValue::Null);
+                    let vb = b.get(real_ix).unwrap_or(&DbValue::Null);
                     vb.compare_for_sort(va)
                 });
             }
         }
         cx.notify();
+    }
+
+    fn render_th(
+        &mut self,
+        col_ix: usize,
+        _window: &mut Window,
+        cx: &mut Context<TableState<Self>>,
+    ) -> impl IntoElement {
+        let real_ix = self.real_col_ix(col_ix);
+        let col_meta = self.result.columns.get(real_ix);
+        let col_name = col_meta
+            .map(|c| c.name.clone())
+            .unwrap_or_else(|| self.column(col_ix, cx).name.to_string());
+        let (badge, badge_color) = col_meta
+            .map(|c| data_type_badge(&c.data_type))
+            .unwrap_or(("AZ", rgb(0x0284c7)));
+        let is_pinned = self.pinned_cols.contains(&col_name);
+        let has_hidden = !self.hidden_cols.is_empty();
+        let app_weak = self.app.clone();
+        let table_entity = cx.entity().clone();
+        let col_for_menu = col_name.clone();
+
+        div()
+            .id(("grid-th", col_ix))
+            .size_full()
+            .flex()
+            .items_center()
+            .gap_1p5()
+            .overflow_hidden()
+            .child(
+                div()
+                    .text_xs()
+                    .font_semibold()
+                    .text_color(badge_color)
+                    .child(badge),
+            )
+            .when(is_pinned, |el| {
+                el.child(div().text_xs().text_color(rgb(0xd97706)).child("📌"))
+            })
+            .child(div().truncate().child(col_name))
+            .context_menu(move |menu, window, cx| {
+                let app_copy = app_weak.clone();
+                let app_flt = app_weak.clone();
+                let app_sort = app_weak.clone();
+                let app_pan = app_weak.clone();
+                let app_exp = app_weak.clone();
+                let app_sql = app_weak.clone();
+                let app_tog = app_weak.clone();
+                let app_ref = app_weak.clone();
+                let tbl_pin = table_entity.clone();
+                let tbl_fit_s = table_entity.clone();
+                let tbl_fit_v = table_entity.clone();
+                let tbl_hide_emp = table_entity.clone();
+                let tbl_hide = table_entity.clone();
+                let tbl_show_all = table_entity.clone();
+                let c_copy = col_for_menu.clone();
+                let c_pin = col_for_menu.clone();
+                let c_hide = col_for_menu.clone();
+                let c_flt = col_for_menu.clone();
+                let c_sort = col_for_menu.clone();
+                let c_sql = col_for_menu.clone();
+
+                let mut m = menu
+                    .item(
+                        PopupMenuItem::new("Copiar nome da(s) coluna(s)")
+                            .icon(IconName::Copy)
+                            .on_click(move |_, _, cx| {
+                                let name = c_copy.clone();
+                                let _ = app_copy.update(cx, |app, cx| {
+                                    app.copy_text_to_clipboard(
+                                        name,
+                                        "Nome da coluna copiado",
+                                        cx,
+                                    );
+                                });
+                            }),
+                    )
+                    .submenu_with_icon(
+                        Some(Icon::new(IconName::ListFilter)),
+                        "Filtrar (F11)",
+                        window,
+                        cx,
+                        move |sub, _, _| {
+                            let a1 = app_flt.clone();
+                            let a2 = app_flt.clone();
+                            let a3 = app_flt.clone();
+                            let n1 = c_flt.clone();
+                            let n2 = c_flt.clone();
+                            sub.item(
+                                PopupMenuItem::new("Filtrar: IS NULL")
+                                    .on_click(move |_, window, cx| {
+                                        let ident = format!("\"{}\"", n1.replace('"', "\"\""));
+                                        let _ = a1.update(cx, |app, cx| {
+                                            app.result_filter.update(cx, |i, cx| {
+                                                i.set_value(format!("{ident} IS NULL"), window, cx);
+                                            });
+                                            app.apply_grid_filter(window, cx);
+                                        });
+                                    }),
+                            )
+                            .item(
+                                PopupMenuItem::new("Filtrar: IS NOT NULL")
+                                    .on_click(move |_, window, cx| {
+                                        let ident = format!("\"{}\"", n2.replace('"', "\"\""));
+                                        let _ = a2.update(cx, |app, cx| {
+                                            app.result_filter.update(cx, |i, cx| {
+                                                i.set_value(format!("{ident} IS NOT NULL"), window, cx);
+                                            });
+                                            app.apply_grid_filter(window, cx);
+                                        });
+                                    }),
+                            )
+                            .separator()
+                            .item(
+                                PopupMenuItem::new("Limpar filtro")
+                                    .icon(IconName::X)
+                                    .on_click(move |_, window, cx| {
+                                        let _ = a3.update(cx, |app, cx| {
+                                            app.result_filter.update(cx, |i, cx| {
+                                                i.set_value(String::new(), window, cx);
+                                            });
+                                            app.apply_grid_filter(window, cx);
+                                        });
+                                    }),
+                            )
+                        },
+                    )
+                    .submenu_with_icon(
+                        Some(Icon::new(IconName::ArrowUp)),
+                        "Ordenar",
+                        window,
+                        cx,
+                        move |sub, _, _| {
+                            let s1 = app_sort.clone();
+                            let s2 = app_sort.clone();
+                            let s3 = app_sort.clone();
+                            let n1 = c_sort.clone();
+                            let n2 = c_sort.clone();
+                            sub.item(
+                                PopupMenuItem::new("Ordenar Crescente (ASC)")
+                                    .icon(IconName::ArrowUp)
+                                    .on_click(move |_, _, cx| {
+                                        let _ = s1.update(cx, |app, cx| {
+                                            app.grid_order_by = Some((n1.clone(), true));
+                                            app.refresh_grid_data(cx);
+                                        });
+                                    }),
+                            )
+                            .item(
+                                PopupMenuItem::new("Ordenar Decrescente (DESC)")
+                                    .icon(IconName::ArrowDown)
+                                    .on_click(move |_, _, cx| {
+                                        let _ = s2.update(cx, |app, cx| {
+                                            app.grid_order_by = Some((n2.clone(), false));
+                                            app.refresh_grid_data(cx);
+                                        });
+                                    }),
+                            )
+                            .item(
+                                PopupMenuItem::new("Remover Ordenação")
+                                    .icon(IconName::X)
+                                    .on_click(move |_, _, cx| {
+                                        let _ = s3.update(cx, |app, cx| {
+                                            app.grid_order_by = None;
+                                            app.refresh_grid_data(cx);
+                                        });
+                                    }),
+                            )
+                        },
+                    )
+                    .submenu_with_icon(
+                        Some(Icon::new(IconName::LayoutDashboard)),
+                        "Painéis",
+                        window,
+                        cx,
+                        move |sub, _, _| {
+                            let p1 = app_pan.clone();
+                            let p2 = app_pan.clone();
+                            let p3 = app_pan.clone();
+                            sub.item(
+                                PopupMenuItem::new("Registro (Form)")
+                                    .on_click(move |_, _, cx| {
+                                        let _ = p1.update(cx, |app, cx| {
+                                            app.data_display_mode = crate::app::DataDisplayMode::Record;
+                                            cx.notify();
+                                        });
+                                    }),
+                            )
+                            .item(
+                                PopupMenuItem::new("Propriedades da Tabela")
+                                    .on_click(move |_, _, cx| {
+                                        let _ = p2.update(cx, |app, cx| {
+                                            app.set_bottom_view(crate::app::BottomViewMode::Structure, cx);
+                                        });
+                                    }),
+                            )
+                            .item(
+                                PopupMenuItem::new("Output SQL")
+                                    .on_click(move |_, _, cx| {
+                                        let _ = p3.update(cx, |app, cx| {
+                                            app.set_bottom_view(crate::app::BottomViewMode::Output, cx);
+                                        });
+                                    }),
+                            )
+                        },
+                    )
+                    .separator()
+                    .submenu_with_icon(
+                        Some(Icon::new(IconName::Upload)),
+                        "Exportar dados",
+                        window,
+                        cx,
+                        move |sub, _, _| {
+                            let e1 = app_exp.clone();
+                            let e2 = app_exp.clone();
+                            let e3 = app_exp.clone();
+                            sub.item(
+                                PopupMenuItem::new("Copiar como CSV")
+                                    .on_click(move |_, _, cx| {
+                                        let _ = e1.update(cx, |app, cx| app.export_current_csv(cx));
+                                    }),
+                            )
+                            .item(
+                                PopupMenuItem::new("Copiar como JSON")
+                                    .on_click(move |_, _, cx| {
+                                        let _ = e2.update(cx, |app, cx| app.export_current_json(cx));
+                                    }),
+                            )
+                            .item(
+                                PopupMenuItem::new("Copiar como SQL INSERTs")
+                                    .on_click(move |_, _, cx| {
+                                        let _ = e3.update(cx, |app, cx| app.export_current_sql(cx));
+                                    }),
+                            )
+                        },
+                    )
+                    .submenu_with_icon(
+                        Some(Icon::new(IconName::Code)),
+                        "Gerar SQL",
+                        window,
+                        cx,
+                        move |sub, _, _| {
+                            let g1 = app_sql.clone();
+                            let g2 = app_sql.clone();
+                            let n1 = c_sql.clone();
+                            let n2 = c_sql.clone();
+                            sub.item(
+                                PopupMenuItem::new("SELECT desta coluna")
+                                    .on_click(move |_, window, cx| {
+                                        let _ = g1.update(cx, |app, cx| {
+                                            let tbl = app
+                                                .selected_structure
+                                                .as_ref()
+                                                .map(|s| s.table_name.clone())
+                                                .unwrap_or_else(|| "tabela".to_string());
+                                            let sql = format!("SELECT \"{n1}\" FROM \"{tbl}\" LIMIT 100;");
+                                            app.load_sql_into_active_tab(sql, window, cx);
+                                        });
+                                    }),
+                            )
+                            .item(
+                                PopupMenuItem::new("SELECT DISTINCT desta coluna")
+                                    .on_click(move |_, window, cx| {
+                                        let _ = g2.update(cx, |app, cx| {
+                                            let tbl = app
+                                                .selected_structure
+                                                .as_ref()
+                                                .map(|s| s.table_name.clone())
+                                                .unwrap_or_else(|| "tabela".to_string());
+                                            let sql = format!("SELECT DISTINCT \"{n2}\" FROM \"{tbl}\" LIMIT 100;");
+                                            app.load_sql_into_active_tab(sql, window, cx);
+                                        });
+                                    }),
+                            )
+                        },
+                    )
+                    .item(
+                        PopupMenuItem::new("Alternar painéis de resultados (F7)")
+                            .on_click(move |_, _, cx| {
+                                let _ = app_tog.update(cx, |app, cx| {
+                                    app.sql_results_visible = !app.sql_results_visible;
+                                    cx.notify();
+                                });
+                            }),
+                    )
+                    .separator()
+                    .item(
+                        PopupMenuItem::new(if is_pinned {
+                            format!("Desafixar coluna \"{c_pin}\"")
+                        } else {
+                            format!("Fixar coluna \"{c_pin}\"")
+                        })
+                        .on_click(move |_, _, cx| {
+                            tbl_pin.update(cx, |state, cx| {
+                                state.delegate_mut().toggle_pin_column(&c_pin);
+                                state.refresh(cx);
+                            });
+                        }),
+                    )
+                    .item(
+                        PopupMenuItem::new("Largura das colunas: ajustar à tela")
+                            .on_click(move |_, _, cx| {
+                                tbl_fit_s.update(cx, |state, cx| {
+                                    state.delegate_mut().fit_columns_to_screen();
+                                    state.refresh(cx);
+                                });
+                            }),
+                    )
+                    .item(
+                        PopupMenuItem::new("Largura das colunas: ajustar aos valores")
+                            .on_click(move |_, _, cx| {
+                                tbl_fit_v.update(cx, |state, cx| {
+                                    state.delegate_mut().fit_columns_to_values();
+                                    state.refresh(cx);
+                                });
+                            }),
+                    )
+                    .item(
+                        PopupMenuItem::new("Ocultar colunas sem dados")
+                            .on_click(move |_, _, cx| {
+                                tbl_hide_emp.update(cx, |state, cx| {
+                                    state.delegate_mut().hide_empty_columns();
+                                    state.refresh(cx);
+                                });
+                            }),
+                    )
+                    .item(
+                        PopupMenuItem::new(format!("Ocultar coluna \"{c_hide}\""))
+                            .on_click(move |_, _, cx| {
+                                tbl_hide.update(cx, |state, cx| {
+                                    state.delegate_mut().hide_column(&c_hide);
+                                    state.refresh(cx);
+                                });
+                            }),
+                    );
+                if has_hidden {
+                    m = m.item(
+                        PopupMenuItem::new("Mostrar todas as colunas ocultas")
+                            .on_click(move |_, _, cx| {
+                                tbl_show_all.update(cx, |state, cx| {
+                                    state.delegate_mut().show_all_columns();
+                                    state.refresh(cx);
+                                });
+                            }),
+                    );
+                }
+                m.separator().item(
+                    PopupMenuItem::new("Atualizar (F5)")
+                        .icon(IconName::RefreshCw)
+                        .on_click(move |_, _, cx| {
+                            let _ = app_ref.update(cx, |app, cx| {
+                                app.refresh_grid_data(cx);
+                            });
+                        }),
+                )
+            })
     }
 
     fn render_td(
@@ -227,6 +696,7 @@ impl TableDelegate for QueryResultDelegate {
         _window: &mut Window,
         cx: &mut Context<TableState<Self>>,
     ) -> impl IntoElement {
+        let col_ix = self.real_col_ix(col_ix);
         if self.editing_cell == Some((row_ix, col_ix)) {
             let theme = cx.theme();
             let bg = theme.background;
