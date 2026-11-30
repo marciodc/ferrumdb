@@ -132,6 +132,9 @@ impl FerrumDbApp {
         self.connection_form.project = project;
         self.connection_form.read_only = false;
         self.connection_form.is_production = false;
+        self.connection_form.connection_type = ferrumdb_core::ConnectionType::Dev;
+        self.connection_form.confirm_sql_execution = false;
+        self.connection_form.confirm_data_changes = false;
         self.connection_form.auto_begin_transaction = false;
         self.connection_form.ask_password = false;
         self.connection_form.ssh_enabled = false;
@@ -336,6 +339,15 @@ impl FerrumDbApp {
         self.connection_form.ssl_mode = cfg.ssl_mode;
         self.connection_form.read_only = cfg.read_only;
         self.connection_form.is_production = cfg.is_production;
+        self.connection_form.connection_type = if cfg.is_production
+            && cfg.connection_type == ferrumdb_core::ConnectionType::Dev
+        {
+            ferrumdb_core::ConnectionType::Prod
+        } else {
+            cfg.connection_type
+        };
+        self.connection_form.confirm_sql_execution = cfg.confirm_sql_execution;
+        self.connection_form.confirm_data_changes = cfg.confirm_data_changes;
         self.connection_form.auto_begin_transaction = cfg.auto_begin_transaction;
         self.connection_form.ask_password = cfg.ask_password;
         self.connection_form.ssh_enabled = cfg.ssh_tunnel.is_some();
@@ -357,6 +369,9 @@ impl FerrumDbApp {
 
         self.connection_form.name_input.update(cx, |i, cx| {
             i.set_value(cfg.name.clone(), window, cx);
+        });
+        self.connection_form.description_input.update(cx, |i, cx| {
+            i.set_value(cfg.description.unwrap_or_default(), window, cx);
         });
         self.connection_form.url_input.update(cx, |i, cx| {
             i.set_value(String::new(), window, cx);
@@ -444,8 +459,27 @@ impl FerrumDbApp {
         cx.notify();
     }
 
-    pub fn toggle_form_production(&mut self, cx: &mut Context<Self>) {
-        self.connection_form.is_production = !self.connection_form.is_production;
+    pub fn set_form_connection_type(
+        &mut self,
+        ct: ferrumdb_core::ConnectionType,
+        cx: &mut Context<Self>,
+    ) {
+        self.connection_form.connection_type = ct;
+        self.connection_form.is_production = ct == ferrumdb_core::ConnectionType::Prod;
+        if ct == ferrumdb_core::ConnectionType::Prod {
+            self.connection_form.confirm_sql_execution = true;
+            self.connection_form.confirm_data_changes = true;
+        }
+        cx.notify();
+    }
+
+    pub fn toggle_form_confirm_sql(&mut self, cx: &mut Context<Self>) {
+        self.connection_form.confirm_sql_execution = !self.connection_form.confirm_sql_execution;
+        cx.notify();
+    }
+
+    pub fn toggle_form_confirm_data(&mut self, cx: &mut Context<Self>) {
+        self.connection_form.confirm_data_changes = !self.connection_form.confirm_data_changes;
         cx.notify();
     }
 
@@ -641,7 +675,19 @@ impl FerrumDbApp {
             }
         };
         cfg.read_only = self.connection_form.read_only;
-        cfg.is_production = self.connection_form.is_production;
+        cfg.connection_type = self.connection_form.connection_type;
+        cfg.is_production = self.connection_form.is_production
+            || cfg.connection_type == ferrumdb_core::ConnectionType::Prod;
+        let desc = self
+            .connection_form
+            .description_input
+            .read(cx)
+            .value()
+            .trim()
+            .to_string();
+        cfg.description = if desc.is_empty() { None } else { Some(desc) };
+        cfg.confirm_sql_execution = self.connection_form.confirm_sql_execution;
+        cfg.confirm_data_changes = self.connection_form.confirm_data_changes;
         cfg.auto_begin_transaction = self.connection_form.auto_begin_transaction;
         cfg.ask_password = self.connection_form.ask_password;
         if cfg.ask_password {

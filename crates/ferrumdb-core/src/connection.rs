@@ -63,6 +63,32 @@ impl DriverKind {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum ConnectionType {
+    #[default]
+    Dev,
+    Test,
+    Prod,
+}
+
+impl ConnectionType {
+    pub fn display_name(&self) -> &'static str {
+        match self {
+            Self::Dev => "Desenvolvimento",
+            Self::Test => "Teste",
+            Self::Prod => "Produção",
+        }
+    }
+
+    pub fn short_label(&self) -> &'static str {
+        match self {
+            Self::Dev => "DEV",
+            Self::Test => "TEST",
+            Self::Prod => "PROD",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub enum SslMode {
     #[default]
     Disable,
@@ -102,6 +128,14 @@ pub struct ConnectionConfig {
     #[serde(default)]
     pub is_production: bool,
     #[serde(default)]
+    pub connection_type: ConnectionType,
+    #[serde(default)]
+    pub description: Option<String>,
+    #[serde(default)]
+    pub confirm_sql_execution: bool,
+    #[serde(default)]
+    pub confirm_data_changes: bool,
+    #[serde(default)]
     pub auto_begin_transaction: bool,
     #[serde(default)]
     pub project: Option<String>,
@@ -133,6 +167,10 @@ impl ConnectionConfig {
             ssh_tunnel: None,
             read_only: false,
             is_production: false,
+            connection_type: ConnectionType::Dev,
+            description: None,
+            confirm_sql_execution: false,
+            confirm_data_changes: false,
             auto_begin_transaction: false,
             project: None,
             properties: HashMap::new(),
@@ -168,6 +206,10 @@ impl ConnectionConfig {
             ssh_tunnel: None,
             read_only: false,
             is_production: false,
+            connection_type: ConnectionType::Dev,
+            description: None,
+            confirm_sql_execution: false,
+            confirm_data_changes: false,
             auto_begin_transaction: false,
             project: None,
             properties: HashMap::new(),
@@ -198,6 +240,10 @@ impl ConnectionConfig {
             ssh_tunnel: None,
             read_only: false,
             is_production: false,
+            connection_type: ConnectionType::Dev,
+            description: None,
+            confirm_sql_execution: false,
+            confirm_data_changes: false,
             auto_begin_transaction: false,
             project: None,
             properties: HashMap::new(),

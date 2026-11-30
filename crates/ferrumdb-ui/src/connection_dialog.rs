@@ -1,5 +1,5 @@
 use crate::app::FerrumDbApp;
-use ferrumdb_core::{ConnectionId, DriverKind, SslMode};
+use ferrumdb_core::{ConnectionId, ConnectionType, DriverKind, SslMode};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::component::StyledExt as _;
@@ -14,6 +14,7 @@ pub enum ConnectionModalTab {
     #[default]
     Main,
     General,
+    ConnectionTypes,
     Ssl,
     Ssh,
 }
@@ -28,10 +29,14 @@ pub struct ConnectionFormState {
     pub ssl_mode: SslMode,
     pub read_only: bool,
     pub is_production: bool,
+    pub connection_type: ConnectionType,
+    pub confirm_sql_execution: bool,
+    pub confirm_data_changes: bool,
     pub auto_begin_transaction: bool,
     pub ask_password: bool,
     pub ssh_enabled: bool,
     pub name_input: Entity<InputState>,
+    pub description_input: Entity<InputState>,
     pub url_input: Entity<InputState>,
     pub path_input: Entity<InputState>,
     pub host_input: Entity<InputState>,
@@ -58,11 +63,16 @@ impl ConnectionFormState {
             ssl_mode: SslMode::Prefer,
             read_only: false,
             is_production: false,
+            connection_type: ConnectionType::Dev,
+            confirm_sql_execution: false,
+            confirm_data_changes: false,
             auto_begin_transaction: false,
             ask_password: false,
             ssh_enabled: false,
             name_input: cx
                 .new(|cx| InputState::new(window, cx).placeholder("Nome da conexão")),
+            description_input: cx
+                .new(|cx| InputState::new(window, cx).placeholder("Descrição (opcional)")),
             url_input: cx.new(|cx| {
                 InputState::new(window, cx)
                     .placeholder("URL PostgreSQL (opcional: postgres://user:pass@host:5432/db)")
@@ -103,7 +113,9 @@ pub fn render_connection_modal(
     let is_pg = form.driver == DriverKind::PostgreSql;
     let is_mysql = form.driver == DriverKind::MySql;
     let is_read_only = form.read_only;
-    let is_production = form.is_production;
+    let conn_type = form.connection_type;
+    let confirm_sql = form.confirm_sql_execution;
+    let confirm_data = form.confirm_data_changes;
     let auto_begin = form.auto_begin_transaction;
     let active_tab = form.active_tab;
     let test_status = form.test_status.clone();
@@ -190,6 +202,11 @@ pub fn render_connection_modal(
                             "conn-tab-general",
                             ConnectionModalTab::General,
                             "Geral",
+                        ))
+                        .child(modal_tab_btn(
+                            "conn-tab-types",
+                            ConnectionModalTab::ConnectionTypes,
+                            "Tipos de conexão",
                         ))
                         .child(modal_tab_btn("conn-tab-ssl", ConnectionModalTab::Ssl, "SSL"))
                         .child(modal_tab_btn("conn-tab-ssh", ConnectionModalTab::Ssh, "SSH")),
@@ -278,6 +295,46 @@ pub fn render_connection_modal(
                 })
                 .when(active_tab == ConnectionModalTab::General, |el| {
                     el.child(Input::new(&form.name_input))
+                        .child(Input::new(&form.description_input))
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .flex_wrap()
+                                .gap_1p5()
+                                .child(div().text_xs().text_color(muted).child("Tipo de conexão:"))
+                                .children(
+                                    [
+                                        ConnectionType::Dev,
+                                        ConnectionType::Test,
+                                        ConnectionType::Prod,
+                                    ]
+                                    .into_iter()
+                                    .enumerate()
+                                    .map(|(i, ct)| {
+                                        let selected = conn_type == ct;
+                                        let btn = Button::new(("conn-type-btn", i))
+                                            .label(ct.display_name());
+                                        if selected { btn.primary() } else { btn.ghost() }.on_click(
+                                            cx.listener(move |this, _, _, cx| {
+                                                this.set_form_connection_type(ct, cx);
+                                            }),
+                                        )
+                                    }),
+                                )
+                                .child(
+                                    Button::new("open-conn-types-tab")
+                                        .ghost()
+                                        .icon(IconName::Settings)
+                                        .tooltip("Configurar Tipos de conexão")
+                                        .on_click(cx.listener(|this, _, _, cx| {
+                                            this.set_form_tab(
+                                                ConnectionModalTab::ConnectionTypes,
+                                                cx,
+                                            );
+                                        })),
+                                ),
+                        )
                         .child(
                             div()
                                 .flex()
@@ -296,17 +353,6 @@ pub fn render_connection_modal(
                                         })),
                                 )
                                 .child(
-                                    Button::new("toggle-production")
-                                        .label(if is_production {
-                                            "✓ Produção"
-                                        } else {
-                                            "Produção"
-                                        })
-                                        .on_click(cx.listener(|this, _, _, cx| {
-                                            this.toggle_form_production(cx);
-                                        })),
-                                )
-                                .child(
                                     Button::new("toggle-auto-begin")
                                         .label(if auto_begin {
                                             "✓ Auto-BEGIN"
@@ -316,6 +362,28 @@ pub fn render_connection_modal(
                                         .on_click(cx.listener(|this, _, _, cx| {
                                             this.toggle_form_auto_begin(cx);
                                         })),
+                                )
+                                .child(
+                                    Button::new("toggle-confirm-sql")
+                                        .label(if confirm_sql {
+                                            "✓ Confirmar SQL"
+                                        } else {
+                                            "Confirmar SQL"
+                                        })
+                                        .on_click(cx.listener(|this, _, _, cx| {
+                                            this.toggle_form_confirm_sql(cx);
+                                        })),
+                                )
+                                .child(
+                                    Button::new("toggle-confirm-data")
+                                        .label(if confirm_data {
+                                            "✓ Confirmar alterações"
+                                        } else {
+                                            "Confirmar alterações"
+                                        })
+                                        .on_click(cx.listener(|this, _, _, cx| {
+                                            this.toggle_form_confirm_data(cx);
+                                        })),
                                 ),
                         )
                         .child(
@@ -324,7 +392,7 @@ pub fn render_connection_modal(
                                 .items_center()
                                 .flex_wrap()
                                 .gap_1p5()
-                                .child(div().text_xs().text_color(muted).child("Projeto:"))
+                                .child(div().text_xs().text_color(muted).child("Pasta / Projeto:"))
                                 .children(projects.iter().enumerate().map(|(i, p)| {
                                     let selected = form.project == *p;
                                     let proj_name = p.clone();
@@ -336,6 +404,131 @@ pub fn render_connection_modal(
                                     )
                                 })),
                         )
+                })
+                .when(active_tab == ConnectionModalTab::ConnectionTypes, |el| {
+                    let types_list = [
+                        (
+                            ConnectionType::Dev,
+                            "Desenvolvimento",
+                            "Banco de dados de desenvolvimento",
+                            None,
+                        ),
+                        (
+                            ConnectionType::Test,
+                            "Teste",
+                            "Banco de dados de teste (QA)",
+                            Some(rgba(0x16a34a22)),
+                        ),
+                        (
+                            ConnectionType::Prod,
+                            "Produção",
+                            "Banco de dados de produção",
+                            Some(rgba(0xdc262622)),
+                        ),
+                    ];
+                    el.child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .rounded_md()
+                            .border_1()
+                            .border_color(border_color)
+                            .overflow_hidden()
+                            .children(types_list.into_iter().enumerate().map(
+                                |(i, (ct, title, desc, tint))| {
+                                    let selected = conn_type == ct;
+                                    let row_bg = if selected {
+                                        rgba(0x2563eb28)
+                                    } else {
+                                        tint.unwrap_or_else(|| rgba(0x00000000))
+                                    };
+                                    div()
+                                        .id(("conn-type-row", i))
+                                        .flex()
+                                        .items_center()
+                                        .gap_3()
+                                        .px_3()
+                                        .py_1p5()
+                                        .bg(row_bg)
+                                        .border_b_1()
+                                        .border_color(border_color)
+                                        .text_xs()
+                                        .cursor_pointer()
+                                        .on_click(cx.listener(move |this, _, _, cx| {
+                                            this.set_form_connection_type(ct, cx);
+                                        }))
+                                        .child(div().w(px(120.)).font_semibold().child(title))
+                                        .child(div().flex_1().text_color(muted).child(desc))
+                                },
+                            )),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap_1p5()
+                            .pt_1()
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .font_semibold()
+                                    .text_color(muted)
+                                    .child(format!(
+                                        "Configurações — {}",
+                                        conn_type.display_name()
+                                    )),
+                            )
+                            .child(
+                                div()
+                                    .flex()
+                                    .flex_wrap()
+                                    .gap_2()
+                                    .child(
+                                        Button::new("ct-confirm-sql")
+                                            .label(if confirm_sql {
+                                                "✓ Confirmar a execução de SQL"
+                                            } else {
+                                                "Confirmar a execução de SQL"
+                                            })
+                                            .on_click(cx.listener(|this, _, _, cx| {
+                                                this.toggle_form_confirm_sql(cx);
+                                            })),
+                                    )
+                                    .child(
+                                        Button::new("ct-confirm-data")
+                                            .label(if confirm_data {
+                                                "✓ Confirmar alterações de dados"
+                                            } else {
+                                                "Confirmar alterações de dados"
+                                            })
+                                            .on_click(cx.listener(|this, _, _, cx| {
+                                                this.toggle_form_confirm_data(cx);
+                                            })),
+                                    )
+                                    .child(
+                                        Button::new("ct-auto-commit")
+                                            .label(if !auto_begin {
+                                                "✓ Auto-commit por padrão"
+                                            } else {
+                                                "Auto-commit por padrão"
+                                            })
+                                            .on_click(cx.listener(|this, _, _, cx| {
+                                                this.toggle_form_auto_begin(cx);
+                                            })),
+                                    )
+                                    .child(
+                                        Button::new("ct-read-only")
+                                            .label(if is_read_only {
+                                                "✓ Somente leitura"
+                                            } else {
+                                                "Somente leitura"
+                                            })
+                                            .on_click(cx.listener(|this, _, _, cx| {
+                                                this.toggle_form_read_only(cx);
+                                            })),
+                                    ),
+                            ),
+                    )
                 })
                 .when(active_tab == ConnectionModalTab::Ssl, |el| {
                     let ssl = form.ssl_mode;
