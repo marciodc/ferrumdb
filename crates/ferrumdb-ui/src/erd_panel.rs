@@ -314,6 +314,15 @@ pub fn render_erd_panel(
                                 })),
                         )
                         .child(
+                            Button::new("export-erd-svg")
+                                .icon(IconName::FileText)
+                                .label("Exportar SVG")
+                                .tooltip("Salvar diagrama ER em arquivo SVG")
+                                .on_click(cx.listener(|this, _, window, cx| {
+                                    this.export_erd_svg(window, cx);
+                                })),
+                        )
+                        .child(
                             Button::new("export-schema-ddl")
                                 .icon(IconName::Code)
                                 .label("Exportar DDL")

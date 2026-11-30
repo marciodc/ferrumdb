@@ -2091,6 +2091,159 @@ impl FerrumDbApp {
         self.status_message = format!("DDL completo exportado ({count} tabelas) em nova aba.");
         cx.notify();
     }
+
+    pub fn export_erd_svg(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.erd_nodes.is_empty() {
+            self.status_message = "Nenhuma tabela no Diagrama ER para exportar.".to_string();
+            cx.notify();
+            return;
+        }
+        let svg = build_erd_svg(&self.erd_nodes, &self.erd_positions);
+        let default_name = match self.active_schema.as_deref() {
+            Some(s) if !s.is_empty() => format!("erd_{s}.svg"),
+            _ => "diagrama_er.svg".to_string(),
+        };
+        let start_dir = std::env::var("HOME")
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(|_| std::env::current_dir().unwrap_or_default());
+        let rx = cx.prompt_for_new_path(&start_dir, Some(&default_name));
+        cx.spawn_in(window, async move |this, cx| {
+            if let Ok(Ok(Some(path))) = rx.await {
+                let msg = match std::fs::write(&path, svg) {
+                    Ok(()) => format!("Diagrama ER salvo em {}", path.display()),
+                    Err(err) => format!("Erro ao salvar SVG: {err}"),
+                };
+                let _ = this.update_in(cx, |app, _window, cx| {
+                    app.status_message = msg;
+                    cx.notify();
+                });
+            }
+        })
+        .detach();
+    }
+}
+
+fn xml_escape(s: &str) -> String {
+    s.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+}
+
+fn build_erd_svg(
+    nodes: &[crate::erd_panel::ErdTableNode],
+    erd_positions: &std::collections::HashMap<String, (f32, f32)>,
+) -> String {
+    use std::fmt::Write as _;
+    let card_w = 240.0f32;
+    let cols_per_row = 3usize;
+    let mut col_y = vec![16.0f32; cols_per_row];
+    let mut max_w = 820.0f32;
+    let mut max_h = 480.0f32;
+    let mut rects: std::collections::HashMap<&str, (f32, f32, f32, f32)> =
+        std::collections::HashMap::new();
+
+    for (idx, node) in nodes.iter().enumerate() {
+        let col_idx = idx % cols_per_row;
+        let est_h = 36.0 + (node.columns.len() as f32) * 20.0 + 10.0;
+        let dx = col_idx as f32 * (card_w + 36.0) + 16.0;
+        let dy = col_y[col_idx];
+        col_y[col_idx] += est_h + 24.0;
+        let (px, py) = erd_positions.get(&node.name).copied().unwrap_or((dx, dy));
+        max_w = max_w.max(px + card_w + 32.0);
+        max_h = max_h.max(py + est_h + 32.0);
+        rects.insert(node.name.as_str(), (px, py, card_w, est_h));
+    }
+
+    let mut out = String::new();
+    let _ = writeln!(
+        out,
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{max_w:.0}\" height=\"{max_h:.0}\" viewBox=\"0 0 {max_w:.0} {max_h:.0}\">"
+    );
+    let _ = writeln!(
+        out,
+        "  <rect width=\"100%\" height=\"100%\" fill=\"#f8fafc\"/>"
+    );
+    let _ = writeln!(
+        out,
+        "  <style>text {{ font-family: sans-serif; font-size: 11px; fill: #1e293b; }} .hdr {{ font-weight: bold; font-size: 12px; }} .type {{ fill: #64748b; }}</style>"
+    );
+
+    for node in nodes {
+        let Some(&(sx, sy, sw, sh)) = rects.get(node.name.as_str()) else {
+            continue;
+        };
+        for fk in &node.foreign_keys {
+            let Some(&(dx, dy, dw, dh)) = rects.get(fk.referenced_table.as_str()) else {
+                continue;
+            };
+            if node.name == fk.referenced_table {
+                continue;
+            }
+            let src_y = sy + (sh * 0.5).min(48.0);
+            let dst_y = dy + (dh * 0.5).min(48.0);
+            let (src_x, dst_x) = if dx >= sx + sw {
+                (sx + sw, dx)
+            } else if sx >= dx + dw {
+                (sx, dx + dw)
+            } else {
+                (sx + sw, dx + dw)
+            };
+            let mid_x = if (src_x - dst_x).abs() < 12.0 {
+                src_x.max(dst_x) + 18.0
+            } else {
+                (src_x + dst_x) * 0.5
+            };
+            let _ = writeln!(
+                out,
+                "  <polyline points=\"{src_x:.1},{src_y:.1} {mid_x:.1},{src_y:.1} {mid_x:.1},{dst_y:.1} {dst_x:.1},{dst_y:.1}\" fill=\"none\" stroke=\"#94a3b8\" stroke-width=\"1.5\"/>"
+            );
+            let _ = writeln!(
+                out,
+                "  <circle cx=\"{dst_x:.1}\" cy=\"{dst_y:.1}\" r=\"3\" fill=\"#3b82f6\"/>"
+            );
+        }
+    }
+
+    for node in nodes {
+        let Some(&(px, py, pw, ph)) = rects.get(node.name.as_str()) else {
+            continue;
+        };
+        let _ = writeln!(
+            out,
+            "  <rect x=\"{px:.1}\" y=\"{py:.1}\" width=\"{pw:.1}\" height=\"{ph:.1}\" rx=\"6\" fill=\"#ffffff\" stroke=\"#cbd5e1\"/>"
+        );
+        let _ = writeln!(
+            out,
+            "  <rect x=\"{px:.1}\" y=\"{py:.1}\" width=\"{pw:.1}\" height=\"28\" rx=\"6\" fill=\"#f1f5f9\" stroke=\"#cbd5e1\"/>"
+        );
+        let _ = writeln!(
+            out,
+            "  <text x=\"{:.1}\" y=\"{:.1}\" class=\"hdr\">{}</text>",
+            px + 10.0,
+            py + 18.0,
+            xml_escape(&node.name)
+        );
+        for (ci, col) in node.columns.iter().enumerate() {
+            let cy = py + 46.0 + (ci as f32) * 20.0;
+            let prefix = if col.is_primary_key { "PK " } else { "" };
+            let _ = writeln!(
+                out,
+                "  <text x=\"{:.1}\" y=\"{cy:.1}\">{prefix}{}</text>",
+                px + 10.0,
+                xml_escape(&col.name)
+            );
+            let _ = writeln!(
+                out,
+                "  <text x=\"{:.1}\" y=\"{cy:.1}\" text-anchor=\"end\" class=\"type\">{}</text>",
+                px + pw - 10.0,
+                xml_escape(&col.type_name)
+            );
+        }
+    }
+
+    out.push_str("</svg>\n");
+    out
 }
 
 fn parse_cell_input(raw: &str) -> ferrumdb_core::DbValue {
