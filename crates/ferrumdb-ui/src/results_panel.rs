@@ -31,6 +31,8 @@ pub fn render_results_panel(
     active_result_tab: usize,
     sql_output_log: &[String],
     sql_stats: Option<&QueryExecutionStats>,
+    tx_log: &[String],
+    tx_pending_count: usize,
     result_filter: &Entity<InputState>,
     filter_history: &[String],
     filter_history_open: bool,
@@ -88,6 +90,9 @@ pub fn render_results_panel(
             .map(|i| i + 1)
             .unwrap_or(2);
         visible_tabs.insert(pos, ("Estatísticas", BottomViewMode::Stats));
+    }
+    if bottom_view == BottomViewMode::TxLog || !tx_log.is_empty() {
+        visible_tabs.push(("Transações", BottomViewMode::TxLog));
     }
     for (label, mode) in [
         ("Dashboard", BottomViewMode::Dashboard),
@@ -783,6 +788,95 @@ pub fn render_results_panel(
                 })),
         )
         .into_any_element(),
+        BottomViewMode::TxLog => {
+            let tx_lines = tx_log.to_vec();
+            div()
+                .flex()
+                .flex_col()
+                .size_full()
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .px_3()
+                        .py_1p5()
+                        .border_b_1()
+                        .border_color(border_color)
+                        .child(div().text_xs().font_semibold().child(format!(
+                            "Log de Transações — {} operação(ões) pendente(s)",
+                            tx_pending_count
+                        )))
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap_1p5()
+                                .child(
+                                    Button::new("txlog-commit")
+                                        .outline()
+                                        .xsmall()
+                                        .label("Commit")
+                                        .on_click(cx.listener(|this, _, _, cx| {
+                                            this.commit_transaction(cx);
+                                        })),
+                                )
+                                .child(
+                                    Button::new("txlog-rollback")
+                                        .outline()
+                                        .xsmall()
+                                        .label("Rollback")
+                                        .on_click(cx.listener(|this, _, _, cx| {
+                                            this.rollback_transaction(cx);
+                                        })),
+                                )
+                                .child(
+                                    Button::new("txlog-clear")
+                                        .ghost()
+                                        .xsmall()
+                                        .label("Limpar")
+                                        .on_click(cx.listener(|this, _, _, cx| {
+                                            this.tx_log.clear();
+                                            cx.notify();
+                                        })),
+                                ),
+                        ),
+                )
+                .child(scroll_both(
+                    "tx-log-scroll",
+                    aux_scroll_handle,
+                    div()
+                        .p_2()
+                        .font_family("monospace")
+                        .text_xs()
+                        .flex()
+                        .flex_col()
+                        .gap_1()
+                        .when(tx_lines.is_empty(), |el| {
+                            el.child(
+                                div()
+                                    .text_color(muted)
+                                    .child("Nenhuma transação registrada ainda."),
+                            )
+                        })
+                        .children(tx_lines.into_iter().map(|line| {
+                            let color = if line.contains("ERRO") {
+                                Some(rgb(0xdc2626))
+                            } else if line.contains("PENDENTE") {
+                                Some(rgb(0xd97706))
+                            } else if line.contains("COMMIT") {
+                                Some(rgb(0x16a34a))
+                            } else {
+                                None
+                            };
+                            div()
+                                .whitespace_nowrap()
+                                .when_some(color, |el, c| el.text_color(c))
+                                .child(line)
+                        })),
+                ))
+                .into_any_element()
+        }
         BottomViewMode::Stats => {
             let rows: Vec<(&'static str, String)> = match sql_stats {
                 Some(st) => vec![

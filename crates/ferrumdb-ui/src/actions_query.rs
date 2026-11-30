@@ -622,6 +622,189 @@ impl FerrumDbApp {
         self.execute_sql_text(sql, window, cx);
     }
 
+    pub fn run_sql_in_new_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(ed) = self
+            .tabs
+            .get(self.active_tab)
+            .and_then(|t| t.editor.as_ref())
+        else {
+            return;
+        };
+        let sql = statement_at_cursor(ed.read(cx));
+        if sql.trim().is_empty() {
+            return;
+        }
+        self.new_tab(window, cx);
+        self.load_sql_into_active_tab(sql.clone(), window, cx);
+        self.execute_sql_text(sql, window, cx);
+    }
+
+    pub fn run_sql_from_cursor(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(ed) = self
+            .tabs
+            .get(self.active_tab)
+            .and_then(|t| t.editor.as_ref())
+        else {
+            return;
+        };
+        let full = ed.read(cx).value().to_string();
+        let cursor = ed.read(cx).cursor().min(full.len());
+        let tail = full[cursor..].trim().to_string();
+        if tail.is_empty() {
+            self.status_message = "Nenhum SQL após a posição do cursor.".to_string();
+            cx.notify();
+            return;
+        }
+        self.execute_sql_text(tail, window, cx);
+    }
+
+    pub fn jump_to_next_statement(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(ed) = self
+            .tabs
+            .get(self.active_tab)
+            .and_then(|t| t.editor.as_ref())
+            .cloned()
+        else {
+            return;
+        };
+        let full = ed.read(cx).value().to_string();
+        let cursor = ed.read(cx).cursor().min(full.len());
+        let spans = sql_statement_spans(&full);
+        if let Some((start, _, _)) = spans.into_iter().find(|(start, _, _)| *start > cursor) {
+            self.jump_editor_to_offset(start, window, cx);
+        } else {
+            self.status_message = "Já está na última instrução SQL.".to_string();
+            cx.notify();
+        }
+    }
+
+    pub fn jump_to_prev_statement(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(ed) = self
+            .tabs
+            .get(self.active_tab)
+            .and_then(|t| t.editor.as_ref())
+            .cloned()
+        else {
+            return;
+        };
+        let full = ed.read(cx).value().to_string();
+        let cursor = ed.read(cx).cursor().min(full.len());
+        let spans = sql_statement_spans(&full);
+        if let Some((start, _, _)) = spans.into_iter().rev().find(|(start, _, _)| *start < cursor) {
+            self.jump_editor_to_offset(start, window, cx);
+        } else {
+            self.status_message = "Já está na primeira instrução SQL.".to_string();
+            cx.notify();
+        }
+    }
+
+    pub fn jump_editor_to_offset(
+        &mut self,
+        offset: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(ed) = self
+            .tabs
+            .get(self.active_tab)
+            .and_then(|t| t.editor.as_ref())
+            .cloned()
+        else {
+            return;
+        };
+        let text = ed.read(cx).value().to_string();
+        let (line, character) = byte_offset_to_line_col(&text, offset);
+        ed.update(cx, |state, cx| {
+            state.set_cursor_position(
+                gpui_kit::component::input::Position { line, character },
+                window,
+                cx,
+            );
+        });
+        cx.notify();
+    }
+
+    pub fn toggle_stop_on_error(&mut self, cx: &mut Context<Self>) {
+        self.stop_on_error = !self.stop_on_error;
+        self.status_message = if self.stop_on_error {
+            "Política de script: Parar no primeiro erro.".to_string()
+        } else {
+            "Política de script: Continuar mesmo com erro.".to_string()
+        };
+        cx.notify();
+    }
+
+    pub fn toggle_editor_side_panel(
+        &mut self,
+        panel: crate::app::EditorSidePanel,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.editor_side_panel == panel {
+            self.editor_side_panel = crate::app::EditorSidePanel::None;
+        } else {
+            self.editor_side_panel = panel;
+            if panel == crate::app::EditorSidePanel::Variables {
+                self.refresh_editor_var_inputs(window, cx);
+            }
+        }
+        cx.notify();
+    }
+
+    pub fn refresh_editor_var_inputs(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        use gpui_kit::component::input::InputState;
+        let sql = self
+            .tabs
+            .get(self.active_tab)
+            .and_then(|t| t.editor.as_ref())
+            .map(|ed| ed.read(cx).value().to_string())
+            .unwrap_or_default();
+        let mut names = crate::param_dialog::extract_sql_parameters(&sql);
+        for k in self.param_last_values.keys() {
+            if !names.contains(k) {
+                names.push(k.clone());
+            }
+        }
+        names.sort();
+        self.editor_var_inputs = names
+            .into_iter()
+            .map(|name| {
+                let val = self.param_last_values.get(&name).cloned().unwrap_or_default();
+                let st = cx.new(|cx| {
+                    let mut input = InputState::new(window, cx).placeholder("Valor ou NULL...");
+                    if !val.is_empty() {
+                        input.set_value(val, window, cx);
+                    }
+                    input
+                });
+                (name, st)
+            })
+            .collect();
+    }
+
+    pub fn apply_editor_variables(&mut self, cx: &mut Context<Self>) {
+        for (name, input) in &self.editor_var_inputs {
+            let val = input.read(cx).value().to_string();
+            if val.is_empty() {
+                self.param_last_values.remove(name);
+            } else {
+                self.param_last_values.insert(name.clone(), val);
+            }
+        }
+        self.status_message = format!(
+            "Variáveis SQL atualizadas ({} definida(s)).",
+            self.param_last_values.len()
+        );
+        cx.notify();
+    }
+
+    pub fn clear_editor_variables(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.param_last_values.clear();
+        self.refresh_editor_var_inputs(window, cx);
+        self.status_message = "Variáveis SQL limpas.".to_string();
+        cx.notify();
+    }
+
     fn execute_sql_text(&mut self, sql: String, window: &mut Window, cx: &mut Context<Self>) {
         let params = crate::param_dialog::extract_sql_parameters(&sql);
         if !params.is_empty() {
@@ -751,6 +934,7 @@ impl FerrumDbApp {
 
         let session = self.session.clone();
         let limit = self.max_rows;
+        let stop_on_error = self.stop_on_error;
         let (cancel_tx, mut cancel_rx) = tokio::sync::oneshot::channel::<()>();
         let (done_tx, done_rx) = tokio::sync::oneshot::channel::<AsyncSqlOutcome>();
 
@@ -768,6 +952,7 @@ impl FerrumDbApp {
                 let mut total_affected = 0u64;
                 let mut total_ms = 0u64;
                 let mut ran_ddl = false;
+                let mut first_error: Option<String> = None;
 
                 for stmt in parsed {
                     if stmt.kind == StatementKind::Ddl {
@@ -788,17 +973,22 @@ impl FerrumDbApp {
                             }
                             Err(err) => {
                                 logs.push(format!("[ERRO] {err}"));
-                                return AsyncSqlOutcome {
-                                    conn_name,
-                                    sql: sql_for_history,
-                                    result_sets,
-                                    logs,
-                                    total_affected,
-                                    total_ms,
-                                    ran_ddl,
-                                    error: Some(format!("Erro na consulta: {err}")),
-                                    cancelled: false,
-                                };
+                                if stop_on_error {
+                                    return AsyncSqlOutcome {
+                                        conn_name,
+                                        sql: sql_for_history,
+                                        result_sets,
+                                        logs,
+                                        total_affected,
+                                        total_ms,
+                                        ran_ddl,
+                                        error: Some(format!("Erro na consulta: {err}")),
+                                        cancelled: false,
+                                    };
+                                }
+                                if first_error.is_none() {
+                                    first_error = Some(format!("Erro na consulta: {err}"));
+                                }
                             }
                         },
                         _ => match session.execute(&stmt.sql).await {
@@ -814,22 +1004,28 @@ impl FerrumDbApp {
                             }
                             Err(err) => {
                                 logs.push(format!("[ERRO] {err}"));
-                                return AsyncSqlOutcome {
-                                    conn_name,
-                                    sql: sql_for_history,
-                                    result_sets,
-                                    logs,
-                                    total_affected,
-                                    total_ms,
-                                    ran_ddl,
-                                    error: Some(format!("Erro ao executar: {err}")),
-                                    cancelled: false,
-                                };
+                                if stop_on_error {
+                                    return AsyncSqlOutcome {
+                                        conn_name,
+                                        sql: sql_for_history,
+                                        result_sets,
+                                        logs,
+                                        total_affected,
+                                        total_ms,
+                                        ran_ddl,
+                                        error: Some(format!("Erro ao executar: {err}")),
+                                        cancelled: false,
+                                    };
+                                }
+                                if first_error.is_none() {
+                                    first_error = Some(format!("Erro ao executar: {err}"));
+                                }
                             }
                         },
                     }
                 }
 
+                let no_results = result_sets.is_empty();
                 AsyncSqlOutcome {
                     conn_name,
                     sql: sql_for_history,
@@ -838,7 +1034,11 @@ impl FerrumDbApp {
                     total_affected,
                     total_ms,
                     ran_ddl,
-                    error: None,
+                    error: if no_results {
+                        first_error
+                    } else {
+                        None
+                    },
                     cancelled: false,
                 }
             };
@@ -929,6 +1129,19 @@ impl FerrumDbApp {
             status: "Sucesso".to_string(),
         });
 
+        if self
+            .active_connection()
+            .is_some_and(|c| c.auto_begin_transaction)
+            && (outcome.total_affected > 0 || outcome.ran_ddl)
+        {
+            self.tx_pending_count += 1;
+            let preview = outcome.sql.lines().next().unwrap_or("").trim();
+            self.tx_log.push(format!(
+                "[PENDENTE #{}] {} linha(s) afetada(s) — {preview}",
+                self.tx_pending_count, outcome.total_affected
+            ));
+        }
+
         self.query_result_sets = outcome.result_sets;
         self.active_result_tab = 0;
 
@@ -1011,9 +1224,12 @@ impl FerrumDbApp {
         let _ = self.store.save(&self.connections);
         if manual {
             let _ = self.rt.block_on(self.session.execute("BEGIN"));
+            self.tx_log.push("[TX] BEGIN (modo manual ativado)".to_string());
             self.status_message = "Modo Manual (Auto-BEGIN) ativado.".to_string();
         } else {
             let _ = self.rt.block_on(self.session.execute("COMMIT"));
+            self.tx_pending_count = 0;
+            self.tx_log.push("[TX] COMMIT (auto-commit ativado)".to_string());
             self.status_message = "Modo Auto-commit ativado.".to_string();
         }
         cx.notify();
@@ -1025,14 +1241,20 @@ impl FerrumDbApp {
             .is_some_and(|c| c.auto_begin_transaction);
         match self.rt.block_on(self.session.execute(sql)) {
             Ok(_) => {
+                self.tx_pending_count = 0;
+                self.tx_log.push(format!("[TX] {sql} — {ok_msg}"));
                 if auto_begin {
                     let _ = self.rt.block_on(self.session.execute("BEGIN"));
+                    self.tx_log.push("[TX] BEGIN (nova transação)".to_string());
                     self.status_message = format!("{ok_msg} Nova transação iniciada.");
                 } else {
                     self.status_message = ok_msg.to_string();
                 }
             }
-            Err(err) => self.status_message = format!("Erro em {sql}: {err}"),
+            Err(err) => {
+                self.tx_log.push(format!("[TX ERRO] {sql}: {err}"));
+                self.status_message = format!("Erro em {sql}: {err}");
+            }
         }
         cx.notify();
     }
@@ -1846,6 +2068,86 @@ fn statement_at_cursor(editor: &EditorState) -> String {
     } else {
         full
     }
+}
+
+/// Splits a SQL script into `(start_byte, end_byte, trimmed_sql)` spans.
+pub fn sql_statement_spans(full: &str) -> Vec<(usize, usize, String)> {
+    let bytes = full.as_bytes();
+    let mut spans = Vec::new();
+    let mut start = 0usize;
+    let mut i = 0usize;
+    let mut in_single = false;
+    let mut in_double = false;
+    let mut in_line_comment = false;
+
+    while i < bytes.len() {
+        let b = bytes[i];
+        if in_line_comment {
+            if b == b'\n' {
+                in_line_comment = false;
+            }
+            i += 1;
+            continue;
+        }
+        if in_single {
+            if b == b'\'' {
+                if i + 1 < bytes.len() && bytes[i + 1] == b'\'' {
+                    i += 2;
+                    continue;
+                }
+                in_single = false;
+            }
+            i += 1;
+            continue;
+        }
+        if in_double {
+            if b == b'"' {
+                in_double = false;
+            }
+            i += 1;
+            continue;
+        }
+        if b == b'-' && i + 1 < bytes.len() && bytes[i + 1] == b'-' {
+            in_line_comment = true;
+            i += 2;
+            continue;
+        }
+        if b == b'\'' {
+            in_single = true;
+        } else if b == b'"' {
+            in_double = true;
+        } else if b == b';' {
+            let end = i + 1;
+            let raw = &full[start..end];
+            let trimmed = raw.trim();
+            if !trimmed.is_empty() {
+                let lead = raw.len() - raw.trim_start().len();
+                spans.push((start + lead, end, trimmed.to_string()));
+            }
+            start = end;
+        }
+        i += 1;
+    }
+
+    let raw = &full[start..];
+    let trimmed = raw.trim();
+    if !trimmed.is_empty() {
+        let lead = raw.len() - raw.trim_start().len();
+        spans.push((start + lead, full.len(), trimmed.to_string()));
+    }
+    spans
+}
+
+pub fn byte_offset_to_line_col(text: &str, offset: usize) -> (u32, u32) {
+    let clamped = offset.min(text.len());
+    let prefix = &text[..clamped];
+    let line = prefix.bytes().filter(|&b| b == b'\n').count() as u32;
+    let col = prefix
+        .rsplit('\n')
+        .next()
+        .map(|s| s.chars().count() as u32)
+        .unwrap_or(0);
+    (line, col)
 }
 
 pub fn toggle_sql_comments(sql: &str) -> String {

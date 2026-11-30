@@ -43,11 +43,20 @@ pub enum BottomViewMode {
     Data,
     Output,
     Stats,
+    TxLog,
     Structure,
     Erd,
     Dashboard,
     Compare,
     Sessions,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum EditorSidePanel {
+    #[default]
+    None,
+    Outline,
+    Variables,
 }
 
 #[derive(Debug, Clone)]
@@ -222,6 +231,11 @@ pub struct FerrumDbApp {
     pub(crate) alter_col_default_input: Entity<InputState>,
     pub(crate) export_modal: ExportModalState,
     pub(crate) import_modal: ImportModalState,
+    pub(crate) stop_on_error: bool,
+    pub(crate) editor_side_panel: EditorSidePanel,
+    pub(crate) editor_var_inputs: Vec<(String, Entity<InputState>)>,
+    pub(crate) tx_log: Vec<String>,
+    pub(crate) tx_pending_count: usize,
     pub(crate) status_message: String,
 }
 
@@ -496,6 +510,11 @@ impl FerrumDbApp {
             alter_col_default_input,
             export_modal,
             import_modal,
+            stop_on_error: true,
+            editor_side_panel: EditorSidePanel::None,
+            editor_var_inputs: Vec::new(),
+            tx_log: Vec::new(),
+            tx_pending_count: 0,
             status_message:
                 "Nenhuma conexão ativa. Clique em '+' para conectar ou criar o banco de exemplo."
                     .to_string(),
@@ -615,6 +634,9 @@ impl Render for FerrumDbApp {
                 active_prod,
                 active_conn_type,
                 self.query_running,
+                self.stop_on_error,
+                self.editor_side_panel,
+                &self.editor_var_inputs,
                 self.sql_find_open,
                 self.sql_find_replace_open,
                 &self.sql_find_input,
@@ -648,6 +670,8 @@ impl Render for FerrumDbApp {
             self.active_result_tab,
             &self.sql_output_log,
             self.sql_stats.as_ref(),
+            &self.tx_log,
+            self.tx_pending_count,
             &self.result_filter,
             &self.filter_history,
             self.filter_history_open,
@@ -1112,7 +1136,15 @@ impl Render for FerrumDbApp {
                 let driver_label = active_conn
                     .map(|c| c.driver.display_name().to_string())
                     .unwrap_or_else(|| "-".to_string());
-                let tx_label = if active_auto_tx { "Manual" } else { "Auto" };
+                let tx_label = if active_auto_tx {
+                    if self.tx_pending_count > 0 {
+                        format!("TX Manual ({} pendente)", self.tx_pending_count)
+                    } else {
+                        "TX Manual".to_string()
+                    }
+                } else {
+                    "Auto".to_string()
+                };
                 let cursor_label = if self.sql_editor_open && active_tab_is_script {
                     self.tabs
                         .get(self.active_tab)
@@ -1166,7 +1198,20 @@ impl Render for FerrumDbApp {
                                 .child("|")
                             })
                             .when_some(cursor_label, |el, pos| el.child(pos).child("|"))
-                            .child(tx_label)
+                            .child(
+                                div()
+                                    .id("status-tx-log-btn")
+                                    .cursor_pointer()
+                                    .when(self.tx_pending_count > 0, |el| {
+                                        el.text_color(rgb(0xd97706))
+                                    })
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.bottom_view = BottomViewMode::TxLog;
+                                        this.sql_results_visible = true;
+                                        cx.notify();
+                                    }))
+                                    .child(tx_label),
+                            )
                             .child("|")
                             .child(driver_label)
                             .child("|")

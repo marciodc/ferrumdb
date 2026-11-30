@@ -1,10 +1,11 @@
-use crate::app::FerrumDbApp;
+use crate::actions_query::{byte_offset_to_line_col, sql_statement_spans};
+use crate::app::{EditorSidePanel, FerrumDbApp};
 use gpui_kit::assets::IconName;
 use gpui_kit::base::Disableable as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Editor, EditorState, Input, InputState};
 use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenuItem};
-use gpui_kit::component::{ActiveTheme as _, Icon, Placement, Sizable as _};
+use gpui_kit::component::{ActiveTheme as _, Icon, Placement, Sizable as _, StyledExt as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
@@ -18,6 +19,9 @@ pub fn render_editor_panel(
     is_production: bool,
     conn_type: ferrumdb_core::ConnectionType,
     query_running: bool,
+    stop_on_error: bool,
+    side_panel: EditorSidePanel,
+    editor_var_inputs: &[(String, Entity<InputState>)],
     sql_find_open: bool,
     sql_find_replace_open: bool,
     sql_find_input: &Entity<InputState>,
@@ -80,6 +84,65 @@ pub fn render_editor_panel(
                                 .tooltip_placement(Placement::Right)
                                 .on_click(cx.listener(|this, _, window, cx| {
                                     this.run_sql_script(window, cx);
+                                })),
+                        )
+                        .child(
+                            Button::new("run-sql-new-tab")
+                                .icon(IconName::ExternalLink)
+                                .disabled(query_running)
+                                .tooltip("Executar instrução em nova aba")
+                                .tooltip_placement(Placement::Right)
+                                .on_click(cx.listener(|this, _, window, cx| {
+                                    this.run_sql_in_new_tab(window, cx);
+                                })),
+                        )
+                        .child(
+                            Button::new("run-sql-from-cursor")
+                                .icon(IconName::FastForward)
+                                .disabled(query_running)
+                                .tooltip("Executar a partir do cursor")
+                                .tooltip_placement(Placement::Right)
+                                .on_click(cx.listener(|this, _, window, cx| {
+                                    this.run_sql_from_cursor(window, cx);
+                                })),
+                        )
+                        .child(
+                            Button::new("stop-on-error-toggle")
+                                .icon(IconName::Info)
+                                .tooltip(if stop_on_error {
+                                    "Política: Parar no erro (clique para continuar)"
+                                } else {
+                                    "Política: Continuar no erro (clique para parar)"
+                                })
+                                .tooltip_placement(Placement::Right)
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.toggle_stop_on_error(cx);
+                                })),
+                        )
+                        .child(
+                            Button::new("toggle-sql-outline")
+                                .icon(IconName::List)
+                                .tooltip("Outline do SQL")
+                                .tooltip_placement(Placement::Right)
+                                .on_click(cx.listener(|this, _, window, cx| {
+                                    this.toggle_editor_side_panel(
+                                        EditorSidePanel::Outline,
+                                        window,
+                                        cx,
+                                    );
+                                })),
+                        )
+                        .child(
+                            Button::new("toggle-sql-vars")
+                                .icon(IconName::SlidersHorizontal)
+                                .tooltip("Variáveis SQL (:var)")
+                                .tooltip_placement(Placement::Right)
+                                .on_click(cx.listener(|this, _, window, cx| {
+                                    this.toggle_editor_side_panel(
+                                        EditorSidePanel::Variables,
+                                        window,
+                                        cx,
+                                    );
                                 })),
                         )
                         .child(
@@ -298,6 +361,11 @@ pub fn render_editor_panel(
                                         let s1 = e_exec.clone();
                                         let s2 = e_exec.clone();
                                         let s3 = e_exec.clone();
+                                        let s4 = e_exec.clone();
+                                        let s5 = e_exec.clone();
+                                        let s6 = e_exec.clone();
+                                        let s7 = e_exec.clone();
+                                        let s8 = e_exec.clone();
                                         sub.item(
                                             PopupMenuItem::new("Executar instrução (Ctrl+Enter)")
                                                 .icon(IconName::Play)
@@ -312,6 +380,44 @@ pub fn render_editor_panel(
                                                     s2.update(cx, |app, cx| app.run_sql_script(window, cx));
                                                 }),
                                         )
+                                        .item(
+                                            PopupMenuItem::new("Executar em nova aba")
+                                                .icon(IconName::ExternalLink)
+                                                .on_click(move |_, window, cx| {
+                                                    s4.update(cx, |app, cx| app.run_sql_in_new_tab(window, cx));
+                                                }),
+                                        )
+                                        .item(
+                                            PopupMenuItem::new("Executar a partir do cursor")
+                                                .icon(IconName::FastForward)
+                                                .on_click(move |_, window, cx| {
+                                                    s5.update(cx, |app, cx| app.run_sql_from_cursor(window, cx));
+                                                }),
+                                        )
+                                        .separator()
+                                        .item(
+                                            PopupMenuItem::new("Consulta seguinte")
+                                                .on_click(move |_, window, cx| {
+                                                    s6.update(cx, |app, cx| app.jump_to_next_statement(window, cx));
+                                                }),
+                                        )
+                                        .item(
+                                            PopupMenuItem::new("Consulta anterior")
+                                                .on_click(move |_, window, cx| {
+                                                    s7.update(cx, |app, cx| app.jump_to_prev_statement(window, cx));
+                                                }),
+                                        )
+                                        .item(
+                                            PopupMenuItem::new(if stop_on_error {
+                                                "✓ Parar no erro"
+                                            } else {
+                                                "Parar no erro"
+                                            })
+                                            .on_click(move |_, _, cx| {
+                                                s8.update(cx, |app, cx| app.toggle_stop_on_error(cx));
+                                            }),
+                                        )
+                                        .separator()
                                         .item(
                                             PopupMenuItem::new("Explain Plan (Ctrl+Shift+E)")
                                                 .icon(IconName::Zap)
@@ -503,6 +609,191 @@ pub fn render_editor_panel(
                                 )
                             }
                         }),
-                ),
+                )
+                .when(side_panel != EditorSidePanel::None, |el| {
+                    let editor_text = active_editor.read(cx).value().to_string();
+                    let outline_items: Vec<(usize, u32, String)> =
+                        if side_panel == EditorSidePanel::Outline {
+                            sql_statement_spans(&editor_text)
+                                .into_iter()
+                                .map(|(start, _, sql)| {
+                                    let (line, _) = byte_offset_to_line_col(&editor_text, start);
+                                    let preview = sql
+                                        .lines()
+                                        .next()
+                                        .unwrap_or("")
+                                        .trim()
+                                        .chars()
+                                        .take(42)
+                                        .collect::<String>();
+                                    (start, line + 1, preview)
+                                })
+                                .collect()
+                        } else {
+                            Vec::new()
+                        };
+                    el.child(
+                        div()
+                            .w(px(260.))
+                            .h_full()
+                            .border_l_1()
+                            .border_color(border_color)
+                            .bg(sidebar_bg)
+                            .flex()
+                            .flex_col()
+                            .overflow_hidden()
+                            .child(
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .justify_between()
+                                    .px_2p5()
+                                    .py_1p5()
+                                    .border_b_1()
+                                    .border_color(border_color)
+                                    .child(div().text_xs().font_semibold().child(
+                                        if side_panel == EditorSidePanel::Outline {
+                                            "Outline SQL"
+                                        } else {
+                                            "Variáveis (:var)"
+                                        },
+                                    ))
+                                    .child(
+                                        Button::new("close-editor-side")
+                                            .ghost()
+                                            .xsmall()
+                                            .label("×")
+                                            .on_click(cx.listener(move |this, _, window, cx| {
+                                                this.toggle_editor_side_panel(side_panel, window, cx);
+                                            })),
+                                    ),
+                            )
+                            .when(side_panel == EditorSidePanel::Outline, |p| {
+                                p.child(
+                                    div()
+                                        .id("sql-outline-scroll")
+                                        .flex_1()
+                                        .overflow_y_scroll()
+                                        .p_1p5()
+                                        .flex()
+                                        .flex_col()
+                                        .gap_1()
+                                        .when(outline_items.is_empty(), |l| {
+                                            l.child(
+                                                div()
+                                                    .p_2()
+                                                    .text_xs()
+                                                    .text_color(muted)
+                                                    .child("Nenhuma instrução SQL no editor."),
+                                            )
+                                        })
+                                        .children(outline_items.into_iter().enumerate().map(
+                                            |(idx, (offset, line_num, preview))| {
+                                                div()
+                                                    .id(("outline-stmt", idx))
+                                                    .px_2()
+                                                    .py_1()
+                                                    .rounded_sm()
+                                                    .cursor_pointer()
+                                                    .hover(|s| s.bg(rgba(0x2563eb18)))
+                                                    .flex()
+                                                    .items_center()
+                                                    .gap_1p5()
+                                                    .on_click(cx.listener(
+                                                        move |this, _, window, cx| {
+                                                            this.jump_editor_to_offset(
+                                                                offset, window, cx,
+                                                            );
+                                                        },
+                                                    ))
+                                                    .child(
+                                                        div()
+                                                            .text_xs()
+                                                            .text_color(rgb(0x2563eb))
+                                                            .font_semibold()
+                                                            .child(format!("L{line_num}")),
+                                                    )
+                                                    .child(
+                                                        div()
+                                                            .text_xs()
+                                                            .truncate()
+                                                            .child(preview),
+                                                    )
+                                            },
+                                        )),
+                                )
+                            })
+                            .when(side_panel == EditorSidePanel::Variables, |p| {
+                                p.child(
+                                    div()
+                                        .id("sql-vars-scroll")
+                                        .flex_1()
+                                        .overflow_y_scroll()
+                                        .p_2()
+                                        .flex()
+                                        .flex_col()
+                                        .gap_2()
+                                        .when(editor_var_inputs.is_empty(), |l| {
+                                            l.child(
+                                                div().text_xs().text_color(muted).child(
+                                                    "Nenhuma variável (:nome, ${nome}, @nome) encontrada.",
+                                                ),
+                                            )
+                                        })
+                                        .children(editor_var_inputs.iter().map(|(name, inp)| {
+                                            div()
+                                                .flex()
+                                                .flex_col()
+                                                .gap_1()
+                                                .child(
+                                                    div()
+                                                        .text_xs()
+                                                        .font_semibold()
+                                                        .child(format!(":{name}")),
+                                                )
+                                                .child(Input::new(inp).xsmall())
+                                        })),
+                                )
+                                .child(
+                                    div()
+                                        .flex()
+                                        .items_center()
+                                        .justify_between()
+                                        .gap_1()
+                                        .p_2()
+                                        .border_t_1()
+                                        .border_color(border_color)
+                                        .child(
+                                            Button::new("vars-refresh")
+                                                .outline()
+                                                .xsmall()
+                                                .label("Detectar")
+                                                .on_click(cx.listener(|this, _, window, cx| {
+                                                    this.refresh_editor_var_inputs(window, cx);
+                                                    cx.notify();
+                                                })),
+                                        )
+                                        .child(
+                                            Button::new("vars-clear")
+                                                .outline()
+                                                .xsmall()
+                                                .label("Limpar")
+                                                .on_click(cx.listener(|this, _, window, cx| {
+                                                    this.clear_editor_variables(window, cx);
+                                                })),
+                                        )
+                                        .child(
+                                            Button::new("vars-apply")
+                                                .primary()
+                                                .xsmall()
+                                                .label("Aplicar")
+                                                .on_click(cx.listener(|this, _, _, cx| {
+                                                    this.apply_editor_variables(cx);
+                                                })),
+                                        ),
+                                )
+                            }),
+                    )
+                }),
         )
 }
