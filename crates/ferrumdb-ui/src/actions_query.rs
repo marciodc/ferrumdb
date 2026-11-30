@@ -696,6 +696,14 @@ impl FerrumDbApp {
         self.sql_output_log = outcome.logs;
 
         if outcome.cancelled {
+            self.sql_stats = Some(crate::app::QueryExecutionStats {
+                conn_name: outcome.conn_name,
+                result_sets: 0,
+                rows_returned: 0,
+                rows_affected: 0,
+                elapsed_ms: outcome.total_ms,
+                status: "Cancelado".to_string(),
+            });
             self.sql_results_visible = true;
             self.bottom_view = crate::app::BottomViewMode::Output;
             self.status_message = "Consulta cancelada pelo usuário.".to_string();
@@ -704,6 +712,14 @@ impl FerrumDbApp {
         }
 
         if let Some(err_msg) = outcome.error {
+            self.sql_stats = Some(crate::app::QueryExecutionStats {
+                conn_name: outcome.conn_name.clone(),
+                result_sets: 0,
+                rows_returned: 0,
+                rows_affected: 0,
+                elapsed_ms: outcome.total_ms,
+                status: format!("Erro: {err_msg}"),
+            });
             self.record_history(
                 &outcome.conn_name,
                 &outcome.sql,
@@ -718,6 +734,20 @@ impl FerrumDbApp {
             cx.notify();
             return;
         }
+
+        let total_rows_returned: usize = outcome
+            .result_sets
+            .iter()
+            .map(|(_, rs)| rs.row_count())
+            .sum();
+        self.sql_stats = Some(crate::app::QueryExecutionStats {
+            conn_name: outcome.conn_name.clone(),
+            result_sets: outcome.result_sets.len(),
+            rows_returned: total_rows_returned,
+            rows_affected: outcome.total_affected,
+            elapsed_ms: outcome.total_ms,
+            status: "Sucesso".to_string(),
+        });
 
         self.query_result_sets = outcome.result_sets;
         self.active_result_tab = 0;

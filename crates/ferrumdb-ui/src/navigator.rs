@@ -964,6 +964,8 @@ pub fn render_navigator(
                     let schemas_expanded = nav_tree_collapsed.contains(&schemas_key);
                     let admin_key = format!("{tab_prefix}:admin-open:{conn_id:?}");
                     let admin_expanded = nav_tree_collapsed.contains(&admin_key);
+                    let sys_key = format!("{tab_prefix}:sys-open:{conn_id:?}");
+                    let sys_expanded = nav_tree_collapsed.contains(&sys_key);
                     let active_sch_key = active_schema
                         .map(|s| format!("{tab_prefix}:schema-open:{active_connection:?}:{s}"))
                         .unwrap_or_default();
@@ -1234,6 +1236,118 @@ pub fn render_navigator(
                                                 }))
                                                 .child(Icon::new(IconName::GitBranch).size_3p5())
                                                 .child("Diagrama ER"),
+                                        ),
+                                )
+                            })
+                        })
+                        .when(has_db_node, |s| {
+                            let syk = sys_key.clone();
+                            let is_pg = conn.driver == DriverKind::PostgreSql;
+                            let version_sql = "SELECT version();".to_string();
+                            let vars_sql = if is_pg {
+                                "SELECT name, setting, unit, short_desc FROM pg_settings ORDER BY name;".to_string()
+                            } else {
+                                "SHOW VARIABLES;".to_string()
+                            };
+                            let catalogs_sql =
+                                "SELECT schema_name FROM information_schema.schemata ORDER BY schema_name;"
+                                    .to_string();
+                            s.child(
+                                div()
+                                    .id(("nav-sys-hdr", idx))
+                                    .pl_1()
+                                    .text_xs()
+                                    .text_color(muted)
+                                    .py_0p5()
+                                    .cursor_pointer()
+                                    .flex()
+                                    .items_center()
+                                    .gap_1()
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        if !this.nav_tree_collapsed.remove(&syk) {
+                                            this.nav_tree_collapsed.insert(syk.clone());
+                                        }
+                                        cx.notify();
+                                    }))
+                                    .child(if sys_expanded { "▾" } else { "▸" })
+                                    .child(Icon::new(IconName::Info).size_3p5())
+                                    .child("Informações do sistema"),
+                            )
+                            .when(sys_expanded, |el| {
+                                el.child(
+                                    div()
+                                        .pl_4()
+                                        .flex()
+                                        .flex_col()
+                                        .gap_0p5()
+                                        .child(
+                                            div()
+                                                .id(("nav-sys-version", idx))
+                                                .px_2()
+                                                .py_0p5()
+                                                .rounded_sm()
+                                                .text_xs()
+                                                .cursor_pointer()
+                                                .flex()
+                                                .items_center()
+                                                .gap_1p5()
+                                                .hover(move |st| st.bg(hover_bg))
+                                                .on_click(cx.listener(move |this, _, window, cx| {
+                                                    this.open_table_preview(
+                                                        "Versão do Servidor".to_string(),
+                                                        version_sql.clone(),
+                                                        window,
+                                                        cx,
+                                                    );
+                                                }))
+                                                .child(Icon::new(IconName::Info).size_3p5())
+                                                .child("Versão do Servidor"),
+                                        )
+                                        .child(
+                                            div()
+                                                .id(("nav-sys-schemas", idx))
+                                                .px_2()
+                                                .py_0p5()
+                                                .rounded_sm()
+                                                .text_xs()
+                                                .cursor_pointer()
+                                                .flex()
+                                                .items_center()
+                                                .gap_1p5()
+                                                .hover(move |st| st.bg(hover_bg))
+                                                .on_click(cx.listener(move |this, _, window, cx| {
+                                                    this.open_table_preview(
+                                                        "Schemas do Sistema".to_string(),
+                                                        catalogs_sql.clone(),
+                                                        window,
+                                                        cx,
+                                                    );
+                                                }))
+                                                .child(Icon::new(IconName::Folder).size_3p5())
+                                                .child("Schemas (information_schema)"),
+                                        )
+                                        .child(
+                                            div()
+                                                .id(("nav-sys-vars", idx))
+                                                .px_2()
+                                                .py_0p5()
+                                                .rounded_sm()
+                                                .text_xs()
+                                                .cursor_pointer()
+                                                .flex()
+                                                .items_center()
+                                                .gap_1p5()
+                                                .hover(move |st| st.bg(hover_bg))
+                                                .on_click(cx.listener(move |this, _, window, cx| {
+                                                    this.open_table_preview(
+                                                        "Variáveis do Servidor".to_string(),
+                                                        vars_sql.clone(),
+                                                        window,
+                                                        cx,
+                                                    );
+                                                }))
+                                                .child(Icon::new(IconName::Settings).size_3p5())
+                                                .child("Variáveis do Servidor"),
                                         ),
                                 )
                             })

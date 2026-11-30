@@ -37,11 +37,22 @@ use tokio::runtime::Runtime;
 pub enum BottomViewMode {
     Data,
     Output,
+    Stats,
     Structure,
     Erd,
     Dashboard,
     Compare,
     Sessions,
+}
+
+#[derive(Debug, Clone)]
+pub struct QueryExecutionStats {
+    pub conn_name: String,
+    pub result_sets: usize,
+    pub rows_returned: usize,
+    pub rows_affected: u64,
+    pub elapsed_ms: u64,
+    pub status: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -112,6 +123,7 @@ pub struct FerrumDbApp {
     pub(crate) query_result_sets: Vec<(String, ResultSet)>,
     pub(crate) active_result_tab: usize,
     pub(crate) sql_output_log: Vec<String>,
+    pub(crate) sql_stats: Option<QueryExecutionStats>,
     pub(crate) max_rows: usize,
     pub(crate) max_rows_input: Entity<InputState>,
     pub(crate) grid_offset: usize,
@@ -357,6 +369,7 @@ impl FerrumDbApp {
             query_result_sets: Vec::new(),
             active_result_tab: 0,
             sql_output_log: Vec::new(),
+            sql_stats: None,
             max_rows: 1000,
             max_rows_input,
             grid_offset: 0,
@@ -562,6 +575,7 @@ impl Render for FerrumDbApp {
             &self.query_result_sets,
             self.active_result_tab,
             &self.sql_output_log,
+            self.sql_stats.as_ref(),
             &self.result_filter,
             self.pending_grid_sql.len() + usize::from(self.pending_new_row.is_some()),
             self.max_rows,

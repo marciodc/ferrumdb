@@ -1,4 +1,4 @@
-use crate::app::{BottomViewMode, DataDisplayMode, FerrumDbApp};
+use crate::app::{BottomViewMode, DataDisplayMode, FerrumDbApp, QueryExecutionStats};
 use crate::compare_panel::render_compare_panel;
 use crate::dashboard_panel::{DashboardMetrics, render_dashboard_panel};
 use crate::erd_panel::{ErdTableNode, render_erd_panel};
@@ -28,6 +28,7 @@ pub fn render_results_panel(
     query_result_sets: &[(String, ResultSet)],
     active_result_tab: usize,
     sql_output_log: &[String],
+    sql_stats: Option<&QueryExecutionStats>,
     result_filter: &Entity<InputState>,
     pending_changes: usize,
     max_rows: usize,
@@ -67,6 +68,14 @@ pub fn render_results_panel(
     ];
     if bottom_view == BottomViewMode::Output || !sql_output_log.is_empty() {
         visible_tabs.insert(2, ("Output", BottomViewMode::Output));
+    }
+    if bottom_view == BottomViewMode::Stats || sql_stats.is_some() {
+        let pos = visible_tabs
+            .iter()
+            .position(|(_, m)| *m == BottomViewMode::Output)
+            .map(|i| i + 1)
+            .unwrap_or(2);
+        visible_tabs.insert(pos, ("Estatísticas", BottomViewMode::Stats));
     }
     for (label, mode) in [
         ("Dashboard", BottomViewMode::Dashboard),
@@ -651,6 +660,48 @@ pub fn render_results_panel(
                     .child(line)
             }))
             .into_any_element(),
+        BottomViewMode::Stats => {
+            let rows: Vec<(&'static str, String)> = match sql_stats {
+                Some(st) => vec![
+                    ("Conexão", st.conn_name.clone()),
+                    ("Status", st.status.clone()),
+                    ("Result sets", st.result_sets.to_string()),
+                    ("Linhas retornadas", st.rows_returned.to_string()),
+                    ("Linhas afetadas", st.rows_affected.to_string()),
+                    ("Tempo total", format!("{} ms", st.elapsed_ms)),
+                ],
+                None => Vec::new(),
+            };
+            div()
+                .id("sql-stats-scroll")
+                .flex_1()
+                .overflow_y_scroll()
+                .p_3()
+                .flex()
+                .flex_col()
+                .gap_1p5()
+                .when(rows.is_empty(), |el| {
+                    el.child(
+                        div()
+                            .text_xs()
+                            .text_color(muted)
+                            .child("Nenhuma estatística de execução disponível."),
+                    )
+                })
+                .children(rows.into_iter().map(|(k, v)| {
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap_3()
+                        .py_1()
+                        .border_b_1()
+                        .border_color(border_color)
+                        .text_xs()
+                        .child(div().w(px(160.)).font_semibold().text_color(muted).child(k))
+                        .child(div().flex_1().child(v))
+                }))
+                .into_any_element()
+        }
         BottomViewMode::Structure => div()
             .flex_1()
             .overflow_hidden()
