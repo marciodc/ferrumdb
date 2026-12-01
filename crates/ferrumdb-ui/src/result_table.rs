@@ -378,7 +378,7 @@ fn build_columns(
                 .filter_map(|r| r.get(idx))
                 .map(|v| v.display_string().chars().count() as f32 * 7.6 + 28.0)
                 .fold(0.0f32, f32::max);
-            hdr_w.max(sample_w).clamp(150.0, 280.0)
+            hdr_w.max(sample_w).clamp(150.0, 420.0)
         };
         if let Some(&w) = col_widths.get(&col.name) {
             c = c.width(px(w * scale));
