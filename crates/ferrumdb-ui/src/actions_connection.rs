@@ -117,6 +117,71 @@ impl FerrumDbApp {
         cx.notify();
     }
 
+    pub fn open_error_log_view(&mut self, cx: &mut Context<Self>) {
+        let mut lines = vec!["=== Log de Erros Recentes (Consultas e Tarefas) ===".to_string()];
+        let failed_queries: Vec<_> = self
+            .history
+            .entries()
+            .iter()
+            .filter(|e| !e.success)
+            .take(30)
+            .collect();
+        if failed_queries.is_empty() {
+            lines.push("• Nenhuma consulta com erro registrada.".to_string());
+        } else {
+            for e in failed_queries {
+                lines.push(format!(
+                    "[SQL] {} ({} ms) — {} | {}",
+                    e.connection_name,
+                    e.elapsed_ms,
+                    e.error.as_deref().unwrap_or("erro"),
+                    e.sql.split_whitespace().collect::<Vec<_>>().join(" ")
+                ));
+            }
+        }
+        let failed_tasks: Vec<_> = self
+            .task_logs
+            .iter()
+            .filter(|l| !l.success)
+            .take(20)
+            .collect();
+        if !failed_tasks.is_empty() {
+            lines.push(String::new());
+            lines.push("--- Falhas em Tarefas ---".to_string());
+            for l in failed_tasks {
+                lines.push(format!("[TAREFA] {} ({} ms): {}", l.task_name, l.elapsed_ms, l.summary));
+                for err in &l.errors {
+                    lines.push(format!("    ✗ {err}"));
+                }
+            }
+        }
+        self.sql_output_log = lines;
+        self.sql_results_visible = true;
+        self.bottom_view = crate::app::BottomViewMode::Output;
+        self.status_message = "Log de erros exibido na aba Output.".to_string();
+        cx.notify();
+    }
+
+    pub fn open_contextual_help(&mut self, cx: &mut Context<Self>) {
+        let driver = self
+            .active_connection()
+            .map(|c| c.driver.display_name())
+            .unwrap_or("Nenhum");
+        let matrix = ferrumdb_core::format_capabilities_matrix_markdown();
+        let mut lines = vec![
+            format!("=== Ajuda Contextual FerrumDB (Driver ativo: {driver}) ==="),
+            "Atalhos principais: Ctrl+Enter (Executar) | Alt+X (Script) | Ctrl+Shift+F (Formatar) | Ctrl+K (Buscar) | Ctrl+H (Histórico) | Ctrl+B (Snippets)".to_string(),
+            String::new(),
+            "Matriz de Bancos x Capacidades:".to_string(),
+        ];
+        lines.extend(matrix.lines().map(str::to_string));
+        self.sql_output_log = lines;
+        self.sql_results_visible = true;
+        self.bottom_view = crate::app::BottomViewMode::Output;
+        self.status_message = "Ajuda contextual e matriz de capacidades exibidas em Output.".to_string();
+        cx.notify();
+    }
+
     pub fn preview_dbeaver_migration_action(&mut self, cx: &mut Context<Self>) {
         self.preferences.dbeaver_error = None;
         self.preferences.dbeaver_report = None;
@@ -522,6 +587,17 @@ impl FerrumDbApp {
                 cx,
             );
         });
+        self.connection_form
+            .max_rows_override_input
+            .update(cx, |i, cx| {
+                i.set_value(
+                    cfg.max_rows_override
+                        .map(|v| v.to_string())
+                        .unwrap_or_default(),
+                    window,
+                    cx,
+                );
+            });
         self.connection_form
             .filter_include_input
             .update(cx, |i, cx| {
@@ -976,6 +1052,9 @@ impl FerrumDbApp {
             .collect();
         cfg.keep_alive_secs = opt_str(&self.connection_form.keep_alive_input)
             .and_then(|s| s.parse::<u32>().ok());
+        cfg.max_rows_override = opt_str(&self.connection_form.max_rows_override_input)
+            .and_then(|s| s.parse::<usize>().ok())
+            .filter(|&v| v > 0);
         cfg.filter_include = self
             .connection_form
             .filter_include_input

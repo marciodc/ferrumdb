@@ -431,6 +431,21 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                                 w3.update(cx, |app, cx| app.open_quick_search(window, cx));
                             }),
                     )
+                    .item({
+                        let wt = app_win.clone();
+                        PopupMenuItem::new("Tarefas / Monitor de Jobs")
+                            .icon(IconName::List)
+                            .on_click(move |_, window, cx| {
+                                wt.update(cx, |app, cx| {
+                                    app.open_workbench_view(
+                                        "Tarefas",
+                                        BottomViewMode::Tasks,
+                                        window,
+                                        cx,
+                                    )
+                                });
+                            })
+                    })
                     .separator()
                     .item({
                         let wl1 = app_win.clone();
@@ -522,6 +537,22 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                                 h3.update(cx, |app, cx| app.collect_diagnostic_info(window, cx));
                             }),
                     )
+                    .item({
+                        let he = app_help.clone();
+                        PopupMenuItem::new("Log de Erros")
+                            .icon(IconName::ShieldAlert)
+                            .on_click(move |_, _, cx| {
+                                he.update(cx, |app, cx| app.open_error_log_view(cx));
+                            })
+                    })
+                    .item({
+                        let hc = app_help.clone();
+                        PopupMenuItem::new("Ajuda Contextual & Capacidades")
+                            .icon(IconName::Info)
+                            .on_click(move |_, _, cx| {
+                                hc.update(cx, |app, cx| app.open_contextual_help(cx));
+                            })
+                    })
                     .separator()
                     .item(
                         PopupMenuItem::new("Limpar histórico...")

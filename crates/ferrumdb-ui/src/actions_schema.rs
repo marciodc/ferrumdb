@@ -429,12 +429,16 @@ impl FerrumDbApp {
         } else {
             qualified
         };
+        let effective_max = self
+            .active_connection()
+            .and_then(|c| c.max_rows_override)
+            .unwrap_or(self.max_rows);
         let limit_clause = if !self.preferences.max_rows_use_sql {
             String::new()
         } else if self.grid_offset > 0 {
-            format!(" LIMIT {} OFFSET {}", self.max_rows, self.grid_offset)
+            format!(" LIMIT {effective_max} OFFSET {}", self.grid_offset)
         } else {
-            format!(" LIMIT {}", self.max_rows)
+            format!(" LIMIT {effective_max}")
         };
         format!("SELECT * FROM {base_from} WHERE {clause}{order_clause}{limit_clause};")
     }
@@ -458,12 +462,16 @@ impl FerrumDbApp {
                 )
             })
             .unwrap_or_default();
+        let effective_max = self
+            .active_connection()
+            .and_then(|c| c.max_rows_override)
+            .unwrap_or(self.max_rows);
         let limit_clause = if !self.preferences.max_rows_use_sql {
             String::new()
         } else if self.grid_offset > 0 {
-            format!(" LIMIT {} OFFSET {}", self.max_rows, self.grid_offset)
+            format!(" LIMIT {effective_max} OFFSET {}", self.grid_offset)
         } else {
-            format!(" LIMIT {}", self.max_rows)
+            format!(" LIMIT {effective_max}")
         };
         format!("SELECT * FROM {qualified}{order_clause}{limit_clause};")
     }

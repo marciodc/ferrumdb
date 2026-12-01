@@ -63,6 +63,7 @@ pub struct ConnectionFormState {
     pub prop_val_input: Entity<InputState>,
     pub bootstrap_input: Entity<InputState>,
     pub keep_alive_input: Entity<InputState>,
+    pub max_rows_override_input: Entity<InputState>,
     pub ssl_ca_input: Entity<InputState>,
     pub ssl_cert_input: Entity<InputState>,
     pub ssl_key_input: Entity<InputState>,
@@ -127,6 +128,8 @@ impl ConnectionFormState {
             }),
             keep_alive_input: cx
                 .new(|cx| InputState::new(window, cx).placeholder("Keep-alive em seg (opcional)")),
+            max_rows_override_input: cx
+                .new(|cx| InputState::new(window, cx).placeholder("Herdado (global)")),
             ssl_ca_input: cx
                 .new(|cx| InputState::new(window, cx).placeholder("Caminho Certificado CA (opcional)")),
             ssl_cert_input: cx
@@ -568,6 +571,32 @@ pub fn render_connection_modal(
                                         }),
                                     )
                                 })),
+                        )
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap_2()
+                                .child(
+                                    div()
+                                        .text_xs()
+                                        .text_color(muted)
+                                        .child("Limite de linhas (override):"),
+                                )
+                                .child(div().w(px(140.)).child(Input::new(&form.max_rows_override_input).small()))
+                                .child(
+                                    Button::new("reset-max-rows-override")
+                                        .ghost()
+                                        .xsmall()
+                                        .label("Restaurar herança")
+                                        .on_click(cx.listener(|this, _, window, cx| {
+                                            this.connection_form.max_rows_override_input.update(
+                                                cx,
+                                                |i, cx| i.set_value("", window, cx),
+                                            );
+                                            cx.notify();
+                                        })),
+                                ),
                         )
                 })
                 .when(active_tab == ConnectionModalTab::ConnectionTypes, |el| {
