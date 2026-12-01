@@ -24,6 +24,7 @@ use gpui_kit::*;
 #[allow(clippy::too_many_arguments)]
 pub fn render_results_panel(
     bottom_view: BottomViewMode,
+    show_mode_tabs: bool,
     data_display_mode: DataDisplayMode,
     analyze_group_col: usize,
     analyze_metric_col: Option<usize>,
@@ -1426,12 +1427,18 @@ pub fn render_results_panel(
             .into_any_element()
         }
         BottomViewMode::Structure => div()
+            .flex()
+            .flex_col()
             .flex_1()
+            .min_h_0()
             .overflow_hidden()
             .when_some(structure_view, |el, view| el.child(view))
             .into_any_element(),
         BottomViewMode::Erd => div()
+            .flex()
+            .flex_col()
             .flex_1()
+            .min_h_0()
             .overflow_hidden()
             .child(render_erd_panel(
                 erd_nodes,
@@ -1446,7 +1453,10 @@ pub fn render_results_panel(
             ))
             .into_any_element(),
         BottomViewMode::Dashboard => div()
+            .flex()
+            .flex_col()
             .flex_1()
+            .min_h_0()
             .overflow_hidden()
             .child(render_dashboard_panel(
                 dashboard_metrics,
@@ -1459,7 +1469,10 @@ pub fn render_results_panel(
             ))
             .into_any_element(),
         BottomViewMode::Compare => div()
+            .flex()
+            .flex_col()
             .flex_1()
+            .min_h_0()
             .overflow_hidden()
             .child(render_compare_panel(
                 compare_baseline_label,
@@ -1736,15 +1749,17 @@ pub fn render_results_panel(
         .flex()
         .flex_col()
         .size_full()
-        .child(
-            div()
-                .flex()
-                .items_center()
-                .border_b_1()
-                .border_color(border_color)
-                .bg(sidebar_bg)
-                .child(div().flex().items_center().children(mode_tabs)),
-        )
+        .when(show_mode_tabs, |el| {
+            el.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .border_b_1()
+                    .border_color(border_color)
+                    .bg(sidebar_bg)
+                    .child(div().flex().items_center().children(mode_tabs)),
+            )
+        })
         .child(body)
 }
 

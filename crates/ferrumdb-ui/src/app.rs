@@ -860,8 +860,13 @@ impl Render for FerrumDbApp {
             .filter(|c| c.id != self.active_connection_id)
             .map(|c| (c.id, c.name.clone()))
             .collect();
+        let show_results_mode_tabs = !matches!(
+            self.tabs.get(self.active_tab).map(|t| &t.kind),
+            Some(crate::tabs::TabKind::View { .. })
+        );
         let results_pane = render_results_panel(
             self.bottom_view,
+            show_results_mode_tabs,
             self.data_display_mode,
             self.analyze_group_col,
             self.analyze_metric_col,

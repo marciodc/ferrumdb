@@ -194,6 +194,8 @@ pub fn render_navigator(
                                 .whitespace_nowrap()
                                 .cursor_pointer()
                                 .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
+                                    let selection_changed = this.nav_selected_key.as_deref()
+                                        != Some(tbl_sel_key.as_str());
                                     this.nav_selected_key = Some(tbl_sel_key.clone());
                                     if event.click_count() >= 2 {
                                         this.open_table_preview(
@@ -202,7 +204,7 @@ pub fn render_navigator(
                                             window,
                                             cx,
                                         );
-                                    } else {
+                                    } else if selection_changed {
                                         cx.notify();
                                     }
                                 }))
@@ -2679,6 +2681,7 @@ pub fn render_navigator(
         let tree_ctx_app = app_entity.clone();
         div()
             .flex_1()
+            .min_w_0()
             .min_h_0()
             .flex()
             .flex_col()
@@ -2714,13 +2717,16 @@ pub fn render_navigator(
                         div()
                             .id("projects-tree-scroll")
                             .size_full()
+                            .flex()
+                            .flex_col()
+                            .items_start()
                             .track_scroll(projects_scroll_handle)
                             .overflow_scroll()
-                            .p_1()
                             .child(
                                 div()
-                                    .min_w_full()
-                                    .flex_shrink_0()
+                                    .flex_none()
+                                    .min_size_full()
+                                    .p_1()
                                     .whitespace_nowrap()
                                     .flex()
                                     .flex_col()
@@ -2880,13 +2886,16 @@ pub fn render_navigator(
                         div()
                             .id("navigator-tree-scroll")
                             .size_full()
+                            .flex()
+                            .flex_col()
+                            .items_start()
                             .track_scroll(nav_scroll_handle)
                             .overflow_scroll()
-                            .px_1()
                             .child(
                                 div()
-                                    .min_w_full()
-                                    .flex_shrink_0()
+                                    .flex_none()
+                                    .min_size_full()
+                                    .px_1()
                                     .whitespace_nowrap()
                                     .flex()
                                     .flex_col()

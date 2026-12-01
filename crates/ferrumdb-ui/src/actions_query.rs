@@ -131,9 +131,8 @@ impl FerrumDbApp {
                     self.grid_sql_filter_active = false;
                     self.grid_offset = 0;
                     self.grid_order_by = None;
-                    self.load_table_structure(&table_name);
                     self.bottom_view = BottomViewMode::Data;
-                    self.run_internal_grid_query(&query, Some(&table_name), cx);
+                    self.load_table_preview_async(table_name, query, cx);
                 }
             }
             TabKind::View { mode } => {

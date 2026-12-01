@@ -282,11 +282,166 @@ impl FerrumDbApp {
         self.grid_sql_filter_active = false;
         self.grid_offset = 0;
         self.grid_order_by = None;
-        self.load_table_structure(&table_name);
-        self.refresh_grid_total_rows(&table_name, None);
         self.bottom_view = BottomViewMode::Data;
-        self.run_internal_grid_query(&query, Some(&table_name), cx);
+        self.load_table_preview_async(table_name, query, cx);
         self.persist_workspace(cx);
+    }
+
+    pub(crate) fn load_table_preview_async(
+        &mut self,
+        table_name: String,
+        query: String,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(prev) = self.active_query_cursor.take() {
+            self.rt.spawn(async move {
+                let mut guard = prev.lock().await;
+                let _ = guard.close().await;
+            });
+        }
+        self.selected_structure = None;
+        self.grid_total_rows = None;
+        self.result_table.update(cx, |table, cx| {
+            table.delegate_mut().set_result(ferrumdb_core::ResultSet::default());
+            table.refresh(cx);
+        });
+        self.background_loading_label = Some(format!("Abrindo '{table_name}'..."));
+        self.status_message = format!("Carregando '{table_name}'...");
+        cx.notify();
+
+        let session = self.session.clone();
+        let driver = self
+            .active_connection()
+            .map(|c| c.driver.clone())
+            .unwrap_or(DriverKind::Sqlite);
+        let schema = self.active_schema.clone();
+        let max_rows = self.max_rows;
+        let auto_count = self.preferences.automatic_row_count;
+        let qualified = self.qualified_table_ident(&table_name);
+        let count_sql = if auto_count {
+            Some(format!("SELECT COUNT(*) FROM {qualified};"))
+        } else {
+            None
+        };
+        let triggers_sql = Self::table_triggers_sql(&driver, schema.as_deref(), &table_name);
+        let tbl = table_name.clone();
+
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        self.rt.spawn(async move {
+            let schema_ref = schema.as_deref();
+            let (cols_res, idxs_res, fks_res, trig_res, count_res, data_res) = tokio::join!(
+                session.list_columns(schema_ref, &tbl),
+                session.list_indexes(schema_ref, &tbl),
+                session.list_foreign_keys(schema_ref, &tbl),
+                async {
+                    match triggers_sql {
+                        Some(sql) => session.query(&sql, Some(200)).await.ok(),
+                        None => None,
+                    }
+                },
+                async {
+                    match count_sql {
+                        Some(sql) => session.query(&sql, Some(1)).await.ok(),
+                        None => None,
+                    }
+                },
+                session.query(&query, Some(max_rows)),
+            );
+
+            let structure = match (cols_res, idxs_res, fks_res) {
+                (Ok(columns), Ok(indexes), Ok(foreign_keys)) => {
+                    let triggers = trig_res
+                        .map(|rs| {
+                            rs.rows
+                                .into_iter()
+                                .filter_map(|row| {
+                                    let name =
+                                        row.first().map(|v| v.display_string()).unwrap_or_default();
+                                    let def =
+                                        row.get(1).map(|v| v.display_string()).unwrap_or_default();
+                                    if name.is_empty() {
+                                        None
+                                    } else {
+                                        Some((name, def))
+                                    }
+                                })
+                                .collect()
+                        })
+                        .unwrap_or_default();
+                    let ddl = generate_table_ddl(
+                        &driver,
+                        schema_ref,
+                        &tbl,
+                        &columns,
+                        &indexes,
+                        &foreign_keys,
+                    );
+                    Some(TableStructure {
+                        table_name: tbl.clone(),
+                        columns,
+                        indexes,
+                        foreign_keys,
+                        triggers,
+                        ddl,
+                    })
+                }
+                _ => None,
+            };
+
+            let total_rows = count_res
+                .and_then(|rs| rs.rows.first().and_then(|r| r.first()).cloned())
+                .and_then(|v| match v {
+                    ferrumdb_core::DbValue::Int(n) if n >= 0 => Some(n as u64),
+                    _ => v.display_string().parse::<u64>().ok(),
+                });
+
+            let _ = tx.send((tbl, structure, total_rows, data_res));
+        });
+
+        cx.spawn(async move |this, cx| {
+            if let Ok((tbl, structure, total_rows, data_res)) = rx.await {
+                let _ = this.update(cx, |app, cx| {
+                    app.background_loading_label = None;
+                    let still_on_tab = app.tabs.get(app.active_tab).is_some_and(|t| {
+                        matches!(&t.kind, crate::tabs::TabKind::Table { table_name: n, .. } if n == &tbl)
+                    });
+                    if still_on_tab {
+                        app.selected_structure = structure;
+                        app.grid_total_rows = total_rows;
+                        match data_res {
+                            Ok(rs) => {
+                                let rows = rs.row_count();
+                                let ms = rs.stats.elapsed_ms;
+                                app.result_table.update(cx, |table, cx| {
+                                    table.delegate_mut().set_result(rs);
+                                    table.refresh(cx);
+                                });
+                                app.status_message = format!("{rows} linhas de '{tbl}' em {ms} ms");
+                            }
+                            Err(err) => {
+                                app.status_message = format!("Erro ao carregar dados: {err}");
+                            }
+                        }
+                    } else if let Some(tab) = app.tabs.iter_mut().find(|t| {
+                        matches!(&t.kind, crate::tabs::TabKind::Table { table_name: n, .. } if n == &tbl)
+                    })
+                        && let Ok(rs) = data_res
+                    {
+                        tab.table_state = Some(crate::tabs::TableTabSnapshot {
+                            result: rs,
+                            structure,
+                            bottom_view: BottomViewMode::Data,
+                            filter_text: String::new(),
+                            filter_sql_active: false,
+                            offset: 0,
+                            order_by: None,
+                        });
+                    }
+                    cx.notify();
+                });
+            }
+        })
+        .detach();
     }
 
     fn refresh_grid_total_rows(&mut self, table_name: &str, where_expr: Option<&str>) {
@@ -3374,39 +3529,49 @@ impl FerrumDbApp {
         }
     }
 
+    fn table_triggers_sql(
+        driver: &DriverKind,
+        schema: Option<&str>,
+        table_name: &str,
+    ) -> Option<String> {
+        let tbl_esc = table_name.replace('\'', "''");
+        match driver {
+            DriverKind::Sqlite => Some(format!(
+                "SELECT name, COALESCE(sql, '') FROM sqlite_master WHERE type = 'trigger' AND tbl_name = '{tbl_esc}' ORDER BY name"
+            )),
+            DriverKind::PostgreSql => {
+                let sch = schema.unwrap_or("public").replace('\'', "''");
+                Some(format!(
+                    "SELECT trigger_name, action_timing || ' ' || event_manipulation || ' — ' || COALESCE(action_statement, '') \
+                     FROM information_schema.triggers WHERE event_object_table = '{tbl_esc}' AND trigger_schema = '{sch}' ORDER BY trigger_name"
+                ))
+            }
+            DriverKind::MySql | DriverKind::MariaDb => {
+                let sch = schema.unwrap_or("").replace('\'', "''");
+                if sch.is_empty() {
+                    Some(format!(
+                        "SELECT TRIGGER_NAME, CONCAT(ACTION_TIMING, ' ', EVENT_MANIPULATION, ' — ', COALESCE(ACTION_STATEMENT, '')) \
+                         FROM information_schema.TRIGGERS WHERE EVENT_OBJECT_TABLE = '{tbl_esc}' ORDER BY TRIGGER_NAME"
+                    ))
+                } else {
+                    Some(format!(
+                        "SELECT TRIGGER_NAME, CONCAT(ACTION_TIMING, ' ', EVENT_MANIPULATION, ' — ', COALESCE(ACTION_STATEMENT, '')) \
+                         FROM information_schema.TRIGGERS WHERE EVENT_OBJECT_TABLE = '{tbl_esc}' AND TRIGGER_SCHEMA = '{sch}' ORDER BY TRIGGER_NAME"
+                    ))
+                }
+            }
+            _ => None,
+        }
+    }
+
     fn load_table_triggers(
         &self,
         driver: &DriverKind,
         schema: Option<&str>,
         table_name: &str,
     ) -> Vec<(String, String)> {
-        let tbl_esc = table_name.replace('\'', "''");
-        let sql = match driver {
-            DriverKind::Sqlite => format!(
-                "SELECT name, COALESCE(sql, '') FROM sqlite_master WHERE type = 'trigger' AND tbl_name = '{tbl_esc}' ORDER BY name"
-            ),
-            DriverKind::PostgreSql => {
-                let sch = schema.unwrap_or("public").replace('\'', "''");
-                format!(
-                    "SELECT trigger_name, action_timing || ' ' || event_manipulation || ' — ' || COALESCE(action_statement, '') \
-                     FROM information_schema.triggers WHERE event_object_table = '{tbl_esc}' AND trigger_schema = '{sch}' ORDER BY trigger_name"
-                )
-            }
-            DriverKind::MySql | DriverKind::MariaDb => {
-                let sch = schema.unwrap_or("").replace('\'', "''");
-                if sch.is_empty() {
-                    format!(
-                        "SELECT TRIGGER_NAME, CONCAT(ACTION_TIMING, ' ', EVENT_MANIPULATION, ' — ', COALESCE(ACTION_STATEMENT, '')) \
-                         FROM information_schema.TRIGGERS WHERE EVENT_OBJECT_TABLE = '{tbl_esc}' ORDER BY TRIGGER_NAME"
-                    )
-                } else {
-                    format!(
-                        "SELECT TRIGGER_NAME, CONCAT(ACTION_TIMING, ' ', EVENT_MANIPULATION, ' — ', COALESCE(ACTION_STATEMENT, '')) \
-                         FROM information_schema.TRIGGERS WHERE EVENT_OBJECT_TABLE = '{tbl_esc}' AND TRIGGER_SCHEMA = '{sch}' ORDER BY TRIGGER_NAME"
-                    )
-                }
-            }
-            _ => return Vec::new(),
+        let Some(sql) = Self::table_triggers_sql(driver, schema, table_name) else {
+            return Vec::new();
         };
         let Ok(rs) = self.rt.block_on(self.session.query(&sql, Some(200))) else {
             return Vec::new();
