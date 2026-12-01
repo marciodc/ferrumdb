@@ -2268,7 +2268,7 @@ impl FerrumDbApp {
             self.erd_selected_col = None;
             self.load_erd_diagram();
         } else if mode == BottomViewMode::Dashboard {
-            self.load_dashboard_metrics();
+            self.load_dashboard_metrics(cx);
         } else if mode == BottomViewMode::Compare && self.compare_baseline.is_some() {
             self.refresh_compare_diffs();
         } else if mode == BottomViewMode::Sessions {
@@ -4010,55 +4010,17 @@ impl FerrumDbApp {
         self.erd_nodes = nodes;
     }
 
-    pub(crate) fn load_dashboard_metrics(&mut self) {
+    pub(crate) fn load_dashboard_metrics(&mut self, cx: &mut Context<Self>) {
         let driver = self
             .active_connection()
             .map(|c| c.driver.clone())
             .unwrap_or(DriverKind::Sqlite);
         let driver_name = driver.display_name().to_string();
-
-        let version_sql = match driver {
-            DriverKind::Sqlite => "SELECT sqlite_version()",
-            DriverKind::PostgreSql | DriverKind::MySql | DriverKind::MariaDb => "SELECT version()",
-            _ => "SELECT 'N/A'",
-        };
-        let server_version = self
-            .rt
-            .block_on(self.session.query(version_sql, Some(1)))
-            .ok()
-            .and_then(|rs| rs.rows.first().and_then(|r| r.first()).cloned())
-            .map(|v| v.display_string())
-            .unwrap_or_else(|| "Desconhecida".to_string());
-
-        let schema = self.active_schema.as_deref();
-        let total_tables = self.tables.iter().filter(|t| !t.is_view).count();
-        let total_views = self.tables.iter().filter(|t| t.is_view).count();
-        let mut total_columns = 0usize;
-        let mut total_indexes = 0usize;
-        let mut total_fks = 0usize;
-        let mut table_column_counts = Vec::with_capacity(self.tables.len());
-
-        for tbl in &self.tables {
-            let cols = self
-                .rt
-                .block_on(self.session.list_columns(schema, &tbl.name))
-                .unwrap_or_default();
-            let idxs = self
-                .rt
-                .block_on(self.session.list_indexes(schema, &tbl.name))
-                .unwrap_or_default();
-            let fks = self
-                .rt
-                .block_on(self.session.list_foreign_keys(schema, &tbl.name))
-                .unwrap_or_default();
-
-            total_columns += cols.len();
-            total_indexes += idxs.len();
-            total_fks += fks.len();
-            table_column_counts.push((tbl.name.clone(), cols.len()));
-        }
-        table_column_counts.sort_by_key(|a| std::cmp::Reverse(a.1));
-
+        let schema = self.active_schema.clone();
+        let tables = self.tables.clone();
+        let session = self.session.clone();
+        let widgets = self.dashboard_widgets.clone();
+        let connected_count = self.connected_connections.len().max(1);
         let queries_run = self.history.entries().len();
         let successes = self.history.entries().iter().filter(|e| e.success).count();
         let success_rate_pct = (successes * 100).checked_div(queries_run).unwrap_or(100);
@@ -4069,57 +4031,111 @@ impl FerrumDbApp {
             total_ms / (queries_run as u64)
         };
 
-        let mut top_table_sizes: Vec<(String, u64)> = self
-            .tables
-            .iter()
-            .filter_map(|t| t.size_bytes.map(|b| (t.name.clone(), b)))
-            .collect();
-        top_table_sizes.sort_by_key(|a| std::cmp::Reverse(a.1));
-        let total_size_bytes = if top_table_sizes.is_empty() {
-            None
-        } else {
-            Some(top_table_sizes.iter().map(|(_, b)| *b).sum())
-        };
-        let active_sessions_count = match self.active_connection().map(|c| c.driver.clone()) {
-            Some(ferrumdb_core::DriverKind::PostgreSql) => self
-                .rt
-                .block_on(self.session.query("SELECT pid FROM pg_stat_activity;", Some(200)))
-                .map(|rs| rs.row_count())
-                .unwrap_or_else(|_| self.connected_connections.len().max(1)),
-            Some(ferrumdb_core::DriverKind::MySql | ferrumdb_core::DriverKind::MariaDb) => self
-                .rt
-                .block_on(self.session.query("SHOW PROCESSLIST;", Some(200)))
-                .map(|rs| rs.row_count())
-                .unwrap_or_else(|_| self.connected_connections.len().max(1)),
-            _ => self.connected_connections.len().max(1),
-        };
+        self.background_loading_label = Some("Carregando métricas do Dashboard...".to_string());
+        cx.notify();
 
-        self.dashboard_metrics = Some(DashboardMetrics {
-            driver_name,
-            server_version,
-            total_tables,
-            total_views,
-            total_columns,
-            total_indexes,
-            total_fks,
-            table_column_counts,
-            queries_run,
-            success_rate_pct,
-            avg_elapsed_ms,
-            active_sessions_count,
-            total_size_bytes,
-            top_table_sizes,
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        self.rt.spawn(async move {
+            let version_sql = match driver {
+                DriverKind::Sqlite => "SELECT sqlite_version()",
+                DriverKind::PostgreSql | DriverKind::MySql | DriverKind::MariaDb => "SELECT version()",
+                _ => "SELECT 'N/A'",
+            };
+            let server_version = session
+                .query(version_sql, Some(1))
+                .await
+                .ok()
+                .and_then(|rs| rs.rows.first().and_then(|r| r.first()).cloned())
+                .map(|v| v.display_string())
+                .unwrap_or_else(|| "Desconhecida".to_string());
+
+            let total_tables = tables.iter().filter(|t| !t.is_view).count();
+            let total_views = tables.iter().filter(|t| t.is_view).count();
+            let mut total_columns = 0usize;
+            let mut total_indexes = 0usize;
+            let mut total_fks = 0usize;
+            let mut table_column_counts = Vec::with_capacity(tables.len().min(30));
+
+            for tbl in tables.iter().take(30) {
+                let (cols_res, idxs_res, fks_res) = tokio::join!(
+                    session.list_columns(schema.as_deref(), &tbl.name),
+                    session.list_indexes(schema.as_deref(), &tbl.name),
+                    session.list_foreign_keys(schema.as_deref(), &tbl.name),
+                );
+                let cols = cols_res.unwrap_or_default();
+                let idxs = idxs_res.unwrap_or_default();
+                let fks = fks_res.unwrap_or_default();
+
+                total_columns += cols.len();
+                total_indexes += idxs.len();
+                total_fks += fks.len();
+                table_column_counts.push((tbl.name.clone(), cols.len()));
+            }
+            table_column_counts.sort_by_key(|a| std::cmp::Reverse(a.1));
+
+            let mut top_table_sizes: Vec<(String, u64)> = tables
+                .iter()
+                .filter_map(|t| t.size_bytes.map(|b| (t.name.clone(), b)))
+                .collect();
+            top_table_sizes.sort_by_key(|a| std::cmp::Reverse(a.1));
+            let total_size_bytes = if top_table_sizes.is_empty() {
+                None
+            } else {
+                Some(top_table_sizes.iter().map(|(_, b)| *b).sum())
+            };
+            let active_sessions_count = match driver {
+                DriverKind::PostgreSql => session
+                    .query("SELECT pid FROM pg_stat_activity;", Some(200))
+                    .await
+                    .map(|rs| rs.row_count())
+                    .unwrap_or(connected_count),
+                DriverKind::MySql | DriverKind::MariaDb => session
+                    .query("SHOW PROCESSLIST;", Some(200))
+                    .await
+                    .map(|rs| rs.row_count())
+                    .unwrap_or(connected_count),
+                _ => connected_count,
+            };
+
+            let metrics = DashboardMetrics {
+                driver_name,
+                server_version,
+                total_tables,
+                total_views,
+                total_columns,
+                total_indexes,
+                total_fks,
+                table_column_counts,
+                queries_run,
+                success_rate_pct,
+                avg_elapsed_ms,
+                active_sessions_count,
+                total_size_bytes,
+                top_table_sizes,
+            };
+
+            let mut widget_results = Vec::with_capacity(widgets.len());
+            for w in &widgets {
+                let res = session
+                    .query(&w.sql, Some(20))
+                    .await
+                    .map_err(|e| e.to_string());
+                widget_results.push((w.id.clone(), w.title.clone(), res));
+            }
+            let _ = tx.send((metrics, widget_results));
         });
 
-        let mut widget_results = Vec::with_capacity(self.dashboard_widgets.len());
-        for w in &self.dashboard_widgets {
-            let res = self
-                .rt
-                .block_on(self.session.query(&w.sql, Some(20)))
-                .map_err(|e| e.to_string());
-            widget_results.push((w.id.clone(), w.title.clone(), res));
-        }
-        self.dashboard_widget_results = widget_results;
+        cx.spawn(async move |this, cx| {
+            if let Ok((metrics, widget_results)) = rx.await {
+                let _ = this.update(cx, |app, cx| {
+                    app.dashboard_metrics = Some(metrics);
+                    app.dashboard_widget_results = widget_results;
+                    app.background_loading_label = None;
+                    cx.notify();
+                });
+            }
+        })
+        .detach();
     }
 
     pub fn add_dashboard_widget(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -4147,7 +4163,7 @@ impl FerrumDbApp {
             .update(cx, |inp, cx| inp.set_value("", window, cx));
         self.dashboard_widget_sql_input
             .update(cx, |inp, cx| inp.set_value("", window, cx));
-        self.load_dashboard_metrics();
+        self.load_dashboard_metrics(cx);
         self.persist_workspace(cx);
         self.status_message = "Widget adicionado ao Dashboard.".to_string();
         cx.notify();
@@ -4176,7 +4192,7 @@ impl FerrumDbApp {
                                 return false;
                             }
                             if app.bottom_view == crate::app::BottomViewMode::Dashboard {
-                                app.load_dashboard_metrics();
+                                app.load_dashboard_metrics(cx);
                                 cx.notify();
                             }
                             true
@@ -4280,7 +4296,7 @@ impl FerrumDbApp {
                 self.sql_editor_open = false;
                 self.sql_results_visible = true;
                 self.bottom_view = crate::app::BottomViewMode::Dashboard;
-                self.load_dashboard_metrics();
+                self.load_dashboard_metrics(cx);
             }
         }
         self.persist_workspace(cx);
@@ -4288,7 +4304,7 @@ impl FerrumDbApp {
     }
 
     pub fn refresh_dashboard_action(&mut self, cx: &mut Context<Self>) {
-        self.load_dashboard_metrics();
+        self.load_dashboard_metrics(cx);
         self.status_message = "Métricas do Dashboard atualizadas.".to_string();
         cx.notify();
     }
