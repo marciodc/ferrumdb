@@ -28,8 +28,6 @@ pub struct QueryResultDelegate {
     edited_cells: HashSet<(usize, usize)>,
     inserted_rows: HashSet<usize>,
     all_selected: bool,
-    selected_cell: Option<(usize, usize)>,
-    selected_row: Option<usize>,
     inline_editor: Entity<InputState>,
     app: WeakEntity<FerrumDbApp>,
 }
@@ -65,8 +63,6 @@ impl QueryResultDelegate {
             edited_cells: HashSet::new(),
             inserted_rows: HashSet::new(),
             all_selected: false,
-            selected_cell: None,
-            selected_row: None,
             inline_editor,
             app,
         }
@@ -82,8 +78,6 @@ impl QueryResultDelegate {
         self.edited_cells.clear();
         self.inserted_rows.clear();
         self.all_selected = false;
-        self.selected_cell = None;
-        self.selected_row = None;
         self.result = result;
         self.rebuild_columns();
         if !self.filter_query.is_empty() {
@@ -229,22 +223,6 @@ impl QueryResultDelegate {
 
     pub fn set_all_selected(&mut self, selected: bool) {
         self.all_selected = selected;
-    }
-
-    pub fn selected_cell(&self) -> Option<(usize, usize)> {
-        self.selected_cell
-    }
-
-    pub fn set_selected_cell(&mut self, cell: Option<(usize, usize)>) {
-        self.selected_cell = cell;
-    }
-
-    pub fn selected_row(&self) -> Option<usize> {
-        self.selected_row
-    }
-
-    pub fn set_selected_row(&mut self, row: Option<usize>) {
-        self.selected_row = row;
     }
 
     pub fn editing_cell(&self) -> Option<(usize, usize)> {
@@ -1145,7 +1123,6 @@ impl TableDelegate for QueryResultDelegate {
         _window: &mut Window,
         cx: &mut Context<TableState<Self>>,
     ) -> impl IntoElement {
-        let vis_col_ix = col_ix;
         let Some(col_ix) = self.real_col_ix(col_ix) else {
             let theme = cx.theme();
             let muted = theme.muted_foreground;
@@ -1165,9 +1142,7 @@ impl TableDelegate for QueryResultDelegate {
                     let _ = app_weak.update(cx, |app, cx| {
                         app.result_table.update(cx, |tbl, cx| {
                             tbl.delegate_mut().set_all_selected(false);
-                            tbl.delegate_mut().set_selected_row(Some(row_ix));
-                            tbl.delegate_mut().set_selected_cell(None);
-                            cx.notify();
+                            tbl.set_selected_row(row_ix, cx);
                         });
                     });
                 })
@@ -1343,16 +1318,6 @@ impl TableDelegate for QueryResultDelegate {
                 el.bg(rgba(0xf59e0b2a)).font_semibold()
             })
             .when(is_null, |el| el.text_color(muted))
-            .on_mouse_down(
-                MouseButton::Left,
-                cx.listener(move |table, _, _, cx| {
-                    table
-                        .delegate_mut()
-                        .set_selected_cell(Some((row_ix, vis_col_ix)));
-                    table.delegate_mut().set_selected_row(Some(row_ix));
-                    cx.notify();
-                }),
-            )
             .on_click(cx.listener(move |table, event: &ClickEvent, window, cx| {
                 if table.delegate().is_all_selected() {
                     table.delegate_mut().set_all_selected(false);

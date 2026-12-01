@@ -711,7 +711,7 @@ impl FerrumDbApp {
 
     fn selected_data_cell(&self, cx: &App) -> Option<(usize, usize)> {
         let tbl = self.result_table.read(cx);
-        let (r, c) = tbl.delegate().selected_cell()?;
+        let (r, c) = tbl.selected_cell()?;
         let real_c = tbl.delegate().real_col_ix(c)?;
         Some((r, real_c))
     }
@@ -837,7 +837,6 @@ impl FerrumDbApp {
         let cur = self
             .result_table
             .read(cx)
-            .delegate()
             .selected_row()
             .unwrap_or(0);
         let next = (cur as isize + delta).clamp(0, (count - 1) as isize) as usize;
@@ -846,8 +845,7 @@ impl FerrumDbApp {
 
     fn select_grid_row(&mut self, row_ix: usize, cx: &mut Context<Self>) {
         self.result_table.update(cx, |tbl, cx| {
-            tbl.delegate_mut().set_selected_row(Some(row_ix));
-            cx.notify();
+            tbl.set_selected_row(row_ix, cx);
         });
         self.record_view_row = row_ix;
         cx.notify();
@@ -925,16 +923,10 @@ impl FerrumDbApp {
                         .and_then(|n| n.checked_sub(1))
                 });
             if let Some(ix) = real_ix {
-                let row = self
-                    .result_table
-                    .read(cx)
-                    .delegate()
-                    .selected_row()
-                    .unwrap_or(0);
+                let row = self.result_table.read(cx).selected_row().unwrap_or(0);
                 self.result_table.update(cx, |tbl, cx| {
                     if let Some(vis) = tbl.delegate().visible_col_ix_for_real(ix) {
-                        tbl.delegate_mut().set_selected_cell(Some((row, vis)));
-                        cx.notify();
+                        tbl.set_selected_cell(row, vis, cx);
                     }
                 });
                 self.status_message = format!("Ir para coluna '{val}'.");
@@ -1069,7 +1061,7 @@ impl FerrumDbApp {
         let Some(row_ix) = self
             .selected_data_cell(cx)
             .map(|(r, _)| r)
-            .or_else(|| self.result_table.read(cx).delegate().selected_row())
+            .or_else(|| self.result_table.read(cx).selected_row())
         else {
             return;
         };

@@ -362,8 +362,8 @@ impl FerrumDbApp {
                 window,
                 cx,
             )
-            .cell_selectable(false)
-            .row_selectable(false)
+            .cell_selectable(true)
+            .row_selectable(true)
             .row_header(false)
         });
 
