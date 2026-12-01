@@ -1330,9 +1330,9 @@ impl TableDelegate for QueryResultDelegate {
             }))
             .context_menu({
                 let app_weak = self.app.clone();
-                move |menu, _window, _cx| {
+                move |menu, window, cx| {
                     if let Some(app_entity) = app_weak.upgrade() {
-                        crate::results_panel::add_grid_row_menu_items(menu, app_entity)
+                        crate::results_panel::add_grid_row_menu_items(menu, app_entity, window, cx)
                     } else {
                         menu
                     }

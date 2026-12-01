@@ -1367,300 +1367,402 @@ pub(crate) fn add_export_menu_items(menu: PopupMenu, app_entity: Entity<FerrumDb
     )
 }
 
-pub(crate) fn add_grid_row_menu_items(menu: PopupMenu, app_entity: Entity<FerrumDbApp>) -> PopupMenu {
-    let e_sel_all = app_entity.clone();
+pub(crate) fn add_grid_row_menu_items(
+    menu: PopupMenu,
+    app_entity: Entity<FerrumDbApp>,
+    window: &mut Window,
+    cx: &mut Context<PopupMenu>,
+) -> PopupMenu {
     let e_copy_cell = app_entity.clone();
-    let e_copy_row = app_entity.clone();
-    let e_edit = app_entity.clone();
-    let e_null = app_entity.clone();
-    let e_dup_row = app_entity.clone();
-    let e_del_row = app_entity.clone();
-    let e_sort_asc = app_entity.clone();
-    let e_sort_desc = app_entity.clone();
-    let e_sort_clear = app_entity.clone();
+    let e_copy_adv = app_entity.clone();
     let e_flt = app_entity.clone();
-    let e_flt_neq = app_entity.clone();
-    let e_flt_null = app_entity.clone();
-    let e_flt_nnull = app_entity.clone();
-    let e1 = app_entity.clone();
-    let e2 = app_entity.clone();
-    let e3 = app_entity.clone();
-    let e4 = app_entity.clone();
-    let e5 = app_entity.clone();
-    let e6 = app_entity.clone();
-    let e7 = app_entity.clone();
-    let e8 = app_entity.clone();
-    let e_def = app_entity.clone();
-    let e_reset = app_entity.clone();
-    let e_above = app_entity.clone();
-    let e_below = app_entity.clone();
-    let e_uuid = app_entity.clone();
-    let e_r1 = app_entity.clone();
-    let e_rp = app_entity.clone();
-    let e_rn = app_entity.clone();
-    let e_rl = app_entity.clone();
-    let e_fall = app_entity.clone();
-    let e_gr = app_entity.clone();
-    let e_gc = app_entity.clone();
-    let e_commit_tx = app_entity.clone();
-    let e_gen_sql = app_entity;
+    let e_sort = app_entity.clone();
+    let e_nav = app_entity.clone();
+    let e_edit = app_entity.clone();
+    let e_panels = app_entity.clone();
+    let e_view = app_entity.clone();
+    let e_export = app_entity.clone();
+    let e_refresh = app_entity;
+
     menu.item(
-        PopupMenuItem::new("Selecionar Tudo (Ctrl+A)")
-            .icon(IconName::Check)
-            .on_click(move |_, _, cx| {
-                e_sel_all.update(cx, |app, cx| app.toggle_select_all_grid(cx));
-            }),
-    )
-    .separator()
-    .item(
         PopupMenuItem::new("Copiar Célula")
             .icon(IconName::Copy)
             .on_click(move |_, _, cx| {
                 e_copy_cell.update(cx, |app, cx| app.copy_selected_grid_cell(cx));
             }),
     )
-    .item(
-        PopupMenuItem::new("Copiar Linha (TSV)")
-            .icon(IconName::Copy)
-            .on_click(move |_, _, cx| {
-                e_copy_row.update(cx, |app, cx| app.copy_selected_grid_row(cx));
+    .submenu("Copiar avançado", window, cx, move |sub, _, _| {
+        let e_row = e_copy_adv.clone();
+        let e_sel = e_copy_adv.clone();
+        let e1 = e_copy_adv.clone();
+        let e2 = e_copy_adv.clone();
+        let e3 = e_copy_adv.clone();
+        let e4 = e_copy_adv.clone();
+        let e5 = e_copy_adv.clone();
+        let e6 = e_copy_adv.clone();
+        let e7 = e_copy_adv.clone();
+        let e8 = e_copy_adv.clone();
+        sub.item(
+            PopupMenuItem::new("Copiar Linha (Ctrl+C)")
+                .icon(IconName::Copy)
+                .on_click(move |_, _, cx| {
+                    e_row.update(cx, |app, cx| app.copy_selected_grid_row(cx));
+                }),
+        )
+        .item(
+            PopupMenuItem::new("Selecionar Tudo (Ctrl+A)")
+                .icon(IconName::Check)
+                .on_click(move |_, _, cx| {
+                    e_sel.update(cx, |app, cx| app.toggle_select_all_grid(cx));
+                }),
+        )
+        .separator()
+        .item(
+            PopupMenuItem::new("Copiar como CSV (Ctrl+Shift+C)")
+                .icon(IconName::FileSpreadsheet)
+                .on_click(move |_, _, cx| {
+                    e1.update(cx, |app, cx| app.export_current_csv(cx));
+                }),
+        )
+        .item(
+            PopupMenuItem::new("Copiar como JSON")
+                .icon(IconName::Braces)
+                .on_click(move |_, _, cx| {
+                    e2.update(cx, |app, cx| app.export_current_json(cx));
+                }),
+        )
+        .item(
+            PopupMenuItem::new("Copiar como Markdown")
+                .icon(IconName::FileText)
+                .on_click(move |_, _, cx| {
+                    e3.update(cx, |app, cx| app.export_current_markdown(cx));
+                }),
+        )
+        .item(
+            PopupMenuItem::new("Copiar como Tabela ASCII")
+                .icon(IconName::Table)
+                .on_click(move |_, _, cx| {
+                    e4.update(cx, |app, cx| app.export_current_ascii_table(cx));
+                }),
+        )
+        .item(
+            PopupMenuItem::new("Copiar como SQL INSERTs")
+                .icon(IconName::Code)
+                .on_click(move |_, _, cx| {
+                    e5.update(cx, |app, cx| app.export_current_sql(cx));
+                }),
+        )
+        .separator()
+        .item(
+            PopupMenuItem::new("Salvar CSV em Downloads")
+                .icon(IconName::Download)
+                .on_click(move |_, _, cx| {
+                    e6.update(cx, |app, cx| app.save_current_csv(cx));
+                }),
+        )
+        .item(
+            PopupMenuItem::new("Salvar JSON em Downloads")
+                .icon(IconName::Save)
+                .on_click(move |_, _, cx| {
+                    e7.update(cx, |app, cx| app.save_current_json(cx));
+                }),
+        )
+        .item(
+            PopupMenuItem::new("Salvar Markdown em Downloads")
+                .icon(IconName::Download)
+                .on_click(move |_, _, cx| {
+                    e8.update(cx, |app, cx| app.save_current_markdown(cx));
+                }),
+        )
+    })
+    .separator()
+    .submenu("Filtrar", window, cx, move |sub, _, _| {
+        let e1 = e_flt.clone();
+        let e2 = e_flt.clone();
+        let e3 = e_flt.clone();
+        let e4 = e_flt.clone();
+        let e5 = e_flt.clone();
+        sub.item(
+            PopupMenuItem::new("= este Valor")
+                .icon(IconName::ListFilter)
+                .on_click(move |_, window, cx| {
+                    e1.update(cx, |app, cx| app.filter_by_selected_grid_cell(window, cx));
+                }),
+        )
+        .item(
+            PopupMenuItem::new("<> este Valor")
+                .icon(IconName::ListFilter)
+                .on_click(move |_, window, cx| {
+                    e2.update(cx, |app, cx| {
+                        app.filter_selected_grid_cell_not_eq(window, cx);
+                    });
+                }),
+        )
+        .item(
+            PopupMenuItem::new("IS NULL")
+                .icon(IconName::ListFilter)
+                .on_click(move |_, window, cx| {
+                    e3.update(cx, |app, cx| {
+                        app.filter_selected_grid_col_null(true, window, cx);
+                    });
+                }),
+        )
+        .item(
+            PopupMenuItem::new("IS NOT NULL")
+                .icon(IconName::ListFilter)
+                .on_click(move |_, window, cx| {
+                    e4.update(cx, |app, cx| {
+                        app.filter_selected_grid_col_null(false, window, cx);
+                    });
+                }),
+        )
+        .separator()
+        .item(
+            PopupMenuItem::new("Limpar Filtro")
+                .icon(IconName::X)
+                .on_click(move |_, window, cx| {
+                    e5.update(cx, |app, cx| app.clear_grid_filter(window, cx));
+                }),
+        )
+    })
+    .submenu("Ordenar", window, cx, move |sub, _, _| {
+        let e1 = e_sort.clone();
+        let e2 = e_sort.clone();
+        let e3 = e_sort.clone();
+        sub.item(
+            PopupMenuItem::new("Ordenar Crescente (ASC)")
+                .icon(IconName::ArrowUp)
+                .on_click(move |_, _, cx| {
+                    e1.update(cx, |app, cx| app.sort_selected_grid_col(Some(true), cx));
+                }),
+        )
+        .item(
+            PopupMenuItem::new("Ordenar Decrescente (DESC)")
+                .icon(IconName::ArrowDown)
+                .on_click(move |_, _, cx| {
+                    e2.update(cx, |app, cx| app.sort_selected_grid_col(Some(false), cx));
+                }),
+        )
+        .item(
+            PopupMenuItem::new("Remover Ordenação")
+                .icon(IconName::X)
+                .on_click(move |_, _, cx| {
+                    e3.update(cx, |app, cx| app.sort_selected_grid_col(None, cx));
+                }),
+        )
+    })
+    .submenu("Navegar", window, cx, move |sub, _, _| {
+        let e1 = e_nav.clone();
+        let e2 = e_nav.clone();
+        let e3 = e_nav.clone();
+        let e4 = e_nav.clone();
+        let e5 = e_nav.clone();
+        let e6 = e_nav.clone();
+        let e7 = e_nav.clone();
+        sub.item(
+            PopupMenuItem::new("Primeira linha")
+                .icon(IconName::ChevronsLeft)
+                .on_click(move |_, _, cx| {
+                    e1.update(cx, |app, cx| app.grid_row_first(cx));
+                }),
+        )
+        .item(
+            PopupMenuItem::new("Linha anterior")
+                .icon(IconName::ChevronLeft)
+                .on_click(move |_, _, cx| {
+                    e2.update(cx, |app, cx| app.grid_row_step(-1, cx));
+                }),
+        )
+        .item(
+            PopupMenuItem::new("Próxima linha")
+                .icon(IconName::ChevronRight)
+                .on_click(move |_, _, cx| {
+                    e3.update(cx, |app, cx| app.grid_row_step(1, cx));
+                }),
+        )
+        .item(
+            PopupMenuItem::new("Última linha")
+                .icon(IconName::ChevronsRight)
+                .on_click(move |_, _, cx| {
+                    e4.update(cx, |app, cx| app.grid_row_last(cx));
+                }),
+        )
+        .separator()
+        .item(
+            PopupMenuItem::new("Recuperar todos os dados").on_click(move |_, window, cx| {
+                e5.update(cx, |app, cx| app.grid_fetch_all(window, cx));
             }),
-    )
+        )
+        .item(
+            PopupMenuItem::new("Ir para linha...").on_click(move |_, window, cx| {
+                e6.update(cx, |app, cx| app.open_goto_grid_modal(false, window, cx));
+            }),
+        )
+        .item(
+            PopupMenuItem::new("Ir para coluna...").on_click(move |_, window, cx| {
+                e7.update(cx, |app, cx| app.open_goto_grid_modal(true, window, cx));
+            }),
+        )
+    })
+    .separator()
+    .submenu("Editar", window, cx, move |sub, _, _| {
+        let e1 = e_edit.clone();
+        let e2 = e_edit.clone();
+        let e3 = e_edit.clone();
+        let e4 = e_edit.clone();
+        let e5 = e_edit.clone();
+        let e6 = e_edit.clone();
+        let e7 = e_edit.clone();
+        let e8 = e_edit.clone();
+        let e9 = e_edit.clone();
+        let e10 = e_edit.clone();
+        let e11 = e_edit.clone();
+        sub.item(
+            PopupMenuItem::new("Editar Valor (F2)")
+                .icon(IconName::Pencil)
+                .on_click(move |_, window, cx| {
+                    e1.update(cx, |app, cx| app.start_inline_cell_edit(window, cx));
+                }),
+        )
+        .item(
+            PopupMenuItem::new("Definir Célula como NULL")
+                .icon(IconName::X)
+                .on_click(move |_, _, cx| {
+                    e2.update(cx, |app, cx| app.set_selected_cell_null(cx));
+                }),
+        )
+        .item(
+            PopupMenuItem::new("Definir com padrão").on_click(move |_, _, cx| {
+                e3.update(cx, |app, cx| app.set_selected_cell_default(cx));
+            }),
+        )
+        .item(
+            PopupMenuItem::new("Redefinir alterações da célula")
+                .icon(IconName::Undo2)
+                .on_click(move |_, _, cx| {
+                    e4.update(cx, |app, cx| app.reset_selected_cell_changes(cx));
+                }),
+        )
+        .separator()
+        .item(
+            PopupMenuItem::new("Copiar da linha acima").on_click(move |_, _, cx| {
+                e5.update(cx, |app, cx| app.copy_cell_from_adjacent(-1, cx));
+            }),
+        )
+        .item(
+            PopupMenuItem::new("Copiar da linha abaixo").on_click(move |_, _, cx| {
+                e6.update(cx, |app, cx| app.copy_cell_from_adjacent(1, cx));
+            }),
+        )
+        .item(
+            PopupMenuItem::new("Gerar UUID").on_click(move |_, _, cx| {
+                e7.update(cx, |app, cx| app.generate_uuid_for_selected_cell(cx));
+            }),
+        )
+        .separator()
+        .item(
+            PopupMenuItem::new("Duplicar Linha")
+                .icon(IconName::Plus)
+                .on_click(move |_, window, cx| {
+                    e8.update(cx, |app, cx| app.duplicate_selected_grid_row(window, cx));
+                }),
+        )
+        .item(
+            PopupMenuItem::new("Excluir Linha")
+                .icon(IconName::Trash)
+                .on_click(move |_, _, cx| {
+                    e9.update(cx, |app, cx| app.delete_selected_grid_row(cx));
+                }),
+        )
+        .separator()
+        .item(
+            PopupMenuItem::new("Aplicar alterações com COMMIT")
+                .icon(IconName::Check)
+                .on_click(move |_, window, cx| {
+                    e10.update(cx, |app, cx| app.commit_grid_changes_and_commit_tx(window, cx));
+                }),
+        )
+        .item(
+            PopupMenuItem::new("Gerar script das alterações")
+                .icon(IconName::Code)
+                .on_click(move |_, window, cx| {
+                    e11.update(cx, |app, cx| app.preview_pending_grid_sql(window, cx));
+                }),
+        )
+    })
+    .submenu("Painéis", window, cx, move |sub, _, _| {
+        let e1 = e_panels.clone();
+        let e2 = e_panels.clone();
+        let e3 = e_panels.clone();
+        let e4 = e_panels.clone();
+        sub.item(
+            PopupMenuItem::new("Valor")
+                .icon(IconName::FileText)
+                .on_click(move |_, _, cx| {
+                    e1.update(cx, |app, cx| {
+                        app.value_panel_open = !app.value_panel_open;
+                        cx.notify();
+                    });
+                }),
+        )
+        .separator()
+        .item(
+            PopupMenuItem::new("Modo Grade")
+                .icon(IconName::Table)
+                .on_click(move |_, _, cx| {
+                    e2.update(cx, |app, cx| {
+                        app.data_display_mode = DataDisplayMode::Grid;
+                        cx.notify();
+                    });
+                }),
+        )
+        .item(
+            PopupMenuItem::new("Modo Registro")
+                .icon(IconName::List)
+                .on_click(move |_, _, cx| {
+                    e3.update(cx, |app, cx| {
+                        app.data_display_mode = DataDisplayMode::Record;
+                        cx.notify();
+                    });
+                }),
+        )
+        .item(
+            PopupMenuItem::new("Modo Texto")
+                .icon(IconName::FileText)
+                .on_click(move |_, _, cx| {
+                    e4.update(cx, |app, cx| {
+                        app.data_display_mode = DataDisplayMode::Text;
+                        cx.notify();
+                    });
+                }),
+        )
+    })
+    .submenu("Visualizar/Formatar", window, cx, move |sub, _, _| {
+        let e1 = e_view.clone();
+        let e2 = e_view.clone();
+        sub.item(PopupMenuItem::new("Aumentar fonte (A+)").on_click(move |_, _, cx| {
+            e1.update(cx, |app, cx| app.grid_zoom_in(cx));
+        }))
+        .item(PopupMenuItem::new("Diminuir fonte (A-)").on_click(move |_, _, cx| {
+            e2.update(cx, |app, cx| app.grid_zoom_out(cx));
+        }))
+    })
     .separator()
     .item(
-        PopupMenuItem::new("Editar Valor (F2)")
-            .icon(IconName::Pencil)
-            .on_click(move |_, window, cx| {
-                e_edit.update(cx, |app, cx| app.start_inline_cell_edit(window, cx));
-            }),
-    )
-    .item(
-        PopupMenuItem::new("Definir Célula como NULL")
-            .icon(IconName::X)
-            .on_click(move |_, _, cx| {
-                e_null.update(cx, |app, cx| app.set_selected_cell_null(cx));
-            }),
-    )
-    .item(
-        PopupMenuItem::new("Definir com padrão")
-            .on_click(move |_, _, cx| {
-                e_def.update(cx, |app, cx| app.set_selected_cell_default(cx));
-            }),
-    )
-    .item(
-        PopupMenuItem::new("Redefinir alterações da célula")
-            .icon(IconName::Undo2)
-            .on_click(move |_, _, cx| {
-                e_reset.update(cx, |app, cx| app.reset_selected_cell_changes(cx));
-            }),
-    )
-    .item(
-        PopupMenuItem::new("Copiar da linha acima")
-            .on_click(move |_, _, cx| {
-                e_above.update(cx, |app, cx| app.copy_cell_from_adjacent(-1, cx));
-            }),
-    )
-    .item(
-        PopupMenuItem::new("Copiar da linha abaixo")
-            .on_click(move |_, _, cx| {
-                e_below.update(cx, |app, cx| app.copy_cell_from_adjacent(1, cx));
-            }),
-    )
-    .item(
-        PopupMenuItem::new("Gerar UUID")
-            .on_click(move |_, _, cx| {
-                e_uuid.update(cx, |app, cx| app.generate_uuid_for_selected_cell(cx));
-            }),
-    )
-    .item(
-        PopupMenuItem::new("Duplicar Linha")
-            .icon(IconName::Plus)
-            .on_click(move |_, window, cx| {
-                e_dup_row.update(cx, |app, cx| app.duplicate_selected_grid_row(window, cx));
-            }),
-    )
-    .item(
-        PopupMenuItem::new("Excluir Linha")
-            .icon(IconName::Trash)
-            .on_click(move |_, _, cx| {
-                e_del_row.update(cx, |app, cx| app.delete_selected_grid_row(cx));
-            }),
-    )
-    .separator()
-    .item(
-        PopupMenuItem::new("Aplicar alterações com COMMIT")
-            .icon(IconName::Check)
-            .on_click(move |_, window, cx| {
-                e_commit_tx.update(cx, |app, cx| app.commit_grid_changes_and_commit_tx(window, cx));
-            }),
-    )
-    .item(
-        PopupMenuItem::new("Gerar script das alterações")
-            .icon(IconName::Code)
-            .on_click(move |_, window, cx| {
-                e_gen_sql.update(cx, |app, cx| app.preview_pending_grid_sql(window, cx));
-            }),
-    )
-    .separator()
-    .item(
-        PopupMenuItem::new("Primeira linha")
-            .icon(IconName::ChevronsLeft)
-            .on_click(move |_, _, cx| {
-                e_r1.update(cx, |app, cx| app.grid_row_first(cx));
-            }),
-    )
-    .item(
-        PopupMenuItem::new("Linha anterior")
-            .icon(IconName::ChevronLeft)
-            .on_click(move |_, _, cx| {
-                e_rp.update(cx, |app, cx| app.grid_row_step(-1, cx));
-            }),
-    )
-    .item(
-        PopupMenuItem::new("Próxima linha")
-            .icon(IconName::ChevronRight)
-            .on_click(move |_, _, cx| {
-                e_rn.update(cx, |app, cx| app.grid_row_step(1, cx));
-            }),
-    )
-    .item(
-        PopupMenuItem::new("Última linha")
-            .icon(IconName::ChevronsRight)
-            .on_click(move |_, _, cx| {
-                e_rl.update(cx, |app, cx| app.grid_row_last(cx));
-            }),
-    )
-    .item(
-        PopupMenuItem::new("Recuperar todos os dados")
-            .on_click(move |_, window, cx| {
-                e_fall.update(cx, |app, cx| app.grid_fetch_all(window, cx));
-            }),
-    )
-    .item(
-        PopupMenuItem::new("Ir para linha...")
-            .on_click(move |_, window, cx| {
-                e_gr.update(cx, |app, cx| app.open_goto_grid_modal(false, window, cx));
-            }),
-    )
-    .item(
-        PopupMenuItem::new("Ir para coluna...")
-            .on_click(move |_, window, cx| {
-                e_gc.update(cx, |app, cx| app.open_goto_grid_modal(true, window, cx));
-            }),
-    )
-    .separator()
-    .item(
-        PopupMenuItem::new("Ordenar Crescente (ASC)")
-            .icon(IconName::ArrowUp)
-            .on_click(move |_, _, cx| {
-                e_sort_asc.update(cx, |app, cx| app.sort_selected_grid_col(Some(true), cx));
-            }),
-    )
-    .item(
-        PopupMenuItem::new("Ordenar Decrescente (DESC)")
-            .icon(IconName::ArrowDown)
-            .on_click(move |_, _, cx| {
-                e_sort_desc.update(cx, |app, cx| app.sort_selected_grid_col(Some(false), cx));
-            }),
-    )
-    .item(
-        PopupMenuItem::new("Remover Ordenação")
-            .icon(IconName::X)
-            .on_click(move |_, _, cx| {
-                e_sort_clear.update(cx, |app, cx| app.sort_selected_grid_col(None, cx));
-            }),
-    )
-    .separator()
-    .item(
-        PopupMenuItem::new("Filtrar: = este Valor")
-            .icon(IconName::ListFilter)
-            .on_click(move |_, window, cx| {
-                e_flt.update(cx, |app, cx| app.filter_by_selected_grid_cell(window, cx));
-            }),
-    )
-    .item(
-        PopupMenuItem::new("Filtrar: <> este Valor")
-            .icon(IconName::ListFilter)
-            .on_click(move |_, window, cx| {
-                e_flt_neq.update(cx, |app, cx| {
-                    app.filter_selected_grid_cell_not_eq(window, cx);
-                });
-            }),
-    )
-    .item(
-        PopupMenuItem::new("Filtrar: IS NULL")
-            .icon(IconName::ListFilter)
-            .on_click(move |_, window, cx| {
-                e_flt_null.update(cx, |app, cx| {
-                    app.filter_selected_grid_col_null(true, window, cx);
-                });
-            }),
-    )
-    .item(
-        PopupMenuItem::new("Filtrar: IS NOT NULL")
-            .icon(IconName::ListFilter)
-            .on_click(move |_, window, cx| {
-                e_flt_nnull.update(cx, |app, cx| {
-                    app.filter_selected_grid_col_null(false, window, cx);
-                });
-            }),
-    )
-    .separator()
-    .item(
-        PopupMenuItem::new("Copiar como CSV (Ctrl+Shift+C)")
-            .icon(IconName::FileSpreadsheet)
-            .on_click(move |_, _, cx| {
-                e1.update(cx, |app, cx| app.export_current_csv(cx));
-            }),
-    )
-    .item(
-        PopupMenuItem::new("Copiar como JSON")
-            .icon(IconName::Braces)
-            .on_click(move |_, _, cx| {
-                e2.update(cx, |app, cx| app.export_current_json(cx));
-            }),
-    )
-    .item(
-        PopupMenuItem::new("Copiar como Markdown")
-            .icon(IconName::FileText)
-            .on_click(move |_, _, cx| {
-                e3.update(cx, |app, cx| app.export_current_markdown(cx));
-            }),
-    )
-    .item(
-        PopupMenuItem::new("Copiar como Tabela ASCII")
-            .icon(IconName::Table)
-            .on_click(move |_, _, cx| {
-                e4.update(cx, |app, cx| app.export_current_ascii_table(cx));
-            }),
-    )
-    .item(
-        PopupMenuItem::new("Copiar como SQL INSERTs")
-            .icon(IconName::Code)
-            .on_click(move |_, _, cx| {
-                e5.update(cx, |app, cx| app.export_current_sql(cx));
-            }),
-    )
-    .separator()
-    .item(
-        PopupMenuItem::new("Salvar CSV em Downloads")
+        PopupMenuItem::new("Exportar dados")
             .icon(IconName::Download)
             .on_click(move |_, _, cx| {
-                e6.update(cx, |app, cx| app.save_current_csv(cx));
+                e_export.update(cx, |app, cx| {
+                    app.open_export_modal(ferrumdb_core::ExportFormat::Csv, cx);
+                });
             }),
     )
+    .separator()
     .item(
-        PopupMenuItem::new("Salvar JSON em Downloads")
-            .icon(IconName::Save)
+        PopupMenuItem::new("Refresh (F5)")
+            .icon(IconName::RefreshCw)
             .on_click(move |_, _, cx| {
-                e7.update(cx, |app, cx| app.save_current_json(cx));
-            }),
-    )
-    .item(
-        PopupMenuItem::new("Salvar Markdown em Downloads")
-            .icon(IconName::Download)
-            .on_click(move |_, _, cx| {
-                e8.update(cx, |app, cx| app.save_current_markdown(cx));
+                e_refresh.update(cx, |app, cx| app.refresh_grid_data(cx));
             }),
     )
 }
