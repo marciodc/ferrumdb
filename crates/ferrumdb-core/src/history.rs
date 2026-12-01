@@ -13,6 +13,24 @@ pub struct QueryHistoryEntry {
     pub rows_count: usize,
     pub success: bool,
     pub error: Option<String>,
+    #[serde(default)]
+    pub executed_at_epoch_secs: u64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum QueryStatusFilter {
+    #[default]
+    All,
+    SuccessOnly,
+    ErrorsOnly,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct QueryHistoryFilter {
+    pub text: String,
+    pub connection: Option<String>,
+    pub status: QueryStatusFilter,
+    pub min_elapsed_ms: Option<u64>,
 }
 
 /// Bounded in-memory history of executed SQL queries.
@@ -39,6 +57,45 @@ impl QueryHistory {
 
     pub fn entries(&self) -> &VecDeque<QueryHistoryEntry> {
         &self.entries
+    }
+
+    pub fn filter(&self, filter: &QueryHistoryFilter) -> Vec<&QueryHistoryEntry> {
+        let needle = filter.text.trim().to_ascii_lowercase();
+        self.entries
+            .iter()
+            .filter(|entry| {
+                if !needle.is_empty()
+                    && !entry.sql.to_ascii_lowercase().contains(&needle)
+                    && !entry.connection_name.to_ascii_lowercase().contains(&needle)
+                    && !entry
+                        .error
+                        .as_deref()
+                        .unwrap_or("")
+                        .to_ascii_lowercase()
+                        .contains(&needle)
+                {
+                    return false;
+                }
+                if let Some(conn) = filter.connection.as_deref()
+                    && !conn.is_empty()
+                    && !entry.connection_name.eq_ignore_ascii_case(conn)
+                {
+                    return false;
+                }
+                match filter.status {
+                    QueryStatusFilter::All => {}
+                    QueryStatusFilter::SuccessOnly if !entry.success => return false,
+                    QueryStatusFilter::ErrorsOnly if entry.success => return false,
+                    _ => {}
+                }
+                if let Some(min_ms) = filter.min_elapsed_ms
+                    && entry.elapsed_ms < min_ms
+                {
+                    return false;
+                }
+                true
+            })
+            .collect()
     }
 
     pub fn clear(&mut self) {
@@ -99,6 +156,7 @@ mod tests {
                 rows_count: 1,
                 success: true,
                 error: None,
+                executed_at_epoch_secs: 1_700_000_000 + i,
             });
         }
         assert_eq!(history.entries().len(), 2);
@@ -123,12 +181,19 @@ mod tests {
             rows_count: 1,
             success: true,
             error: None,
+            executed_at_epoch_secs: 1_700_000_000,
         });
         history.save_to_path(&path).unwrap();
 
         let loaded = QueryHistory::load_from_path(&path, 10).unwrap();
         assert_eq!(loaded.entries().len(), 1);
         assert_eq!(loaded.entries()[0].sql, "SELECT 42;");
+
+        let only_errors = loaded.filter(&QueryHistoryFilter {
+            status: QueryStatusFilter::ErrorsOnly,
+            ..Default::default()
+        });
+        assert!(only_errors.is_empty());
 
         let _ = fs::remove_file(&path);
     }

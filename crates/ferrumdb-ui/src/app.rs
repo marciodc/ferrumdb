@@ -183,6 +183,8 @@ pub struct FerrumDbApp {
     pub(crate) history: QueryHistory,
     pub(crate) history_path: PathBuf,
     pub(crate) history_filter: Entity<InputState>,
+    pub(crate) history_status_filter: ferrumdb_core::QueryStatusFilter,
+    pub(crate) history_slow_only: bool,
     pub(crate) history_open: bool,
     pub(crate) snippet_store: SnippetStore,
     pub(crate) snippets: Vec<SqlSnippet>,
@@ -524,6 +526,8 @@ impl FerrumDbApp {
             history,
             history_path,
             history_filter,
+            history_status_filter: ferrumdb_core::QueryStatusFilter::All,
+            history_slow_only: false,
             history_open: false,
             snippet_store,
             snippets,
@@ -840,6 +844,8 @@ impl Render for FerrumDbApp {
                 &self.history,
                 &self.history_filter,
                 &history_filter_text,
+                self.history_status_filter,
+                self.history_slow_only,
                 cx,
             ))
         } else {

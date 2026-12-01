@@ -37,6 +37,7 @@ pub struct CliArgs {
     pub diff_sqlite: Option<String>,
     pub diff_conn: Option<String>,
     pub conn_name: Option<String>,
+    pub run_task: Option<String>,
     pub list_connections: bool,
     pub output_path: Option<String>,
     pub list_tables: bool,
@@ -72,6 +73,7 @@ impl CliArgs {
         let mut diff_sqlite = None;
         let mut diff_conn = None;
         let mut conn_name = None;
+        let mut run_task = None;
         let mut list_connections = false;
         let mut output_path = None;
         let mut list_tables = false;
@@ -142,6 +144,9 @@ impl CliArgs {
                 "--conn" | "-c" => {
                     conn_name = Some(args.next().ok_or("Faltou nome da conexão após --conn")?);
                 }
+                "--run-task" => {
+                    run_task = Some(args.next().ok_or("Faltou nome da tarefa após --run-task")?);
+                }
                 "--connections" => {
                     list_connections = true;
                 }
@@ -202,6 +207,7 @@ impl CliArgs {
         if help_or_version.is_none()
             && !list_tables
             && !list_connections
+            && run_task.is_none()
             && !erd_mermaid
             && !full_ddl
             && !schema_stats
@@ -232,6 +238,7 @@ impl CliArgs {
             diff_sqlite,
             diff_conn,
             conn_name,
+            run_task,
             list_connections,
             output_path,
             list_tables,
@@ -328,6 +335,63 @@ async fn run_cli_inner(args: CliArgs) -> Result<String, String> {
     register_builtin_drivers(&mut registry);
 
     let store_path = default_connections_path();
+    if let Some(task_name) = args.run_task.as_deref() {
+        let task_store = ferrumdb_core::TaskStore::new(
+            ferrumdb_core::default_config_dir().join("tasks.json"),
+        );
+        let task = task_store
+            .find_by_name(task_name)
+            .map_err(|e| e.to_string())?
+            .ok_or_else(|| format!("Tarefa '{task_name}' não encontrada em tasks.json"))?;
+        match task.kind {
+            ferrumdb_core::SavedTaskKind::SqlScript { connection_name, sql } => {
+                let cfg = resolve_named_connection(&store_path, &connection_name)?;
+                let (eff_cfg, _guard) = ferrumdb_core::open_ssh_tunnel_if_needed(&cfg)?;
+                let ds = registry.connect(eff_cfg).await.map_err(|e| e.to_string())?;
+                let session = ds.open_session().await.map_err(|e| e.to_string())?;
+                let stmts = parse_script(&sql, &cfg.driver).map_err(|e| e.to_string())?;
+                let mut executed = 0usize;
+                for stmt in stmts {
+                    if stmt.kind == StatementKind::Query {
+                        let _ = session.query(&stmt.sql, args.limit).await.map_err(|e| e.to_string())?;
+                    } else {
+                        let _ = session.execute(&stmt.sql).await.map_err(|e| e.to_string())?;
+                    }
+                    executed += 1;
+                }
+                return Ok(format!("Tarefa '{task_name}' concluída ({executed} instrução(ões))."));
+            }
+            ferrumdb_core::SavedTaskKind::DataTransfer {
+                source_connection,
+                target_connection,
+                plan,
+            } => {
+                let src_cfg = resolve_named_connection(&store_path, &source_connection)?;
+                let dst_cfg = resolve_named_connection(&store_path, &target_connection)?;
+                let (eff_src, _g1) = ferrumdb_core::open_ssh_tunnel_if_needed(&src_cfg)?;
+                let (eff_dst, _g2) = ferrumdb_core::open_ssh_tunnel_if_needed(&dst_cfg)?;
+                let src_ds = registry.connect(eff_src).await.map_err(|e| e.to_string())?;
+                let dst_ds = registry.connect(eff_dst).await.map_err(|e| e.to_string())?;
+                let src_sess = src_ds.open_session().await.map_err(|e| e.to_string())?;
+                let dst_sess = dst_ds.open_session().await.map_err(|e| e.to_string())?;
+                let cancel = std::sync::atomic::AtomicBool::new(false);
+                let rep = ferrumdb_core::execute_data_transfer(
+                    src_sess.as_ref(),
+                    dst_sess.as_ref(),
+                    &plan,
+                    &cancel,
+                    |_| {},
+                )
+                .await
+                .map_err(|e| e.to_string())?;
+                return Ok(format!(
+                    "Tarefa '{task_name}' concluída: {} de {} linha(s) transferida(s) em {} ms.",
+                    rep.transferred_rows, rep.total_rows, rep.elapsed_ms
+                ));
+            }
+        }
+    }
+
     if args.list_connections {
         let conns = ConnectionStore::new(&store_path)
             .load()

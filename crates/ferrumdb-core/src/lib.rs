@@ -14,6 +14,7 @@ pub mod import;
 pub mod schema;
 pub mod snippets;
 pub mod store;
+pub mod tasks;
 pub mod transfer;
 pub mod value;
 pub mod workspace;
@@ -37,7 +38,7 @@ pub use export::{
     export_csv, export_csv_with_options, export_cursor_to_writer, export_json, export_markdown,
     export_sql_inserts,
 };
-pub use history::{QueryHistory, QueryHistoryEntry};
+pub use history::{QueryHistory, QueryHistoryEntry, QueryHistoryFilter, QueryStatusFilter};
 pub use import::{
     CsvBatchImportOptions, CsvImportOptions, CsvImportReport, ImportColumnMapping,
     csv_to_sql_script, csv_to_sql_script_with_options, import_csv_reader_in_batches,
@@ -52,6 +53,7 @@ pub use store::{
     ConnectionStore, default_cache_dir, default_config_dir, default_data_dir, default_scripts_dir,
     sanitize_script_filename, write_restricted_file,
 };
+pub use tasks::{SavedTask, SavedTaskKind, TaskRunLog, TaskStore};
 pub use transfer::{
     DataTransferPlan, DataTransferReport, TransferColumnMapping, TransferMode,
     execute_data_transfer, preview_transfer_sql,

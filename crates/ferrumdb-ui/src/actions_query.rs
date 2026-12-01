@@ -3059,6 +3059,10 @@ impl FerrumDbApp {
         success: bool,
         error: Option<String>,
     ) {
+        let executed_at_epoch_secs = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
         self.history.push(QueryHistoryEntry {
             connection_name: connection_name.to_string(),
             sql: sql.to_string(),
@@ -3066,6 +3070,7 @@ impl FerrumDbApp {
             rows_count,
             success,
             error,
+            executed_at_epoch_secs,
         });
         let _ = self.history.save_to_path(&self.history_path);
     }
