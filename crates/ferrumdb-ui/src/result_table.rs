@@ -1099,7 +1099,7 @@ impl TableDelegate for QueryResultDelegate {
         _cx: &mut Context<TableState<Self>>,
     ) -> Stateful<Div> {
         let mut tr = div().id(("grid-tr", row_ix));
-        if self.all_selected {
+        if self.all_selected && row_ix < self.result.rows.len() {
             tr = tr.bg(rgba(0x3b82f628));
         }
         tr
