@@ -1234,3 +1234,265 @@ pub fn render_password_prompt_modal(
                 ),
         )
 }
+
+/// Structured information displayed in the connection failure dialog.
+#[derive(Debug, Clone)]
+pub struct ConnectionErrorInfo {
+    pub connection_id: ferrumdb_core::ConnectionId,
+    pub connection_name: String,
+    pub driver: String,
+    pub target: String,
+    pub summary: String,
+    pub details: String,
+}
+
+/// Maps a raw driver/network error string to a user-friendly Portuguese summary.
+pub fn classify_connection_error(err: &str, is_ssh: bool) -> &'static str {
+    if is_ssh {
+        return "Não foi possível estabelecer o túnel SSH";
+    }
+    let lower = err.to_lowercase();
+    if lower.contains("connection refused") || lower.contains("recusada") {
+        "Conexão recusada pelo servidor (verifique host, porta e se o serviço está ativo)"
+    } else if lower.contains("timed out") || lower.contains("timeout") {
+        "Tempo limite de conexão esgotado (servidor inacessível ou firewall)"
+    } else if lower.contains("password authentication failed")
+        || lower.contains("access denied")
+        || lower.contains("authentication")
+        || lower.contains("invalid password")
+        || lower.contains("28p01")
+    {
+        "Falha de autenticação (usuário ou senha incorretos)"
+    } else if lower.contains("does not exist") || lower.contains("unknown database") {
+        "Banco de dados não encontrado no servidor"
+    } else if lower.contains("no such host")
+        || lower.contains("failed to lookup")
+        || lower.contains("name or service not known")
+        || lower.contains("dns")
+    {
+        "Host não encontrado (verifique o endereço do servidor)"
+    } else if lower.contains("tls") || lower.contains("ssl") || lower.contains("certificate") {
+        "Erro de SSL/TLS ao negociar conexão segura"
+    } else if lower.contains("no such file") || lower.contains("unable to open database") {
+        "Arquivo de banco de dados não encontrado ou sem permissão de acesso"
+    } else {
+        "Não foi possível conectar ao banco de dados"
+    }
+}
+
+/// Renders an organized modal dialog explaining why a database connection failed.
+pub fn render_connection_error_modal(
+    info: &ConnectionErrorInfo,
+    cx: &mut Context<FerrumDbApp>,
+) -> impl IntoElement + use<> {
+    let theme = cx.theme();
+    let bg = theme.background;
+    let sidebar_bg = theme.sidebar;
+    let border_color = theme.border;
+    let muted = theme.muted_foreground;
+    let conn_id = info.connection_id;
+    let copy_report = format!(
+        "Conexão: {} ({})\nDestino: {}\nMotivo: {}\nDetalhes: {}",
+        info.connection_name, info.driver, info.target, info.summary, info.details
+    );
+
+    div()
+        .id("conn-error-backdrop")
+        .absolute()
+        .inset_0()
+        .bg(rgba(0x00000066))
+        .flex()
+        .items_center()
+        .justify_center()
+        .on_click(cx.listener(|this, _, _, cx| {
+            this.connection_error_modal = None;
+            cx.notify();
+        }))
+        .child(
+            div()
+                .id("conn-error-card")
+                .w(px(520.))
+                .bg(bg)
+                .border_1()
+                .border_color(border_color)
+                .rounded_lg()
+                .shadow_lg()
+                .p_4()
+                .flex()
+                .flex_col()
+                .gap_3()
+                .on_click(|_, _, cx| cx.stop_propagation())
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .pb_2()
+                        .border_b_1()
+                        .border_color(border_color)
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap_2()
+                                .child(
+                                    div()
+                                        .w(px(22.))
+                                        .h(px(22.))
+                                        .rounded_full()
+                                        .bg(rgba(0xdc262622))
+                                        .flex()
+                                        .items_center()
+                                        .justify_center()
+                                        .child(
+                                            gpui_kit::component::Icon::new(IconName::X)
+                                                .size_3p5()
+                                                .text_color(rgb(0xdc2626)),
+                                        ),
+                                )
+                                .child(div().text_sm().font_semibold().child("Falha na Conexão")),
+                        )
+                        .child(
+                            Button::new("conn-error-close-x")
+                                .ghost()
+                                .small()
+                                .icon(IconName::X)
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.connection_error_modal = None;
+                                    cx.notify();
+                                })),
+                        ),
+                )
+                .child(
+                    div()
+                        .rounded_md()
+                        .border_1()
+                        .border_color(border_color)
+                        .bg(sidebar_bg)
+                        .p_3()
+                        .flex()
+                        .flex_col()
+                        .gap_1p5()
+                        .text_xs()
+                        .child(
+                            div()
+                                .flex()
+                                .gap_2()
+                                .child(div().w(px(72.)).text_color(muted).child("Conexão:"))
+                                .child(
+                                    div()
+                                        .font_semibold()
+                                        .child(format!("{} ({})", info.connection_name, info.driver)),
+                                ),
+                        )
+                        .child(
+                            div()
+                                .flex()
+                                .gap_2()
+                                .child(div().w(px(72.)).text_color(muted).child("Destino:"))
+                                .child(div().child(info.target.clone())),
+                        )
+                        .child(
+                            div()
+                                .flex()
+                                .gap_2()
+                                .child(div().w(px(72.)).text_color(muted).child("Motivo:"))
+                                .child(
+                                    div()
+                                        .flex_1()
+                                        .font_semibold()
+                                        .text_color(rgb(0xdc2626))
+                                        .child(info.summary.clone()),
+                                ),
+                        ),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap_1()
+                        .child(
+                            div()
+                                .text_xs()
+                                .font_semibold()
+                                .text_color(muted)
+                                .child("Detalhes técnicos"),
+                        )
+                        .child(
+                            div()
+                                .rounded_md()
+                                .border_1()
+                                .border_color(border_color)
+                                .bg(sidebar_bg)
+                                .p_2p5()
+                                .max_h(px(160.))
+                                .font_family("monospace")
+                                .text_xs()
+                                .child(info.details.clone()),
+                        ),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .pt_2()
+                        .border_t_1()
+                        .border_color(border_color)
+                        .child(
+                            Button::new("conn-error-copy")
+                                .outline()
+                                .small()
+                                .icon(IconName::Copy)
+                                .label("Copiar erro")
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.copy_text_to_clipboard(
+                                        copy_report.clone(),
+                                        "Detalhes do erro copiados.",
+                                        cx,
+                                    );
+                                })),
+                        )
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap_2()
+                                .child(
+                                    Button::new("conn-error-edit")
+                                        .outline()
+                                        .small()
+                                        .icon(IconName::Pencil)
+                                        .label("Editar conexão")
+                                        .on_click(cx.listener(move |this, _, window, cx| {
+                                            this.connection_error_modal = None;
+                                            this.edit_connection(conn_id, window, cx);
+                                        })),
+                                )
+                                .child(
+                                    Button::new("conn-error-close")
+                                        .primary()
+                                        .small()
+                                        .label("Fechar")
+                                        .on_click(cx.listener(|this, _, _, cx| {
+                                            this.connection_error_modal = None;
+                                            cx.notify();
+                                        })),
+                                ),
+                        ),
+                ),
+        )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::classify_connection_error;
+
+    #[test]
+    fn classifies_common_connection_failures() {
+        assert!(classify_connection_error("tcp connect: Connection refused", false).contains("recusada"));
+        assert!(classify_connection_error("password authentication failed for user", false).contains("autenticação"));
+        assert!(classify_connection_error("database \"foo\" does not exist", false).contains("não encontrado"));
+        assert!(classify_connection_error("ssh handshake failed", true).contains("SSH"));
+    }
+}

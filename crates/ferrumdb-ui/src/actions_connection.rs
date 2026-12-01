@@ -1422,11 +1422,32 @@ impl FerrumDbApp {
             return;
         }
 
+        let target_label = if let Some(path) = cfg.file_path.as_deref() {
+            path.to_string()
+        } else {
+            format!(
+                "{}:{} / {}",
+                cfg.host.as_deref().unwrap_or("localhost"),
+                cfg.port.unwrap_or(5432),
+                cfg.database.as_deref().unwrap_or("")
+            )
+        };
+
         self.ssh_tunnels.remove(&id);
         let (eff_cfg, tunnel_guard) = match open_ssh_tunnel_if_needed(&cfg) {
             Ok(res) => res,
             Err(err) => {
-                self.status_message = format!("Falha no túnel SSH de '{}': {err}", cfg.name);
+                let details = err.to_string();
+                self.status_message = format!("Falha no túnel SSH de '{}': {details}", cfg.name);
+                self.connection_error_modal = Some(crate::connection_dialog::ConnectionErrorInfo {
+                    connection_id: id,
+                    connection_name: cfg.name.clone(),
+                    driver: cfg.driver.display_name().to_string(),
+                    target: target_label,
+                    summary: crate::connection_dialog::classify_connection_error(&details, true)
+                        .to_string(),
+                    details,
+                });
                 cx.notify();
                 return;
             }
@@ -1473,7 +1494,17 @@ impl FerrumDbApp {
                 );
             }
             Err(err) => {
-                self.status_message = format!("Falha ao conectar em '{}': {err}", cfg.name);
+                let details = err.to_string();
+                self.status_message = format!("Falha ao conectar em '{}': {details}", cfg.name);
+                self.connection_error_modal = Some(crate::connection_dialog::ConnectionErrorInfo {
+                    connection_id: id,
+                    connection_name: cfg.name.clone(),
+                    driver: cfg.driver.display_name().to_string(),
+                    target: target_label,
+                    summary: crate::connection_dialog::classify_connection_error(&details, false)
+                        .to_string(),
+                    details,
+                });
             }
         }
         cx.notify();

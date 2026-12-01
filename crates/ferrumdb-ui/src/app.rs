@@ -1,7 +1,7 @@
 use crate::alter_column_modal::render_alter_column_modal;
 use crate::connection_dialog::{
-    ConnectionFormState, render_connection_modal, render_password_prompt_modal,
-    render_project_modal,
+    ConnectionErrorInfo, ConnectionFormState, render_connection_error_modal,
+    render_connection_modal, render_password_prompt_modal, render_project_modal,
 };
 use crate::create_table_modal::{CreateColumnDraft, render_create_table_modal};
 use crate::dashboard_panel::DashboardMetrics;
@@ -201,6 +201,7 @@ pub struct FerrumDbApp {
     pub(crate) active_project: String,
     pub(crate) projects_expanded: HashSet<String>,
     pub(crate) project_modal_open: bool,
+    pub(crate) connection_error_modal: Option<ConnectionErrorInfo>,
     pub(crate) project_rename_target: Option<String>,
     pub(crate) project_name_input: Entity<InputState>,
     pub(crate) project_modal_error: Option<String>,
@@ -524,6 +525,7 @@ impl FerrumDbApp {
             projects,
             active_project,
             project_modal_open: false,
+            connection_error_modal: None,
             project_rename_target: None,
             project_name_input,
             project_modal_error: None,
@@ -808,6 +810,10 @@ impl Render for FerrumDbApp {
         } else {
             None
         };
+        let connection_error_modal = self
+            .connection_error_modal
+            .as_ref()
+            .map(|info| render_connection_error_modal(info, cx));
         let connection_modal = if self.connection_form.visible {
             Some(render_connection_modal(
                 &self.connection_form,
@@ -1064,6 +1070,11 @@ impl Render for FerrumDbApp {
                     this.close_bookmark_rename(cx);
                     return;
                 }
+                if this.connection_error_modal.is_some() && event.keystroke.key == "escape" {
+                    this.connection_error_modal = None;
+                    cx.notify();
+                    return;
+                }
                 if this.preferences.open && event.keystroke.key == "escape" {
                     this.close_preferences_modal(cx);
                     return;
@@ -1128,6 +1139,11 @@ impl Render for FerrumDbApp {
                 }
                 if this.bookmark_rename_target.is_some() && event.keystroke.key == "escape" {
                     this.close_bookmark_rename(cx);
+                    return;
+                }
+                if this.connection_error_modal.is_some() && event.keystroke.key == "escape" {
+                    this.connection_error_modal = None;
+                    cx.notify();
                     return;
                 }
                 if this.preferences.open && event.keystroke.key == "escape" {
@@ -1420,6 +1436,7 @@ impl Render for FerrumDbApp {
                     )
             })
             .when_some(connection_modal, |el, modal| el.child(modal))
+            .when_some(connection_error_modal, |el, modal| el.child(modal))
             .when_some(project_modal, |el, modal| el.child(modal))
             .when_some(password_prompt_modal, |el, modal| el.child(modal))
             .when_some(quick_search_modal, |el, modal| el.child(modal))
