@@ -30,7 +30,7 @@ use ferrumdb_core::{
 use ferrumdb_drivers::register_builtin_drivers;
 use gpui_kit::component::input::{EditorState, InputState};
 use gpui_kit::component::table::TableState;
-use gpui_kit::component::{ActiveTheme as _, TitleBar, h_resizable, resizable_panel, v_resizable};
+use gpui_kit::component::{ActiveTheme as _, h_resizable, resizable_panel, v_resizable};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use std::collections::{HashMap, HashSet};
@@ -1343,7 +1343,6 @@ impl Render for FerrumDbApp {
                     this.export_current_csv(cx);
                 }
             }))
-            .child(TitleBar::new().child(div().text_sm().child("FerrumDB")))
             .child(render_menubar(cx))
             .child(toolbar)
             .child(
