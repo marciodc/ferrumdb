@@ -264,10 +264,20 @@ impl FerrumDbApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        eprintln!(
+            "[ferrumdb-table] open_table_preview table='{}' query='{}' tabs={}",
+            table_name,
+            query,
+            self.tabs.len(),
+        );
         self.snapshot_active_tab(cx);
         if let Some(existing_idx) = self.tabs.iter().position(|t| {
             matches!(&t.kind, crate::tabs::TabKind::Table { table_name: n, .. } if n == &table_name)
         }) {
+            eprintln!(
+                "[ferrumdb-table] switching to existing tab idx={} for '{}'",
+                existing_idx, table_name
+            );
             self.select_tab(existing_idx, window, cx);
             return;
         }
@@ -276,6 +286,10 @@ impl FerrumDbApp {
         tab.schema_name = self.active_schema.clone();
         self.tabs.push(tab);
         self.active_tab = self.tabs.len() - 1;
+        eprintln!(
+            "[ferrumdb-table] created tab idx={} for '{}' (active_conn={:?}, schema={:?})",
+            self.active_tab, table_name, self.active_connection_id, self.active_schema,
+        );
         self.sql_editor_open = false;
         self.pending_grid_sql.clear();
         self.pending_new_row = None;
@@ -328,25 +342,59 @@ impl FerrumDbApp {
 
         let (tx, rx) = tokio::sync::oneshot::channel();
         self.rt.spawn(async move {
+            let t0 = std::time::Instant::now();
             let schema_ref = schema.as_deref();
             let (cols_res, idxs_res, fks_res, trig_res, count_res, data_res) = tokio::join!(
-                session.list_columns(schema_ref, &tbl),
-                session.list_indexes(schema_ref, &tbl),
-                session.list_foreign_keys(schema_ref, &tbl),
                 async {
-                    match triggers_sql {
+                    let s = std::time::Instant::now();
+                    let r = session.list_columns(schema_ref, &tbl).await;
+                    eprintln!("[ferrumdb-table] '{}' list_columns: {:?} ok={}", tbl, s.elapsed(), r.is_ok());
+                    r
+                },
+                async {
+                    let s = std::time::Instant::now();
+                    let r = session.list_indexes(schema_ref, &tbl).await;
+                    eprintln!("[ferrumdb-table] '{}' list_indexes: {:?} ok={}", tbl, s.elapsed(), r.is_ok());
+                    r
+                },
+                async {
+                    let s = std::time::Instant::now();
+                    let r = session.list_foreign_keys(schema_ref, &tbl).await;
+                    eprintln!("[ferrumdb-table] '{}' list_foreign_keys: {:?} ok={}", tbl, s.elapsed(), r.is_ok());
+                    r
+                },
+                async {
+                    let s = std::time::Instant::now();
+                    let r = match triggers_sql {
                         Some(sql) => session.query(&sql, Some(200)).await.ok(),
                         None => None,
-                    }
+                    };
+                    eprintln!("[ferrumdb-table] '{}' triggers: {:?} some={}", tbl, s.elapsed(), r.is_some());
+                    r
                 },
                 async {
-                    match count_sql {
+                    let s = std::time::Instant::now();
+                    let r = match count_sql {
                         Some(sql) => session.query(&sql, Some(1)).await.ok(),
                         None => None,
-                    }
+                    };
+                    eprintln!("[ferrumdb-table] '{}' count(*): {:?} some={}", tbl, s.elapsed(), r.is_some());
+                    r
                 },
-                session.query(&query, Some(max_rows)),
+                async {
+                    let s = std::time::Instant::now();
+                    let r = session.query(&query, Some(max_rows)).await;
+                    eprintln!(
+                        "[ferrumdb-table] '{}' data query: {:?} rows={:?} err={:?}",
+                        tbl,
+                        s.elapsed(),
+                        r.as_ref().ok().map(|rs| rs.row_count()),
+                        r.as_ref().err().map(|e| e.to_string()),
+                    );
+                    r
+                },
             );
+            eprintln!("[ferrumdb-table] '{}' total async load: {:?}", tbl, t0.elapsed());
 
             let structure = match (cols_res, idxs_res, fks_res) {
                 (Ok(columns), Ok(indexes), Ok(foreign_keys)) => {
@@ -400,6 +448,13 @@ impl FerrumDbApp {
 
         cx.spawn(async move |this, cx| {
             if let Ok((tbl, structure, total_rows, data_res)) = rx.await {
+                eprintln!(
+                    "[ferrumdb-table] ui rx.await done for '{}' (structure={}, total_rows={:?}, data_ok={})",
+                    tbl,
+                    structure.is_some(),
+                    total_rows,
+                    data_res.is_ok(),
+                );
                 let _ = this.update(cx, |app, cx| {
                     app.background_loading_label = None;
                     let still_on_tab = app.tabs.get(app.active_tab).is_some_and(|t| {

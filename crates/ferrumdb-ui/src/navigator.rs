@@ -196,6 +196,16 @@ pub fn render_navigator(
                                 .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
                                     let selection_changed = this.nav_selected_key.as_deref()
                                         != Some(tbl_sel_key.as_str());
+                                    eprintln!(
+                                        "[ferrumdb-nav] click table='{}' idx={} click_count={} pos={:?} sel_changed={} active_conn={:?} active_schema={:?}",
+                                        preview_table,
+                                        idx,
+                                        event.click_count(),
+                                        event.position(),
+                                        selection_changed,
+                                        this.active_connection_id,
+                                        this.active_schema,
+                                    );
                                     this.nav_selected_key = Some(tbl_sel_key.clone());
                                     if event.click_count() >= 2 {
                                         this.open_table_preview(
