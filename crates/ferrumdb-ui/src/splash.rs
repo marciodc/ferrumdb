@@ -30,6 +30,7 @@ impl SplashScreen {
             }),
             is_resizable: false,
             is_minimizable: false,
+            app_id: Some("ferrumdb-ui".into()),
             ..Default::default()
         }
     }

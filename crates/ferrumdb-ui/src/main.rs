@@ -82,6 +82,7 @@ fn main() {
                             cx,
                         ))),
                         window_min_size: Some(size(px(800.), px(560.))),
+                        app_id: Some("ferrumdb-ui".into()),
                         ..TitleBar::window_options()
                     };
                     match gpui_kit::open_window(options, cx, |window, cx| {
