@@ -955,6 +955,13 @@ impl Render for FerrumDbApp {
             &self.task_name_input,
             &self.alter_col_name_input,
             &self.alter_col_type_input,
+            (
+                self.preferences.tb_show_save_cancel,
+                self.preferences.tb_show_row_ops,
+                self.preferences.tb_show_pagination,
+                self.preferences.tb_show_export,
+                self.preferences.tb_show_limit,
+            ),
             cx,
         );
 

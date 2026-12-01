@@ -88,6 +88,7 @@ pub fn render_results_panel(
     task_name_input: &Entity<InputState>,
     alter_col_name: &Entity<InputState>,
     alter_col_type: &Entity<InputState>,
+    toolbar_visibility: (bool, bool, bool, bool, bool),
     cx: &mut Context<FerrumDbApp>,
 ) -> impl IntoElement + use<> {
     let theme = cx.theme();
@@ -100,16 +101,8 @@ pub fn render_results_panel(
     let ring_color = theme.ring;
     let primary = theme.primary;
     let mono_font = theme.mono_font_family.clone();
-    let (tb_show_save_cancel, tb_show_row_ops, tb_show_pagination, tb_show_export, tb_show_limit) = {
-        let prefs = &cx.entity().read(cx).preferences;
-        (
-            prefs.tb_show_save_cancel,
-            prefs.tb_show_row_ops,
-            prefs.tb_show_pagination,
-            prefs.tb_show_export,
-            prefs.tb_show_limit,
-        )
-    };
+    let (tb_show_save_cancel, tb_show_row_ops, tb_show_pagination, tb_show_export, tb_show_limit) =
+        toolbar_visibility;
 
     let mut visible_tabs: Vec<(&'static str, BottomViewMode)> = vec![
         ("Propriedades", BottomViewMode::Structure),
