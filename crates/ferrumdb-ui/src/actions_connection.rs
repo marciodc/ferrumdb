@@ -25,6 +25,33 @@ impl FerrumDbApp {
         cx.notify();
     }
 
+    pub fn open_preferences_section(
+        &mut self,
+        section: crate::preferences_modal::PreferencesSection,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.open_preferences_modal(window, cx);
+        self.preferences.section = section;
+        cx.notify();
+    }
+
+    pub fn open_active_connection_tab(
+        &mut self,
+        tab: ConnectionModalTab,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(id) = self.active_connection().map(|c| c.id) {
+            self.edit_connection(id, window, cx);
+            self.connection_form.active_tab = tab;
+            cx.notify();
+        } else {
+            self.status_message = "Nenhuma conexão ativa selecionada.".to_string();
+            self.open_connection_form(cx);
+        }
+    }
+
     pub fn close_preferences_modal(&mut self, cx: &mut Context<Self>) {
         self.preferences.cancel_edit();
         cx.notify();
