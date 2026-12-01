@@ -1052,10 +1052,15 @@ impl Render for FerrumDbApp {
         } else {
             None
         };
+        let active_driver = self
+            .active_connection()
+            .map(|c| c.driver.clone())
+            .unwrap_or(ferrumdb_core::DriverKind::Sqlite);
         let structure_modal_el = render_structure_modal(
             &self.structure_modal,
             self.selected_structure.as_ref(),
             self.active_schema.as_deref(),
+            &active_driver,
             &self.tables,
             cx,
         );

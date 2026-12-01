@@ -212,6 +212,7 @@ pub fn render_structure_modal(
     state: &StructureModalState,
     structure: Option<&TableStructure>,
     active_schema: Option<&str>,
+    driver: &DriverKind,
     tables: &[TableInfo],
     cx: &mut Context<FerrumDbApp>,
 ) -> Option<AnyElement> {
@@ -266,6 +267,77 @@ pub fn render_structure_modal(
         StructureModalKind::Trigger => {
             (state.trg_insert || state.trg_update || state.trg_delete)
                 && !state.trg_body_input.read(cx).value().trim().is_empty()
+        }
+    };
+
+    let tbl_name = structure.map(|s| s.table_name.as_str()).unwrap_or("tabela");
+    let ddl_preview = match kind {
+        StructureModalKind::Constraint => {
+            let name = state.cons_name_input.read(cx).value().trim().to_string();
+            let check = state.cons_check_expr_input.read(cx).value().trim().to_string();
+            build_add_constraint_sql(
+                driver,
+                active_schema,
+                tbl_name,
+                if name.is_empty() { "constraint_name" } else { &name },
+                state.cons_kind,
+                &state.cons_selected_cols,
+                &check,
+            )
+        }
+        StructureModalKind::ForeignKey => {
+            let name = state.fk_name_input.read(cx).value().trim().to_string();
+            let ref_t = state.fk_ref_table_input.read(cx).value().trim().to_string();
+            let ref_c = state.fk_ref_col_input.read(cx).value().trim().to_string();
+            build_add_fk_sql(
+                driver,
+                active_schema,
+                tbl_name,
+                if name.is_empty() { "fk_name" } else { &name },
+                if state.fk_local_col.is_empty() { "col" } else { &state.fk_local_col },
+                if ref_t.is_empty() { "ref_table" } else { &ref_t },
+                if ref_c.is_empty() { "id" } else { &ref_c },
+                state.fk_on_delete,
+                state.fk_on_update,
+            )
+        }
+        StructureModalKind::Index => {
+            let name = state.idx_name_input.read(cx).value().trim().to_string();
+            let col_refs: Vec<&str> = state.idx_selected_cols.iter().map(String::as_str).collect();
+            crate::actions_schema::build_create_index_sql(
+                driver,
+                active_schema,
+                tbl_name,
+                if name.is_empty() { "idx_name" } else { &name },
+                &col_refs,
+                state.idx_unique,
+            )
+        }
+        StructureModalKind::Trigger => {
+            let name = state.trg_name_input.read(cx).value().trim().to_string();
+            let body = state.trg_body_input.read(cx).value().trim().to_string();
+            let mut events = Vec::new();
+            if state.trg_insert {
+                events.push("INSERT");
+            }
+            if state.trg_update {
+                events.push("UPDATE");
+            }
+            if state.trg_delete {
+                events.push("DELETE");
+            }
+            if events.is_empty() {
+                events.push("INSERT");
+            }
+            build_create_trigger_sql(
+                driver,
+                active_schema,
+                tbl_name,
+                if name.is_empty() { "trg_name" } else { &name },
+                state.trg_timing,
+                &events,
+                if body.is_empty() { "/* corpo */" } else { &body },
+            )
         }
     };
 
@@ -977,6 +1049,26 @@ pub fn render_structure_modal(
                             }),
                     )
                     .child(div().p_4().child(form_body))
+                    .child(
+                        div()
+                            .mx_4()
+                            .mb_3()
+                            .p_2()
+                            .rounded_sm()
+                            .border_1()
+                            .border_color(border_color)
+                            .bg(sidebar_bg)
+                            .flex()
+                            .flex_col()
+                            .gap_1()
+                            .child(div().text_xs().font_semibold().text_color(muted).child("Preview DDL:"))
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .font_family(theme.mono_font_family.clone())
+                                    .child(ddl_preview),
+                            ),
+                    )
                     .child(
                         div()
                             .px_4()
