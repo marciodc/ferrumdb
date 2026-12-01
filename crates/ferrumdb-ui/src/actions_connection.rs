@@ -326,7 +326,7 @@ impl FerrumDbApp {
         cx.notify();
     }
 
-    pub fn open_error_log_view(&mut self, cx: &mut Context<Self>) {
+    pub fn refresh_error_log_lines(&mut self) {
         let mut lines = vec!["=== Log de Erros Recentes (Consultas e Tarefas) ===".to_string()];
         let failed_queries: Vec<_> = self
             .history
@@ -364,10 +364,18 @@ impl FerrumDbApp {
                 }
             }
         }
-        self.sql_output_log = lines;
-        self.sql_results_visible = true;
-        self.bottom_view = crate::app::BottomViewMode::Output;
-        self.status_message = "Log de erros exibido na aba Output.".to_string();
+        self.error_log_lines = lines;
+    }
+
+    pub fn open_error_log_view(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.refresh_error_log_lines();
+        self.open_workbench_view(
+            "Log de Erros",
+            crate::app::BottomViewMode::ErrorLog,
+            window,
+            cx,
+        );
+        self.status_message = "Log de erros exibido na aba Log.".to_string();
         cx.notify();
     }
 

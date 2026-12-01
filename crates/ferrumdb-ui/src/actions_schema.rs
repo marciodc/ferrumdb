@@ -2467,6 +2467,8 @@ impl FerrumDbApp {
             self.load_erd_diagram(cx);
         } else if mode == BottomViewMode::Dashboard {
             self.load_dashboard_metrics(cx);
+        } else if mode == BottomViewMode::ErrorLog {
+            self.refresh_error_log_lines();
         } else if mode == BottomViewMode::Compare && self.compare_baseline.is_some() {
             self.refresh_compare_diffs();
         } else if mode == BottomViewMode::Sessions {

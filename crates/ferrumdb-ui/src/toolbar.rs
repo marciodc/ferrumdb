@@ -853,8 +853,8 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                         let he = app_help.clone();
                         PopupMenuItem::new("Log de Erros")
                             .icon(IconName::ShieldAlert)
-                            .on_click(move |_, _, cx| {
-                                he.update(cx, |app, cx| app.open_error_log_view(cx));
+                            .on_click(move |_, window, cx| {
+                                he.update(cx, |app, cx| app.open_error_log_view(window, cx));
                             })
                     })
                     .item({

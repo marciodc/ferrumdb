@@ -37,6 +37,7 @@ pub fn render_results_panel(
     query_result_sets: &[(String, ResultSet)],
     active_result_tab: usize,
     sql_output_log: &[String],
+    error_log_lines: &[String],
     sql_stats: Option<&QueryExecutionStats>,
     tx_log: &[String],
     tx_pending_count: usize,
@@ -124,6 +125,7 @@ pub fn render_results_panel(
     }
     for (label, mode) in [
         ("Dashboard", BottomViewMode::Dashboard),
+        ("Log", BottomViewMode::ErrorLog),
         ("Comparar", BottomViewMode::Compare),
         ("Sessões", BottomViewMode::Sessions),
     ] {
@@ -143,6 +145,7 @@ pub fn render_results_panel(
                 BottomViewMode::Data => IconName::List,
                 BottomViewMode::Erd | BottomViewMode::Compare => IconName::GitBranch,
                 BottomViewMode::Output | BottomViewMode::Stats => IconName::Terminal,
+                BottomViewMode::ErrorLog => IconName::ShieldAlert,
                 BottomViewMode::TxLog => IconName::FileText,
                 BottomViewMode::Dashboard => IconName::Sparkles,
                 BottomViewMode::Sessions => IconName::Database,
@@ -1387,6 +1390,63 @@ pub fn render_results_panel(
                 })),
         )
         .into_any_element(),
+        BottomViewMode::ErrorLog => {
+            let log_lines = error_log_lines.to_vec();
+            div()
+                .flex()
+                .flex_col()
+                .size_full()
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .px_3()
+                        .py_1p5()
+                        .border_b_1()
+                        .border_color(border_color)
+                        .child(div().text_xs().font_semibold().child("Log de Erros Recentes"))
+                        .child(
+                            Button::new("refresh-error-log")
+                                .ghost()
+                                .xsmall()
+                                .icon(IconName::RefreshCw)
+                                .label("Atualizar")
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.refresh_error_log_lines();
+                                    cx.notify();
+                                })),
+                        ),
+                )
+                .child(scroll_both(
+                    "error-log-scroll",
+                    aux_scroll_handle,
+                    div()
+                        .p_2()
+                        .font_family("monospace")
+                        .text_xs()
+                        .flex()
+                        .flex_col()
+                        .gap_1()
+                        .when(log_lines.is_empty(), |el| {
+                            el.child(
+                                div()
+                                    .text_color(muted)
+                                    .child("Nenhum erro registrado até o momento."),
+                            )
+                        })
+                        .children(log_lines.into_iter().map(|line| {
+                            let is_err = line.starts_with("[SQL]")
+                                || line.starts_with("[TAREFA]")
+                                || line.trim_start().starts_with('✗');
+                            div()
+                                .whitespace_nowrap()
+                                .when(is_err, |el| el.text_color(rgb(0xdc2626)))
+                                .child(line)
+                        })),
+                ))
+                .into_any_element()
+        }
         BottomViewMode::TxLog => {
             let tx_lines = tx_log.to_vec();
             div()
