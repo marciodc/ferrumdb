@@ -153,6 +153,8 @@ pub struct FerrumDbApp {
     pub(crate) value_panel_open: bool,
     pub(crate) value_panel_format: &'static str,
     pub(crate) value_panel_wrap: bool,
+    pub(crate) value_panel_editor: Entity<EditorState>,
+    pub(crate) value_panel_synced: Option<(usize, usize, &'static str)>,
     pub(crate) record_view_row: usize,
     pub(crate) selected_structure: Option<TableStructure>,
     pub(crate) structure_section: StructureSection,
@@ -407,6 +409,7 @@ impl FerrumDbApp {
         let alter_col_default_input =
             cx.new(|cx| InputState::new(window, cx).placeholder("Opcional (ex: 0, 'ativo', now())"));
         let value_modal_editor = cx.new(|cx| EditorState::new(window, cx));
+        let value_panel_editor = cx.new(|cx| EditorState::new(window, cx));
         let create_table_name =
             cx.new(|cx| InputState::new(window, cx).placeholder("nome_da_tabela"));
         let max_rows_focus = max_rows_input.read(cx).focus_handle(cx);
@@ -477,6 +480,8 @@ impl FerrumDbApp {
             value_panel_open: false,
             value_panel_format: "Auto",
             value_panel_wrap: true,
+            value_panel_editor,
+            value_panel_synced: None,
             record_view_row: 0,
             selected_structure: None,
             structure_section: StructureSection::Columns,
@@ -606,7 +611,10 @@ impl FerrumDbApp {
 }
 
 impl Render for FerrumDbApp {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if self.value_panel_open {
+            self.sync_value_panel_editor(window, cx);
+        }
         let theme = cx.theme();
         let border_color = theme.border;
         let muted = theme.muted_foreground;
@@ -741,6 +749,7 @@ impl Render for FerrumDbApp {
             self.value_panel_open,
             self.value_panel_format,
             self.value_panel_wrap,
+            &self.value_panel_editor,
             self.record_view_row,
             &self.result_table,
             &self.query_result_sets,

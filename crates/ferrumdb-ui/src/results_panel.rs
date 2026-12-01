@@ -11,7 +11,7 @@ use gpui_kit::assets::IconName;
 use gpui_kit::base::{Disableable as _, Selectable as _};
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _, DropdownButton};
-use gpui_kit::component::input::{Input, InputState};
+use gpui_kit::component::input::{Editor, EditorState, Input, InputState};
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenu, PopupMenuItem};
 use gpui_kit::component::table::{DataTable, TableState};
 use gpui_kit::component::{Sizable as _, StyledExt as _};
@@ -27,6 +27,7 @@ pub fn render_results_panel(
     value_panel_open: bool,
     value_panel_format: &str,
     value_panel_wrap: bool,
+    value_panel_editor: &Entity<EditorState>,
     record_view_row: usize,
     result_table: &Entity<TableState<QueryResultDelegate>>,
     query_result_sets: &[(String, ResultSet)],
@@ -907,43 +908,26 @@ pub fn render_results_panel(
                                 )
                                 .when(cell_info.is_some(), |el| {
                                     el.child(
-                                        Button::new("val-panel-edit")
+                                        Button::new("val-panel-save")
                                             .ghost()
                                             .small()
-                                            .icon(IconName::Pencil)
-                                            .label("Editar")
-                                            .tooltip("Editar valor em modal")
+                                            .icon(IconName::Save)
+                                            .label("Salvar")
+                                            .tooltip("Aplicar alteração na célula")
                                             .on_click(cx.listener(|this, _, window, cx| {
-                                                this.open_selected_value_modal(window, cx);
-                                            })),
-                                    )
-                                    .child(
-                                        Button::new("val-panel-copy")
-                                            .ghost()
-                                            .small()
-                                            .icon(IconName::Copy)
-                                            .label("Copiar")
-                                            .tooltip("Copiar valor")
-                                            .on_click(cx.listener(|this, _, _, cx| {
-                                                this.copy_selected_grid_cell(cx);
+                                                this.save_value_panel(window, cx);
                                             })),
                                     )
                                 }),
                         ),
                 )
                 .child(match cell_info {
-                    Some((text, is_null, _)) => scroll_both(
-                        "value-panel-scroll",
-                        aux_scroll_handle,
-                        div()
-                            .p_2()
-                            .font_family(mono_font.clone())
-                            .text_xs()
-                            .when(!value_panel_wrap, |el| el.whitespace_nowrap())
-                            .when(is_null, |el| el.text_color(muted))
-                            .child(text),
-                    )
-                    .into_any_element(),
+                    Some((_, _, _)) => div()
+                        .flex_1()
+                        .overflow_hidden()
+                        .p_1()
+                        .child(Editor::new(value_panel_editor))
+                        .into_any_element(),
                     None => div()
                         .flex_1()
                         .flex()

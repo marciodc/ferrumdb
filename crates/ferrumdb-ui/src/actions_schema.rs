@@ -1386,6 +1386,74 @@ impl FerrumDbApp {
         self.close_value_modal(cx);
     }
 
+    pub(crate) fn sync_value_panel_editor(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some((row_ix, col_ix)) = self.selected_data_cell(cx) else {
+            self.value_panel_synced = None;
+            return;
+        };
+        let key = (row_ix, col_ix, self.value_panel_format);
+        if self.value_panel_synced == Some(key) {
+            return;
+        }
+        let text = {
+            let rs = self.result_table.read(cx).delegate().result();
+            let Some(val) = rs.rows.get(row_ix).and_then(|r| r.get(col_ix)) else {
+                return;
+            };
+            let raw = val.display_string();
+            let is_json = matches!(val, ferrumdb_core::DbValue::Json(_))
+                || (raw.trim_start().starts_with('{') || raw.trim_start().starts_with('['));
+            let eff_fmt = if self.value_panel_format == "Auto" {
+                if is_json { "JSON" } else { "Text" }
+            } else {
+                self.value_panel_format
+            };
+            match eff_fmt {
+                "JSON" => serde_json::from_str::<serde_json::Value>(raw.trim())
+                    .ok()
+                    .and_then(|v| serde_json::to_string_pretty(&v).ok())
+                    .unwrap_or(raw),
+                "Binary" => raw
+                    .as_bytes()
+                    .iter()
+                    .map(|b| format!("{b:02X}"))
+                    .collect::<Vec<_>>()
+                    .join(" "),
+                _ => {
+                    if val.is_null() {
+                        String::new()
+                    } else {
+                        raw
+                    }
+                }
+            }
+        };
+        self.value_panel_synced = Some(key);
+        self.value_panel_editor.update(cx, |ed, cx| {
+            ed.set_value(text, window, cx);
+        });
+    }
+
+    pub fn save_value_panel(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some((row_ix, col_ix)) = self.selected_data_cell(cx) else {
+            return;
+        };
+        let raw = self.value_panel_editor.read(cx).value().to_string();
+        self.result_table.update(cx, |table, cx| {
+            table.delegate_mut().start_edit(row_ix, col_ix, window, cx);
+        });
+        self.cell_edit_input.update(cx, |input, cx| {
+            input.set_value(raw, window, cx);
+        });
+        self.commit_inline_cell_edit(window, cx);
+        self.value_panel_synced = None;
+        self.sync_value_panel_editor(window, cx);
+    }
+
     pub fn grid_first_page(&mut self, cx: &mut Context<Self>) {
         if self.grid_offset > 0 {
             self.grid_offset = 0;
