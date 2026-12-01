@@ -1187,12 +1187,15 @@ impl TableDelegate for QueryResultDelegate {
         let Some(col_ix) = self.real_col_ix(col_ix) else {
             let theme = cx.theme();
             let muted = theme.muted_foreground;
+            let border_color = theme.border;
             let app_weak = self.app.clone();
             let app_ctx = self.app.clone();
             let row_num = row_ix + 1;
             return div()
                 .id(("grid-row-num", row_ix))
                 .size_full()
+                .border_r_1()
+                .border_color(border_color.opacity(0.45))
                 .flex()
                 .items_center()
                 .justify_center()
@@ -1278,11 +1281,14 @@ impl TableDelegate for QueryResultDelegate {
             let theme = cx.theme();
             let bg = theme.background;
             let ring = theme.ring;
+            let border_color = theme.border;
             return div()
                 .id(("grid-cell-edit", row_ix * 1024 + col_ix))
                 .relative()
                 .w_full()
                 .h_full()
+                .border_r_1()
+                .border_color(border_color.opacity(0.45))
                 .child(
                     deferred(
                         div()
@@ -1369,6 +1375,8 @@ impl TableDelegate for QueryResultDelegate {
         div()
             .id(("grid-cell", row_ix * 1024 + col_ix))
             .size_full()
+            .border_r_1()
+            .border_color(border_color.opacity(0.45))
             .flex()
             .items_center()
             .when(is_bool_cell, |el| el.justify_center())
