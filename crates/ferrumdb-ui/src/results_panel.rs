@@ -93,7 +93,9 @@ pub fn render_results_panel(
     let border_color = theme.border;
     let bg = theme.background;
     let sidebar_bg = theme.sidebar;
+    let secondary_bg = theme.secondary;
     let hover_bg = theme.accent;
+    let fg = theme.foreground;
     let muted = theme.muted_foreground;
     let ring_color = theme.ring;
     let primary = theme.primary;
@@ -142,8 +144,11 @@ pub fn render_results_panel(
                 .border_r_1()
                 .border_color(border_color)
                 .cursor_pointer()
-                .bg(if active { bg } else { sidebar_bg })
-                .when(active, |el| el.font_semibold())
+                .bg(if active { bg } else { secondary_bg })
+                .when(active, |el| {
+                    el.font_bold().text_color(fg).border_b_2().border_color(primary)
+                })
+                .when(!active, |el| el.text_color(muted))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.set_bottom_view(mode, cx);
                 }))

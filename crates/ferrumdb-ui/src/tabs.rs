@@ -121,7 +121,9 @@ pub fn render_tabs_bar(
     let theme = cx.theme();
     let border_color = theme.border;
     let active_bg = theme.background;
-    let inactive_bg = theme.sidebar;
+    let inactive_bg = theme.secondary;
+    let primary = theme.primary;
+    let fg = theme.foreground;
     let muted = theme.muted_foreground;
     let hover_bg = theme.accent;
     let show_close = true;
@@ -152,9 +154,12 @@ pub fn render_tabs_bar(
             .py_1()
             .border_r_1()
             .border_color(border_color)
+            .when(is_active, |el| {
+                el.border_b_2().border_color(primary).font_bold().text_color(fg)
+            })
+            .when(!is_active, |el| el.text_color(muted))
             .cursor_pointer()
             .bg(if is_active { active_bg } else { inactive_bg })
-            .when(is_active, |el| el.font_semibold())
             .hover(move |s| s.bg(hover_bg))
             .on_click(cx.listener(move |this, _, window, cx| {
                 this.select_tab(idx, window, cx);
