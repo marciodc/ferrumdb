@@ -84,6 +84,13 @@ impl FerrumDbApp {
             "csv_delimiter_comma": self.preferences.csv_delimiter_comma,
             "cancel_timeout_secs": self.preferences.cancel_timeout_secs,
             "locale": self.preferences.locale.code(),
+            "max_rows_use_sql": self.preferences.max_rows_use_sql,
+            "auto_fetch_next_segment": self.preferences.auto_fetch_next_segment,
+            "reread_on_scrolling": self.preferences.reread_on_scrolling,
+            "ordering_strategy_server": self.preferences.ordering_strategy_server,
+            "force_subselect_for_filters": self.preferences.force_subselect_for_filters,
+            "insert_new_rows_after_current": self.preferences.insert_new_rows_after_current,
+            "mark_cell_value_occurrences": self.preferences.mark_cell_value_occurrences,
             "shortcuts": serde_json::Value::Object(shortcuts),
         });
         let prefs_path = ferrumdb_core::default_config_dir().join("preferences.json");

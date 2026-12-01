@@ -424,17 +424,19 @@ impl FerrumDbApp {
                 )
             })
             .unwrap_or_default();
-        if self.grid_offset > 0 {
-            format!(
-                "SELECT * FROM {qualified} WHERE {clause}{order_clause} LIMIT {} OFFSET {};",
-                self.max_rows, self.grid_offset
-            )
+        let base_from = if self.preferences.force_subselect_for_filters {
+            format!("(SELECT * FROM {qualified}) AS _ferrum_sub")
         } else {
-            format!(
-                "SELECT * FROM {qualified} WHERE {clause}{order_clause} LIMIT {};",
-                self.max_rows
-            )
-        }
+            qualified
+        };
+        let limit_clause = if !self.preferences.max_rows_use_sql {
+            String::new()
+        } else if self.grid_offset > 0 {
+            format!(" LIMIT {} OFFSET {}", self.max_rows, self.grid_offset)
+        } else {
+            format!(" LIMIT {}", self.max_rows)
+        };
+        format!("SELECT * FROM {base_from} WHERE {clause}{order_clause}{limit_clause};")
     }
 
     fn qualified_select_sql(&self, table_name: &str) -> String {
@@ -456,14 +458,14 @@ impl FerrumDbApp {
                 )
             })
             .unwrap_or_default();
-        if self.grid_offset > 0 {
-            format!(
-                "SELECT * FROM {qualified}{order_clause} LIMIT {} OFFSET {};",
-                self.max_rows, self.grid_offset
-            )
+        let limit_clause = if !self.preferences.max_rows_use_sql {
+            String::new()
+        } else if self.grid_offset > 0 {
+            format!(" LIMIT {} OFFSET {}", self.max_rows, self.grid_offset)
         } else {
-            format!("SELECT * FROM {qualified}{order_clause} LIMIT {};", self.max_rows)
-        }
+            format!(" LIMIT {}", self.max_rows)
+        };
+        format!("SELECT * FROM {qualified}{order_clause}{limit_clause};")
     }
 
     #[allow(dead_code)]
@@ -1777,8 +1779,14 @@ impl FerrumDbApp {
             cx.notify();
             return;
         }
+        let insert_after = self.preferences.insert_new_rows_after_current;
         let new_ix = self.result_table.update(cx, |table, cx| {
-            let ix = table.delegate_mut().insert_blank_row();
+            let after = if insert_after {
+                table.selected_row()
+            } else {
+                None
+            };
+            let ix = table.delegate_mut().insert_blank_row_after(after);
             table.delegate_mut().start_edit(ix, 0, window, cx);
             table.refresh(cx);
             ix

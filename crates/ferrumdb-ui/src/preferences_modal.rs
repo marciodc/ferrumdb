@@ -36,6 +36,13 @@ struct PreferenceValues {
     csv_delimiter_comma: bool,
     cancel_timeout_secs: usize,
     locale: ferrumdb_core::UiLocale,
+    max_rows_use_sql: bool,
+    auto_fetch_next_segment: bool,
+    reread_on_scrolling: bool,
+    ordering_strategy_server: bool,
+    force_subselect_for_filters: bool,
+    insert_new_rows_after_current: bool,
+    mark_cell_value_occurrences: bool,
 }
 
 impl PreferenceValues {
@@ -56,6 +63,13 @@ impl PreferenceValues {
             csv_delimiter_comma: true,
             cancel_timeout_secs: 30,
             locale: ferrumdb_core::UiLocale::PtBr,
+            max_rows_use_sql: true,
+            auto_fetch_next_segment: false,
+            reread_on_scrolling: false,
+            ordering_strategy_server: true,
+            force_subselect_for_filters: false,
+            insert_new_rows_after_current: false,
+            mark_cell_value_occurrences: true,
         }
     }
 
@@ -96,6 +110,13 @@ impl PreferenceValues {
                 .and_then(serde_json::Value::as_str)
                 .map(ferrumdb_core::UiLocale::from_code)
                 .unwrap_or(defaults.locale),
+            max_rows_use_sql: flag("max_rows_use_sql", defaults.max_rows_use_sql),
+            auto_fetch_next_segment: flag("auto_fetch_next_segment", defaults.auto_fetch_next_segment),
+            reread_on_scrolling: flag("reread_on_scrolling", defaults.reread_on_scrolling),
+            ordering_strategy_server: flag("ordering_strategy_server", defaults.ordering_strategy_server),
+            force_subselect_for_filters: flag("force_subselect_for_filters", defaults.force_subselect_for_filters),
+            insert_new_rows_after_current: flag("insert_new_rows_after_current", defaults.insert_new_rows_after_current),
+            mark_cell_value_occurrences: flag("mark_cell_value_occurrences", defaults.mark_cell_value_occurrences),
         })
     }
 }
@@ -116,6 +137,13 @@ struct PreferenceSnapshot {
     csv_delimiter_comma: bool,
     cancel_timeout_secs: usize,
     locale: ferrumdb_core::UiLocale,
+    max_rows_use_sql: bool,
+    auto_fetch_next_segment: bool,
+    reread_on_scrolling: bool,
+    ordering_strategy_server: bool,
+    force_subselect_for_filters: bool,
+    insert_new_rows_after_current: bool,
+    mark_cell_value_occurrences: bool,
 }
 
 /// Global Workbench preferences modal state (`Janela -> Preferências...`).
@@ -139,6 +167,13 @@ pub struct PreferencesState {
     pub csv_delimiter_comma: bool,
     pub cancel_timeout_secs: usize,
     pub locale: ferrumdb_core::UiLocale,
+    pub max_rows_use_sql: bool,
+    pub auto_fetch_next_segment: bool,
+    pub reread_on_scrolling: bool,
+    pub ordering_strategy_server: bool,
+    pub force_subselect_for_filters: bool,
+    pub insert_new_rows_after_current: bool,
+    pub mark_cell_value_occurrences: bool,
     pub shortcut_inputs: Vec<(String, &'static str, Entity<InputState>)>,
     pub dbeaver_path_input: Entity<InputState>,
     pub dbeaver_policy: ferrumdb_core::DbeaverConflictPolicy,
@@ -226,6 +261,13 @@ impl PreferencesState {
             csv_delimiter_comma: values.csv_delimiter_comma,
             cancel_timeout_secs: values.cancel_timeout_secs,
             locale: values.locale,
+            max_rows_use_sql: values.max_rows_use_sql,
+            auto_fetch_next_segment: values.auto_fetch_next_segment,
+            reread_on_scrolling: values.reread_on_scrolling,
+            ordering_strategy_server: values.ordering_strategy_server,
+            force_subselect_for_filters: values.force_subselect_for_filters,
+            insert_new_rows_after_current: values.insert_new_rows_after_current,
+            mark_cell_value_occurrences: values.mark_cell_value_occurrences,
             shortcut_inputs,
             dbeaver_path_input,
             dbeaver_policy: ferrumdb_core::DbeaverConflictPolicy::SkipExisting,
@@ -258,6 +300,13 @@ impl PreferencesState {
             csv_delimiter_comma: self.csv_delimiter_comma,
             cancel_timeout_secs: self.cancel_timeout_secs,
             locale: self.locale,
+            max_rows_use_sql: self.max_rows_use_sql,
+            auto_fetch_next_segment: self.auto_fetch_next_segment,
+            reread_on_scrolling: self.reread_on_scrolling,
+            ordering_strategy_server: self.ordering_strategy_server,
+            force_subselect_for_filters: self.force_subselect_for_filters,
+            insert_new_rows_after_current: self.insert_new_rows_after_current,
+            mark_cell_value_occurrences: self.mark_cell_value_occurrences,
         });
         self.open = true;
     }
@@ -279,6 +328,13 @@ impl PreferencesState {
             self.csv_delimiter_comma = saved.csv_delimiter_comma;
             self.cancel_timeout_secs = saved.cancel_timeout_secs;
             self.locale = saved.locale;
+            self.max_rows_use_sql = saved.max_rows_use_sql;
+            self.auto_fetch_next_segment = saved.auto_fetch_next_segment;
+            self.reread_on_scrolling = saved.reread_on_scrolling;
+            self.ordering_strategy_server = saved.ordering_strategy_server;
+            self.force_subselect_for_filters = saved.force_subselect_for_filters;
+            self.insert_new_rows_after_current = saved.insert_new_rows_after_current;
+            self.mark_cell_value_occurrences = saved.mark_cell_value_occurrences;
         }
         self.open = false;
     }
@@ -560,6 +616,104 @@ pub fn render_preferences_modal(
                                                     !this.preferences.refresh_after_update;
                                                 cx.notify();
                                             })),
+                                        ),
+                                )
+                                .child(
+                                    div()
+                                        .flex()
+                                        .items_center()
+                                        .justify_between()
+                                        .child(div().text_xs().child("Usar SQL (LIMIT) para limitar resultados"))
+                                        .child(
+                                            toggle_btn("pref-rs-max-sql", state.max_rows_use_sql, "✓ Sim", "Não")
+                                                .on_click(cx.listener(|this, _, _, cx| {
+                                                    this.preferences.max_rows_use_sql = !this.preferences.max_rows_use_sql;
+                                                    cx.notify();
+                                                })),
+                                        ),
+                                )
+                                .child(
+                                    div()
+                                        .flex()
+                                        .items_center()
+                                        .justify_between()
+                                        .child(div().text_xs().child("Recuperar próximo segmento automaticamente"))
+                                        .child(
+                                            toggle_btn("pref-rs-autofetch", state.auto_fetch_next_segment, "✓ Sim", "Não")
+                                                .on_click(cx.listener(|this, _, _, cx| {
+                                                    this.preferences.auto_fetch_next_segment = !this.preferences.auto_fetch_next_segment;
+                                                    cx.notify();
+                                                })),
+                                        ),
+                                )
+                                .child(
+                                    div()
+                                        .flex()
+                                        .items_center()
+                                        .justify_between()
+                                        .child(div().text_xs().child("Atualizar dados ao ler próxima página"))
+                                        .child(
+                                            toggle_btn("pref-rs-reread", state.reread_on_scrolling, "✓ Sim", "Não")
+                                                .on_click(cx.listener(|this, _, _, cx| {
+                                                    this.preferences.reread_on_scrolling = !this.preferences.reread_on_scrolling;
+                                                    cx.notify();
+                                                })),
+                                        ),
+                                )
+                                .child(
+                                    div()
+                                        .flex()
+                                        .items_center()
+                                        .justify_between()
+                                        .child(div().text_xs().child("Estratégia de ordenação (Servidor vs Local)"))
+                                        .child(
+                                            toggle_btn("pref-rs-order-srv", state.ordering_strategy_server, "Servidor", "Local")
+                                                .on_click(cx.listener(|this, _, _, cx| {
+                                                    this.preferences.ordering_strategy_server = !this.preferences.ordering_strategy_server;
+                                                    cx.notify();
+                                                })),
+                                        ),
+                                )
+                                .child(
+                                    div()
+                                        .flex()
+                                        .items_center()
+                                        .justify_between()
+                                        .child(div().text_xs().child("Sempre usar subselect para filtros SQL"))
+                                        .child(
+                                            toggle_btn("pref-rs-subselect", state.force_subselect_for_filters, "✓ Sim", "Não")
+                                                .on_click(cx.listener(|this, _, _, cx| {
+                                                    this.preferences.force_subselect_for_filters = !this.preferences.force_subselect_for_filters;
+                                                    cx.notify();
+                                                })),
+                                        ),
+                                )
+                                .child(
+                                    div()
+                                        .flex()
+                                        .items_center()
+                                        .justify_between()
+                                        .child(div().text_xs().child("Inserir novas linhas após a linha atual"))
+                                        .child(
+                                            toggle_btn("pref-rs-insert-after", state.insert_new_rows_after_current, "✓ Sim", "Final")
+                                                .on_click(cx.listener(|this, _, _, cx| {
+                                                    this.preferences.insert_new_rows_after_current = !this.preferences.insert_new_rows_after_current;
+                                                    cx.notify();
+                                                })),
+                                        ),
+                                )
+                                .child(
+                                    div()
+                                        .flex()
+                                        .items_center()
+                                        .justify_between()
+                                        .child(div().text_xs().child("Marcar ocorrências do valor da célula selecionada"))
+                                        .child(
+                                            toggle_btn("pref-rs-mark-occ", state.mark_cell_value_occurrences, "✓ Sim", "Não")
+                                                .on_click(cx.listener(|this, _, _, cx| {
+                                                    this.preferences.mark_cell_value_occurrences = !this.preferences.mark_cell_value_occurrences;
+                                                    cx.notify();
+                                                })),
                                         ),
                                 )
                                 .child(

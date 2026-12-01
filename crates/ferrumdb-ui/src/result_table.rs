@@ -311,11 +311,21 @@ impl QueryResultDelegate {
         self.edited_cells.insert((row_ix, col_ix));
     }
 
-    pub fn insert_blank_row(&mut self) -> usize {
+    pub fn insert_blank_row_after(&mut self, after: Option<usize>) -> usize {
         let new_row = vec![DbValue::Null; self.result.columns.len()];
-        self.original_rows.push(new_row.clone());
-        self.result.rows.push(new_row);
-        let idx = self.result.rows.len().saturating_sub(1);
+        let idx = match after {
+            Some(pos) if pos + 1 < self.result.rows.len() => {
+                let target = pos + 1;
+                self.original_rows.insert(target, new_row.clone());
+                self.result.rows.insert(target, new_row);
+                target
+            }
+            _ => {
+                self.original_rows.push(new_row.clone());
+                self.result.rows.push(new_row);
+                self.result.rows.len().saturating_sub(1)
+            }
+        };
         self.inserted_rows.insert(idx);
         idx
     }
