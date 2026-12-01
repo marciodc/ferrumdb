@@ -89,40 +89,45 @@ fn main() {
                         cx.new(|cx| Root::new(app, window, cx))
                     }) {
                         Ok((main_window, _)) => {
-                            cx.spawn(async move |cx| {
-                                // Keep the centered size as the window's restore bounds.
-                                cx.background_executor()
-                                    .timer(Duration::from_millis(50))
-                                    .await;
-                                cx.update(|cx| {
-                                    let _ = main_window.update(cx, |_, window, _| {
-                                        if !window.is_maximized() {
-                                            window.zoom_window();
-                                        }
-                                    });
-                                });
+                            let _ = main_window.update(cx, |_, window, _| {
+                                window.on_next_frame(move |_, cx| {
+                                    cx.spawn(async move |cx| {
+                                        // Let the compositor map and center the unmaximized window
+                                        // before maximizing, so unmaximizing restores it centered.
+                                        cx.background_executor()
+                                            .timer(Duration::from_millis(150))
+                                            .await;
+                                        cx.update(|cx| {
+                                            let _ = main_window.update(cx, |_, window, _| {
+                                                if !window.is_maximized() {
+                                                    window.zoom_window();
+                                                }
+                                            });
+                                        });
 
-                                // Wait briefly for the window manager to apply maximization.
-                                for _ in 0..10 {
-                                    cx.background_executor()
-                                        .timer(Duration::from_millis(50))
-                                        .await;
-                                    if cx.update(|cx| {
-                                        main_window
-                                            .update(cx, |_, window, _| window.is_maximized())
-                                            .unwrap_or(false)
-                                    }) {
-                                        break;
-                                    }
-                                }
-                                cx.update(|cx| {
-                                    let _ = splash_window
-                                        .update(cx, |_, window, _| window.remove_window());
-                                    let _ = main_window
-                                        .update(cx, |_, window, _| window.activate_window());
+                                        // Wait briefly for the window manager to apply maximization.
+                                        for _ in 0..10 {
+                                            cx.background_executor()
+                                                .timer(Duration::from_millis(50))
+                                                .await;
+                                            if cx.update(|cx| {
+                                                main_window
+                                                    .update(cx, |_, window, _| window.is_maximized())
+                                                    .unwrap_or(false)
+                                            }) {
+                                                break;
+                                            }
+                                        }
+                                        cx.update(|cx| {
+                                            let _ = splash_window
+                                                .update(cx, |_, window, _| window.remove_window());
+                                            let _ = main_window
+                                                .update(cx, |_, window, _| window.activate_window());
+                                        });
+                                    })
+                                    .detach();
                                 });
-                            })
-                            .detach();
+                            });
                         }
                         Err(error) => {
                             splash.update(cx, |splash, cx| {
