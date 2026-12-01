@@ -2374,6 +2374,71 @@ impl FerrumDbApp {
         cx.notify();
     }
 
+    pub fn run_native_maintenance(
+        &mut self,
+        table_name: Option<String>,
+        action: ferrumdb_core::MaintenanceAction,
+        cx: &mut Context<Self>,
+    ) {
+        if self.active_connection().is_some_and(|c| c.read_only) {
+            self.status_message = "Conexão em modo somente leitura: manutenção bloqueada.".to_string();
+            cx.notify();
+            return;
+        }
+        let driver = self
+            .active_connection()
+            .map(|c| c.driver.clone())
+            .unwrap_or(ferrumdb_core::DriverKind::Sqlite);
+        let ident = table_name.as_deref().map(|t| self.qualified_table_ident(t));
+        match ferrumdb_core::build_maintenance_sql(&driver, ident.as_deref(), action) {
+            Ok(sql) => match self.rt.block_on(self.session.execute(&sql)) {
+                Ok(_) => {
+                    self.status_message = format!("Manutenção '{}' executada: {sql}", action.label());
+                }
+                Err(err) => {
+                    self.status_message = format!("Erro na manutenção '{}': {err}", action.label());
+                }
+            },
+            Err(err) => {
+                self.status_message = err.to_string();
+            }
+        }
+        cx.notify();
+    }
+
+    pub fn inspect_table_grants(&mut self, table_name: &str, cx: &mut Context<Self>) {
+        let driver = self
+            .active_connection()
+            .map(|c| c.driver.clone())
+            .unwrap_or(ferrumdb_core::DriverKind::Sqlite);
+        let Some(sql) = ferrumdb_core::build_grants_query(&driver, table_name) else {
+            self.status_message = format!(
+                "Consulta de permissões não aplicável ao driver {}.",
+                driver.display_name()
+            );
+            cx.notify();
+            return;
+        };
+        match self.rt.block_on(self.session.query(&sql, Some(200))) {
+            Ok(rs) => {
+                self.status_message = format!(
+                    "Permissões de '{table_name}': {} registro(s).",
+                    rs.row_count()
+                );
+                self.result_table.update(cx, |table, cx| {
+                    table.delegate_mut().set_result(rs);
+                    table.refresh(cx);
+                });
+                self.sql_results_visible = true;
+                self.bottom_view = crate::app::BottomViewMode::Data;
+            }
+            Err(err) => {
+                self.status_message = format!("Erro ao consultar permissões: {err}");
+            }
+        }
+        cx.notify();
+    }
+
     pub fn reload_tasks(&mut self, cx: &mut Context<Self>) {
         self.saved_tasks = self.task_store.load().unwrap_or_default();
         self.task_logs = self.task_store.load_logs().unwrap_or_default();

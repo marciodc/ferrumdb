@@ -498,6 +498,33 @@ pub fn render_navigator(
                             )
                             .separator()
                             .item({
+                                let a_m1 = menu_app.clone();
+                                let t_m1 = menu_table.clone();
+                                PopupMenuItem::new("Manutenção: ANALYZE")
+                                    .icon(IconName::Sparkles)
+                                    .on_click(move |_, _, cx| {
+                                        a_m1.update(cx, |app, cx| {
+                                            app.run_native_maintenance(
+                                                Some(t_m1.clone()),
+                                                ferrumdb_core::MaintenanceAction::Analyze,
+                                                cx,
+                                            );
+                                        });
+                                    })
+                            })
+                            .item({
+                                let a_m2 = menu_app.clone();
+                                let t_m2 = menu_table.clone();
+                                PopupMenuItem::new("Ver Permissões (Grants)")
+                                    .icon(IconName::ShieldAlert)
+                                    .on_click(move |_, _, cx| {
+                                        a_m2.update(cx, |app, cx| {
+                                            app.inspect_table_grants(&t_m2, cx);
+                                        });
+                                    })
+                            })
+                            .separator()
+                            .item({
                                 let a_ref = menu_app.clone();
                                 PopupMenuItem::new("Atualizar (F5)")
                                     .icon(IconName::RefreshCw)

@@ -10,8 +10,11 @@ pub mod datasource;
 pub mod dbeaver_import;
 pub mod error;
 pub mod export;
+pub mod extensions;
 pub mod history;
+pub mod i18n;
 pub mod import;
+pub mod maintenance;
 pub mod schema;
 pub mod snippets;
 pub mod store;
@@ -44,11 +47,19 @@ pub use export::{
     export_csv, export_csv_with_options, export_cursor_to_writer, export_json, export_markdown,
     export_sql_inserts,
 };
+pub use extensions::{
+    ExportFormatExtension, ExtensionRegistry, OPTIONAL_P3_MODULES, OptionalModuleDecision,
+    OptionalModuleEntry, ToolExtension, ValueViewerExtension,
+};
 pub use history::{QueryHistory, QueryHistoryEntry, QueryHistoryFilter, QueryStatusFilter};
+pub use i18n::{UiLocale, translate};
 pub use import::{
     CsvBatchImportOptions, CsvImportOptions, CsvImportReport, ImportColumnMapping,
     csv_to_sql_script, csv_to_sql_script_with_options, import_csv_reader_in_batches,
     infer_csv_columns, parse_csv_with_delimiter,
+};
+pub use maintenance::{
+    MaintenanceAction, build_grants_query, build_maintenance_sql, supported_maintenance_actions,
 };
 pub use schema::{
     CatalogInfo, ColumnInfo, DatabaseObject, ForeignKeyInfo, IndexInfo, ObjectKind, SchemaInfo,

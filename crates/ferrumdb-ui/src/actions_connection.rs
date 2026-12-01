@@ -83,6 +83,7 @@ impl FerrumDbApp {
             "show_errors_in_dialog": self.preferences.show_errors_in_dialog,
             "csv_delimiter_comma": self.preferences.csv_delimiter_comma,
             "cancel_timeout_secs": self.preferences.cancel_timeout_secs,
+            "locale": self.preferences.locale.code(),
             "shortcuts": serde_json::Value::Object(shortcuts),
         });
         let prefs_path = ferrumdb_core::default_config_dir().join("preferences.json");

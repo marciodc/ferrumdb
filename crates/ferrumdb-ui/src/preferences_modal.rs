@@ -35,6 +35,7 @@ struct PreferenceValues {
     show_errors_in_dialog: bool,
     csv_delimiter_comma: bool,
     cancel_timeout_secs: usize,
+    locale: ferrumdb_core::UiLocale,
 }
 
 impl PreferenceValues {
@@ -54,6 +55,7 @@ impl PreferenceValues {
             show_errors_in_dialog: false,
             csv_delimiter_comma: true,
             cancel_timeout_secs: 30,
+            locale: ferrumdb_core::UiLocale::PtBr,
         }
     }
 
@@ -89,6 +91,11 @@ impl PreferenceValues {
             show_errors_in_dialog: flag("show_errors_in_dialog", defaults.show_errors_in_dialog),
             csv_delimiter_comma: flag("csv_delimiter_comma", defaults.csv_delimiter_comma),
             cancel_timeout_secs: number("cancel_timeout_secs", defaults.cancel_timeout_secs, 1, 3600),
+            locale: value
+                .get("locale")
+                .and_then(serde_json::Value::as_str)
+                .map(ferrumdb_core::UiLocale::from_code)
+                .unwrap_or(defaults.locale),
         })
     }
 }
@@ -108,6 +115,7 @@ struct PreferenceSnapshot {
     show_errors_in_dialog: bool,
     csv_delimiter_comma: bool,
     cancel_timeout_secs: usize,
+    locale: ferrumdb_core::UiLocale,
 }
 
 /// Global Workbench preferences modal state (`Janela -> Preferências...`).
@@ -130,6 +138,7 @@ pub struct PreferencesState {
     pub show_errors_in_dialog: bool,
     pub csv_delimiter_comma: bool,
     pub cancel_timeout_secs: usize,
+    pub locale: ferrumdb_core::UiLocale,
     pub shortcut_inputs: Vec<(String, &'static str, Entity<InputState>)>,
     pub dbeaver_path_input: Entity<InputState>,
     pub dbeaver_policy: ferrumdb_core::DbeaverConflictPolicy,
@@ -216,6 +225,7 @@ impl PreferencesState {
             show_errors_in_dialog: values.show_errors_in_dialog,
             csv_delimiter_comma: values.csv_delimiter_comma,
             cancel_timeout_secs: values.cancel_timeout_secs,
+            locale: values.locale,
             shortcut_inputs,
             dbeaver_path_input,
             dbeaver_policy: ferrumdb_core::DbeaverConflictPolicy::SkipExisting,
@@ -247,6 +257,7 @@ impl PreferencesState {
             show_errors_in_dialog: self.show_errors_in_dialog,
             csv_delimiter_comma: self.csv_delimiter_comma,
             cancel_timeout_secs: self.cancel_timeout_secs,
+            locale: self.locale,
         });
         self.open = true;
     }
@@ -267,6 +278,7 @@ impl PreferencesState {
             self.show_errors_in_dialog = saved.show_errors_in_dialog;
             self.csv_delimiter_comma = saved.csv_delimiter_comma;
             self.cancel_timeout_secs = saved.cancel_timeout_secs;
+            self.locale = saved.locale;
         }
         self.open = false;
     }
@@ -628,6 +640,30 @@ pub fn render_preferences_modal(
                                         .flex()
                                         .items_center()
                                         .justify_between()
+                                        .child(div().text_xs().child("Idioma da interface (i18n)"))
+                                        .child(
+                                            toggle_btn(
+                                                "pref-ui-locale",
+                                                state.locale == ferrumdb_core::UiLocale::PtBr,
+                                                "Português (BR)",
+                                                "English (US)",
+                                            )
+                                            .on_click(cx.listener(|this, _, _, cx| {
+                                                this.preferences.locale =
+                                                    if this.preferences.locale == ferrumdb_core::UiLocale::PtBr {
+                                                        ferrumdb_core::UiLocale::EnUs
+                                                    } else {
+                                                        ferrumdb_core::UiLocale::PtBr
+                                                    };
+                                                cx.notify();
+                                            })),
+                                        ),
+                                )
+                                .child(
+                                    div()
+                                        .flex()
+                                        .items_center()
+                                        .justify_between()
                                         .child(div().text_xs().child("Timeout de cancelamento de consulta (s)"))
                                         .child(
                                             div()
@@ -741,6 +777,19 @@ pub fn render_preferences_modal(
                                             .text_xs()
                                             .text_color(theme.muted_foreground)
                                             .child(format!("Previstos no enum (não conectáveis ainda): {planned}.")),
+                                    )
+                                    .child(
+                                        div()
+                                            .text_xs()
+                                            .text_color(theme.muted_foreground)
+                                            .child(format!(
+                                                "Módulos opcionais P3 (adiados sob demanda): {}.",
+                                                ferrumdb_core::OPTIONAL_P3_MODULES
+                                                    .iter()
+                                                    .map(|m| m.name)
+                                                    .collect::<Vec<_>>()
+                                                    .join(", ")
+                                            )),
                                     ),
                             )
                         })
