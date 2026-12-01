@@ -14,7 +14,9 @@ pub enum PreferencesSection {
     SqlEditor,
     Results,
     Safety,
+    Shortcuts,
     Drivers,
+    Migration,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -31,6 +33,8 @@ struct PreferenceValues {
     refresh_after_update: bool,
     automatic_row_count: bool,
     show_errors_in_dialog: bool,
+    csv_delimiter_comma: bool,
+    cancel_timeout_secs: usize,
 }
 
 impl PreferenceValues {
@@ -48,6 +52,8 @@ impl PreferenceValues {
             refresh_after_update: true,
             automatic_row_count: true,
             show_errors_in_dialog: false,
+            csv_delimiter_comma: true,
+            cancel_timeout_secs: 30,
         }
     }
 
@@ -81,6 +87,8 @@ impl PreferenceValues {
             refresh_after_update: flag("refresh_after_update", defaults.refresh_after_update),
             automatic_row_count: flag("automatic_row_count", defaults.automatic_row_count),
             show_errors_in_dialog: flag("show_errors_in_dialog", defaults.show_errors_in_dialog),
+            csv_delimiter_comma: flag("csv_delimiter_comma", defaults.csv_delimiter_comma),
+            cancel_timeout_secs: number("cancel_timeout_secs", defaults.cancel_timeout_secs, 1, 3600),
         })
     }
 }
@@ -98,6 +106,8 @@ struct PreferenceSnapshot {
     refresh_after_update: bool,
     automatic_row_count: bool,
     show_errors_in_dialog: bool,
+    csv_delimiter_comma: bool,
+    cancel_timeout_secs: usize,
 }
 
 /// Global Workbench preferences modal state (`Janela -> Preferências...`).
@@ -105,6 +115,7 @@ pub struct PreferencesState {
     pub open: bool,
     pub section: PreferencesSection,
     pub save_error: Option<String>,
+    pub search_input: Entity<InputState>,
     pub max_rows_input: Entity<InputState>,
     pub editor_font_size: usize,
     pub grid_font_size: usize,
@@ -117,27 +128,80 @@ pub struct PreferencesState {
     pub refresh_after_update: bool,
     pub automatic_row_count: bool,
     pub show_errors_in_dialog: bool,
+    pub csv_delimiter_comma: bool,
+    pub cancel_timeout_secs: usize,
+    pub shortcut_inputs: Vec<(String, &'static str, Entity<InputState>)>,
+    pub dbeaver_path_input: Entity<InputState>,
+    pub dbeaver_policy: ferrumdb_core::DbeaverConflictPolicy,
+    pub dbeaver_preview: Option<ferrumdb_core::DbeaverMigrationPreview>,
+    pub dbeaver_report: Option<ferrumdb_core::DbeaverMigrationReport>,
+    pub dbeaver_error: Option<String>,
     snapshot: Option<PreferenceSnapshot>,
 }
 
 impl PreferencesState {
     pub fn new(max_rows: usize, window: &mut Window, cx: &mut Context<FerrumDbApp>) -> Self {
         let defaults = PreferenceValues::defaults(max_rows);
-        let values = std::fs::read_to_string(
+        let raw_prefs = std::fs::read_to_string(
             ferrumdb_core::default_config_dir().join("preferences.json"),
         )
-        .ok()
-        .and_then(|raw| PreferenceValues::from_json(&raw, defaults))
-        .unwrap_or(defaults);
+        .ok();
+        let values = raw_prefs
+            .as_deref()
+            .and_then(|raw| PreferenceValues::from_json(raw, defaults))
+            .unwrap_or(defaults);
+        let saved_shortcuts: serde_json::Value = raw_prefs
+            .as_deref()
+            .and_then(|raw| serde_json::from_str(raw).ok())
+            .and_then(|v: serde_json::Value| v.get("shortcuts").cloned())
+            .unwrap_or(serde_json::Value::Null);
+        let search_input =
+            cx.new(|cx| InputState::new(window, cx).placeholder("Pesquisar preferências..."));
         let max_rows_input = cx.new(|cx| {
             let mut st = InputState::new(window, cx).placeholder("1000");
             st.set_value(values.max_rows.to_string(), window, cx);
+            st
+        });
+        let shortcut_defs = [
+            ("execute_sql", "Executar instrução SQL", "Ctrl+Enter"),
+            ("execute_script", "Executar script completo", "Alt+X"),
+            ("format_sql", "Formatar SQL", "Ctrl+Shift+F"),
+            ("quick_search", "Busca rápida de objetos", "Ctrl+K"),
+            ("history", "Histórico / Query Manager", "Ctrl+H"),
+            ("snippets", "Snippets / Bookmarks", "Ctrl+B"),
+        ];
+        let shortcut_inputs = shortcut_defs
+            .into_iter()
+            .map(|(key, label, def_val)| {
+                let val = saved_shortcuts
+                    .get(key)
+                    .and_then(serde_json::Value::as_str)
+                    .unwrap_or(def_val)
+                    .to_string();
+                let inp = cx.new(|cx| {
+                    let mut st = InputState::new(window, cx).placeholder(def_val);
+                    st.set_value(val, window, cx);
+                    st
+                });
+                (key.to_string(), label, inp)
+            })
+            .collect();
+        let default_db_dir = ferrumdb_core::default_dbeaver_workspace_dir()
+            .map(|p| p.display().to_string())
+            .unwrap_or_default();
+        let dbeaver_path_input = cx.new(|cx| {
+            let mut st = InputState::new(window, cx)
+                .placeholder("/caminho/para/DBeaverData/workspace6");
+            if !default_db_dir.is_empty() {
+                st.set_value(default_db_dir, window, cx);
+            }
             st
         });
         Self {
             open: false,
             section: PreferencesSection::General,
             save_error: None,
+            search_input,
             max_rows_input,
             editor_font_size: values.editor_font_size,
             grid_font_size: values.grid_font_size,
@@ -150,6 +214,14 @@ impl PreferencesState {
             refresh_after_update: values.refresh_after_update,
             automatic_row_count: values.automatic_row_count,
             show_errors_in_dialog: values.show_errors_in_dialog,
+            csv_delimiter_comma: values.csv_delimiter_comma,
+            cancel_timeout_secs: values.cancel_timeout_secs,
+            shortcut_inputs,
+            dbeaver_path_input,
+            dbeaver_policy: ferrumdb_core::DbeaverConflictPolicy::SkipExisting,
+            dbeaver_preview: None,
+            dbeaver_report: None,
+            dbeaver_error: None,
             snapshot: None,
         }
     }
@@ -173,6 +245,8 @@ impl PreferencesState {
             refresh_after_update: self.refresh_after_update,
             automatic_row_count: self.automatic_row_count,
             show_errors_in_dialog: self.show_errors_in_dialog,
+            csv_delimiter_comma: self.csv_delimiter_comma,
+            cancel_timeout_secs: self.cancel_timeout_secs,
         });
         self.open = true;
     }
@@ -191,6 +265,8 @@ impl PreferencesState {
             self.refresh_after_update = saved.refresh_after_update;
             self.automatic_row_count = saved.automatic_row_count;
             self.show_errors_in_dialog = saved.show_errors_in_dialog;
+            self.csv_delimiter_comma = saved.csv_delimiter_comma;
+            self.cancel_timeout_secs = saved.cancel_timeout_secs;
         }
         self.open = false;
     }
@@ -212,15 +288,24 @@ pub fn render_preferences_modal(
     let subtle = theme.secondary;
     let section = state.section;
 
+    let search_q = state.search_input.read(cx).value().trim().to_ascii_lowercase();
     let section_buttons: Vec<_> = [
-        ("prefs-general", "Geral", PreferencesSection::General),
-        ("prefs-editor", "Editor SQL", PreferencesSection::SqlEditor),
-        ("prefs-results", "Resultados", PreferencesSection::Results),
-        ("prefs-safety", "Segurança", PreferencesSection::Safety),
-        ("prefs-drivers", "Drivers", PreferencesSection::Drivers),
+        ("prefs-general", "Geral", PreferencesSection::General, "geral auto-commit timeout desempenho"),
+        ("prefs-editor", "Editor SQL", PreferencesSection::SqlEditor, "editor sql fonte"),
+        ("prefs-results", "Resultados", PreferencesSection::Results, "resultados grid csv delimitador linhas pk"),
+        ("prefs-safety", "Segurança", PreferencesSection::Safety, "segurança producao confirmar"),
+        ("prefs-shortcuts", "Atalhos", PreferencesSection::Shortcuts, "atalhos teclado ctrl alt"),
+        ("prefs-drivers", "Drivers", PreferencesSection::Drivers, "drivers postgres mysql sqlite"),
+        ("prefs-migration", "Migração DBeaver", PreferencesSection::Migration, "dbeaver importar migrar workspace"),
     ]
     .into_iter()
-    .map(|(id, label, target)| {
+    .filter(|(_, label, target, keywords)| {
+        search_q.is_empty()
+            || section == *target
+            || label.to_ascii_lowercase().contains(&search_q)
+            || keywords.contains(&search_q)
+    })
+    .map(|(id, label, target, _)| {
         let button = Button::new(id).xsmall().label(label).on_click(cx.listener(
             move |this, _, _, cx| {
                 this.preferences.section = target;
@@ -286,6 +371,9 @@ pub fn render_preferences_modal(
                                     this.close_preferences_modal(cx);
                                 })),
                         ),
+                )
+                .child(
+                    div().w_full().child(Input::new(&state.search_input).small()),
                 )
                 .child(
                     div().flex().flex_wrap().gap_1().children(section_buttons),
@@ -503,21 +591,75 @@ pub fn render_preferences_modal(
                                         ),
                                 )
                         })
-                        .when(section == PreferencesSection::General, |content| content.child(
-                            div()
-                                .flex()
-                                .items_center()
-                                .justify_between()
-                                .child(div().text_xs().child("Auto-commit padrão em novas conexões"))
+                        .when(section == PreferencesSection::General, |content| {
+                            content
                                 .child(
-                                    toggle_btn("pref-autocommit", state.default_auto_commit, "✓ Ativado", "Manual")
-                                        .on_click(cx.listener(|this, _, _, cx| {
-                                            this.preferences.default_auto_commit =
-                                                !this.preferences.default_auto_commit;
-                                            cx.notify();
-                                        })),
-                                ),
-                        ))
+                                    div()
+                                        .flex()
+                                        .items_center()
+                                        .justify_between()
+                                        .child(div().text_xs().child("Auto-commit padrão em novas conexões"))
+                                        .child(
+                                            toggle_btn("pref-autocommit", state.default_auto_commit, "✓ Ativado", "Manual")
+                                                .on_click(cx.listener(|this, _, _, cx| {
+                                                    this.preferences.default_auto_commit =
+                                                        !this.preferences.default_auto_commit;
+                                                    cx.notify();
+                                                })),
+                                        ),
+                                )
+                                .child(
+                                    div()
+                                        .flex()
+                                        .items_center()
+                                        .justify_between()
+                                        .child(div().text_xs().child("Delimitador padrão de CSV (Formatos)"))
+                                        .child(
+                                            toggle_btn("pref-csv-delim", state.csv_delimiter_comma, "Vírgula (,)", "Ponto e vírgula (;)")
+                                                .on_click(cx.listener(|this, _, _, cx| {
+                                                    this.preferences.csv_delimiter_comma =
+                                                        !this.preferences.csv_delimiter_comma;
+                                                    cx.notify();
+                                                })),
+                                        ),
+                                )
+                                .child(
+                                    div()
+                                        .flex()
+                                        .items_center()
+                                        .justify_between()
+                                        .child(div().text_xs().child("Timeout de cancelamento de consulta (s)"))
+                                        .child(
+                                            div()
+                                                .flex()
+                                                .items_center()
+                                                .gap_1()
+                                                .child(
+                                                    Button::new("pref-timeout-dec")
+                                                        .outline()
+                                                        .xsmall()
+                                                        .label("−")
+                                                        .on_click(cx.listener(|this, _, _, cx| {
+                                                            this.preferences.cancel_timeout_secs =
+                                                                this.preferences.cancel_timeout_secs.saturating_sub(5).max(5);
+                                                            cx.notify();
+                                                        })),
+                                                )
+                                                .child(div().w_12().text_center().text_xs().child(format!("{}s", state.cancel_timeout_secs)))
+                                                .child(
+                                                    Button::new("pref-timeout-inc")
+                                                        .outline()
+                                                        .xsmall()
+                                                        .label("+")
+                                                        .on_click(cx.listener(|this, _, _, cx| {
+                                                            this.preferences.cancel_timeout_secs =
+                                                                (this.preferences.cancel_timeout_secs + 5).min(600);
+                                                            cx.notify();
+                                                        })),
+                                                ),
+                                        ),
+                                )
+                        })
                         .when(section == PreferencesSection::Safety, |content| content.child(
                             div()
                                 .flex()
@@ -600,6 +742,128 @@ pub fn render_preferences_modal(
                                             .text_color(theme.muted_foreground)
                                             .child(format!("Previstos no enum (não conectáveis ainda): {planned}.")),
                                     ),
+                            )
+                        })
+                        .when(section == PreferencesSection::Shortcuts, |content| {
+                            content.child(
+                                div()
+                                    .flex()
+                                    .flex_col()
+                                    .gap_2()
+                                    .child(div().text_sm().font_semibold().child("Atalhos de teclado personalizáveis"))
+                                    .children(state.shortcut_inputs.iter().map(|(_key, label, inp)| {
+                                        div()
+                                            .flex()
+                                            .items_center()
+                                            .justify_between()
+                                            .gap_2()
+                                            .child(div().text_xs().child(*label))
+                                            .child(div().w(px(160.)).child(Input::new(inp).small()))
+                                    })),
+                            )
+                        })
+                        .when(section == PreferencesSection::Migration, |content| {
+                            let policy = state.dbeaver_policy;
+                            content.child(
+                                div()
+                                    .flex()
+                                    .flex_col()
+                                    .gap_2()
+                                    .child(div().text_sm().font_semibold().child("Importar Workspace do DBeaver"))
+                                    .child(
+                                        div()
+                                            .text_xs()
+                                            .text_color(theme.muted_foreground)
+                                            .child("Importa conexões (data-sources.json), projetos e scripts SQL com preview e resolução de conflitos. Senhas criptografadas não são migradas automaticamente."),
+                                    )
+                                    .child(div().w_full().child(Input::new(&state.dbeaver_path_input).small()))
+                                    .child(
+                                        div()
+                                            .flex()
+                                            .items_center()
+                                            .gap_1()
+                                            .child(div().text_xs().child("Conflitos:"))
+                                            .children([
+                                                ("mig-pol-skip", "Pular", ferrumdb_core::DbeaverConflictPolicy::SkipExisting),
+                                                ("mig-pol-over", "Sobrescrever", ferrumdb_core::DbeaverConflictPolicy::OverwriteExisting),
+                                                ("mig-pol-ren", "Renomear", ferrumdb_core::DbeaverConflictPolicy::RenameNew),
+                                            ].into_iter().map(|(id, label, p)| {
+                                                let b = Button::new(id).xsmall().label(label).on_click(cx.listener(move |this, _, _, cx| {
+                                                    this.preferences.dbeaver_policy = p;
+                                                    cx.notify();
+                                                }));
+                                                if policy == p { b.primary() } else { b.outline() }
+                                            }))
+                                            .child(
+                                                Button::new("mig-preview-btn")
+                                                    .outline()
+                                                    .xsmall()
+                                                    .label("Analisar")
+                                                    .on_click(cx.listener(|this, _, _, cx| {
+                                                        this.preview_dbeaver_migration_action(cx);
+                                                    })),
+                                            )
+                                            .when(state.dbeaver_preview.is_some(), |el| {
+                                                el.child(
+                                                    Button::new("mig-apply-btn")
+                                                        .primary()
+                                                        .xsmall()
+                                                        .label("Importar Agora")
+                                                        .on_click(cx.listener(|this, _, _, cx| {
+                                                            this.apply_dbeaver_migration_action(cx);
+                                                        })),
+                                                )
+                                            }),
+                                    )
+                                    .when_some(state.dbeaver_error.as_ref(), |el, err| {
+                                        el.child(div().text_xs().text_color(theme.danger).child(err.clone()))
+                                    })
+                                    .when_some(state.dbeaver_preview.as_ref(), |el, prev| {
+                                        let conflicts = prev.connections.iter().filter(|c| c.has_conflict).count();
+                                        el.child(
+                                            div()
+                                                .p_2()
+                                                .rounded_sm()
+                                                .border_1()
+                                                .border_color(border_color)
+                                                .flex()
+                                                .flex_col()
+                                                .gap_1()
+                                                .text_xs()
+                                                .child(format!(
+                                                    "Preview: {} projeto(s) • {} conexão(ões) ({conflicts} conflito(s)) • {} script(s) SQL",
+                                                    prev.projects.len(),
+                                                    prev.connections.len(),
+                                                    prev.scripts.len()
+                                                ))
+                                                .children(prev.warnings.iter().take(4).map(|w| {
+                                                    div().text_color(theme.muted_foreground).child(format!("⚠ {w}"))
+                                                })),
+                                        )
+                                    })
+                                    .when_some(state.dbeaver_report.as_ref(), |el, rep| {
+                                        el.child(
+                                            div()
+                                                .p_2()
+                                                .rounded_sm()
+                                                .border_1()
+                                                .border_color(border_color)
+                                                .flex()
+                                                .flex_col()
+                                                .gap_1()
+                                                .text_xs()
+                                                .child(div().font_semibold().child("Relatório de Migração"))
+                                                .child(format!(
+                                                    "Importadas: {} | Sobrescritas: {} | Renomeadas: {} | Ignoradas: {} | Projetos: {} | Scripts: {}",
+                                                    rep.imported_connections,
+                                                    rep.overwritten_connections,
+                                                    rep.renamed_connections,
+                                                    rep.skipped_connections,
+                                                    rep.imported_projects,
+                                                    rep.imported_scripts
+                                                )),
+                                        )
+                                    }),
                             )
                         }),
                 )

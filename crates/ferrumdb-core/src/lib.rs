@@ -7,6 +7,7 @@
 pub mod compare;
 pub mod connection;
 pub mod datasource;
+pub mod dbeaver_import;
 pub mod error;
 pub mod export;
 pub mod history;
@@ -31,6 +32,11 @@ pub use connection::{
 pub use datasource::{
     DataSource, DisconnectedSession, DriverFactory, DriverRegistry, InMemoryCursor, QueryCursor,
     Session,
+};
+pub use dbeaver_import::{
+    DbeaverConflictPolicy, DbeaverDiscoveredConnection, DbeaverDiscoveredScript,
+    DbeaverMigrationPreview, DbeaverMigrationReport, apply_dbeaver_migration,
+    default_dbeaver_workspace_dir, preview_dbeaver_workspace,
 };
 pub use error::{DbError, DbResult};
 pub use export::{

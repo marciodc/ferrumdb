@@ -61,6 +61,13 @@ impl FerrumDbApp {
             cx.notify();
             return;
         }
+        let mut shortcuts = serde_json::Map::new();
+        for (key, _, inp) in &self.preferences.shortcut_inputs {
+            shortcuts.insert(
+                key.clone(),
+                serde_json::Value::String(inp.read(cx).value().trim().to_string()),
+            );
+        }
         let prefs_json = serde_json::json!({
             "max_rows": max_rows,
             "editor_font_size": self.preferences.editor_font_size,
@@ -74,6 +81,9 @@ impl FerrumDbApp {
             "refresh_after_update": self.preferences.refresh_after_update,
             "automatic_row_count": self.preferences.automatic_row_count,
             "show_errors_in_dialog": self.preferences.show_errors_in_dialog,
+            "csv_delimiter_comma": self.preferences.csv_delimiter_comma,
+            "cancel_timeout_secs": self.preferences.cancel_timeout_secs,
+            "shortcuts": serde_json::Value::Object(shortcuts),
         });
         let prefs_path = ferrumdb_core::default_config_dir().join("preferences.json");
         let result = ferrumdb_core::write_restricted_file(&prefs_path, prefs_json.to_string().as_bytes());
@@ -88,6 +98,65 @@ impl FerrumDbApp {
         });
         self.preferences.finish_edit();
         self.status_message = format!("Preferências salvas (max_rows = {}).", self.max_rows);
+        cx.notify();
+    }
+
+    pub fn preview_dbeaver_migration_action(&mut self, cx: &mut Context<Self>) {
+        self.preferences.dbeaver_error = None;
+        self.preferences.dbeaver_report = None;
+        let raw_path = self.preferences.dbeaver_path_input.read(cx).value().trim().to_string();
+        if raw_path.is_empty() {
+            self.preferences.dbeaver_error = Some("Informe o caminho do workspace6 do DBeaver.".to_string());
+            cx.notify();
+            return;
+        }
+        match ferrumdb_core::preview_dbeaver_workspace(
+            std::path::Path::new(&raw_path),
+            &self.connections,
+        ) {
+            Ok(preview) => {
+                self.preferences.dbeaver_preview = Some(preview);
+            }
+            Err(err) => {
+                self.preferences.dbeaver_preview = None;
+                self.preferences.dbeaver_error = Some(err.to_string());
+            }
+        }
+        cx.notify();
+    }
+
+    pub fn apply_dbeaver_migration_action(&mut self, cx: &mut Context<Self>) {
+        let Some(preview) = self.preferences.dbeaver_preview.clone() else {
+            return;
+        };
+        let policy = self.preferences.dbeaver_policy;
+        match ferrumdb_core::apply_dbeaver_migration(
+            &preview,
+            policy,
+            &self.store,
+            &self.workspace_store,
+        ) {
+            Ok(report) => {
+                self.connections = self.store.load().unwrap_or_else(|_| self.connections.clone());
+                if let Ok(ws) = self.workspace_store.load() {
+                    for p in ws.projects {
+                        if !self.projects.iter().any(|cur| cur.eq_ignore_ascii_case(&p)) {
+                            self.projects.push(p);
+                        }
+                    }
+                }
+                self.status_message = format!(
+                    "Migração DBeaver concluída: {} conexão(ões), {} script(s).",
+                    report.imported_connections + report.overwritten_connections,
+                    report.imported_scripts
+                );
+                self.preferences.dbeaver_report = Some(report);
+                self.preferences.dbeaver_error = None;
+            }
+            Err(err) => {
+                self.preferences.dbeaver_error = Some(err.to_string());
+            }
+        }
         cx.notify();
     }
 
