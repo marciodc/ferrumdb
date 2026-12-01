@@ -12,14 +12,24 @@ use gpui_kit::*;
 pub enum PreferencesSection {
     #[default]
     General,
-    SqlEditor,
-    Results,
     Safety,
     Shortcuts,
+    Connections,
     Drivers,
+    Network,
+    Navigator,
+    SqlEditor,
+    QueryManager,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum GridConfigTab {
+    #[default]
+    DataEditor,
+    ToolbarCustomization,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 struct PreferenceValues {
     max_rows: usize,
     editor_font_size: usize,
@@ -51,6 +61,26 @@ struct PreferenceValues {
     use_navigator_filters: bool,
     use_datetime_editor: bool,
     image_browser_renderer: bool,
+    preferred_ip_stack: String,
+    ssl_debug_logging: bool,
+    confirm_close_dirty_tab: bool,
+    history_retention: usize,
+    default_isolation: String,
+    connect_timeout_secs: usize,
+    auto_reconnect: bool,
+    script_stop_on_error: bool,
+    nav_show_table_sizes: bool,
+    nav_sort_alphabetical: bool,
+    nav_auto_expand_schema: bool,
+    sql_autocomplete: bool,
+    sql_uppercase_keywords: bool,
+    confirm_destructive_ddl: bool,
+    diag_log_level: String,
+    tb_show_save_cancel: bool,
+    tb_show_row_ops: bool,
+    tb_show_pagination: bool,
+    tb_show_export: bool,
+    tb_show_limit: bool,
 }
 
 impl PreferenceValues {
@@ -86,6 +116,26 @@ impl PreferenceValues {
             use_navigator_filters: false,
             use_datetime_editor: true,
             image_browser_renderer: false,
+            preferred_ip_stack: "Auto".to_string(),
+            ssl_debug_logging: false,
+            confirm_close_dirty_tab: true,
+            history_retention: 500,
+            default_isolation: "Read Committed".to_string(),
+            connect_timeout_secs: 15,
+            auto_reconnect: true,
+            script_stop_on_error: true,
+            nav_show_table_sizes: true,
+            nav_sort_alphabetical: true,
+            nav_auto_expand_schema: true,
+            sql_autocomplete: true,
+            sql_uppercase_keywords: true,
+            confirm_destructive_ddl: true,
+            diag_log_level: "Info".to_string(),
+            tb_show_save_cancel: true,
+            tb_show_row_ops: true,
+            tb_show_pagination: true,
+            tb_show_export: true,
+            tb_show_limit: true,
         }
     }
 
@@ -99,6 +149,14 @@ impl PreferenceValues {
         };
         let flag = |key: &str, fallback: bool| {
             value.get(key).and_then(serde_json::Value::as_bool).unwrap_or(fallback)
+        };
+        let text = |key: &str, fallback: &str| {
+            value
+                .get(key)
+                .and_then(serde_json::Value::as_str)
+                .filter(|s| !s.trim().is_empty())
+                .map(str::to_string)
+                .unwrap_or_else(|| fallback.to_string())
         };
         Some(Self {
             max_rows: number("max_rows", defaults.max_rows, 1, 1_000_000),
@@ -141,11 +199,31 @@ impl PreferenceValues {
             use_navigator_filters: flag("use_navigator_filters", defaults.use_navigator_filters),
             use_datetime_editor: flag("use_datetime_editor", defaults.use_datetime_editor),
             image_browser_renderer: flag("image_browser_renderer", defaults.image_browser_renderer),
+            preferred_ip_stack: text("preferred_ip_stack", &defaults.preferred_ip_stack),
+            ssl_debug_logging: flag("ssl_debug_logging", defaults.ssl_debug_logging),
+            confirm_close_dirty_tab: flag("confirm_close_dirty_tab", defaults.confirm_close_dirty_tab),
+            history_retention: number("history_retention", defaults.history_retention, 50, 5000),
+            default_isolation: text("default_isolation", &defaults.default_isolation),
+            connect_timeout_secs: number("connect_timeout_secs", defaults.connect_timeout_secs, 3, 300),
+            auto_reconnect: flag("auto_reconnect", defaults.auto_reconnect),
+            script_stop_on_error: flag("script_stop_on_error", defaults.script_stop_on_error),
+            nav_show_table_sizes: flag("nav_show_table_sizes", defaults.nav_show_table_sizes),
+            nav_sort_alphabetical: flag("nav_sort_alphabetical", defaults.nav_sort_alphabetical),
+            nav_auto_expand_schema: flag("nav_auto_expand_schema", defaults.nav_auto_expand_schema),
+            sql_autocomplete: flag("sql_autocomplete", defaults.sql_autocomplete),
+            sql_uppercase_keywords: flag("sql_uppercase_keywords", defaults.sql_uppercase_keywords),
+            confirm_destructive_ddl: flag("confirm_destructive_ddl", defaults.confirm_destructive_ddl),
+            diag_log_level: text("diag_log_level", &defaults.diag_log_level),
+            tb_show_save_cancel: flag("tb_show_save_cancel", defaults.tb_show_save_cancel),
+            tb_show_row_ops: flag("tb_show_row_ops", defaults.tb_show_row_ops),
+            tb_show_pagination: flag("tb_show_pagination", defaults.tb_show_pagination),
+            tb_show_export: flag("tb_show_export", defaults.tb_show_export),
+            tb_show_limit: flag("tb_show_limit", defaults.tb_show_limit),
         })
     }
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 struct PreferenceSnapshot {
     editor_font_size: usize,
     grid_font_size: usize,
@@ -176,12 +254,34 @@ struct PreferenceSnapshot {
     use_navigator_filters: bool,
     use_datetime_editor: bool,
     image_browser_renderer: bool,
+    preferred_ip_stack: String,
+    ssl_debug_logging: bool,
+    confirm_close_dirty_tab: bool,
+    history_retention: usize,
+    default_isolation: String,
+    connect_timeout_secs: usize,
+    auto_reconnect: bool,
+    script_stop_on_error: bool,
+    nav_show_table_sizes: bool,
+    nav_sort_alphabetical: bool,
+    nav_auto_expand_schema: bool,
+    sql_autocomplete: bool,
+    sql_uppercase_keywords: bool,
+    confirm_destructive_ddl: bool,
+    diag_log_level: String,
+    tb_show_save_cancel: bool,
+    tb_show_row_ops: bool,
+    tb_show_pagination: bool,
+    tb_show_export: bool,
+    tb_show_limit: bool,
 }
 
-/// Global Workbench preferences modal state (`Janela -> Preferências...`).
+/// Global Workbench preferences modal state (`Editar -> Preferências...`) and Grid settings state.
 pub struct PreferencesState {
     pub open: bool,
     pub section: PreferencesSection,
+    pub grid_modal_open: bool,
+    pub grid_tab: GridConfigTab,
     pub save_error: Option<String>,
     pub search_input: Entity<InputState>,
     pub max_rows_input: Entity<InputState>,
@@ -214,6 +314,26 @@ pub struct PreferencesState {
     pub use_navigator_filters: bool,
     pub use_datetime_editor: bool,
     pub image_browser_renderer: bool,
+    pub preferred_ip_stack: String,
+    pub ssl_debug_logging: bool,
+    pub confirm_close_dirty_tab: bool,
+    pub history_retention: usize,
+    pub default_isolation: String,
+    pub connect_timeout_secs: usize,
+    pub auto_reconnect: bool,
+    pub script_stop_on_error: bool,
+    pub nav_show_table_sizes: bool,
+    pub nav_sort_alphabetical: bool,
+    pub nav_auto_expand_schema: bool,
+    pub sql_autocomplete: bool,
+    pub sql_uppercase_keywords: bool,
+    pub confirm_destructive_ddl: bool,
+    pub diag_log_level: String,
+    pub tb_show_save_cancel: bool,
+    pub tb_show_row_ops: bool,
+    pub tb_show_pagination: bool,
+    pub tb_show_export: bool,
+    pub tb_show_limit: bool,
     pub shortcut_inputs: Vec<(String, &'static str, Entity<InputState>)>,
     snapshot: Option<PreferenceSnapshot>,
 }
@@ -227,7 +347,7 @@ impl PreferencesState {
         .ok();
         let values = raw_prefs
             .as_deref()
-            .and_then(|raw| PreferenceValues::from_json(raw, defaults))
+            .and_then(|raw| PreferenceValues::from_json(raw, defaults.clone()))
             .unwrap_or(defaults);
         let saved_shortcuts: serde_json::Value = raw_prefs
             .as_deref()
@@ -268,6 +388,8 @@ impl PreferencesState {
         Self {
             open: false,
             section: PreferencesSection::General,
+            grid_modal_open: false,
+            grid_tab: GridConfigTab::DataEditor,
             save_error: None,
             search_input,
             max_rows_input,
@@ -300,6 +422,26 @@ impl PreferencesState {
             use_navigator_filters: values.use_navigator_filters,
             use_datetime_editor: values.use_datetime_editor,
             image_browser_renderer: values.image_browser_renderer,
+            preferred_ip_stack: values.preferred_ip_stack,
+            ssl_debug_logging: values.ssl_debug_logging,
+            confirm_close_dirty_tab: values.confirm_close_dirty_tab,
+            history_retention: values.history_retention,
+            default_isolation: values.default_isolation,
+            connect_timeout_secs: values.connect_timeout_secs,
+            auto_reconnect: values.auto_reconnect,
+            script_stop_on_error: values.script_stop_on_error,
+            nav_show_table_sizes: values.nav_show_table_sizes,
+            nav_sort_alphabetical: values.nav_sort_alphabetical,
+            nav_auto_expand_schema: values.nav_auto_expand_schema,
+            sql_autocomplete: values.sql_autocomplete,
+            sql_uppercase_keywords: values.sql_uppercase_keywords,
+            confirm_destructive_ddl: values.confirm_destructive_ddl,
+            diag_log_level: values.diag_log_level,
+            tb_show_save_cancel: values.tb_show_save_cancel,
+            tb_show_row_ops: values.tb_show_row_ops,
+            tb_show_pagination: values.tb_show_pagination,
+            tb_show_export: values.tb_show_export,
+            tb_show_limit: values.tb_show_limit,
             shortcut_inputs,
             snapshot: None,
         }
@@ -342,8 +484,40 @@ impl PreferencesState {
             use_navigator_filters: self.use_navigator_filters,
             use_datetime_editor: self.use_datetime_editor,
             image_browser_renderer: self.image_browser_renderer,
+            preferred_ip_stack: self.preferred_ip_stack.clone(),
+            ssl_debug_logging: self.ssl_debug_logging,
+            confirm_close_dirty_tab: self.confirm_close_dirty_tab,
+            history_retention: self.history_retention,
+            default_isolation: self.default_isolation.clone(),
+            connect_timeout_secs: self.connect_timeout_secs,
+            auto_reconnect: self.auto_reconnect,
+            script_stop_on_error: self.script_stop_on_error,
+            nav_show_table_sizes: self.nav_show_table_sizes,
+            nav_sort_alphabetical: self.nav_sort_alphabetical,
+            nav_auto_expand_schema: self.nav_auto_expand_schema,
+            sql_autocomplete: self.sql_autocomplete,
+            sql_uppercase_keywords: self.sql_uppercase_keywords,
+            confirm_destructive_ddl: self.confirm_destructive_ddl,
+            diag_log_level: self.diag_log_level.clone(),
+            tb_show_save_cancel: self.tb_show_save_cancel,
+            tb_show_row_ops: self.tb_show_row_ops,
+            tb_show_pagination: self.tb_show_pagination,
+            tb_show_export: self.tb_show_export,
+            tb_show_limit: self.tb_show_limit,
         });
         self.open = true;
+    }
+
+    pub fn begin_grid_edit(&mut self) {
+        self.begin_edit();
+        self.open = false;
+        self.grid_tab = GridConfigTab::DataEditor;
+        self.grid_modal_open = true;
+    }
+
+    pub fn cancel_grid_edit(&mut self) {
+        self.cancel_edit();
+        self.grid_modal_open = false;
     }
 
     pub fn cancel_edit(&mut self) {
@@ -378,6 +552,26 @@ impl PreferencesState {
             self.use_navigator_filters = saved.use_navigator_filters;
             self.use_datetime_editor = saved.use_datetime_editor;
             self.image_browser_renderer = saved.image_browser_renderer;
+            self.preferred_ip_stack = saved.preferred_ip_stack;
+            self.ssl_debug_logging = saved.ssl_debug_logging;
+            self.confirm_close_dirty_tab = saved.confirm_close_dirty_tab;
+            self.history_retention = saved.history_retention;
+            self.default_isolation = saved.default_isolation;
+            self.connect_timeout_secs = saved.connect_timeout_secs;
+            self.auto_reconnect = saved.auto_reconnect;
+            self.script_stop_on_error = saved.script_stop_on_error;
+            self.nav_show_table_sizes = saved.nav_show_table_sizes;
+            self.nav_sort_alphabetical = saved.nav_sort_alphabetical;
+            self.nav_auto_expand_schema = saved.nav_auto_expand_schema;
+            self.sql_autocomplete = saved.sql_autocomplete;
+            self.sql_uppercase_keywords = saved.sql_uppercase_keywords;
+            self.confirm_destructive_ddl = saved.confirm_destructive_ddl;
+            self.diag_log_level = saved.diag_log_level;
+            self.tb_show_save_cancel = saved.tb_show_save_cancel;
+            self.tb_show_row_ops = saved.tb_show_row_ops;
+            self.tb_show_pagination = saved.tb_show_pagination;
+            self.tb_show_export = saved.tb_show_export;
+            self.tb_show_limit = saved.tb_show_limit;
         }
         self.open = false;
     }
@@ -386,7 +580,75 @@ impl PreferencesState {
         self.save_error = None;
         self.snapshot = None;
         self.open = false;
+        self.grid_modal_open = false;
     }
+}
+
+fn pref_toggle_btn(
+    id: &'static str,
+    active: bool,
+    label_on: &'static str,
+    label_off: &'static str,
+) -> Button {
+    let b = Button::new(id)
+        .xsmall()
+        .label(if active { label_on } else { label_off });
+    if active { b.primary() } else { b.outline() }
+}
+
+fn pref_check_row(
+    id: &'static str,
+    checked: bool,
+    label: &'static str,
+    cx: &App,
+) -> Stateful<Div> {
+    let theme = cx.theme();
+    let fg = theme.foreground;
+    let border_color = theme.border;
+    let primary = theme.primary;
+    let primary_fg = theme.primary_foreground;
+    let bg = theme.background;
+    div()
+        .id(id)
+        .flex()
+        .items_center()
+        .gap_2()
+        .py_0p5()
+        .cursor_pointer()
+        .hover(move |s| s.text_color(fg))
+        .child(
+            div()
+                .w(px(14.))
+                .h(px(14.))
+                .flex_shrink_0()
+                .rounded(px(3.))
+                .border_1()
+                .border_color(if checked { primary } else { border_color })
+                .bg(if checked { primary } else { bg })
+                .flex()
+                .items_center()
+                .justify_center()
+                .when(checked, |el| {
+                    el.child(
+                        Icon::new(IconName::Check)
+                            .size(px(10.))
+                            .text_color(primary_fg),
+                    )
+                }),
+        )
+        .child(div().text_xs().child(label))
+}
+
+fn pref_group_header(title: &'static str, cx: &App) -> Div {
+    let theme = cx.theme();
+    div()
+        .text_xs()
+        .font_semibold()
+        .text_color(theme.foreground)
+        .pb_1()
+        .border_b_1()
+        .border_color(theme.border)
+        .child(title)
 }
 
 pub fn render_preferences_modal(
@@ -401,17 +663,19 @@ pub fn render_preferences_modal(
     let fg = theme.foreground;
     let muted = theme.muted_foreground;
     let primary = theme.primary;
-    let primary_fg = theme.primary_foreground;
     let section = state.section;
 
     let search_q = state.search_input.read(cx).value().trim().to_ascii_lowercase();
     let categories: &[(&str, &str, PreferencesSection, bool, &str)] = &[
-        ("prefs-general", "Geral", PreferencesSection::General, false, "geral idioma auto-commit timeout desempenho"),
-        ("prefs-results", "Editor de Dados", PreferencesSection::Results, true, "editor dados resultados grid csv delimitador linhas pk undo fetch"),
-        ("prefs-editor", "Editor SQL", PreferencesSection::SqlEditor, true, "editor sql fonte"),
-        ("prefs-safety", "Segurança", PreferencesSection::Safety, false, "segurança producao confirmar"),
+        ("prefs-general", "Geral", PreferencesSection::General, false, "geral idioma workspace historico ip ssl tls rede avancado"),
+        ("prefs-safety", "Segurança", PreferencesSection::Safety, false, "segurança producao confirmar drop truncate"),
         ("prefs-shortcuts", "Atalhos", PreferencesSection::Shortcuts, false, "atalhos teclado ctrl alt"),
-        ("prefs-drivers", "Drivers", PreferencesSection::Drivers, false, "drivers postgres mysql sqlite"),
+        ("prefs-connections", "Conexões e Transações", PreferencesSection::Connections, true, "conexoes transacoes auto-commit isolamento timeout reconexao csv"),
+        ("prefs-drivers", "Drivers", PreferencesSection::Drivers, true, "drivers postgres mysql sqlite capacidades"),
+        ("prefs-network", "Perfis de Rede", PreferencesSection::Network, true, "rede ssl tls ssh proxy ip"),
+        ("prefs-navigator", "Navegador", PreferencesSection::Navigator, true, "navegador arvore tamanho ordenacao schema"),
+        ("prefs-editor", "Editor SQL", PreferencesSection::SqlEditor, true, "editor sql fonte autocomplete formatar"),
+        ("prefs-qm", "Gerenciador de Consulta", PreferencesSection::QueryManager, true, "gerenciador consulta historico log diagnostico"),
     ];
     let matches_filter = |label: &str, target: PreferencesSection, keywords: &str| {
         search_q.is_empty()
@@ -419,9 +683,9 @@ pub fn render_preferences_modal(
             || label.to_ascii_lowercase().contains(&search_q)
             || keywords.contains(&search_q)
     };
-    let show_editors_group = categories
+    let show_db_group = categories
         .iter()
-        .any(|(_, label, target, under_editors, kw)| *under_editors && matches_filter(label, *target, kw));
+        .any(|(_, label, target, under_db, kw)| *under_db && matches_filter(label, *target, kw));
 
     let nav_item = |id: &'static str, label: &'static str, target: PreferencesSection, indented: bool| {
         let active = section == target;
@@ -451,85 +715,40 @@ pub fn render_preferences_modal(
     };
 
     let mut sidebar_items: Vec<AnyElement> = Vec::new();
-    for (id, label, target, under_editors, kw) in categories {
-        if !under_editors && matches_filter(label, *target, kw) {
-            if *target == PreferencesSection::General {
-                sidebar_items.push(nav_item(id, label, *target, false).into_any_element());
-                if show_editors_group {
-                    sidebar_items.push(
-                        div()
-                            .px_2p5()
-                            .pt_2()
-                            .pb_0p5()
-                            .text_xs()
-                            .font_semibold()
-                            .text_color(muted)
-                            .child("Editores")
-                            .into_any_element(),
-                    );
-                    for (eid, elabel, etarget, eunder, ekw) in categories {
-                        if *eunder && matches_filter(elabel, *etarget, ekw) {
-                            sidebar_items.push(nav_item(eid, elabel, *etarget, true).into_any_element());
-                        }
-                    }
-                }
-            } else {
-                sidebar_items.push(nav_item(id, label, *target, false).into_any_element());
+    for (id, label, target, under_db, kw) in categories {
+        if !under_db && matches_filter(label, *target, kw) {
+            sidebar_items.push(nav_item(id, label, *target, false).into_any_element());
+        }
+    }
+    if show_db_group {
+        sidebar_items.push(
+            div()
+                .px_2p5()
+                .pt_2()
+                .pb_0p5()
+                .text_xs()
+                .font_semibold()
+                .text_color(muted)
+                .child("Banco de Dados")
+                .into_any_element(),
+        );
+        for (id, label, target, under_db, kw) in categories {
+            if *under_db && matches_filter(label, *target, kw) {
+                sidebar_items.push(nav_item(id, label, *target, true).into_any_element());
             }
         }
     }
 
     let section_title = match section {
-        PreferencesSection::General => "Geral",
-        PreferencesSection::Results => "Editor de Dados",
-        PreferencesSection::SqlEditor => "Editor SQL",
+        PreferencesSection::General => "Geral — Área de Trabalho e Configurações Avançadas",
         PreferencesSection::Safety => "Segurança",
         PreferencesSection::Shortcuts => "Atalhos de Teclado",
-        PreferencesSection::Drivers => "Drivers e Capacidades",
-    };
-
-    let toggle_btn = |id: &'static str, active: bool, label_on: &'static str, label_off: &'static str| {
-        let b = Button::new(id).xsmall().label(if active { label_on } else { label_off });
-        if active { b.primary() } else { b.outline() }
-    };
-
-    let check_row = |id: &'static str, checked: bool, label: &'static str| {
-        div()
-            .id(id)
-            .flex()
-            .items_center()
-            .gap_2()
-            .py_0p5()
-            .cursor_pointer()
-            .hover(move |s| s.text_color(fg))
-            .child(
-                div()
-                    .w(px(14.))
-                    .h(px(14.))
-                    .flex_shrink_0()
-                    .rounded(px(3.))
-                    .border_1()
-                    .border_color(if checked { primary } else { border_color })
-                    .bg(if checked { primary } else { bg })
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .when(checked, |el| {
-                        el.child(Icon::new(IconName::Check).size(px(10.)).text_color(primary_fg))
-                    }),
-            )
-            .child(div().text_xs().child(label))
-    };
-
-    let group_header = |title: &'static str| {
-        div()
-            .text_xs()
-            .font_semibold()
-            .text_color(fg)
-            .pb_1()
-            .border_b_1()
-            .border_color(border_color)
-            .child(title)
+        PreferencesSection::Connections => "Banco de Dados — Conexões e Transações",
+        PreferencesSection::Drivers => "Banco de Dados — Drivers e Capacidades",
+        PreferencesSection::Network => "Banco de Dados — Perfis de Rede & SSL/SSH",
+        PreferencesSection::Navigator => "Banco de Dados — Navegador",
+        PreferencesSection::SqlEditor => "Banco de Dados — Editor SQL",
+        PreferencesSection::QueryManager => "Banco de Dados — Gerenciador de Consulta & Logs",
     };
 
     div()
@@ -593,7 +812,7 @@ pub fn render_preferences_modal(
                         .overflow_hidden()
                         .child(
                             div()
-                                .w(px(210.))
+                                .w(px(225.))
                                 .h_full()
                                 .flex_shrink_0()
                                 .bg(sidebar_bg)
@@ -641,468 +860,125 @@ pub fn render_preferences_modal(
                                         .flex()
                                         .flex_col()
                                         .gap_3()
-                                        .when(section == PreferencesSection::Results, |content| {
-                                            content.child(
-                                                div()
-                                                    .flex()
-                                                    .gap_6()
-                                                    .child(
-                                                        div()
-                                                            .flex_1()
-                                                            .min_w_0()
-                                                            .flex()
-                                                            .flex_col()
-                                                            .gap_3()
-                                                            .child(
-                                                                div()
-                                                                    .flex()
-                                                                    .flex_col()
-                                                                    .gap_1p5()
-                                                                    .child(group_header("Consultas"))
-                                                                    .child(
-                                                                        div()
-                                                                            .flex()
-                                                                            .items_center()
-                                                                            .justify_between()
-                                                                            .gap_2()
-                                                                            .child(div().text_xs().child("Tamanho de resultados recuperados"))
-                                                                            .child(div().w(px(88.)).child(Input::new(&state.max_rows_input).xsmall())),
-                                                                    )
-                                                                    .child(
-                                                                        check_row(
-                                                                            "pref-rs-autofetch",
-                                                                            state.auto_fetch_next_segment,
-                                                                            "Recuperar o próximo segmento automaticamente",
-                                                                        )
-                                                                        .on_click(cx.listener(|this, _, _, cx| {
-                                                                            this.preferences.auto_fetch_next_segment = !this.preferences.auto_fetch_next_segment;
-                                                                            cx.notify();
-                                                                        })),
-                                                                    )
-                                                                    .child(
-                                                                        check_row(
-                                                                            "pref-rs-reread",
-                                                                            state.reread_on_scrolling,
-                                                                            "Atualizar dados ao ler a próxima página",
-                                                                        )
-                                                                        .on_click(cx.listener(|this, _, _, cx| {
-                                                                            this.preferences.reread_on_scrolling = !this.preferences.reread_on_scrolling;
-                                                                            cx.notify();
-                                                                        })),
-                                                                    )
-                                                                    .child(
-                                                                        check_row(
-                                                                            "pref-rs-max-sql",
-                                                                            state.max_rows_use_sql,
-                                                                            "Usar SQL (LIMIT) para limitar tamanho de busca",
-                                                                        )
-                                                                        .on_click(cx.listener(|this, _, _, cx| {
-                                                                            this.preferences.max_rows_use_sql = !this.preferences.max_rows_use_sql;
-                                                                            cx.notify();
-                                                                        })),
-                                                                    )
-                                                                    .child(
-                                                                        div()
-                                                                            .flex()
-                                                                            .items_center()
-                                                                            .justify_between()
-                                                                            .gap_2()
-                                                                            .child(div().text_xs().child("Modo de ordenação de resultados"))
-                                                                            .child(
-                                                                                toggle_btn("pref-rs-order-srv", state.ordering_strategy_server, "Servidor", "Local")
-                                                                                    .on_click(cx.listener(|this, _, _, cx| {
-                                                                                        this.preferences.ordering_strategy_server = !this.preferences.ordering_strategy_server;
-                                                                                        cx.notify();
-                                                                                    })),
-                                                                            ),
-                                                                    )
-                                                                    .child(
-                                                                        div()
-                                                                            .flex()
-                                                                            .items_center()
-                                                                            .justify_between()
-                                                                            .gap_2()
-                                                                            .child(div().text_xs().child("Ordenação padrão"))
-                                                                            .child(
-                                                                                toggle_btn("pref-rs-order-asc", state.ordering_policy_default_asc, "ASC", "DESC")
-                                                                                    .on_click(cx.listener(|this, _, _, cx| {
-                                                                                        this.preferences.ordering_policy_default_asc = !this.preferences.ordering_policy_default_asc;
-                                                                                        cx.notify();
-                                                                                    })),
-                                                                            ),
-                                                                    ),
-                                                            )
-                                                            .child(
-                                                                div()
-                                                                    .flex()
-                                                                    .flex_col()
-                                                                    .gap_1p5()
-                                                                    .child(group_header("Ação no caso de chave faltante"))
-                                                                    .child(
-                                                                        check_row(
-                                                                            "pref-rs-use-all-cols",
-                                                                            state.use_all_columns_as_key,
-                                                                            "Usar todas as colunas como chave ao salvar",
-                                                                        )
-                                                                        .on_click(cx.listener(|this, _, _, cx| {
-                                                                            this.preferences.use_all_columns_as_key = !this.preferences.use_all_columns_as_key;
-                                                                            cx.notify();
-                                                                        })),
-                                                                    )
-                                                                    .child(
-                                                                        check_row(
-                                                                            "pref-rs-disable-no-key",
-                                                                            state.disable_edit_if_key_missing,
-                                                                            "Desabilitar edição de dados",
-                                                                        )
-                                                                        .on_click(cx.listener(|this, _, _, cx| {
-                                                                            this.preferences.disable_edit_if_key_missing = !this.preferences.disable_edit_if_key_missing;
-                                                                            cx.notify();
-                                                                        })),
-                                                                    ),
-                                                            )
-                                                            .child(
-                                                                div()
-                                                                    .flex()
-                                                                    .flex_col()
-                                                                    .gap_1p5()
-                                                                    .child(group_header("Histórico"))
-                                                                    .child(
-                                                                        div()
-                                                                            .flex()
-                                                                            .items_center()
-                                                                            .justify_between()
-                                                                            .gap_2()
-                                                                            .child(div().text_xs().child("Tamanho do histórico de desfazer (0 = desativado)"))
-                                                                            .child(
-                                                                                div()
-                                                                                    .flex()
-                                                                                    .items_center()
-                                                                                    .gap_1()
-                                                                                    .child(
-                                                                                        Button::new("pref-undo-minus")
-                                                                                            .outline()
-                                                                                            .xsmall()
-                                                                                            .label("-")
-                                                                                            .on_click(cx.listener(|this, _, _, cx| {
-                                                                                                this.preferences.edit_undo_level =
-                                                                                                    this.preferences.edit_undo_level.saturating_sub(50);
-                                                                                                cx.notify();
-                                                                                            })),
-                                                                                    )
-                                                                                    .child(div().w_10().text_center().text_xs().child(format!("{}", state.edit_undo_level)))
-                                                                                    .child(
-                                                                                        Button::new("pref-undo-plus")
-                                                                                            .outline()
-                                                                                            .xsmall()
-                                                                                            .label("+")
-                                                                                            .on_click(cx.listener(|this, _, _, cx| {
-                                                                                                this.preferences.edit_undo_level =
-                                                                                                    (this.preferences.edit_undo_level + 50).min(1000);
-                                                                                                cx.notify();
-                                                                                            })),
-                                                                                    ),
-                                                                            ),
-                                                                    ),
-                                                            )
-                                                            .child(
-                                                                div()
-                                                                    .flex()
-                                                                    .flex_col()
-                                                                    .gap_1p5()
-                                                                    .child(group_header("Avançado"))
-                                                                    .child(
-                                                                        div()
-                                                                            .flex()
-                                                                            .items_center()
-                                                                            .justify_between()
-                                                                            .gap_2()
-                                                                            .child(div().text_xs().child("Timeout para cancelamento de consulta (s)"))
-                                                                            .child(
-                                                                                div()
-                                                                                    .flex()
-                                                                                    .items_center()
-                                                                                    .gap_1()
-                                                                                    .child(
-                                                                                        Button::new("pref-rs-timeout-dec")
-                                                                                            .outline()
-                                                                                            .xsmall()
-                                                                                            .label("-")
-                                                                                            .on_click(cx.listener(|this, _, _, cx| {
-                                                                                                this.preferences.cancel_timeout_secs =
-                                                                                                    this.preferences.cancel_timeout_secs.saturating_sub(5).max(5);
-                                                                                                cx.notify();
-                                                                                            })),
-                                                                                    )
-                                                                                    .child(div().w_10().text_center().text_xs().child(format!("{}s", state.cancel_timeout_secs)))
-                                                                                    .child(
-                                                                                        Button::new("pref-rs-timeout-inc")
-                                                                                            .outline()
-                                                                                            .xsmall()
-                                                                                            .label("+")
-                                                                                            .on_click(cx.listener(|this, _, _, cx| {
-                                                                                                this.preferences.cancel_timeout_secs =
-                                                                                                    (this.preferences.cancel_timeout_secs + 5).min(600);
-                                                                                                cx.notify();
-                                                                                            })),
-                                                                                    ),
-                                                                            ),
-                                                                    )
-                                                                    .child(
-                                                                        check_row(
-                                                                            "pref-rs-subselect",
-                                                                            state.force_subselect_for_filters,
-                                                                            "Sempre usar sub-select para filtros",
-                                                                        )
-                                                                        .on_click(cx.listener(|this, _, _, cx| {
-                                                                            this.preferences.force_subselect_for_filters = !this.preferences.force_subselect_for_filters;
-                                                                            cx.notify();
-                                                                        })),
-                                                                    )
-                                                                    .child(
-                                                                        check_row(
-                                                                            "pref-rs-ignore-lbl",
-                                                                            state.ignore_column_label,
-                                                                            "Usar nomes de colunas em vez de rótulos",
-                                                                        )
-                                                                        .on_click(cx.listener(|this, _, _, cx| {
-                                                                            this.preferences.ignore_column_label = !this.preferences.ignore_column_label;
-                                                                            cx.notify();
-                                                                        })),
-                                                                    )
-                                                                    .child(
-                                                                        check_row(
-                                                                            "pref-rs-fetch-size",
-                                                                            state.use_fetch_size,
-                                                                            "Usar tamanho de busca (fetch size)",
-                                                                        )
-                                                                        .on_click(cx.listener(|this, _, _, cx| {
-                                                                            this.preferences.use_fetch_size = !this.preferences.use_fetch_size;
-                                                                            cx.notify();
-                                                                        })),
-                                                                    ),
-                                                            ),
-                                                    )
-                                                    .child(
-                                                        div()
-                                                            .flex_1()
-                                                            .min_w_0()
-                                                            .flex()
-                                                            .flex_col()
-                                                            .gap_3()
-                                                            .child(
-                                                                div()
-                                                                    .flex()
-                                                                    .flex_col()
-                                                                    .gap_1p5()
-                                                                    .child(group_header("Diversos"))
-                                                                    .child(
-                                                                        check_row(
-                                                                            "pref-rs-keep-open",
-                                                                            state.keep_statement_open,
-                                                                            "Manter cursores abertos no editor SQL",
-                                                                        )
-                                                                        .on_click(cx.listener(|this, _, _, cx| {
-                                                                            this.preferences.keep_statement_open = !this.preferences.keep_statement_open;
-                                                                            cx.notify();
-                                                                        })),
-                                                                    )
-                                                                    .child(
-                                                                        check_row(
-                                                                            "pref-rs-insert-after",
-                                                                            state.insert_new_rows_after_current,
-                                                                            "Inserir novas linhas após a atual",
-                                                                        )
-                                                                        .on_click(cx.listener(|this, _, _, cx| {
-                                                                            this.preferences.insert_new_rows_after_current = !this.preferences.insert_new_rows_after_current;
-                                                                            cx.notify();
-                                                                        })),
-                                                                    )
-                                                                    .child(
-                                                                        check_row(
-                                                                            "pref-rs-refresh-after",
-                                                                            state.refresh_after_update,
-                                                                            "Recarregar após atualizar",
-                                                                        )
-                                                                        .on_click(cx.listener(|this, _, _, cx| {
-                                                                            this.preferences.refresh_after_update = !this.preferences.refresh_after_update;
-                                                                            cx.notify();
-                                                                        })),
-                                                                    )
-                                                                    .child(
-                                                                        check_row(
-                                                                            "pref-rs-nav-filters",
-                                                                            state.use_navigator_filters,
-                                                                            "Usar filtros do navegador",
-                                                                        )
-                                                                        .on_click(cx.listener(|this, _, _, cx| {
-                                                                            this.preferences.use_navigator_filters = !this.preferences.use_navigator_filters;
-                                                                            cx.notify();
-                                                                        })),
-                                                                    )
-                                                                    .child(
-                                                                        check_row(
-                                                                            "pref-rs-dt-editor",
-                                                                            state.use_datetime_editor,
-                                                                            "Ativar editor de data/hora avançado",
-                                                                        )
-                                                                        .on_click(cx.listener(|this, _, _, cx| {
-                                                                            this.preferences.use_datetime_editor = !this.preferences.use_datetime_editor;
-                                                                            cx.notify();
-                                                                        })),
-                                                                    )
-                                                                    .child(
-                                                                        check_row(
-                                                                            "pref-rs-auto-count",
-                                                                            state.automatic_row_count,
-                                                                            "Contagem de linhas automática",
-                                                                        )
-                                                                        .on_click(cx.listener(|this, _, _, cx| {
-                                                                            this.preferences.automatic_row_count = !this.preferences.automatic_row_count;
-                                                                            cx.notify();
-                                                                        })),
-                                                                    ),
-                                                            )
-                                                            .child(
-                                                                div()
-                                                                    .flex()
-                                                                    .flex_col()
-                                                                    .gap_1p5()
-                                                                    .child(group_header("UI"))
-                                                                    .child(
-                                                                        check_row(
-                                                                            "pref-rs-confirm-save",
-                                                                            state.confirm_before_save,
-                                                                            "Mostrar confirmação antes de salvar",
-                                                                        )
-                                                                        .on_click(cx.listener(|this, _, _, cx| {
-                                                                            this.preferences.confirm_before_save = !this.preferences.confirm_before_save;
-                                                                            cx.notify();
-                                                                        })),
-                                                                    )
-                                                                    .child(
-                                                                        check_row(
-                                                                            "pref-rs-error-dialog",
-                                                                            state.show_errors_in_dialog,
-                                                                            "Exibir erros em uma janela",
-                                                                        )
-                                                                        .on_click(cx.listener(|this, _, _, cx| {
-                                                                            this.preferences.show_errors_in_dialog = !this.preferences.show_errors_in_dialog;
-                                                                            cx.notify();
-                                                                        })),
-                                                                    )
-                                                                    .child(
-                                                                        check_row(
-                                                                            "pref-rs-mark-occ",
-                                                                            state.mark_cell_value_occurrences,
-                                                                            "Marcar ocorrências do valor da célula selecionada",
-                                                                        )
-                                                                        .on_click(cx.listener(|this, _, _, cx| {
-                                                                            this.preferences.mark_cell_value_occurrences = !this.preferences.mark_cell_value_occurrences;
-                                                                            cx.notify();
-                                                                        })),
-                                                                    )
-                                                                    .child(
-                                                                        check_row(
-                                                                            "pref-rs-img-browser",
-                                                                            state.image_browser_renderer,
-                                                                            "Exibir imagens no navegador de internet",
-                                                                        )
-                                                                        .on_click(cx.listener(|this, _, _, cx| {
-                                                                            this.preferences.image_browser_renderer = !this.preferences.image_browser_renderer;
-                                                                            cx.notify();
-                                                                        })),
-                                                                    )
-                                                                    .child(
-                                                                        div()
-                                                                            .flex()
-                                                                            .items_center()
-                                                                            .justify_between()
-                                                                            .gap_2()
-                                                                            .pt_1()
-                                                                            .child(div().text_xs().child("Tamanho da fonte do Grid"))
-                                                                            .child(
-                                                                                div()
-                                                                                    .flex()
-                                                                                    .items_center()
-                                                                                    .gap_1()
-                                                                                    .child(
-                                                                                        Button::new("pref-grid-font-minus")
-                                                                                            .outline()
-                                                                                            .xsmall()
-                                                                                            .label("-")
-                                                                                            .on_click(cx.listener(|this, _, _, cx| {
-                                                                                                this.preferences.grid_font_size =
-                                                                                                    this.preferences.grid_font_size.saturating_sub(1).max(10);
-                                                                                                cx.notify();
-                                                                                            })),
-                                                                                    )
-                                                                                    .child(div().w_12().text_center().text_xs().child(format!("{} px", state.grid_font_size)))
-                                                                                    .child(
-                                                                                        Button::new("pref-grid-font-plus")
-                                                                                            .outline()
-                                                                                            .xsmall()
-                                                                                            .label("+")
-                                                                                            .on_click(cx.listener(|this, _, _, cx| {
-                                                                                                this.preferences.grid_font_size =
-                                                                                                    (this.preferences.grid_font_size + 1).min(20);
-                                                                                                cx.notify();
-                                                                                            })),
-                                                                                    ),
-                                                                            ),
-                                                                    ),
-                                                            ),
-                                                    ),
-                                            )
-                                        })
-                                        .when(section == PreferencesSection::SqlEditor, |content| {
+                                        .when(section == PreferencesSection::General, |content| {
                                             content
-                                                .child(group_header("Aparência e Fonte"))
+                                                .child(pref_group_header("Interface e Área de Trabalho", cx))
                                                 .child(
                                                     div()
                                                         .flex()
                                                         .items_center()
                                                         .justify_between()
-                                                        .child(div().text_xs().child("Tamanho da fonte do Editor SQL"))
+                                                        .child(div().text_xs().child("Idioma da interface (i18n)"))
+                                                        .child(
+                                                            pref_toggle_btn(
+                                                                "pref-ui-locale",
+                                                                state.locale == ferrumdb_core::UiLocale::PtBr,
+                                                                "Português (BR)",
+                                                                "English (US)",
+                                                            )
+                                                            .on_click(cx.listener(|this, _, _, cx| {
+                                                                this.preferences.locale =
+                                                                    if this.preferences.locale == ferrumdb_core::UiLocale::PtBr {
+                                                                        ferrumdb_core::UiLocale::EnUs
+                                                                    } else {
+                                                                        ferrumdb_core::UiLocale::PtBr
+                                                                    };
+                                                                cx.notify();
+                                                            })),
+                                                        ),
+                                                )
+                                                .child(
+                                                    pref_check_row(
+                                                        "pref-confirm-close-tab",
+                                                        state.confirm_close_dirty_tab,
+                                                        "Confirmar ao fechar abas com alterações não salvas",
+                                                        cx,
+                                                    )
+                                                    .on_click(cx.listener(|this, _, _, cx| {
+                                                        this.preferences.confirm_close_dirty_tab = !this.preferences.confirm_close_dirty_tab;
+                                                        cx.notify();
+                                                    })),
+                                                )
+                                                .child(
+                                                    div()
+                                                        .flex()
+                                                        .items_center()
+                                                        .justify_between()
+                                                        .child(div().text_xs().child("Retenção máxima do histórico local"))
                                                         .child(
                                                             div()
                                                                 .flex()
                                                                 .items_center()
                                                                 .gap_1()
                                                                 .child(
-                                                                    Button::new("pref-ed-font-minus")
+                                                                    Button::new("pref-hist-dec")
                                                                         .outline()
                                                                         .xsmall()
                                                                         .label("-")
                                                                         .on_click(cx.listener(|this, _, _, cx| {
-                                                                            this.preferences.editor_font_size =
-                                                                                this.preferences.editor_font_size.saturating_sub(1).max(10);
+                                                                            this.preferences.history_retention =
+                                                                                this.preferences.history_retention.saturating_sub(100).max(50);
                                                                             cx.notify();
                                                                         })),
                                                                 )
-                                                                .child(div().w_12().text_center().text_xs().child(format!("{} px", state.editor_font_size)))
+                                                                .child(div().w(px(56.)).text_center().text_xs().child(format!("{}", state.history_retention)))
                                                                 .child(
-                                                                    Button::new("pref-ed-font-plus")
+                                                                    Button::new("pref-hist-inc")
                                                                         .outline()
                                                                         .xsmall()
                                                                         .label("+")
                                                                         .on_click(cx.listener(|this, _, _, cx| {
-                                                                            this.preferences.editor_font_size =
-                                                                                (this.preferences.editor_font_size + 1).min(22);
+                                                                            this.preferences.history_retention =
+                                                                                (this.preferences.history_retention + 100).min(5000);
                                                                             cx.notify();
                                                                         })),
                                                                 ),
                                                         ),
                                                 )
-                                        })
-                                        .when(section == PreferencesSection::General, |content| {
-                                            content
-                                                .child(group_header("Conexões e Formatos"))
+                                                .child(div().pt_2().child(pref_group_header("Configurações Avançadas de Rede", cx)))
                                                 .child(
-                                                    check_row(
+                                                    div()
+                                                        .flex()
+                                                        .items_center()
+                                                        .justify_between()
+                                                        .child(div().text_xs().child("Pilha de IP preferida"))
+                                                        .child(
+                                                            div()
+                                                                .flex()
+                                                                .items_center()
+                                                                .gap_1()
+                                                                .children(["Auto", "IPv4", "IPv6"].into_iter().enumerate().map(|(ix, opt)| {
+                                                                    let active = state.preferred_ip_stack == opt;
+                                                                    let b = Button::new(("pref-ip-stack", ix)).xsmall().label(opt).on_click(cx.listener(move |this, _, _, cx| {
+                                                                        this.preferences.preferred_ip_stack = opt.to_string();
+                                                                        cx.notify();
+                                                                    }));
+                                                                    if active { b.primary() } else { b.outline() }
+                                                                })),
+                                                        ),
+                                                )
+                                                .child(
+                                                    pref_check_row(
+                                                        "pref-ssl-debug",
+                                                        state.ssl_debug_logging,
+                                                        "Registrar informações de depuração de SSL/TLS",
+                                                        cx,
+                                                    )
+                                                    .on_click(cx.listener(|this, _, _, cx| {
+                                                        this.preferences.ssl_debug_logging = !this.preferences.ssl_debug_logging;
+                                                        cx.notify();
+                                                    })),
+                                                )
+                                        })
+                                        .when(section == PreferencesSection::Connections, |content| {
+                                            content
+                                                .child(pref_group_header("Transações e Isolamento Padrão", cx))
+                                                .child(
+                                                    pref_check_row(
                                                         "pref-autocommit",
                                                         state.default_auto_commit,
                                                         "Auto-commit padrão em novas conexões",
+                                                        cx,
                                                     )
                                                     .on_click(cx.listener(|this, _, _, cx| {
                                                         this.preferences.default_auto_commit = !this.preferences.default_auto_commit;
@@ -1114,13 +990,57 @@ pub fn render_preferences_modal(
                                                         .flex()
                                                         .items_center()
                                                         .justify_between()
-                                                        .child(div().text_xs().child("Delimitador padrão de CSV (Formatos)"))
+                                                        .child(div().text_xs().child("Nível de isolamento padrão"))
                                                         .child(
-                                                            toggle_btn("pref-csv-delim", state.csv_delimiter_comma, "Vírgula (,)", "Ponto e vírgula (;)")
-                                                                .on_click(cx.listener(|this, _, _, cx| {
-                                                                    this.preferences.csv_delimiter_comma = !this.preferences.csv_delimiter_comma;
-                                                                    cx.notify();
+                                                            div()
+                                                                .flex()
+                                                                .items_center()
+                                                                .gap_1()
+                                                                .children(["Read Committed", "Repeatable Read", "Serializable"].into_iter().enumerate().map(|(ix, iso)| {
+                                                                    let active = state.default_isolation == iso;
+                                                                    let b = Button::new(("pref-iso", ix)).xsmall().label(iso).on_click(cx.listener(move |this, _, _, cx| {
+                                                                        this.preferences.default_isolation = iso.to_string();
+                                                                        cx.notify();
+                                                                    }));
+                                                                    if active { b.primary() } else { b.outline() }
                                                                 })),
+                                                        ),
+                                                )
+                                                .child(div().pt_2().child(pref_group_header("Timeouts, Erros e Reconexão", cx)))
+                                                .child(
+                                                    div()
+                                                        .flex()
+                                                        .items_center()
+                                                        .justify_between()
+                                                        .child(div().text_xs().child("Timeout de conexão (s)"))
+                                                        .child(
+                                                            div()
+                                                                .flex()
+                                                                .items_center()
+                                                                .gap_1()
+                                                                .child(
+                                                                    Button::new("pref-conn-to-dec")
+                                                                        .outline()
+                                                                        .xsmall()
+                                                                        .label("-")
+                                                                        .on_click(cx.listener(|this, _, _, cx| {
+                                                                            this.preferences.connect_timeout_secs =
+                                                                                this.preferences.connect_timeout_secs.saturating_sub(5).max(5);
+                                                                            cx.notify();
+                                                                        })),
+                                                                )
+                                                                .child(div().w_12().text_center().text_xs().child(format!("{}s", state.connect_timeout_secs)))
+                                                                .child(
+                                                                    Button::new("pref-conn-to-inc")
+                                                                        .outline()
+                                                                        .xsmall()
+                                                                        .label("+")
+                                                                        .on_click(cx.listener(|this, _, _, cx| {
+                                                                            this.preferences.connect_timeout_secs =
+                                                                                (this.preferences.connect_timeout_secs + 5).min(300);
+                                                                            cx.notify();
+                                                                        })),
+                                                                ),
                                                         ),
                                                 )
                                                 .child(
@@ -1159,40 +1079,239 @@ pub fn render_preferences_modal(
                                                                 ),
                                                         ),
                                                 )
-                                                .child(div().pt_2().child(group_header("Interface e Idioma")))
+                                                .child(
+                                                    pref_check_row(
+                                                        "pref-auto-reconn",
+                                                        state.auto_reconnect,
+                                                        "Tentar reconexão automática em queda de sessão",
+                                                        cx,
+                                                    )
+                                                    .on_click(cx.listener(|this, _, _, cx| {
+                                                        this.preferences.auto_reconnect = !this.preferences.auto_reconnect;
+                                                        cx.notify();
+                                                    })),
+                                                )
+                                                .child(
+                                                    pref_check_row(
+                                                        "pref-script-stop",
+                                                        state.script_stop_on_error,
+                                                        "Interromper execução de script SQL no primeiro erro",
+                                                        cx,
+                                                    )
+                                                    .on_click(cx.listener(|this, _, _, cx| {
+                                                        this.preferences.script_stop_on_error = !this.preferences.script_stop_on_error;
+                                                        cx.notify();
+                                                    })),
+                                                )
                                                 .child(
                                                     div()
                                                         .flex()
                                                         .items_center()
                                                         .justify_between()
-                                                        .child(div().text_xs().child("Idioma da interface (i18n)"))
+                                                        .child(div().text_xs().child("Delimitador padrão de CSV (Formatos)"))
                                                         .child(
-                                                            toggle_btn(
-                                                                "pref-ui-locale",
-                                                                state.locale == ferrumdb_core::UiLocale::PtBr,
-                                                                "Português (BR)",
-                                                                "English (US)",
-                                                            )
-                                                            .on_click(cx.listener(|this, _, _, cx| {
-                                                                this.preferences.locale =
-                                                                    if this.preferences.locale == ferrumdb_core::UiLocale::PtBr {
-                                                                        ferrumdb_core::UiLocale::EnUs
-                                                                    } else {
-                                                                        ferrumdb_core::UiLocale::PtBr
-                                                                    };
-                                                                cx.notify();
-                                                            })),
+                                                            pref_toggle_btn("pref-csv-delim", state.csv_delimiter_comma, "Vírgula (,)", "Ponto e vírgula (;)")
+                                                                .on_click(cx.listener(|this, _, _, cx| {
+                                                                    this.preferences.csv_delimiter_comma = !this.preferences.csv_delimiter_comma;
+                                                                    cx.notify();
+                                                                })),
                                                         ),
+                                                )
+                                        })
+                                        .when(section == PreferencesSection::Network, |content| {
+                                            content
+                                                .child(pref_group_header("Padrões de Rede, SSL/TLS e SSH", cx))
+                                                .child(
+                                                    div()
+                                                        .flex()
+                                                        .items_center()
+                                                        .justify_between()
+                                                        .child(div().text_xs().child("Pilha de IP preferida"))
+                                                        .child(
+                                                            div()
+                                                                .flex()
+                                                                .items_center()
+                                                                .gap_1()
+                                                                .children(["Auto", "IPv4", "IPv6"].into_iter().enumerate().map(|(ix, opt)| {
+                                                                    let active = state.preferred_ip_stack == opt;
+                                                                    let b = Button::new(("pref-net-ip", ix)).xsmall().label(opt).on_click(cx.listener(move |this, _, _, cx| {
+                                                                        this.preferences.preferred_ip_stack = opt.to_string();
+                                                                        cx.notify();
+                                                                    }));
+                                                                    if active { b.primary() } else { b.outline() }
+                                                                })),
+                                                        ),
+                                                )
+                                                .child(
+                                                    pref_check_row(
+                                                        "pref-net-ssl-dbg",
+                                                        state.ssl_debug_logging,
+                                                        "Registrar informações de depuração de SSL/TLS",
+                                                        cx,
+                                                    )
+                                                    .on_click(cx.listener(|this, _, _, cx| {
+                                                        this.preferences.ssl_debug_logging = !this.preferences.ssl_debug_logging;
+                                                        cx.notify();
+                                                    })),
+                                                )
+                                                .child(
+                                                    div()
+                                                        .text_xs()
+                                                        .text_color(muted)
+                                                        .child("Perfis específicos de SSL/TLS e Túnel SSH podem ser configurados por conexão em Banco de Dados → Propriedades da Conexão."),
+                                                )
+                                        })
+                                        .when(section == PreferencesSection::Navigator, |content| {
+                                            content
+                                                .child(pref_group_header("Exibição e Comportamento da Árvore", cx))
+                                                .child(
+                                                    pref_check_row(
+                                                        "pref-nav-sizes",
+                                                        state.nav_show_table_sizes,
+                                                        "Exibir tamanho estimado das tabelas no navegador",
+                                                        cx,
+                                                    )
+                                                    .on_click(cx.listener(|this, _, _, cx| {
+                                                        this.preferences.nav_show_table_sizes = !this.preferences.nav_show_table_sizes;
+                                                        cx.notify();
+                                                    })),
+                                                )
+                                                .child(
+                                                    pref_check_row(
+                                                        "pref-nav-alpha",
+                                                        state.nav_sort_alphabetical,
+                                                        "Ordenar objetos alfabeticamente",
+                                                        cx,
+                                                    )
+                                                    .on_click(cx.listener(|this, _, _, cx| {
+                                                        this.preferences.nav_sort_alphabetical = !this.preferences.nav_sort_alphabetical;
+                                                        cx.notify();
+                                                    })),
+                                                )
+                                                .child(
+                                                    pref_check_row(
+                                                        "pref-nav-expand",
+                                                        state.nav_auto_expand_schema,
+                                                        "Expandir schema padrão automaticamente ao conectar",
+                                                        cx,
+                                                    )
+                                                    .on_click(cx.listener(|this, _, _, cx| {
+                                                        this.preferences.nav_auto_expand_schema = !this.preferences.nav_auto_expand_schema;
+                                                        cx.notify();
+                                                    })),
+                                                )
+                                        })
+                                        .when(section == PreferencesSection::SqlEditor, |content| {
+                                            content
+                                                .child(pref_group_header("Aparência e Fonte", cx))
+                                                .child(
+                                                    div()
+                                                        .flex()
+                                                        .items_center()
+                                                        .justify_between()
+                                                        .child(div().text_xs().child("Tamanho da fonte do Editor SQL"))
+                                                        .child(
+                                                            div()
+                                                                .flex()
+                                                                .items_center()
+                                                                .gap_1()
+                                                                .child(
+                                                                    Button::new("pref-ed-font-minus")
+                                                                        .outline()
+                                                                        .xsmall()
+                                                                        .label("-")
+                                                                        .on_click(cx.listener(|this, _, _, cx| {
+                                                                            this.preferences.editor_font_size =
+                                                                                this.preferences.editor_font_size.saturating_sub(1).max(10);
+                                                                            cx.notify();
+                                                                        })),
+                                                                )
+                                                                .child(div().w_12().text_center().text_xs().child(format!("{} px", state.editor_font_size)))
+                                                                .child(
+                                                                    Button::new("pref-ed-font-plus")
+                                                                        .outline()
+                                                                        .xsmall()
+                                                                        .label("+")
+                                                                        .on_click(cx.listener(|this, _, _, cx| {
+                                                                            this.preferences.editor_font_size =
+                                                                                (this.preferences.editor_font_size + 1).min(22);
+                                                                            cx.notify();
+                                                                        })),
+                                                                ),
+                                                        ),
+                                                )
+                                                .child(div().pt_2().child(pref_group_header("Autocomplete e Formatação", cx)))
+                                                .child(
+                                                    pref_check_row(
+                                                        "pref-sql-ac",
+                                                        state.sql_autocomplete,
+                                                        "Habilitar autocomplete de tabelas e colunas",
+                                                        cx,
+                                                    )
+                                                    .on_click(cx.listener(|this, _, _, cx| {
+                                                        this.preferences.sql_autocomplete = !this.preferences.sql_autocomplete;
+                                                        cx.notify();
+                                                    })),
+                                                )
+                                                .child(
+                                                    pref_check_row(
+                                                        "pref-sql-upper",
+                                                        state.sql_uppercase_keywords,
+                                                        "Converter palavras-chave SQL para maiúsculas ao formatar",
+                                                        cx,
+                                                    )
+                                                    .on_click(cx.listener(|this, _, _, cx| {
+                                                        this.preferences.sql_uppercase_keywords = !this.preferences.sql_uppercase_keywords;
+                                                        cx.notify();
+                                                    })),
+                                                )
+                                        })
+                                        .when(section == PreferencesSection::QueryManager, |content| {
+                                            content
+                                                .child(pref_group_header("Gerenciador de Consulta e Diagnósticos", cx))
+                                                .child(
+                                                    div()
+                                                        .flex()
+                                                        .items_center()
+                                                        .justify_between()
+                                                        .child(div().text_xs().child("Nível de log de diagnósticos"))
+                                                        .child(
+                                                            div()
+                                                                .flex()
+                                                                .items_center()
+                                                                .gap_1()
+                                                                .children(["Error", "Warn", "Info", "Debug"].into_iter().enumerate().map(|(ix, lvl)| {
+                                                                    let active = state.diag_log_level == lvl;
+                                                                    let b = Button::new(("pref-log-lvl", ix)).xsmall().label(lvl).on_click(cx.listener(move |this, _, _, cx| {
+                                                                        this.preferences.diag_log_level = lvl.to_string();
+                                                                        cx.notify();
+                                                                    }));
+                                                                    if active { b.primary() } else { b.outline() }
+                                                                })),
+                                                        ),
+                                                )
+                                                .child(
+                                                    pref_check_row(
+                                                        "pref-qm-ssl-dbg",
+                                                        state.ssl_debug_logging,
+                                                        "Registrar eventos de handshake SSL/TLS no log",
+                                                        cx,
+                                                    )
+                                                    .on_click(cx.listener(|this, _, _, cx| {
+                                                        this.preferences.ssl_debug_logging = !this.preferences.ssl_debug_logging;
+                                                        cx.notify();
+                                                    })),
                                                 )
                                         })
                                         .when(section == PreferencesSection::Safety, |content| {
                                             content
-                                                .child(group_header("Proteção em Produção"))
+                                                .child(pref_group_header("Proteção em Produção e Operações Destrutivas", cx))
                                                 .child(
-                                                    check_row(
+                                                    pref_check_row(
                                                         "pref-confirm-sql",
                                                         state.confirm_prod_sql,
                                                         "Confirmar execução de SQL em conexões de Produção",
+                                                        cx,
                                                     )
                                                     .on_click(cx.listener(|this, _, _, cx| {
                                                         this.preferences.confirm_prod_sql = !this.preferences.confirm_prod_sql;
@@ -1200,13 +1319,26 @@ pub fn render_preferences_modal(
                                                     })),
                                                 )
                                                 .child(
-                                                    check_row(
+                                                    pref_check_row(
                                                         "pref-confirm-data",
                                                         state.confirm_prod_data,
                                                         "Confirmar alterações de dados em conexões de Produção",
+                                                        cx,
                                                     )
                                                     .on_click(cx.listener(|this, _, _, cx| {
                                                         this.preferences.confirm_prod_data = !this.preferences.confirm_prod_data;
+                                                        cx.notify();
+                                                    })),
+                                                )
+                                                .child(
+                                                    pref_check_row(
+                                                        "pref-confirm-ddl",
+                                                        state.confirm_destructive_ddl,
+                                                        "Exigir confirmação detalhada antes de DROP / TRUNCATE",
+                                                        cx,
+                                                    )
+                                                    .on_click(cx.listener(|this, _, _, cx| {
+                                                        this.preferences.confirm_destructive_ddl = !this.preferences.confirm_destructive_ddl;
                                                         cx.notify();
                                                     })),
                                                 )
@@ -1251,7 +1383,7 @@ pub fn render_preferences_modal(
                                                 .collect::<Vec<_>>()
                                                 .join(", ");
                                             content
-                                                .child(group_header("Drivers Conectáveis e Capacidades"))
+                                                .child(pref_group_header("Drivers Conectáveis e Capacidades", cx))
                                                 .children(cap_rows)
                                                 .child(
                                                     div()
@@ -1275,7 +1407,7 @@ pub fn render_preferences_modal(
                                         })
                                         .when(section == PreferencesSection::Shortcuts, |content| {
                                             content
-                                                .child(group_header("Atalhos de Teclado Personalizáveis"))
+                                                .child(pref_group_header("Atalhos de Teclado Personalizáveis", cx))
                                                 .children(state.shortcut_inputs.iter().map(|(_key, label, inp)| {
                                                     div()
                                                         .flex()
@@ -1334,6 +1466,665 @@ pub fn render_preferences_modal(
         )
 }
 
+pub fn render_grid_config_modal(
+    state: &PreferencesState,
+    cx: &mut Context<FerrumDbApp>,
+) -> impl IntoElement + use<> {
+    let theme = cx.theme();
+    let bg = theme.background;
+    let sidebar_bg = theme.sidebar;
+    let border_color = theme.border;
+    let hover_bg = theme.accent;
+    let fg = theme.foreground;
+    let muted = theme.muted_foreground;
+    let primary = theme.primary;
+    let active_tab = state.grid_tab;
+
+    let tab_item = |id: &'static str, label: &'static str, tab: GridConfigTab| {
+        let active = active_tab == tab;
+        div()
+            .id(id)
+            .relative()
+            .flex()
+            .items_center()
+            .px_2p5()
+            .py_1()
+            .text_xs()
+            .rounded_sm()
+            .cursor_pointer()
+            .bg(if active { bg } else { sidebar_bg })
+            .when(active, |el| {
+                el.font_semibold().text_color(fg).border_l_2().border_color(primary)
+            })
+            .when(!active, |el| el.text_color(muted))
+            .hover(move |s| s.bg(hover_bg))
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.preferences.grid_tab = tab;
+                cx.notify();
+            }))
+            .child(label)
+    };
+
+    let page_title = match active_tab {
+        GridConfigTab::DataEditor => "Editor de Dados",
+        GridConfigTab::ToolbarCustomization => "Customização da Barra de Ferramentas",
+    };
+
+    div()
+        .id("grid-cfg-backdrop")
+        .absolute()
+        .inset_0()
+        .bg(rgba(0x00000088))
+        .flex()
+        .items_center()
+        .justify_center()
+        .on_click(cx.listener(|this, _, _, cx| {
+            this.close_grid_config_modal(cx);
+        }))
+        .child(
+            div()
+                .id("grid-cfg-card")
+                .w(px(860.))
+                .h(px(620.))
+                .bg(bg)
+                .border_1()
+                .border_color(border_color)
+                .rounded_lg()
+                .shadow_lg()
+                .flex()
+                .flex_col()
+                .overflow_hidden()
+                .on_click(|_, _, cx| cx.stop_propagation())
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .px_4()
+                        .py_2p5()
+                        .border_b_1()
+                        .border_color(border_color)
+                        .bg(sidebar_bg)
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap_2()
+                                .child(Icon::new(IconName::Settings).size_4())
+                                .child(div().text_sm().font_semibold().child("Configurações do Grid")),
+                        )
+                        .child(
+                            Button::new("grid-cfg-close")
+                                .ghost()
+                                .xsmall()
+                                .label("×")
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.close_grid_config_modal(cx);
+                                })),
+                        ),
+                )
+                .child(
+                    div()
+                        .flex_1()
+                        .min_h_0()
+                        .flex()
+                        .overflow_hidden()
+                        .child(
+                            div()
+                                .w(px(225.))
+                                .h_full()
+                                .flex_shrink_0()
+                                .bg(sidebar_bg)
+                                .border_r_1()
+                                .border_color(border_color)
+                                .p_2()
+                                .flex()
+                                .flex_col()
+                                .gap_1()
+                                .child(tab_item(
+                                    "grid-cfg-tab-editor",
+                                    "Editor de Dados",
+                                    GridConfigTab::DataEditor,
+                                ))
+                                .child(tab_item(
+                                    "grid-cfg-tab-toolbar",
+                                    "Customização da barra",
+                                    GridConfigTab::ToolbarCustomization,
+                                )),
+                        )
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .min_h_0()
+                                .flex()
+                                .flex_col()
+                                .child(
+                                    div()
+                                        .px_4()
+                                        .py_2p5()
+                                        .border_b_1()
+                                        .border_color(border_color)
+                                        .text_sm()
+                                        .font_semibold()
+                                        .child(page_title),
+                                )
+                                .child(
+                                    div()
+                                        .flex_1()
+                                        .min_h_0()
+                                        .overflow_y_scrollbar()
+                                        .p_4()
+                                        .flex()
+                                        .flex_col()
+                                        .gap_3()
+                                        .when(active_tab == GridConfigTab::DataEditor, |content| {
+                                            content.child(
+                                                div()
+                                                    .flex()
+                                                    .gap_6()
+                                                    .child(
+                                                        div()
+                                                            .flex_1()
+                                                            .min_w_0()
+                                                            .flex()
+                                                            .flex_col()
+                                                            .gap_3()
+                                                            .child(
+                                                                div()
+                                                                    .flex()
+                                                                    .flex_col()
+                                                                    .gap_1p5()
+                                                                    .child(pref_group_header("Consultas", cx))
+                                                                    .child(
+                                                                        div()
+                                                                            .flex()
+                                                                            .items_center()
+                                                                            .justify_between()
+                                                                            .gap_2()
+                                                                            .child(div().text_xs().child("Tamanho de resultados recuperados"))
+                                                                            .child(div().w(px(88.)).child(Input::new(&state.max_rows_input).xsmall())),
+                                                                    )
+                                                                    .child(
+                                                                        pref_check_row(
+                                                                            "grid-rs-autofetch",
+                                                                            state.auto_fetch_next_segment,
+                                                                            "Recuperar o próximo segmento automaticamente",
+                                                                            cx,
+                                                                        )
+                                                                        .on_click(cx.listener(|this, _, _, cx| {
+                                                                            this.preferences.auto_fetch_next_segment = !this.preferences.auto_fetch_next_segment;
+                                                                            cx.notify();
+                                                                        })),
+                                                                    )
+                                                                    .child(
+                                                                        pref_check_row(
+                                                                            "grid-rs-reread",
+                                                                            state.reread_on_scrolling,
+                                                                            "Atualizar dados ao ler a próxima página",
+                                                                            cx,
+                                                                        )
+                                                                        .on_click(cx.listener(|this, _, _, cx| {
+                                                                            this.preferences.reread_on_scrolling = !this.preferences.reread_on_scrolling;
+                                                                            cx.notify();
+                                                                        })),
+                                                                    )
+                                                                    .child(
+                                                                        pref_check_row(
+                                                                            "grid-rs-max-sql",
+                                                                            state.max_rows_use_sql,
+                                                                            "Usar SQL (LIMIT) para limitar tamanho de busca",
+                                                                            cx,
+                                                                        )
+                                                                        .on_click(cx.listener(|this, _, _, cx| {
+                                                                            this.preferences.max_rows_use_sql = !this.preferences.max_rows_use_sql;
+                                                                            cx.notify();
+                                                                        })),
+                                                                    )
+                                                                    .child(
+                                                                        div()
+                                                                            .flex()
+                                                                            .items_center()
+                                                                            .justify_between()
+                                                                            .gap_2()
+                                                                            .child(div().text_xs().child("Modo de ordenação de resultados"))
+                                                                            .child(
+                                                                                pref_toggle_btn("grid-rs-order-srv", state.ordering_strategy_server, "Servidor", "Local")
+                                                                                    .on_click(cx.listener(|this, _, _, cx| {
+                                                                                        this.preferences.ordering_strategy_server = !this.preferences.ordering_strategy_server;
+                                                                                        cx.notify();
+                                                                                    })),
+                                                                            ),
+                                                                    )
+                                                                    .child(
+                                                                        div()
+                                                                            .flex()
+                                                                            .items_center()
+                                                                            .justify_between()
+                                                                            .gap_2()
+                                                                            .child(div().text_xs().child("Ordenação padrão"))
+                                                                            .child(
+                                                                                pref_toggle_btn("grid-rs-order-asc", state.ordering_policy_default_asc, "ASC", "DESC")
+                                                                                    .on_click(cx.listener(|this, _, _, cx| {
+                                                                                        this.preferences.ordering_policy_default_asc = !this.preferences.ordering_policy_default_asc;
+                                                                                        cx.notify();
+                                                                                    })),
+                                                                            ),
+                                                                    ),
+                                                            )
+                                                            .child(
+                                                                div()
+                                                                    .flex()
+                                                                    .flex_col()
+                                                                    .gap_1p5()
+                                                                    .child(pref_group_header("Ação no caso de chave faltante", cx))
+                                                                    .child(
+                                                                        pref_check_row(
+                                                                            "grid-rs-use-all-cols",
+                                                                            state.use_all_columns_as_key,
+                                                                            "Usar todas as colunas como chave ao salvar",
+                                                                            cx,
+                                                                        )
+                                                                        .on_click(cx.listener(|this, _, _, cx| {
+                                                                            this.preferences.use_all_columns_as_key = !this.preferences.use_all_columns_as_key;
+                                                                            cx.notify();
+                                                                        })),
+                                                                    )
+                                                                    .child(
+                                                                        pref_check_row(
+                                                                            "grid-rs-disable-no-key",
+                                                                            state.disable_edit_if_key_missing,
+                                                                            "Desabilitar edição de dados",
+                                                                            cx,
+                                                                        )
+                                                                        .on_click(cx.listener(|this, _, _, cx| {
+                                                                            this.preferences.disable_edit_if_key_missing = !this.preferences.disable_edit_if_key_missing;
+                                                                            cx.notify();
+                                                                        })),
+                                                                    ),
+                                                            )
+                                                            .child(
+                                                                div()
+                                                                    .flex()
+                                                                    .flex_col()
+                                                                    .gap_1p5()
+                                                                    .child(pref_group_header("Histórico", cx))
+                                                                    .child(
+                                                                        div()
+                                                                            .flex()
+                                                                            .items_center()
+                                                                            .justify_between()
+                                                                            .gap_2()
+                                                                            .child(div().text_xs().child("Tamanho do histórico de desfazer (0 = desativado)"))
+                                                                            .child(
+                                                                                div()
+                                                                                    .flex()
+                                                                                    .items_center()
+                                                                                    .gap_1()
+                                                                                    .child(
+                                                                                        Button::new("grid-undo-minus")
+                                                                                            .outline()
+                                                                                            .xsmall()
+                                                                                            .label("-")
+                                                                                            .on_click(cx.listener(|this, _, _, cx| {
+                                                                                                this.preferences.edit_undo_level =
+                                                                                                    this.preferences.edit_undo_level.saturating_sub(50);
+                                                                                                cx.notify();
+                                                                                            })),
+                                                                                    )
+                                                                                    .child(div().w_10().text_center().text_xs().child(format!("{}", state.edit_undo_level)))
+                                                                                    .child(
+                                                                                        Button::new("grid-undo-plus")
+                                                                                            .outline()
+                                                                                            .xsmall()
+                                                                                            .label("+")
+                                                                                            .on_click(cx.listener(|this, _, _, cx| {
+                                                                                                this.preferences.edit_undo_level =
+                                                                                                    (this.preferences.edit_undo_level + 50).min(1000);
+                                                                                                cx.notify();
+                                                                                            })),
+                                                                                    ),
+                                                                            ),
+                                                                    ),
+                                                            )
+                                                            .child(
+                                                                div()
+                                                                    .flex()
+                                                                    .flex_col()
+                                                                    .gap_1p5()
+                                                                    .child(pref_group_header("Avançado", cx))
+                                                                    .child(
+                                                                        pref_check_row(
+                                                                            "grid-rs-subselect",
+                                                                            state.force_subselect_for_filters,
+                                                                            "Sempre usar sub-select para filtros",
+                                                                            cx,
+                                                                        )
+                                                                        .on_click(cx.listener(|this, _, _, cx| {
+                                                                            this.preferences.force_subselect_for_filters = !this.preferences.force_subselect_for_filters;
+                                                                            cx.notify();
+                                                                        })),
+                                                                    )
+                                                                    .child(
+                                                                        pref_check_row(
+                                                                            "grid-rs-ignore-lbl",
+                                                                            state.ignore_column_label,
+                                                                            "Usar nomes de colunas em vez de rótulos",
+                                                                            cx,
+                                                                        )
+                                                                        .on_click(cx.listener(|this, _, _, cx| {
+                                                                            this.preferences.ignore_column_label = !this.preferences.ignore_column_label;
+                                                                            cx.notify();
+                                                                        })),
+                                                                    )
+                                                                    .child(
+                                                                        pref_check_row(
+                                                                            "grid-rs-fetch-size",
+                                                                            state.use_fetch_size,
+                                                                            "Usar tamanho de busca (fetch size)",
+                                                                            cx,
+                                                                        )
+                                                                        .on_click(cx.listener(|this, _, _, cx| {
+                                                                            this.preferences.use_fetch_size = !this.preferences.use_fetch_size;
+                                                                            cx.notify();
+                                                                        })),
+                                                                    ),
+                                                            ),
+                                                    )
+                                                    .child(
+                                                        div()
+                                                            .flex_1()
+                                                            .min_w_0()
+                                                            .flex()
+                                                            .flex_col()
+                                                            .gap_3()
+                                                            .child(
+                                                                div()
+                                                                    .flex()
+                                                                    .flex_col()
+                                                                    .gap_1p5()
+                                                                    .child(pref_group_header("Diversos", cx))
+                                                                    .child(
+                                                                        pref_check_row(
+                                                                            "grid-rs-keep-open",
+                                                                            state.keep_statement_open,
+                                                                            "Manter cursores abertos no editor SQL",
+                                                                            cx,
+                                                                        )
+                                                                        .on_click(cx.listener(|this, _, _, cx| {
+                                                                            this.preferences.keep_statement_open = !this.preferences.keep_statement_open;
+                                                                            cx.notify();
+                                                                        })),
+                                                                    )
+                                                                    .child(
+                                                                        pref_check_row(
+                                                                            "grid-rs-insert-after",
+                                                                            state.insert_new_rows_after_current,
+                                                                            "Inserir novas linhas após a atual",
+                                                                            cx,
+                                                                        )
+                                                                        .on_click(cx.listener(|this, _, _, cx| {
+                                                                            this.preferences.insert_new_rows_after_current = !this.preferences.insert_new_rows_after_current;
+                                                                            cx.notify();
+                                                                        })),
+                                                                    )
+                                                                    .child(
+                                                                        pref_check_row(
+                                                                            "grid-rs-refresh-after",
+                                                                            state.refresh_after_update,
+                                                                            "Recarregar após atualizar",
+                                                                            cx,
+                                                                        )
+                                                                        .on_click(cx.listener(|this, _, _, cx| {
+                                                                            this.preferences.refresh_after_update = !this.preferences.refresh_after_update;
+                                                                            cx.notify();
+                                                                        })),
+                                                                    )
+                                                                    .child(
+                                                                        pref_check_row(
+                                                                            "grid-rs-nav-filters",
+                                                                            state.use_navigator_filters,
+                                                                            "Usar filtros do navegador",
+                                                                            cx,
+                                                                        )
+                                                                        .on_click(cx.listener(|this, _, _, cx| {
+                                                                            this.preferences.use_navigator_filters = !this.preferences.use_navigator_filters;
+                                                                            cx.notify();
+                                                                        })),
+                                                                    )
+                                                                    .child(
+                                                                        pref_check_row(
+                                                                            "grid-rs-dt-editor",
+                                                                            state.use_datetime_editor,
+                                                                            "Ativar editor de data/hora avançado",
+                                                                            cx,
+                                                                        )
+                                                                        .on_click(cx.listener(|this, _, _, cx| {
+                                                                            this.preferences.use_datetime_editor = !this.preferences.use_datetime_editor;
+                                                                            cx.notify();
+                                                                        })),
+                                                                    )
+                                                                    .child(
+                                                                        pref_check_row(
+                                                                            "grid-rs-auto-count",
+                                                                            state.automatic_row_count,
+                                                                            "Contagem de linhas automática",
+                                                                            cx,
+                                                                        )
+                                                                        .on_click(cx.listener(|this, _, _, cx| {
+                                                                            this.preferences.automatic_row_count = !this.preferences.automatic_row_count;
+                                                                            cx.notify();
+                                                                        })),
+                                                                    ),
+                                                            )
+                                                            .child(
+                                                                div()
+                                                                    .flex()
+                                                                    .flex_col()
+                                                                    .gap_1p5()
+                                                                    .child(pref_group_header("UI", cx))
+                                                                    .child(
+                                                                        pref_check_row(
+                                                                            "grid-rs-confirm-save",
+                                                                            state.confirm_before_save,
+                                                                            "Mostrar confirmação antes de salvar",
+                                                                            cx,
+                                                                        )
+                                                                        .on_click(cx.listener(|this, _, _, cx| {
+                                                                            this.preferences.confirm_before_save = !this.preferences.confirm_before_save;
+                                                                            cx.notify();
+                                                                        })),
+                                                                    )
+                                                                    .child(
+                                                                        pref_check_row(
+                                                                            "grid-rs-error-dialog",
+                                                                            state.show_errors_in_dialog,
+                                                                            "Exibir erros em uma janela",
+                                                                            cx,
+                                                                        )
+                                                                        .on_click(cx.listener(|this, _, _, cx| {
+                                                                            this.preferences.show_errors_in_dialog = !this.preferences.show_errors_in_dialog;
+                                                                            cx.notify();
+                                                                        })),
+                                                                    )
+                                                                    .child(
+                                                                        pref_check_row(
+                                                                            "grid-rs-mark-occ",
+                                                                            state.mark_cell_value_occurrences,
+                                                                            "Marcar ocorrências do valor da célula selecionada",
+                                                                            cx,
+                                                                        )
+                                                                        .on_click(cx.listener(|this, _, _, cx| {
+                                                                            this.preferences.mark_cell_value_occurrences = !this.preferences.mark_cell_value_occurrences;
+                                                                            cx.notify();
+                                                                        })),
+                                                                    )
+                                                                    .child(
+                                                                        pref_check_row(
+                                                                            "grid-rs-img-browser",
+                                                                            state.image_browser_renderer,
+                                                                            "Exibir imagens no navegador de internet",
+                                                                            cx,
+                                                                        )
+                                                                        .on_click(cx.listener(|this, _, _, cx| {
+                                                                            this.preferences.image_browser_renderer = !this.preferences.image_browser_renderer;
+                                                                            cx.notify();
+                                                                        })),
+                                                                    )
+                                                                    .child(
+                                                                        div()
+                                                                            .flex()
+                                                                            .items_center()
+                                                                            .justify_between()
+                                                                            .gap_2()
+                                                                            .pt_1()
+                                                                            .child(div().text_xs().child("Tamanho da fonte do Grid"))
+                                                                            .child(
+                                                                                div()
+                                                                                    .flex()
+                                                                                    .items_center()
+                                                                                    .gap_1()
+                                                                                    .child(
+                                                                                        Button::new("grid-font-minus")
+                                                                                            .outline()
+                                                                                            .xsmall()
+                                                                                            .label("-")
+                                                                                            .on_click(cx.listener(|this, _, _, cx| {
+                                                                                                this.preferences.grid_font_size =
+                                                                                                    this.preferences.grid_font_size.saturating_sub(1).max(10);
+                                                                                                cx.notify();
+                                                                                            })),
+                                                                                    )
+                                                                                    .child(div().w_12().text_center().text_xs().child(format!("{} px", state.grid_font_size)))
+                                                                                    .child(
+                                                                                        Button::new("grid-font-plus")
+                                                                                            .outline()
+                                                                                            .xsmall()
+                                                                                            .label("+")
+                                                                                            .on_click(cx.listener(|this, _, _, cx| {
+                                                                                                this.preferences.grid_font_size =
+                                                                                                    (this.preferences.grid_font_size + 1).min(20);
+                                                                                                cx.notify();
+                                                                                            })),
+                                                                                    ),
+                                                                            ),
+                                                                    ),
+                                                            ),
+                                                    ),
+                                            )
+                                        })
+                                        .when(active_tab == GridConfigTab::ToolbarCustomization, |content| {
+                                            content
+                                                .child(pref_group_header("Barra de Ferramentas Inferior do Grid", cx))
+                                                .child(
+                                                    pref_check_row(
+                                                        "tb-show-save-cancel",
+                                                        state.tb_show_save_cancel,
+                                                        "Exibir botões Aplicar / Rejeitar alterações e Preview SQL",
+                                                        cx,
+                                                    )
+                                                    .on_click(cx.listener(|this, _, _, cx| {
+                                                        this.preferences.tb_show_save_cancel = !this.preferences.tb_show_save_cancel;
+                                                        cx.notify();
+                                                    })),
+                                                )
+                                                .child(
+                                                    pref_check_row(
+                                                        "tb-show-row-ops",
+                                                        state.tb_show_row_ops,
+                                                        "Exibir botões Editar célula, Adicionar, Duplicar e Apagar linha",
+                                                        cx,
+                                                    )
+                                                    .on_click(cx.listener(|this, _, _, cx| {
+                                                        this.preferences.tb_show_row_ops = !this.preferences.tb_show_row_ops;
+                                                        cx.notify();
+                                                    })),
+                                                )
+                                                .child(
+                                                    pref_check_row(
+                                                        "tb-show-pagination",
+                                                        state.tb_show_pagination,
+                                                        "Exibir botões de navegação (Primeira, Anterior, Próxima, Última, Recuperar tudo)",
+                                                        cx,
+                                                    )
+                                                    .on_click(cx.listener(|this, _, _, cx| {
+                                                        this.preferences.tb_show_pagination = !this.preferences.tb_show_pagination;
+                                                        cx.notify();
+                                                    })),
+                                                )
+                                                .child(
+                                                    pref_check_row(
+                                                        "tb-show-export",
+                                                        state.tb_show_export,
+                                                        "Exibir botão Exportar dados",
+                                                        cx,
+                                                    )
+                                                    .on_click(cx.listener(|this, _, _, cx| {
+                                                        this.preferences.tb_show_export = !this.preferences.tb_show_export;
+                                                        cx.notify();
+                                                    })),
+                                                )
+                                                .child(
+                                                    pref_check_row(
+                                                        "tb-show-limit",
+                                                        state.tb_show_limit,
+                                                        "Exibir seletor de limite de linhas",
+                                                        cx,
+                                                    )
+                                                    .on_click(cx.listener(|this, _, _, cx| {
+                                                        this.preferences.tb_show_limit = !this.preferences.tb_show_limit;
+                                                        cx.notify();
+                                                    })),
+                                                )
+                                        }),
+                                ),
+                        ),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_end()
+                        .gap_2()
+                        .px_4()
+                        .py_2p5()
+                        .border_t_1()
+                        .border_color(border_color)
+                        .bg(sidebar_bg)
+                        .when_some(state.save_error.clone(), |footer, error| {
+                            footer.child(div().flex_1().text_xs().text_color(theme.danger).child(error))
+                        })
+                        .child(
+                            Button::new("grid-cfg-defaults")
+                                .outline()
+                                .small()
+                                .label("Restaurar Padrões")
+                                .on_click(cx.listener(|this, _, window, cx| {
+                                    this.restore_preferences_defaults(window, cx);
+                                })),
+                        )
+                        .child(
+                            Button::new("grid-cfg-cancel")
+                                .outline()
+                                .small()
+                                .label("Cancelar")
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.close_grid_config_modal(cx);
+                                })),
+                        )
+                        .child(
+                            Button::new("grid-cfg-save")
+                                .primary()
+                                .small()
+                                .label("Aplicar e Fechar")
+                                .on_click(cx.listener(|this, _, window, cx| {
+                                    this.save_grid_config_modal(window, cx);
+                                })),
+                        ),
+                ),
+        )
+}
+
 #[cfg(test)]
 mod tests {
     use super::PreferenceValues;
@@ -1343,7 +2134,7 @@ mod tests {
         let defaults = PreferenceValues::defaults(1000);
         let values = PreferenceValues::from_json(
             r#"{"max_rows":500,"editor_font_size":18,"grid_font_size":999,"default_auto_commit":false,"confirm_prod_sql":false}"#,
-            defaults,
+            defaults.clone(),
         )
         .unwrap();
         assert_eq!(values.max_rows, 500);

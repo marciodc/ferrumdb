@@ -36,6 +36,26 @@ impl FerrumDbApp {
         cx.notify();
     }
 
+    pub fn open_grid_config_modal(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let cur = self.max_rows.to_string();
+        self.preferences.max_rows_input.update(cx, |inp, cx| {
+            inp.set_value(cur, window, cx);
+        });
+        self.preferences.begin_grid_edit();
+        cx.notify();
+    }
+
+    pub fn close_grid_config_modal(&mut self, cx: &mut Context<Self>) {
+        self.preferences.cancel_grid_edit();
+        cx.notify();
+    }
+
+    pub fn save_grid_config_modal(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.save_preferences_modal(window, cx);
+        self.preferences.grid_modal_open = false;
+        cx.notify();
+    }
+
     pub fn open_active_connection_tab(
         &mut self,
         tab: ConnectionModalTab,
@@ -72,6 +92,26 @@ impl FerrumDbApp {
         self.preferences.refresh_after_update = true;
         self.preferences.automatic_row_count = true;
         self.preferences.show_errors_in_dialog = false;
+        self.preferences.preferred_ip_stack = "Auto".to_string();
+        self.preferences.ssl_debug_logging = false;
+        self.preferences.confirm_close_dirty_tab = true;
+        self.preferences.history_retention = 500;
+        self.preferences.default_isolation = "Read Committed".to_string();
+        self.preferences.connect_timeout_secs = 15;
+        self.preferences.auto_reconnect = true;
+        self.preferences.script_stop_on_error = true;
+        self.preferences.nav_show_table_sizes = true;
+        self.preferences.nav_sort_alphabetical = true;
+        self.preferences.nav_auto_expand_schema = true;
+        self.preferences.sql_autocomplete = true;
+        self.preferences.sql_uppercase_keywords = true;
+        self.preferences.confirm_destructive_ddl = true;
+        self.preferences.diag_log_level = "Info".to_string();
+        self.preferences.tb_show_save_cancel = true;
+        self.preferences.tb_show_row_ops = true;
+        self.preferences.tb_show_pagination = true;
+        self.preferences.tb_show_export = true;
+        self.preferences.tb_show_limit = true;
         self.preferences.save_error = None;
         cx.notify();
     }
@@ -126,6 +166,26 @@ impl FerrumDbApp {
             "use_navigator_filters": self.preferences.use_navigator_filters,
             "use_datetime_editor": self.preferences.use_datetime_editor,
             "image_browser_renderer": self.preferences.image_browser_renderer,
+            "preferred_ip_stack": self.preferences.preferred_ip_stack,
+            "ssl_debug_logging": self.preferences.ssl_debug_logging,
+            "confirm_close_dirty_tab": self.preferences.confirm_close_dirty_tab,
+            "history_retention": self.preferences.history_retention,
+            "default_isolation": self.preferences.default_isolation,
+            "connect_timeout_secs": self.preferences.connect_timeout_secs,
+            "auto_reconnect": self.preferences.auto_reconnect,
+            "script_stop_on_error": self.preferences.script_stop_on_error,
+            "nav_show_table_sizes": self.preferences.nav_show_table_sizes,
+            "nav_sort_alphabetical": self.preferences.nav_sort_alphabetical,
+            "nav_auto_expand_schema": self.preferences.nav_auto_expand_schema,
+            "sql_autocomplete": self.preferences.sql_autocomplete,
+            "sql_uppercase_keywords": self.preferences.sql_uppercase_keywords,
+            "confirm_destructive_ddl": self.preferences.confirm_destructive_ddl,
+            "diag_log_level": self.preferences.diag_log_level,
+            "tb_show_save_cancel": self.preferences.tb_show_save_cancel,
+            "tb_show_row_ops": self.preferences.tb_show_row_ops,
+            "tb_show_pagination": self.preferences.tb_show_pagination,
+            "tb_show_export": self.preferences.tb_show_export,
+            "tb_show_limit": self.preferences.tb_show_limit,
             "shortcuts": serde_json::Value::Object(shortcuts),
         });
         let prefs_path = ferrumdb_core::default_config_dir().join("preferences.json");

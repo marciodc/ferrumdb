@@ -13,7 +13,7 @@ use crate::import_modal::{ImportModalState, render_import_modal};
 use crate::transfer_modal::{TransferModalState, render_transfer_modal};
 use crate::navigator::render_navigator;
 use crate::param_dialog::render_param_dialog;
-use crate::preferences_modal::{PreferencesState, render_preferences_modal};
+use crate::preferences_modal::{PreferencesState, render_grid_config_modal, render_preferences_modal};
 use crate::quick_search::render_quick_search_modal;
 use crate::result_table::QueryResultDelegate;
 use crate::results_panel::render_results_panel;
@@ -1095,6 +1095,11 @@ impl Render for FerrumDbApp {
         } else {
             None
         };
+        let grid_config_modal = if self.preferences.grid_modal_open {
+            Some(render_grid_config_modal(&self.preferences, cx))
+        } else {
+            None
+        };
         let active_driver = self
             .active_connection()
             .map(|c| c.driver.clone())
@@ -1329,6 +1334,10 @@ impl Render for FerrumDbApp {
                         this.submit_param_modal(cx);
                         return;
                     }
+                }
+                if this.preferences.grid_modal_open && event.keystroke.key == "escape" {
+                    this.close_grid_config_modal(cx);
+                    return;
                 }
                 if this.value_modal_open && event.keystroke.key == "escape" {
                     this.close_value_modal(cx);
@@ -1676,6 +1685,7 @@ impl Render for FerrumDbApp {
             .when_some(goto_grid_modal, |el, modal| el.child(modal))
             .when_some(tab_rename_modal, |el, modal| el.child(modal))
             .when_some(prefs_modal, |el, modal| el.child(modal))
+            .when_some(grid_config_modal, |el, modal| el.child(modal))
     }
 }
 

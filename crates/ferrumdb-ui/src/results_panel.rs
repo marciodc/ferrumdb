@@ -10,12 +10,12 @@ use ferrumdb_core::{ConnectionId, ResultSet, SchemaInfo, TableDiff};
 use gpui_kit::assets::IconName;
 use gpui_kit::base::{Disableable as _, Selectable as _};
 use gpui_kit::component::ActiveTheme as _;
-use gpui_kit::component::{h_resizable, resizable_panel};
 use gpui_kit::component::button::{Button, ButtonVariants as _, DropdownButton};
 use gpui_kit::component::input::{Editor, EditorState, Input, InputState};
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenu, PopupMenuItem};
 use gpui_kit::component::table::{DataTable, TableState};
 use gpui_kit::component::{Sizable as _, StyledExt as _};
+use gpui_kit::component::{h_resizable, resizable_panel};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
@@ -100,6 +100,16 @@ pub fn render_results_panel(
     let ring_color = theme.ring;
     let primary = theme.primary;
     let mono_font = theme.mono_font_family.clone();
+    let (tb_show_save_cancel, tb_show_row_ops, tb_show_pagination, tb_show_export, tb_show_limit) = {
+        let prefs = &cx.entity().read(cx).preferences;
+        (
+            prefs.tb_show_save_cancel,
+            prefs.tb_show_row_ops,
+            prefs.tb_show_pagination,
+            prefs.tb_show_export,
+            prefs.tb_show_limit,
+        )
+    };
 
     let mut visible_tabs: Vec<(&'static str, BottomViewMode)> = vec![
         ("Propriedades", BottomViewMode::Structure),
@@ -174,11 +184,11 @@ pub fn render_results_panel(
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.set_bottom_view(mode, cx);
                 }))
-                .child(gpui_kit::component::Icon::new(tab_icon).size_3p5().text_color(if active {
-                    rgb(0x2563eb).into()
-                } else {
-                    muted
-                }))
+                .child(
+                    gpui_kit::component::Icon::new(tab_icon)
+                        .size_3p5()
+                        .text_color(if active { rgb(0x2563eb).into() } else { muted }),
+                )
                 .child(label)
         })
         .collect();
@@ -408,131 +418,137 @@ pub fn render_results_panel(
                             this.refresh_grid_data(cx);
                         })),
                 )
-                .child(v_sep())
-                .child(
-                    Button::new("save-grid-changes")
-                        .ghost()
-                        .icon(IconName::Check)
-                        .label(if pending_changes > 0 {
-                            format!("Salvar ({pending_changes})")
-                        } else {
-                            "Salvar".to_string()
-                        })
-                        .disabled(pending_changes == 0)
-                        .tooltip("Gravar alterações do grid no banco")
-                        .on_click(cx.listener(|this, _, window, cx| {
-                            this.commit_grid_changes(window, cx);
-                        })),
-                )
-                .child(
-                    Button::new("cancel-grid-changes")
-                        .ghost()
-                        .icon(IconName::X)
-                        .label("Cancelar")
-                        .disabled(pending_changes == 0)
-                        .tooltip("Reverter alterações pendentes do grid")
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.discard_grid_changes(cx);
-                        })),
-                )
-                .child(
-                    Button::new("preview-grid-sql")
-                        .ghost()
-                        .icon(IconName::Code)
-                        .disabled(pending_changes == 0)
-                        .tooltip("Visualizar SQL das alterações pendentes")
-                        .on_click(cx.listener(|this, _, window, cx| {
-                            this.preview_pending_grid_sql(window, cx);
-                        })),
-                )
-                .child(v_sep())
-                .child(
-                    Button::new("edit-grid-cell")
-                        .ghost()
-                        .icon(IconName::Pencil)
-                        .tooltip("Editar célula selecionada no grid (Duplo clique ou F2)")
-                        .on_click(cx.listener(|this, _, window, cx| {
-                            this.start_inline_cell_edit(window, cx);
-                        })),
-                )
-                .child(
-                    Button::new("add-grid-row")
-                        .ghost()
-                        .icon(IconName::Plus)
-                        .tooltip("Incluir nova linha no grid")
-                        .on_click(cx.listener(|this, _, window, cx| {
-                            this.add_grid_row(window, cx);
-                        })),
-                )
-                .child(
-                    Button::new("dup-grid-row")
-                        .ghost()
-                        .icon(IconName::Copy)
-                        .tooltip("Duplicar linha selecionada no grid")
-                        .on_click(cx.listener(|this, _, window, cx| {
-                            this.duplicate_selected_grid_row(window, cx);
-                        })),
-                )
-                .child(
-                    Button::new("del-grid-row")
-                        .ghost()
-                        .icon(IconName::Trash)
-                        .tooltip("Excluir linha selecionada no grid")
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.delete_selected_grid_row(cx);
-                        })),
-                )
-                .child(v_sep())
-                .child(
-                    Button::new("row-first")
-                        .ghost()
-                        .icon(IconName::ChevronsLeft)
-                        .disabled(shown_rows == 0)
-                        .tooltip("Primeira linha")
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.grid_row_first(cx);
-                        })),
-                )
-                .child(
-                    Button::new("row-prev")
-                        .ghost()
-                        .icon(IconName::ChevronLeft)
-                        .disabled(shown_rows == 0)
-                        .tooltip("Linha anterior")
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.grid_row_step(-1, cx);
-                        })),
-                )
-                .child(
-                    Button::new("row-next")
-                        .ghost()
-                        .icon(IconName::ChevronRight)
-                        .disabled(shown_rows == 0)
-                        .tooltip("Próxima linha")
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.grid_row_step(1, cx);
-                        })),
-                )
-                .child(
-                    Button::new("row-last")
-                        .ghost()
-                        .icon(IconName::ChevronsRight)
-                        .disabled(shown_rows == 0)
-                        .tooltip("Última linha")
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.grid_row_last(cx);
-                        })),
-                )
-                .child(
-                    Button::new("fetch-all-rows")
-                        .ghost()
-                        .icon(IconName::Maximize2)
-                        .disabled(active_table.is_none())
-                        .tooltip("Recuperar todos os dados")
-                        .on_click(cx.listener(|this, _, window, cx| {
-                            this.grid_fetch_all(window, cx);
-                        })),
-                )
+                .when(tb_show_save_cancel, |el| {
+                    el.child(v_sep())
+                        .child(
+                            Button::new("save-grid-changes")
+                                .ghost()
+                                .icon(IconName::Check)
+                                .label(if pending_changes > 0 {
+                                    format!("Salvar ({pending_changes})")
+                                } else {
+                                    "Salvar".to_string()
+                                })
+                                .disabled(pending_changes == 0)
+                                .tooltip("Gravar alterações do grid no banco")
+                                .on_click(cx.listener(|this, _, window, cx| {
+                                    this.commit_grid_changes(window, cx);
+                                })),
+                        )
+                        .child(
+                            Button::new("cancel-grid-changes")
+                                .ghost()
+                                .icon(IconName::X)
+                                .label("Cancelar")
+                                .disabled(pending_changes == 0)
+                                .tooltip("Reverter alterações pendentes do grid")
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.discard_grid_changes(cx);
+                                })),
+                        )
+                        .child(
+                            Button::new("preview-grid-sql")
+                                .ghost()
+                                .icon(IconName::Code)
+                                .disabled(pending_changes == 0)
+                                .tooltip("Visualizar SQL das alterações pendentes")
+                                .on_click(cx.listener(|this, _, window, cx| {
+                                    this.preview_pending_grid_sql(window, cx);
+                                })),
+                        )
+                })
+                .when(tb_show_row_ops, |el| {
+                    el.child(v_sep())
+                        .child(
+                            Button::new("edit-grid-cell")
+                                .ghost()
+                                .icon(IconName::Pencil)
+                                .tooltip("Editar célula selecionada no grid (Duplo clique ou F2)")
+                                .on_click(cx.listener(|this, _, window, cx| {
+                                    this.start_inline_cell_edit(window, cx);
+                                })),
+                        )
+                        .child(
+                            Button::new("add-grid-row")
+                                .ghost()
+                                .icon(IconName::Plus)
+                                .tooltip("Incluir nova linha no grid")
+                                .on_click(cx.listener(|this, _, window, cx| {
+                                    this.add_grid_row(window, cx);
+                                })),
+                        )
+                        .child(
+                            Button::new("dup-grid-row")
+                                .ghost()
+                                .icon(IconName::Copy)
+                                .tooltip("Duplicar linha selecionada no grid")
+                                .on_click(cx.listener(|this, _, window, cx| {
+                                    this.duplicate_selected_grid_row(window, cx);
+                                })),
+                        )
+                        .child(
+                            Button::new("del-grid-row")
+                                .ghost()
+                                .icon(IconName::Trash)
+                                .tooltip("Excluir linha selecionada no grid")
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.delete_selected_grid_row(cx);
+                                })),
+                        )
+                })
+                .when(tb_show_pagination, |el| {
+                    el.child(v_sep())
+                        .child(
+                            Button::new("row-first")
+                                .ghost()
+                                .icon(IconName::ChevronsLeft)
+                                .disabled(shown_rows == 0)
+                                .tooltip("Primeira linha")
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.grid_row_first(cx);
+                                })),
+                        )
+                        .child(
+                            Button::new("row-prev")
+                                .ghost()
+                                .icon(IconName::ChevronLeft)
+                                .disabled(shown_rows == 0)
+                                .tooltip("Linha anterior")
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.grid_row_step(-1, cx);
+                                })),
+                        )
+                        .child(
+                            Button::new("row-next")
+                                .ghost()
+                                .icon(IconName::ChevronRight)
+                                .disabled(shown_rows == 0)
+                                .tooltip("Próxima linha")
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.grid_row_step(1, cx);
+                                })),
+                        )
+                        .child(
+                            Button::new("row-last")
+                                .ghost()
+                                .icon(IconName::ChevronsRight)
+                                .disabled(shown_rows == 0)
+                                .tooltip("Última linha")
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.grid_row_last(cx);
+                                })),
+                        )
+                        .child(
+                            Button::new("fetch-all-rows")
+                                .ghost()
+                                .icon(IconName::Maximize2)
+                                .disabled(active_table.is_none())
+                                .tooltip("Recuperar todos os dados")
+                                .on_click(cx.listener(|this, _, window, cx| {
+                                    this.grid_fetch_all(window, cx);
+                                })),
+                        )
+                })
                 .child(v_sep())
                 .child(
                     Button::new("goto-row-btn")
@@ -570,39 +586,39 @@ pub fn render_results_panel(
                             this.grid_zoom_in(cx);
                         })),
                 )
-                .child(v_sep())
-                .child(
-                    DropdownButton::new("export-data-dropdown")
-                        .ghost()
-                        .button(
-                            Button::new("export-data-btn")
-                                .ghost()
-                                .icon(IconName::Download)
-                                .label("Exportar dados")
-                                .tooltip("Abrir assistente de exportação de dados")
-                                .on_click(cx.listener(|this, _, _, cx| {
-                                    this.open_export_modal(ferrumdb_core::ExportFormat::Csv, cx);
-                                })),
-                        )
-                        .dropdown_menu(move |menu, _, _| {
-                            add_export_menu_items(menu, export_app.clone())
-                        }),
-                )
+                .when(tb_show_export, |el| {
+                    el.child(v_sep()).child(
+                        DropdownButton::new("export-data-dropdown")
+                            .ghost()
+                            .button(
+                                Button::new("export-data-btn")
+                                    .ghost()
+                                    .icon(IconName::Download)
+                                    .label("Exportar dados")
+                                    .tooltip("Abrir assistente de exportação de dados")
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.open_export_modal(
+                                            ferrumdb_core::ExportFormat::Csv,
+                                            cx,
+                                        );
+                                    })),
+                            )
+                            .dropdown_menu(move |menu, _, _| {
+                                add_export_menu_items(menu, export_app.clone())
+                            }),
+                    )
+                })
                 .child(v_sep())
                 .child(
                     Button::new("grid-configure-btn")
                         .ghost()
                         .icon(IconName::Settings)
-                        .tooltip("Configurar Editor de Dados")
+                        .tooltip("Configurar")
                         .on_click(cx.listener(|this, _, window, cx| {
-                            this.open_preferences_section(
-                                crate::preferences_modal::PreferencesSection::Results,
-                                window,
-                                cx,
-                            );
+                            this.open_grid_config_modal(window, cx);
                         })),
                 )
-                .child(limit_selector)
+                .when(tb_show_limit, |el| el.child(limit_selector))
                 .child(v_sep())
                 .child(div().text_sm().text_color(muted).child(rows_badge))
                 .when_some(grid_order_by.cloned(), |el, (col, asc)| {
@@ -750,11 +766,8 @@ pub fn render_results_panel(
                 .child(scroll_both(
                     "record-view-scroll",
                     aux_scroll_handle,
-                    div()
-                        .p_2()
-                        .flex()
-                        .flex_col()
-                        .children(result_snapshot.columns.iter().enumerate().map(|(i, col)| {
+                    div().p_2().flex().flex_col().children(
+                        result_snapshot.columns.iter().enumerate().map(|(i, col)| {
                             let val_opt = row_vals.and_then(|r| r.get(i));
                             let is_bool_col = col.data_type == ferrumdb_core::DataType::Boolean;
                             let is_null = val_opt.is_some_and(|v| v.is_null());
@@ -781,9 +794,7 @@ pub fn render_results_panel(
                                     .font_family("monospace")
                                     .font_family(mono_font.clone())
                                     .when(is_null, |el| el.text_color(muted))
-                                    .child(
-                                        val_opt.map(|v| v.display_string()).unwrap_or_default(),
-                                    )
+                                    .child(val_opt.map(|v| v.display_string()).unwrap_or_default())
                                     .into_any_element(),
                             };
                             div()
@@ -804,7 +815,8 @@ pub fn render_results_panel(
                                         .child(col.name.clone()),
                                 )
                                 .child(div().flex_1().child(value_el))
-                        })),
+                        }),
+                    ),
                 ))
                 .into_any_element()
         }
@@ -839,9 +851,10 @@ pub fn render_results_panel(
                     .get(g_idx)
                     .map(|v| v.display_string())
                     .unwrap_or_else(|| "NULL".to_string());
-                let entry = groups
-                    .entry(key)
-                    .or_insert((0, 0, 0.0, f64::INFINITY, f64::NEG_INFINITY));
+                let entry =
+                    groups
+                        .entry(key)
+                        .or_insert((0, 0, 0.0, f64::INFINITY, f64::NEG_INFINITY));
                 entry.0 += 1;
                 if let Some(mi) = m_idx
                     && let Some(val) = row.get(mi)
@@ -1155,7 +1168,9 @@ pub fn render_results_panel(
                                         .tooltip("Formato de exibição")
                                         .dropdown_menu(move |menu, _, _| {
                                             let mut m = menu;
-                                            for fmt in ["Auto", "Binary", "HTML", "JSON", "Text", "XML"] {
+                                            for fmt in
+                                                ["Auto", "Binary", "HTML", "JSON", "Text", "XML"]
+                                            {
                                                 let app_ref = val_fmt_app.clone();
                                                 m = m.item(
                                                     PopupMenuItem::new(fmt)
@@ -1203,7 +1218,11 @@ pub fn render_results_panel(
                         .size_full()
                         .overflow_hidden()
                         .p_1()
-                        .child(div().size_full().child(Editor::new(value_panel_editor).h(relative(1.))))
+                        .child(
+                            div()
+                                .size_full()
+                                .child(Editor::new(value_panel_editor).h(relative(1.))),
+                        )
                         .into_any_element(),
                     None => div()
                         .flex_1()
@@ -1513,10 +1532,7 @@ pub fn render_results_panel(
                     cols.iter()
                         .enumerate()
                         .map(|(i, col)| {
-                            let val = row
-                                .get(i)
-                                .map(|v| v.display_string())
-                                .unwrap_or_default();
+                            let val = row.get(i).map(|v| v.display_string()).unwrap_or_default();
                             (col.clone(), val)
                         })
                         .collect()
@@ -2142,11 +2158,9 @@ pub(crate) fn add_grid_row_menu_items(
                 e6.update(cx, |app, cx| app.copy_cell_from_adjacent(1, cx));
             }),
         )
-        .item(
-            PopupMenuItem::new("Gerar UUID").on_click(move |_, _, cx| {
-                e7.update(cx, |app, cx| app.generate_uuid_for_selected_cell(cx));
-            }),
-        )
+        .item(PopupMenuItem::new("Gerar UUID").on_click(move |_, _, cx| {
+            e7.update(cx, |app, cx| app.generate_uuid_for_selected_cell(cx));
+        }))
         .separator()
         .item(
             PopupMenuItem::new("Duplicar Linha")
@@ -2167,7 +2181,9 @@ pub(crate) fn add_grid_row_menu_items(
             PopupMenuItem::new("Aplicar alterações com COMMIT")
                 .icon(IconName::Check)
                 .on_click(move |_, window, cx| {
-                    e10.update(cx, |app, cx| app.commit_grid_changes_and_commit_tx(window, cx));
+                    e10.update(cx, |app, cx| {
+                        app.commit_grid_changes_and_commit_tx(window, cx)
+                    });
                 }),
         )
         .item(
@@ -2228,12 +2244,16 @@ pub(crate) fn add_grid_row_menu_items(
     .submenu("Visualizar/Formatar", window, cx, move |sub, _, _| {
         let e1 = e_view.clone();
         let e2 = e_view.clone();
-        sub.item(PopupMenuItem::new("Aumentar fonte (A+)").on_click(move |_, _, cx| {
-            e1.update(cx, |app, cx| app.grid_zoom_in(cx));
-        }))
-        .item(PopupMenuItem::new("Diminuir fonte (A-)").on_click(move |_, _, cx| {
-            e2.update(cx, |app, cx| app.grid_zoom_out(cx));
-        }))
+        sub.item(
+            PopupMenuItem::new("Aumentar fonte (A+)").on_click(move |_, _, cx| {
+                e1.update(cx, |app, cx| app.grid_zoom_in(cx));
+            }),
+        )
+        .item(
+            PopupMenuItem::new("Diminuir fonte (A-)").on_click(move |_, _, cx| {
+                e2.update(cx, |app, cx| app.grid_zoom_out(cx));
+            }),
+        )
     })
     .separator()
     .item(
