@@ -232,13 +232,13 @@ impl QueryResultDelegate {
     pub fn start_edit(
         &mut self,
         row_ix: usize,
-        visible_col_ix: usize,
+        col_ix: usize,
         window: &mut Window,
         cx: &mut App,
     ) {
-        let Some(col_ix) = self.real_col_ix(visible_col_ix) else {
+        if col_ix >= self.result.columns.len() {
             return;
-        };
+        }
         let current = self
             .result
             .rows
