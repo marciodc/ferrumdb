@@ -91,6 +91,14 @@ impl FerrumDbApp {
             "force_subselect_for_filters": self.preferences.force_subselect_for_filters,
             "insert_new_rows_after_current": self.preferences.insert_new_rows_after_current,
             "mark_cell_value_occurrences": self.preferences.mark_cell_value_occurrences,
+            "edit_undo_level": self.preferences.edit_undo_level,
+            "ordering_policy_default_asc": self.preferences.ordering_policy_default_asc,
+            "ignore_column_label": self.preferences.ignore_column_label,
+            "use_fetch_size": self.preferences.use_fetch_size,
+            "keep_statement_open": self.preferences.keep_statement_open,
+            "use_navigator_filters": self.preferences.use_navigator_filters,
+            "use_datetime_editor": self.preferences.use_datetime_editor,
+            "image_browser_renderer": self.preferences.image_browser_renderer,
             "shortcuts": serde_json::Value::Object(shortcuts),
         });
         let prefs_path = ferrumdb_core::default_config_dir().join("preferences.json");

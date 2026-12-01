@@ -43,6 +43,14 @@ struct PreferenceValues {
     force_subselect_for_filters: bool,
     insert_new_rows_after_current: bool,
     mark_cell_value_occurrences: bool,
+    edit_undo_level: usize,
+    ordering_policy_default_asc: bool,
+    ignore_column_label: bool,
+    use_fetch_size: bool,
+    keep_statement_open: bool,
+    use_navigator_filters: bool,
+    use_datetime_editor: bool,
+    image_browser_renderer: bool,
 }
 
 impl PreferenceValues {
@@ -70,6 +78,14 @@ impl PreferenceValues {
             force_subselect_for_filters: false,
             insert_new_rows_after_current: false,
             mark_cell_value_occurrences: true,
+            edit_undo_level: 50,
+            ordering_policy_default_asc: true,
+            ignore_column_label: false,
+            use_fetch_size: true,
+            keep_statement_open: false,
+            use_navigator_filters: false,
+            use_datetime_editor: true,
+            image_browser_renderer: false,
         }
     }
 
@@ -117,6 +133,14 @@ impl PreferenceValues {
             force_subselect_for_filters: flag("force_subselect_for_filters", defaults.force_subselect_for_filters),
             insert_new_rows_after_current: flag("insert_new_rows_after_current", defaults.insert_new_rows_after_current),
             mark_cell_value_occurrences: flag("mark_cell_value_occurrences", defaults.mark_cell_value_occurrences),
+            edit_undo_level: number("edit_undo_level", defaults.edit_undo_level, 1, 500),
+            ordering_policy_default_asc: flag("ordering_policy_default_asc", defaults.ordering_policy_default_asc),
+            ignore_column_label: flag("ignore_column_label", defaults.ignore_column_label),
+            use_fetch_size: flag("use_fetch_size", defaults.use_fetch_size),
+            keep_statement_open: flag("keep_statement_open", defaults.keep_statement_open),
+            use_navigator_filters: flag("use_navigator_filters", defaults.use_navigator_filters),
+            use_datetime_editor: flag("use_datetime_editor", defaults.use_datetime_editor),
+            image_browser_renderer: flag("image_browser_renderer", defaults.image_browser_renderer),
         })
     }
 }
@@ -144,6 +168,14 @@ struct PreferenceSnapshot {
     force_subselect_for_filters: bool,
     insert_new_rows_after_current: bool,
     mark_cell_value_occurrences: bool,
+    edit_undo_level: usize,
+    ordering_policy_default_asc: bool,
+    ignore_column_label: bool,
+    use_fetch_size: bool,
+    keep_statement_open: bool,
+    use_navigator_filters: bool,
+    use_datetime_editor: bool,
+    image_browser_renderer: bool,
 }
 
 /// Global Workbench preferences modal state (`Janela -> Preferências...`).
@@ -174,6 +206,14 @@ pub struct PreferencesState {
     pub force_subselect_for_filters: bool,
     pub insert_new_rows_after_current: bool,
     pub mark_cell_value_occurrences: bool,
+    pub edit_undo_level: usize,
+    pub ordering_policy_default_asc: bool,
+    pub ignore_column_label: bool,
+    pub use_fetch_size: bool,
+    pub keep_statement_open: bool,
+    pub use_navigator_filters: bool,
+    pub use_datetime_editor: bool,
+    pub image_browser_renderer: bool,
     pub shortcut_inputs: Vec<(String, &'static str, Entity<InputState>)>,
     pub dbeaver_path_input: Entity<InputState>,
     pub dbeaver_policy: ferrumdb_core::DbeaverConflictPolicy,
@@ -268,6 +308,14 @@ impl PreferencesState {
             force_subselect_for_filters: values.force_subselect_for_filters,
             insert_new_rows_after_current: values.insert_new_rows_after_current,
             mark_cell_value_occurrences: values.mark_cell_value_occurrences,
+            edit_undo_level: values.edit_undo_level,
+            ordering_policy_default_asc: values.ordering_policy_default_asc,
+            ignore_column_label: values.ignore_column_label,
+            use_fetch_size: values.use_fetch_size,
+            keep_statement_open: values.keep_statement_open,
+            use_navigator_filters: values.use_navigator_filters,
+            use_datetime_editor: values.use_datetime_editor,
+            image_browser_renderer: values.image_browser_renderer,
             shortcut_inputs,
             dbeaver_path_input,
             dbeaver_policy: ferrumdb_core::DbeaverConflictPolicy::SkipExisting,
@@ -307,6 +355,14 @@ impl PreferencesState {
             force_subselect_for_filters: self.force_subselect_for_filters,
             insert_new_rows_after_current: self.insert_new_rows_after_current,
             mark_cell_value_occurrences: self.mark_cell_value_occurrences,
+            edit_undo_level: self.edit_undo_level,
+            ordering_policy_default_asc: self.ordering_policy_default_asc,
+            ignore_column_label: self.ignore_column_label,
+            use_fetch_size: self.use_fetch_size,
+            keep_statement_open: self.keep_statement_open,
+            use_navigator_filters: self.use_navigator_filters,
+            use_datetime_editor: self.use_datetime_editor,
+            image_browser_renderer: self.image_browser_renderer,
         });
         self.open = true;
     }
@@ -335,6 +391,14 @@ impl PreferencesState {
             self.force_subselect_for_filters = saved.force_subselect_for_filters;
             self.insert_new_rows_after_current = saved.insert_new_rows_after_current;
             self.mark_cell_value_occurrences = saved.mark_cell_value_occurrences;
+            self.edit_undo_level = saved.edit_undo_level;
+            self.ordering_policy_default_asc = saved.ordering_policy_default_asc;
+            self.ignore_column_label = saved.ignore_column_label;
+            self.use_fetch_size = saved.use_fetch_size;
+            self.keep_statement_open = saved.keep_statement_open;
+            self.use_navigator_filters = saved.use_navigator_filters;
+            self.use_datetime_editor = saved.use_datetime_editor;
+            self.image_browser_renderer = saved.image_browser_renderer;
         }
         self.open = false;
     }
@@ -712,6 +776,104 @@ pub fn render_preferences_modal(
                                             toggle_btn("pref-rs-mark-occ", state.mark_cell_value_occurrences, "✓ Sim", "Não")
                                                 .on_click(cx.listener(|this, _, _, cx| {
                                                     this.preferences.mark_cell_value_occurrences = !this.preferences.mark_cell_value_occurrences;
+                                                    cx.notify();
+                                                })),
+                                        ),
+                                )
+                                .child(
+                                    div()
+                                        .flex()
+                                        .items_center()
+                                        .justify_between()
+                                        .child(div().text_xs().child("Ordenação padrão (ASC vs DESC)"))
+                                        .child(
+                                            toggle_btn("pref-rs-order-asc", state.ordering_policy_default_asc, "ASC", "DESC")
+                                                .on_click(cx.listener(|this, _, _, cx| {
+                                                    this.preferences.ordering_policy_default_asc = !this.preferences.ordering_policy_default_asc;
+                                                    cx.notify();
+                                                })),
+                                        ),
+                                )
+                                .child(
+                                    div()
+                                        .flex()
+                                        .items_center()
+                                        .justify_between()
+                                        .child(div().text_xs().child("Usar nomes físicos de colunas em vez de rótulos"))
+                                        .child(
+                                            toggle_btn("pref-rs-ignore-lbl", state.ignore_column_label, "✓ Sim", "Não")
+                                                .on_click(cx.listener(|this, _, _, cx| {
+                                                    this.preferences.ignore_column_label = !this.preferences.ignore_column_label;
+                                                    cx.notify();
+                                                })),
+                                        ),
+                                )
+                                .child(
+                                    div()
+                                        .flex()
+                                        .items_center()
+                                        .justify_between()
+                                        .child(div().text_xs().child("Usar fetch size em lotes"))
+                                        .child(
+                                            toggle_btn("pref-rs-fetch-size", state.use_fetch_size, "✓ Sim", "Não")
+                                                .on_click(cx.listener(|this, _, _, cx| {
+                                                    this.preferences.use_fetch_size = !this.preferences.use_fetch_size;
+                                                    cx.notify();
+                                                })),
+                                        ),
+                                )
+                                .child(
+                                    div()
+                                        .flex()
+                                        .items_center()
+                                        .justify_between()
+                                        .child(div().text_xs().child("Manter cursores abertos no editor SQL"))
+                                        .child(
+                                            toggle_btn("pref-rs-keep-open", state.keep_statement_open, "✓ Sim", "Não")
+                                                .on_click(cx.listener(|this, _, _, cx| {
+                                                    this.preferences.keep_statement_open = !this.preferences.keep_statement_open;
+                                                    cx.notify();
+                                                })),
+                                        ),
+                                )
+                                .child(
+                                    div()
+                                        .flex()
+                                        .items_center()
+                                        .justify_between()
+                                        .child(div().text_xs().child("Usar filtros do navegador na grade"))
+                                        .child(
+                                            toggle_btn("pref-rs-nav-filters", state.use_navigator_filters, "✓ Sim", "Não")
+                                                .on_click(cx.listener(|this, _, _, cx| {
+                                                    this.preferences.use_navigator_filters = !this.preferences.use_navigator_filters;
+                                                    cx.notify();
+                                                })),
+                                        ),
+                                )
+                                .child(
+                                    div()
+                                        .flex()
+                                        .items_center()
+                                        .justify_between()
+                                        .child(div().text_xs().child("Editor de Data/Hora avançado"))
+                                        .child(
+                                            toggle_btn("pref-rs-dt-editor", state.use_datetime_editor, "✓ Sim", "Não")
+                                                .on_click(cx.listener(|this, _, _, cx| {
+                                                    this.preferences.use_datetime_editor = !this.preferences.use_datetime_editor;
+                                                    cx.notify();
+                                                })),
+                                        ),
+                                )
+                                .child(
+                                    div()
+                                        .flex()
+                                        .items_center()
+                                        .justify_between()
+                                        .child(div().text_xs().child("Exibir imagens no navegador"))
+                                        .child(
+                                            toggle_btn("pref-rs-img-browser", state.image_browser_renderer, "✓ Sim", "Não")
+                                                .on_click(cx.listener(|this, _, _, cx| {
+                                                    this.preferences.image_browser_renderer = !this.preferences.image_browser_renderer;
                                                     cx.notify();
                                                 })),
                                         ),

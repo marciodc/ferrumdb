@@ -27,6 +27,9 @@ pub struct QueryResultDelegate {
     editing_cell: Option<(usize, usize)>,
     edited_cells: HashSet<(usize, usize)>,
     inserted_rows: HashSet<usize>,
+    undo_stack: Vec<(usize, usize, DbValue, DbValue)>,
+    redo_stack: Vec<(usize, usize, DbValue, DbValue)>,
+    undo_limit: usize,
     all_selected: bool,
     inline_editor: Entity<InputState>,
     app: WeakEntity<FerrumDbApp>,
@@ -62,6 +65,9 @@ impl QueryResultDelegate {
             editing_cell: None,
             edited_cells: HashSet::new(),
             inserted_rows: HashSet::new(),
+            undo_stack: Vec::new(),
+            redo_stack: Vec::new(),
+            undo_limit: 50,
             all_selected: false,
             inline_editor,
             app,
@@ -298,6 +304,26 @@ impl QueryResultDelegate {
     }
 
     pub fn update_cell(&mut self, row_ix: usize, col_ix: usize, val: DbValue) {
+        let prev = self
+            .result
+            .rows
+            .get(row_ix)
+            .and_then(|r| r.get(col_ix))
+            .cloned()
+            .unwrap_or(DbValue::Null);
+        if prev != val {
+            if self.undo_stack.len() >= self.undo_limit.max(1) {
+                self.undo_stack.remove(0);
+            }
+            self.undo_stack
+                .push((row_ix, col_ix, prev, val.clone()));
+            self.redo_stack.clear();
+        }
+        self.apply_cell_raw(row_ix, col_ix, val);
+        self.edited_cells.insert((row_ix, col_ix));
+    }
+
+    fn apply_cell_raw(&mut self, row_ix: usize, col_ix: usize, val: DbValue) {
         if let Some(row) = self.result.rows.get_mut(row_ix)
             && let Some(cell) = row.get_mut(col_ix)
         {
@@ -308,7 +334,32 @@ impl QueryResultDelegate {
         {
             *cell = val;
         }
-        self.edited_cells.insert((row_ix, col_ix));
+    }
+
+    pub fn set_undo_limit(&mut self, limit: usize) {
+        self.undo_limit = limit.max(1);
+        if self.undo_stack.len() > self.undo_limit {
+            let excess = self.undo_stack.len() - self.undo_limit;
+            self.undo_stack.drain(0..excess);
+        }
+    }
+
+    pub fn undo_last_edit(&mut self) -> bool {
+        let Some((r, c, prev, next)) = self.undo_stack.pop() else {
+            return false;
+        };
+        self.apply_cell_raw(r, c, prev.clone());
+        self.redo_stack.push((r, c, prev, next));
+        true
+    }
+
+    pub fn redo_last_edit(&mut self) -> bool {
+        let Some((r, c, prev, next)) = self.redo_stack.pop() else {
+            return false;
+        };
+        self.apply_cell_raw(r, c, next.clone());
+        self.undo_stack.push((r, c, prev, next));
+        true
     }
 
     pub fn insert_blank_row_after(&mut self, after: Option<usize>) -> usize {

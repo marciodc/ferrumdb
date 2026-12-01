@@ -1796,6 +1796,38 @@ impl FerrumDbApp {
         cx.notify();
     }
 
+    #[allow(dead_code)]
+    pub fn undo_grid_edit(&mut self, cx: &mut Context<Self>) {
+        let limit = self.preferences.edit_undo_level;
+        let undone = self.result_table.update(cx, |table, cx| {
+            table.delegate_mut().set_undo_limit(limit);
+            let ok = table.delegate_mut().undo_last_edit();
+            if ok {
+                table.refresh(cx);
+            }
+            ok
+        });
+        if undone {
+            self.status_message = "Alteração desfeita no grid.".to_string();
+            cx.notify();
+        }
+    }
+
+    #[allow(dead_code)]
+    pub fn redo_grid_edit(&mut self, cx: &mut Context<Self>) {
+        let redone = self.result_table.update(cx, |table, cx| {
+            let ok = table.delegate_mut().redo_last_edit();
+            if ok {
+                table.refresh(cx);
+            }
+            ok
+        });
+        if redone {
+            self.status_message = "Alteração refeita no grid.".to_string();
+            cx.notify();
+        }
+    }
+
     pub fn start_inline_cell_edit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if !self.ensure_grid_editable(cx) {
             return;
