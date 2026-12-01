@@ -10,6 +10,7 @@ use ferrumdb_core::{ConnectionId, ResultSet, SchemaInfo, TableDiff};
 use gpui_kit::assets::IconName;
 use gpui_kit::base::{Disableable as _, Selectable as _};
 use gpui_kit::component::ActiveTheme as _;
+use gpui_kit::component::{h_resizable, resizable_panel};
 use gpui_kit::component::button::{Button, ButtonVariants as _, DropdownButton};
 use gpui_kit::component::input::{Editor, EditorState, Input, InputState};
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenu, PopupMenuItem};
@@ -813,9 +814,7 @@ pub fn render_results_panel(
         let cur_fmt = value_panel_format.to_string();
         Some(
             div()
-                .w(px(320.))
-                .h_full()
-                .flex_shrink_0()
+                .size_full()
                 .flex()
                 .flex_col()
                 .bg(bg)
@@ -844,15 +843,33 @@ pub fn render_results_panel(
                                 .child(div().text_xs().font_semibold().child("Valor")),
                         )
                         .child(
-                            Button::new("value-panel-close-btn")
-                                .ghost()
-                                .small()
-                                .icon(IconName::X)
-                                .tooltip("Fechar painel Valor")
-                                .on_click(cx.listener(|this, _, _, cx| {
-                                    this.value_panel_open = false;
-                                    cx.notify();
-                                })),
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap_0p5()
+                                .when(cell_info.is_some(), |el| {
+                                    el.child(
+                                        Button::new("value-panel-expand-btn")
+                                            .ghost()
+                                            .small()
+                                            .icon(IconName::Maximize2)
+                                            .tooltip("Expandir em janela maior")
+                                            .on_click(cx.listener(|this, _, window, cx| {
+                                                this.open_selected_value_modal(window, cx);
+                                            })),
+                                    )
+                                })
+                                .child(
+                                    Button::new("value-panel-close-btn")
+                                        .ghost()
+                                        .small()
+                                        .icon(IconName::X)
+                                        .tooltip("Fechar painel Valor")
+                                        .on_click(cx.listener(|this, _, _, cx| {
+                                            this.value_panel_open = false;
+                                            cx.notify();
+                                        })),
+                                ),
                         ),
                 )
                 .child(
@@ -924,9 +941,10 @@ pub fn render_results_panel(
                 .child(match cell_info {
                     Some((_, _, _)) => div()
                         .flex_1()
+                        .size_full()
                         .overflow_hidden()
                         .p_1()
-                        .child(Editor::new(value_panel_editor))
+                        .child(div().size_full().child(Editor::new(value_panel_editor)))
                         .into_any_element(),
                     None => div()
                         .flex_1()
@@ -982,8 +1000,24 @@ pub fn render_results_panel(
                     .flex_1()
                     .overflow_hidden()
                     .child(mode_rail)
-                    .child(data_surface)
-                    .when_some(value_panel, |el, panel| el.child(panel))
+                    .child(match value_panel {
+                        Some(panel) => div()
+                            .flex_1()
+                            .min_w_0()
+                            .overflow_hidden()
+                            .child(
+                                h_resizable("data-value-split")
+                                    .child(resizable_panel().child(data_surface))
+                                    .child(
+                                        resizable_panel()
+                                            .size(px(340.))
+                                            .size_range(px(220.)..px(900.))
+                                            .child(panel),
+                                    ),
+                            )
+                            .into_any_element(),
+                        None => data_surface,
+                    })
                     .child(right_panel_rail),
             )
             .child(data_toolbar)
