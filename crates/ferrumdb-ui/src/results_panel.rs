@@ -525,7 +525,7 @@ pub fn render_results_panel(
                             )
                         })
                 })
-                .when(tv.first_row || tv.prev_row || tv.next_row || tv.last_row || tv.fetch_all, |el| {
+                .when(tv.first_row || tv.prev_row || tv.next_row || tv.last_row || tv.fetch_next_page || tv.fetch_all, |el| {
                     el.child(v_sep())
                         .when(tv.first_row, |el| {
                             el.child(
@@ -572,6 +572,18 @@ pub fn render_results_panel(
                                     .tooltip("Última linha")
                                     .on_click(cx.listener(|this, _, _, cx| {
                                         this.grid_row_last(cx);
+                                    })),
+                            )
+                        })
+                        .when(tv.fetch_next_page, |el| {
+                            el.child(
+                                Button::new("fetch-next-page")
+                                    .ghost()
+                                    .icon(IconName::ArrowDown)
+                                    .disabled(active_table.is_none())
+                                    .tooltip("Recuperar próxima página")
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.grid_next_page(cx);
                                     })),
                             )
                         })

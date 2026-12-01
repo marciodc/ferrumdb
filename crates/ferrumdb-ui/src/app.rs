@@ -843,6 +843,12 @@ impl Render for FerrumDbApp {
                 &self.sql_replace_input,
                 find_matches,
                 self.sql_find_match_index,
+                (
+                    self.preferences.tb_sql_show_output,
+                    self.preferences.tb_sql_show_log,
+                    self.preferences.tb_sql_show_vars,
+                    self.preferences.tb_sql_show_structure,
+                ),
                 cx,
             )
         });

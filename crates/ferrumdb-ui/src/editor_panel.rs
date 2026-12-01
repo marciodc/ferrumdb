@@ -28,12 +28,14 @@ pub fn render_editor_panel(
     sql_replace_input: &Entity<InputState>,
     find_matches: usize,
     find_match_index: usize,
+    sql_toolbar_visibility: (bool, bool, bool, bool),
     cx: &mut Context<FerrumDbApp>,
 ) -> impl IntoElement + use<> {
     let theme = cx.theme();
     let border_color = theme.border;
     let sidebar_bg = theme.sidebar;
     let muted = theme.muted_foreground;
+    let (tb_sql_out, tb_sql_log, tb_sql_vars, tb_sql_struct) = sql_toolbar_visibility;
     let editor_entity = active_editor.clone();
     let env_strip = if is_production || conn_type == ferrumdb_core::ConnectionType::Prod {
         Some(rgb(0xdc2626))
@@ -880,4 +882,78 @@ pub fn render_editor_panel(
                     )
                 }),
         )
+        .when(tb_sql_out || tb_sql_log || tb_sql_vars || tb_sql_struct, |el| {
+            el.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_1()
+                    .px_2()
+                    .py_0p5()
+                    .border_t_1()
+                    .border_color(border_color)
+                    .bg(sidebar_bg)
+                    .when(tb_sql_out, |bar| {
+                        bar.child(
+                            Button::new("sql-btm-output")
+                                .ghost()
+                                .xsmall()
+                                .icon(IconName::Terminal)
+                                .label("Saída")
+                                .tooltip("Mostrar saída do servidor")
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.sql_results_visible = true;
+                                    this.set_bottom_view(crate::app::BottomViewMode::Output, cx);
+                                })),
+                        )
+                    })
+                    .when(tb_sql_log, |bar| {
+                        bar.child(
+                            Button::new("sql-btm-log")
+                                .ghost()
+                                .xsmall()
+                                .icon(IconName::Clock)
+                                .label("Log")
+                                .tooltip("Mostrar log de execução")
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.toggle_history_panel(cx);
+                                })),
+                        )
+                    })
+                    .when(tb_sql_vars, |bar| {
+                        bar.child(
+                            Button::new("sql-btm-vars")
+                                .ghost()
+                                .xsmall()
+                                .icon(IconName::SlidersHorizontal)
+                                .label("Variáveis")
+                                .tooltip("Mostrar variáveis SQL")
+                                .on_click(cx.listener(|this, _, window, cx| {
+                                    this.toggle_editor_side_panel(
+                                        EditorSidePanel::Variables,
+                                        window,
+                                        cx,
+                                    );
+                                })),
+                        )
+                    })
+                    .when(tb_sql_struct, |bar| {
+                        bar.child(
+                            Button::new("sql-btm-outline")
+                                .ghost()
+                                .xsmall()
+                                .icon(IconName::List)
+                                .label("Estrutura")
+                                .tooltip("Mostrar estrutura (Outline)")
+                                .on_click(cx.listener(|this, _, window, cx| {
+                                    this.toggle_editor_side_panel(
+                                        EditorSidePanel::Outline,
+                                        window,
+                                        cx,
+                                    );
+                                })),
+                        )
+                    }),
+            )
+        })
 }
