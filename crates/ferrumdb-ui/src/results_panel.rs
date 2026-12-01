@@ -25,6 +25,8 @@ pub fn render_results_panel(
     bottom_view: BottomViewMode,
     data_display_mode: DataDisplayMode,
     value_panel_open: bool,
+    value_panel_format: &str,
+    value_panel_wrap: bool,
     record_view_row: usize,
     result_table: &Entity<TableState<QueryResultDelegate>>,
     query_result_sets: &[(String, ResultSet)],
@@ -781,28 +783,39 @@ pub fn render_results_panel(
             let raw = val.display_string();
             let is_json = matches!(val, ferrumdb_core::DbValue::Json(_))
                 || (raw.trim_start().starts_with('{') || raw.trim_start().starts_with('['));
-            let pretty = if is_json {
-                serde_json::from_str::<serde_json::Value>(raw.trim())
+            let eff_fmt = if value_panel_format == "Auto" {
+                if is_json { "JSON" } else { "Text" }
+            } else {
+                value_panel_format
+            };
+            let formatted = match eff_fmt {
+                "JSON" => serde_json::from_str::<serde_json::Value>(raw.trim())
                     .ok()
                     .and_then(|v| serde_json::to_string_pretty(&v).ok())
-                    .unwrap_or_else(|| raw.clone())
-            } else {
-                raw
+                    .unwrap_or_else(|| raw.clone()),
+                "Binary" => raw
+                    .as_bytes()
+                    .iter()
+                    .map(|b| format!("{b:02X}"))
+                    .collect::<Vec<_>>()
+                    .join(" "),
+                _ => raw,
             };
             Some((
                 row_ix + 1,
                 col.name.clone(),
-                col.native_type.clone(),
-                pretty,
+                formatted,
                 val.is_null(),
-                is_json,
+                eff_fmt,
             ))
         });
         let format_label = match &cell_info {
-            Some((_, _, _, _, true, _)) => "NULL",
-            Some((_, _, _, _, false, true)) => "JSON",
-            _ => "Text",
+            Some((_, _, _, true, _)) if value_panel_format == "Auto" => "NULL",
+            Some((_, _, _, _, fmt)) => fmt,
+            None => value_panel_format,
         };
+        let val_fmt_app = cx.entity().clone();
+        let cur_fmt = value_panel_format.to_string();
         Some(
             div()
                 .w(px(320.))
@@ -815,20 +828,16 @@ pub fn render_results_panel(
                 .border_color(border_color)
                 .child(
                     div()
+                        .px_2()
+                        .py_1()
                         .bg(sidebar_bg)
                         .border_b_1()
                         .border_color(border_color)
                         .flex()
                         .items_center()
                         .justify_between()
-                        .pr_1()
                         .child(
                             div()
-                                .bg(bg)
-                                .border_r_1()
-                                .border_color(border_color)
-                                .px_2()
-                                .py_1()
                                 .flex()
                                 .items_center()
                                 .gap_1p5()
@@ -837,26 +846,13 @@ pub fn render_results_panel(
                                         .size_3p5()
                                         .text_color(rgb(0x0284c7)),
                                 )
-                                .child(div().text_xs().font_semibold().child("Valor"))
-                                .child(
-                                    div()
-                                        .id("value-panel-close")
-                                        .ml_1()
-                                        .cursor_pointer()
-                                        .text_xs()
-                                        .text_color(muted)
-                                        .child("×")
-                                        .on_click(cx.listener(|this, _, _, cx| {
-                                            this.value_panel_open = false;
-                                            cx.notify();
-                                        })),
-                                ),
+                                .child(div().text_xs().font_semibold().child("Valor")),
                         )
                         .child(
-                            Button::new("value-panel-min")
+                            Button::new("value-panel-close-btn")
                                 .ghost()
                                 .small()
-                                .label("−")
+                                .icon(IconName::X)
                                 .tooltip("Fechar painel Valor")
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.value_panel_open = false;
@@ -878,19 +874,42 @@ pub fn render_results_panel(
                             div()
                                 .flex()
                                 .items_center()
-                                .gap_2()
+                                .gap_1()
                                 .child(
-                                    div()
-                                        .flex()
-                                        .items_center()
-                                        .gap_1()
-                                        .text_xs()
-                                        .child(
-                                            gpui_kit::component::Icon::new(IconName::FileText)
-                                                .size_3p5()
-                                                .text_color(rgb(0x0284c7)),
-                                        )
-                                        .child(format_label),
+                                    Button::new("val-format-menu")
+                                        .ghost()
+                                        .small()
+                                        .icon(IconName::FileText)
+                                        .label(format!("{format_label} ▾"))
+                                        .tooltip("Formato de exibição")
+                                        .dropdown_menu(move |menu, _, _| {
+                                            let mut m = menu;
+                                            for fmt in ["Auto", "Binary", "HTML", "JSON", "Text", "XML"] {
+                                                let app_ref = val_fmt_app.clone();
+                                                m = m.item(
+                                                    PopupMenuItem::new(fmt)
+                                                        .checked(cur_fmt == fmt)
+                                                        .on_click(move |_, _, cx| {
+                                                            app_ref.update(cx, |app, cx| {
+                                                                app.value_panel_format = fmt;
+                                                                cx.notify();
+                                                            });
+                                                        }),
+                                                );
+                                            }
+                                            let app_wrap = val_fmt_app.clone();
+                                            m.separator().item(
+                                                PopupMenuItem::new("Quebra de linha")
+                                                    .checked(value_panel_wrap)
+                                                    .on_click(move |_, _, cx| {
+                                                        app_wrap.update(cx, |app, cx| {
+                                                            app.value_panel_wrap =
+                                                                !app.value_panel_wrap;
+                                                            cx.notify();
+                                                        });
+                                                    }),
+                                            )
+                                        }),
                                 )
                                 .when(cell_info.is_some(), |el| {
                                     el.child(
@@ -917,7 +936,7 @@ pub fn render_results_panel(
                                     )
                                 }),
                         )
-                        .when_some(cell_info.as_ref(), |el, (row_num, col_name, _, _, _, _)| {
+                        .when_some(cell_info.as_ref(), |el, (row_num, col_name, _, _, _)| {
                             el.child(
                                 div()
                                     .text_xs()
@@ -928,13 +947,14 @@ pub fn render_results_panel(
                         }),
                 )
                 .child(match cell_info {
-                    Some((_, _, _, text, is_null, _)) => scroll_both(
+                    Some((_, _, text, is_null, _)) => scroll_both(
                         "value-panel-scroll",
                         aux_scroll_handle,
                         div()
                             .p_2()
                             .font_family(mono_font.clone())
                             .text_xs()
+                            .when(!value_panel_wrap, |el| el.whitespace_nowrap())
                             .when(is_null, |el| el.text_color(muted))
                             .child(text),
                     )
