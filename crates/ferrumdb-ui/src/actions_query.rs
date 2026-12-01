@@ -780,6 +780,7 @@ impl FerrumDbApp {
         }
     }
 
+    #[allow(dead_code)]
     pub fn set_result_filter(
         &mut self,
         filter_value: String,

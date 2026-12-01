@@ -6,7 +6,6 @@ use crate::result_table::QueryResultDelegate;
 use crate::structure_panel::{
     StructureFormState, StructureSection, TableStructure, render_structure_panel,
 };
-use crate::value_inspector::render_value_inspector;
 use ferrumdb_core::{ConnectionId, ResultSet, SchemaInfo, TableDiff};
 use gpui_kit::assets::IconName;
 use gpui_kit::base::Disableable as _;
@@ -176,17 +175,6 @@ pub fn render_results_panel(
         Some(total) => format!("0 de {total}"),
         None if shown_rows == total_rows => format!("{total_rows} linha(s)"),
         None => format!("{shown_rows} / {total_rows} linha(s)"),
-    };
-    let value_inspector = if bottom_view == BottomViewMode::Data {
-        render_value_inspector(
-            &result_snapshot,
-            selected_cell,
-            active_table,
-            selected_structure,
-            cx,
-        )
-    } else {
-        None
     };
 
     let structure_view = if bottom_view == BottomViewMode::Structure {
@@ -823,7 +811,6 @@ pub fn render_results_panel(
                     .child(data_surface),
             )
             .child(data_toolbar)
-            .when_some(value_inspector, |el, inspector| el.child(inspector))
             .into_any_element(),
         BottomViewMode::Output => scroll_both(
             "sql-output-scroll",

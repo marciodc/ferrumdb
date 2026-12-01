@@ -217,6 +217,7 @@ impl FerrumDbApp {
         cx.notify();
     }
 
+    #[allow(dead_code)]
     pub fn navigate_to_foreign_key(
         &mut self,
         to_table: String,
@@ -437,6 +438,7 @@ impl FerrumDbApp {
         }
     }
 
+    #[allow(dead_code)]
     pub fn set_grid_order_by(&mut self, col_name: String, asc: bool, cx: &mut Context<Self>) {
         if self.selected_structure.is_none() {
             return;
@@ -1215,6 +1217,7 @@ impl FerrumDbApp {
         self.apply_grid_filter(window, cx);
     }
 
+    #[allow(dead_code)]
     pub fn open_selected_value_modal(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some((row_ix, col_ix)) = self.selected_data_cell(cx) else {
             return;

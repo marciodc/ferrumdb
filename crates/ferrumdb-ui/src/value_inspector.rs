@@ -1,3 +1,5 @@
+#![allow(dead_code)]
+
 use crate::app::FerrumDbApp;
 use crate::structure_panel::TableStructure;
 use ferrumdb_core::{DbValue, ResultSet, export_json};
