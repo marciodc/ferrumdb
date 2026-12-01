@@ -150,6 +150,36 @@ pub struct DriverCapabilities {
     pub supports_ssh: bool,
 }
 
+/// Renders a Markdown matrix of connectable/planned drivers and their supported capabilities.
+pub fn format_capabilities_matrix_markdown() -> String {
+    let mut out = String::from(
+        "| Driver | Conectável | Schemas | DDL | Paginação | Cancelar | Transações | Edição Grid | Sessões/Locks | SSL | SSH |\n\
+         |---|---|---|---|---|---|---|---|---|---|---|\n",
+    );
+    let mark = |b: bool| if b { "✓" } else { "—" };
+    for drv in DriverKind::CONNECTABLE
+        .iter()
+        .chain(DriverKind::PLANNED.iter())
+    {
+        let c = drv.capabilities();
+        out.push_str(&format!(
+            "| {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} |\n",
+            drv.display_name(),
+            mark(drv.is_connectable()),
+            mark(c.supports_schemas),
+            mark(c.supports_ddl),
+            mark(c.supports_pagination),
+            mark(c.supports_cancel),
+            mark(c.supports_transactions),
+            mark(c.supports_grid_edit),
+            mark(c.supports_sessions_view),
+            mark(c.supports_ssl),
+            mark(c.supports_ssh),
+        ));
+    }
+    out
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub enum ConnectionType {
     #[default]
@@ -816,6 +846,10 @@ mod tests {
         assert!(pg_caps.supports_ssl);
         assert!(pg_caps.supports_ssh);
         assert!(pg_caps.supports_sessions_view);
+        let matrix = format_capabilities_matrix_markdown();
+        assert!(matrix.contains("PostgreSQL"));
+        assert!(matrix.contains("SQLite"));
+        assert!(matrix.contains(DriverKind::PLANNED[0].display_name()));
     }
 
     #[test]

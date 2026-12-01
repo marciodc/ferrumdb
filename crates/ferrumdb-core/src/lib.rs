@@ -30,7 +30,7 @@ pub use compare::{
 pub use connection::{
     ConnectionConfig, ConnectionId, ConnectionType, DriverCapabilities, DriverKind,
     IsolationLevel, NavigatorViewMode, ScriptErrorPolicy, SshTunnelConfig, SshTunnelGuard,
-    SslMode, open_ssh_tunnel_if_needed,
+    SslMode, format_capabilities_matrix_markdown, open_ssh_tunnel_if_needed,
 };
 pub use datasource::{
     DataSource, DisconnectedSession, DriverFactory, DriverRegistry, InMemoryCursor, QueryCursor,

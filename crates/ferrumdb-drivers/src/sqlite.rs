@@ -773,4 +773,105 @@ mod tests {
         assert_eq!(rs.rows[1][1], DbValue::Text("TWO_UPDATED".to_string()));
         assert_eq!(rs.rows[3][1], DbValue::Text("four".to_string()));
     }
+
+    #[tokio::test]
+    async fn sqlite_edge_cases_transactions_cancellation_and_reconnect() {
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let db_path = std::env::temp_dir().join(format!("ferrumdb_e2e_{nanos}.sqlite"));
+        let mut registry = DriverRegistry::new();
+        registry.register(Arc::new(SqliteDriverFactory));
+
+        let ds = registry
+            .connect(ConnectionConfig::sqlite_file("e2e", db_path.to_string_lossy()))
+            .await
+            .unwrap();
+        let session = ds.open_session().await.unwrap();
+
+        session
+            .execute(
+                "CREATE TABLE edge_cases (\
+                    tenant_id INTEGER NOT NULL,\
+                    item_id INTEGER NOT NULL,\
+                    note TEXT,\
+                    amount REAL,\
+                    ts TEXT,\
+                    payload BLOB,\
+                    PRIMARY KEY (tenant_id, item_id)\
+                )",
+            )
+            .await
+            .unwrap();
+
+        // Transactions: rollback vs commit
+        session.execute("BEGIN").await.unwrap();
+        session
+            .execute("INSERT INTO edge_cases VALUES (1, 1, 'temp', 1.5, '2026-12-01T10:00:00Z', X'CAFE')")
+            .await
+            .unwrap();
+        session.execute("ROLLBACK").await.unwrap();
+        let after_rb = session
+            .query("SELECT COUNT(*) FROM edge_cases", None)
+            .await
+            .unwrap();
+        assert_eq!(after_rb.rows[0][0], DbValue::Int(0));
+
+        session.execute("BEGIN").await.unwrap();
+        session
+            .execute("INSERT INTO edge_cases VALUES (1, 10, 'ação 🚀', 123.45, '2026-12-01T14:55:00-03:00', X'DEADBEEF')")
+            .await
+            .unwrap();
+        session
+            .execute("INSERT INTO edge_cases VALUES (1, 20, NULL, NULL, NULL, NULL)")
+            .await
+            .unwrap();
+        session.execute("COMMIT").await.unwrap();
+
+        // Failure on duplicate composite PK
+        let dup_err = session
+            .execute("INSERT INTO edge_cases (tenant_id, item_id, note) VALUES (1, 10, 'dup')")
+            .await;
+        assert!(dup_err.is_err());
+
+        // Reconnect to the same file DB and verify persisted rows
+        drop(session);
+        drop(ds);
+        let ds2 = registry
+            .connect(ConnectionConfig::sqlite_file("e2e-reconn", db_path.to_string_lossy()))
+            .await
+            .unwrap();
+        let session2 = ds2.open_session().await.unwrap();
+        let rs = session2
+            .query("SELECT tenant_id, item_id, note, amount, ts, payload FROM edge_cases ORDER BY item_id", None)
+            .await
+            .unwrap();
+        assert_eq!(rs.row_count(), 2);
+        assert_eq!(rs.rows[0][2], DbValue::Text("ação 🚀".to_string()));
+        assert_eq!(rs.rows[0][4], DbValue::Text("2026-12-01T14:55:00-03:00".to_string()));
+        assert_eq!(rs.rows[0][5], DbValue::Bytes(vec![0xDE, 0xAD, 0xBE, 0xEF]));
+        assert_eq!(rs.rows[1][2], DbValue::Null);
+
+        // Cancellation stops cursor export cleanly
+        let mut cursor = session2
+            .open_cursor("SELECT * FROM edge_cases", 1)
+            .await
+            .unwrap();
+        let cancel = std::sync::atomic::AtomicBool::new(true);
+        let mut out = Vec::new();
+        let export_res = ferrumdb_core::export_cursor_to_writer(
+            cursor.as_mut(),
+            ferrumdb_core::ExportFormat::Csv,
+            "edge_cases",
+            &ferrumdb_core::CsvExportOptions::default(),
+            &mut out,
+            1,
+            &cancel,
+        )
+        .await;
+        assert!(export_res.is_err());
+
+        let _ = std::fs::remove_file(&db_path);
+    }
 }
