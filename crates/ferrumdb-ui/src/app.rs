@@ -1282,6 +1282,22 @@ impl Render for FerrumDbApp {
                 {
                     this.format_active_sql(window, cx);
                 } else if ctrl_or_cmd
+                    && !event.keystroke.modifiers.shift
+                    && event.keystroke.key.eq_ignore_ascii_case("c")
+                    && this
+                        .result_table
+                        .read(cx)
+                        .focus_handle(cx)
+                        .is_focused(window)
+                    && this
+                        .result_table
+                        .read(cx)
+                        .delegate()
+                        .editing_cell()
+                        .is_none()
+                {
+                    this.copy_selected_grid_row(cx);
+                } else if ctrl_or_cmd
                     && event.keystroke.modifiers.shift
                     && event.keystroke.key.eq_ignore_ascii_case("c")
                 {

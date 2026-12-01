@@ -1123,6 +1123,7 @@ impl TableDelegate for QueryResultDelegate {
                 })
                 .context_menu(move |menu, _, _| {
                     let a_copy = app_ctx.clone();
+                    let a_copy_row = app_ctx.clone();
                     let a_sel = app_ctx.clone();
                     let a_dup = app_ctx.clone();
                     let a_del = app_ctx.clone();
@@ -1137,6 +1138,15 @@ impl TableDelegate for QueryResultDelegate {
                                         "Número da linha copiado",
                                         cx,
                                     );
+                                });
+                            }),
+                    )
+                    .item(
+                        PopupMenuItem::new("Copiar Linha (Ctrl+C)")
+                            .icon(IconName::Copy)
+                            .on_click(move |_, _, cx| {
+                                let _ = a_copy_row.update(cx, |app, cx| {
+                                    app.copy_selected_grid_row(cx);
                                 });
                             }),
                     )

@@ -1069,7 +1069,11 @@ impl FerrumDbApp {
             self.copy_text_to_clipboard(tsv, "Todas as linhas copiadas (TSV)", cx);
             return;
         }
-        let Some((row_ix, _)) = self.selected_data_cell(cx) else {
+        let Some(row_ix) = self
+            .selected_data_cell(cx)
+            .map(|(r, _)| r)
+            .or_else(|| self.result_table.read(cx).selected_row())
+        else {
             return;
         };
         let row_str = self
