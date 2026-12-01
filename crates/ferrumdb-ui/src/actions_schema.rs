@@ -2554,11 +2554,13 @@ impl FerrumDbApp {
         }
     }
 
+    #[allow(dead_code)]
     pub fn toggle_fk_create_form(&mut self, cx: &mut Context<Self>) {
         self.structure_form.fk_create_open = !self.structure_form.fk_create_open;
         cx.notify();
     }
 
+    #[allow(dead_code)]
     pub fn toggle_idx_create_form(&mut self, cx: &mut Context<Self>) {
         self.structure_form.idx_create_open = !self.structure_form.idx_create_open;
         cx.notify();
@@ -2767,6 +2769,285 @@ impl FerrumDbApp {
         cx.notify();
     }
 
+    pub fn open_constraint_modal(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let tbl = self
+            .selected_structure
+            .as_ref()
+            .map(|s| s.table_name.clone())
+            .unwrap_or_else(|| "tabela".to_string());
+        self.structure_modal.kind = Some(crate::structure_modals::StructureModalKind::Constraint);
+        self.structure_modal.error = None;
+        self.structure_modal.cons_kind = crate::structure_modals::ConstraintKind::UniqueKey;
+        self.structure_modal.cons_selected_cols.clear();
+        self.structure_modal
+            .cons_name_input
+            .update(cx, |inp, cx| inp.set_value(format!("{tbl}_unique"), window, cx));
+        self.structure_modal
+            .cons_check_expr_input
+            .update(cx, |inp, cx| inp.set_value(String::new(), window, cx));
+        cx.notify();
+    }
+
+    pub fn open_fk_modal(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let (tbl, first_col) = self
+            .selected_structure
+            .as_ref()
+            .map(|s| {
+                (
+                    s.table_name.clone(),
+                    s.columns
+                        .iter()
+                        .find(|c| !c.is_primary_key)
+                        .or_else(|| s.columns.first())
+                        .map(|c| c.name.clone())
+                        .unwrap_or_default(),
+                )
+            })
+            .unwrap_or_else(|| ("tabela".to_string(), String::new()));
+        self.structure_modal.kind = Some(crate::structure_modals::StructureModalKind::ForeignKey);
+        self.structure_modal.error = None;
+        self.structure_modal.fk_local_col = first_col.clone();
+        self.structure_modal.fk_on_delete = "NO ACTION";
+        self.structure_modal.fk_on_update = "NO ACTION";
+        self.structure_modal.fk_name_input.update(cx, |inp, cx| {
+            let def = if first_col.is_empty() {
+                format!("{tbl}_fkey")
+            } else {
+                format!("{tbl}_{first_col}_fkey")
+            };
+            inp.set_value(def, window, cx);
+        });
+        self.structure_modal
+            .fk_ref_table_input
+            .update(cx, |inp, cx| inp.set_value(String::new(), window, cx));
+        self.structure_modal
+            .fk_ref_col_input
+            .update(cx, |inp, cx| inp.set_value("id".to_string(), window, cx));
+        cx.notify();
+    }
+
+    pub fn open_index_modal(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let tbl = self
+            .selected_structure
+            .as_ref()
+            .map(|s| s.table_name.clone())
+            .unwrap_or_else(|| "tabela".to_string());
+        self.structure_modal.kind = Some(crate::structure_modals::StructureModalKind::Index);
+        self.structure_modal.error = None;
+        self.structure_modal.idx_unique = false;
+        self.structure_modal.idx_selected_cols.clear();
+        self.structure_modal
+            .idx_name_input
+            .update(cx, |inp, cx| inp.set_value(format!("{tbl}_idx"), window, cx));
+        cx.notify();
+    }
+
+    pub fn open_trigger_modal(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let tbl = self
+            .selected_structure
+            .as_ref()
+            .map(|s| s.table_name.clone())
+            .unwrap_or_else(|| "tabela".to_string());
+        let driver = self
+            .active_connection()
+            .map(|c| c.driver.clone())
+            .unwrap_or(DriverKind::Sqlite);
+        self.structure_modal.kind = Some(crate::structure_modals::StructureModalKind::Trigger);
+        self.structure_modal.error = None;
+        self.structure_modal.trg_timing = "AFTER";
+        self.structure_modal.trg_insert = true;
+        self.structure_modal.trg_update = false;
+        self.structure_modal.trg_delete = false;
+        self.structure_modal
+            .trg_name_input
+            .update(cx, |inp, cx| inp.set_value(format!("trg_{tbl}_audit"), window, cx));
+        let default_body = match driver {
+            DriverKind::PostgreSql => "EXECUTE FUNCTION sua_funcao_trigger()".to_string(),
+            _ => "/* comandos SQL */".to_string(),
+        };
+        self.structure_modal
+            .trg_body_input
+            .update(cx, |inp, cx| inp.set_value(default_body, window, cx));
+        cx.notify();
+    }
+
+    pub fn close_structure_modal(&mut self, cx: &mut Context<Self>) {
+        self.structure_modal.kind = None;
+        self.structure_modal.error = None;
+        cx.notify();
+    }
+
+    pub fn submit_structure_modal(&mut self, cx: &mut Context<Self>) {
+        if !self.guard_writable(cx) {
+            return;
+        }
+        let Some(kind) = self.structure_modal.kind else {
+            return;
+        };
+        let Some(table_name) = self
+            .selected_structure
+            .as_ref()
+            .map(|s| s.table_name.clone())
+        else {
+            return;
+        };
+        let driver = self
+            .active_connection()
+            .map(|c| c.driver.clone())
+            .unwrap_or(DriverKind::Sqlite);
+        let schema = self.active_schema.as_deref();
+
+        let sql = match kind {
+            crate::structure_modals::StructureModalKind::Constraint => {
+                let name = self
+                    .structure_modal
+                    .cons_name_input
+                    .read(cx)
+                    .value()
+                    .trim()
+                    .to_string();
+                let ck = self.structure_modal.cons_kind;
+                let cols = self.structure_modal.cons_selected_cols.clone();
+                let expr = self
+                    .structure_modal
+                    .cons_check_expr_input
+                    .read(cx)
+                    .value()
+                    .trim()
+                    .to_string();
+                if name.is_empty() {
+                    self.structure_modal.error = Some("Informe o nome da constraint.".to_string());
+                    cx.notify();
+                    return;
+                }
+                crate::structure_modals::build_add_constraint_sql(
+                    &driver, schema, &table_name, &name, ck, &cols, &expr,
+                )
+            }
+            crate::structure_modals::StructureModalKind::ForeignKey => {
+                let name = self
+                    .structure_modal
+                    .fk_name_input
+                    .read(cx)
+                    .value()
+                    .trim()
+                    .to_string();
+                let local_col = self.structure_modal.fk_local_col.clone();
+                let ref_table = self
+                    .structure_modal
+                    .fk_ref_table_input
+                    .read(cx)
+                    .value()
+                    .trim()
+                    .to_string();
+                let ref_col = self
+                    .structure_modal
+                    .fk_ref_col_input
+                    .read(cx)
+                    .value()
+                    .trim()
+                    .to_string();
+                if name.is_empty() || local_col.is_empty() || ref_table.is_empty() || ref_col.is_empty() {
+                    self.structure_modal.error =
+                        Some("Preencha nome, coluna local, tabela e coluna referenciada.".to_string());
+                    cx.notify();
+                    return;
+                }
+                crate::structure_modals::build_add_fk_sql(
+                    &driver,
+                    schema,
+                    &table_name,
+                    &name,
+                    &local_col,
+                    &ref_table,
+                    &ref_col,
+                    self.structure_modal.fk_on_delete,
+                    self.structure_modal.fk_on_update,
+                )
+            }
+            crate::structure_modals::StructureModalKind::Index => {
+                let name = self
+                    .structure_modal
+                    .idx_name_input
+                    .read(cx)
+                    .value()
+                    .trim()
+                    .to_string();
+                let cols: Vec<String> = self.structure_modal.idx_selected_cols.clone();
+                let col_refs: Vec<&str> = cols.iter().map(String::as_str).collect();
+                if name.is_empty() || col_refs.is_empty() {
+                    self.structure_modal.error =
+                        Some("Informe o nome do índice e selecione ao menos uma coluna.".to_string());
+                    cx.notify();
+                    return;
+                }
+                build_create_index_sql(
+                    &driver,
+                    schema,
+                    &table_name,
+                    &name,
+                    &col_refs,
+                    self.structure_modal.idx_unique,
+                )
+            }
+            crate::structure_modals::StructureModalKind::Trigger => {
+                let name = self
+                    .structure_modal
+                    .trg_name_input
+                    .read(cx)
+                    .value()
+                    .trim()
+                    .to_string();
+                let body = self
+                    .structure_modal
+                    .trg_body_input
+                    .read(cx)
+                    .value()
+                    .trim()
+                    .to_string();
+                let mut events = Vec::new();
+                if self.structure_modal.trg_insert {
+                    events.push("INSERT");
+                }
+                if self.structure_modal.trg_update {
+                    events.push("UPDATE");
+                }
+                if self.structure_modal.trg_delete {
+                    events.push("DELETE");
+                }
+                if name.is_empty() || events.is_empty() || body.is_empty() {
+                    self.structure_modal.error =
+                        Some("Informe nome, ao menos um evento e o corpo/função.".to_string());
+                    cx.notify();
+                    return;
+                }
+                crate::structure_modals::build_create_trigger_sql(
+                    &driver,
+                    schema,
+                    &table_name,
+                    &name,
+                    self.structure_modal.trg_timing,
+                    &events,
+                    &body,
+                )
+            }
+        };
+
+        match self.rt.block_on(self.session.execute(&sql)) {
+            Ok(_) => {
+                self.structure_modal.kind = None;
+                self.structure_modal.error = None;
+                self.load_table_structure(&table_name);
+                self.status_message = format!("Objeto criado em '{table_name}'.");
+            }
+            Err(err) => {
+                self.structure_modal.error = Some(err.to_string());
+            }
+        }
+        cx.notify();
+    }
+
+    #[allow(dead_code)]
     pub fn open_create_constraint_template(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let tbl = self
             .selected_structure
@@ -2812,6 +3093,7 @@ impl FerrumDbApp {
         cx.notify();
     }
 
+    #[allow(dead_code)]
     pub fn open_create_trigger_template(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let tbl = self
             .selected_structure

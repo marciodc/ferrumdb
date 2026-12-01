@@ -510,7 +510,7 @@ pub fn render_structure_panel(
                                     .icon(IconName::Plus)
                                     .on_click(move |_, window, cx| {
                                         a1.update(cx, |app, cx| {
-                                            app.open_create_constraint_template(window, cx);
+                                            app.open_constraint_modal(window, cx);
                                         });
                                     }),
                             )
@@ -565,7 +565,7 @@ pub fn render_structure_panel(
                                         .icon(IconName::Plus)
                                         .on_click(move |_, window, cx| {
                                             a.update(cx, |app, cx| {
-                                                app.open_create_constraint_template(window, cx);
+                                                app.open_constraint_modal(window, cx);
                                             });
                                         }),
                                 )
@@ -625,8 +625,8 @@ pub fn render_structure_panel(
                             menu.item(
                                 PopupMenuItem::new("Criar nova FK...")
                                     .icon(IconName::Plus)
-                                    .on_click(move |_, _, cx| {
-                                        a1.update(cx, |app, cx| app.toggle_fk_create_form(cx));
+                                    .on_click(move |_, window, cx| {
+                                        a1.update(cx, |app, cx| app.open_fk_modal(window, cx));
                                     }),
                             )
                             .item(
@@ -691,8 +691,8 @@ pub fn render_structure_panel(
                                     .ghost()
                                     .small()
                                     .label("Cancelar")
-                                    .on_click(cx.listener(|this, _, _, cx| {
-                                        this.toggle_fk_create_form(cx);
+                                    .on_click(cx.listener(|this, _, window, cx| {
+                                        this.open_fk_modal(window, cx);
                                     })),
                             ),
                     )
@@ -716,8 +716,8 @@ pub fn render_structure_panel(
                                     menu.item(
                                         PopupMenuItem::new("Criar nova FK...")
                                             .icon(IconName::Plus)
-                                            .on_click(move |_, _, cx| {
-                                                a.update(cx, |app, cx| app.toggle_fk_create_form(cx));
+                                            .on_click(move |_, window, cx| {
+                                                a.update(cx, |app, cx| app.open_fk_modal(window, cx));
                                             }),
                                     )
                                 }),
@@ -772,8 +772,8 @@ pub fn render_structure_panel(
                             menu.item(
                                 PopupMenuItem::new("Criar novo Índice...")
                                     .icon(IconName::Plus)
-                                    .on_click(move |_, _, cx| {
-                                        a1.update(cx, |app, cx| app.toggle_idx_create_form(cx));
+                                    .on_click(move |_, window, cx| {
+                                        a1.update(cx, |app, cx| app.open_index_modal(window, cx));
                                     }),
                             )
                             .item(
@@ -851,8 +851,8 @@ pub fn render_structure_panel(
                                     .ghost()
                                     .small()
                                     .label("Cancelar")
-                                    .on_click(cx.listener(|this, _, _, cx| {
-                                        this.toggle_idx_create_form(cx);
+                                    .on_click(cx.listener(|this, _, window, cx| {
+                                        this.open_index_modal(window, cx);
                                     })),
                             ),
                     )
@@ -876,9 +876,9 @@ pub fn render_structure_panel(
                                     menu.item(
                                         PopupMenuItem::new("Criar novo Índice...")
                                             .icon(IconName::Plus)
-                                            .on_click(move |_, _, cx| {
+                                            .on_click(move |_, window, cx| {
                                                 a.update(cx, |app, cx| {
-                                                    app.toggle_idx_create_form(cx);
+                                                    app.open_index_modal(window, cx);
                                                 });
                                             }),
                                     )
@@ -934,7 +934,7 @@ pub fn render_structure_panel(
                                     .icon(IconName::Plus)
                                     .on_click(move |_, window, cx| {
                                         a1.update(cx, |app, cx| {
-                                            app.open_create_trigger_template(window, cx);
+                                            app.open_trigger_modal(window, cx);
                                         });
                                     }),
                             )
@@ -998,7 +998,7 @@ pub fn render_structure_panel(
                                         .icon(IconName::Plus)
                                         .on_click(move |_, window, cx| {
                                             a.update(cx, |app, cx| {
-                                                app.open_create_trigger_template(window, cx);
+                                                app.open_trigger_modal(window, cx);
                                             });
                                         }),
                                 )
@@ -1242,7 +1242,7 @@ pub fn render_structure_panel(
                             .icon(IconName::Plus)
                             .label("Nova Constraint")
                             .on_click(cx.listener(|this, _, window, cx| {
-                                this.open_create_constraint_template(window, cx);
+                                this.open_constraint_modal(window, cx);
                             })),
                     )
                 })
@@ -1252,8 +1252,8 @@ pub fn render_structure_panel(
                             .ghost()
                             .icon(IconName::Plus)
                             .label("Nova FK")
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.toggle_fk_create_form(cx);
+                            .on_click(cx.listener(|this, _, window, cx| {
+                                this.open_fk_modal(window, cx);
                             })),
                     )
                 })
@@ -1263,8 +1263,8 @@ pub fn render_structure_panel(
                             .ghost()
                             .icon(IconName::Plus)
                             .label("Novo Índice")
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.toggle_idx_create_form(cx);
+                            .on_click(cx.listener(|this, _, window, cx| {
+                                this.open_index_modal(window, cx);
                             })),
                     )
                 })
@@ -1275,7 +1275,7 @@ pub fn render_structure_panel(
                             .icon(IconName::Plus)
                             .label("Novo Trigger")
                             .on_click(cx.listener(|this, _, window, cx| {
-                                this.open_create_trigger_template(window, cx);
+                                this.open_trigger_modal(window, cx);
                             })),
                     )
                 })

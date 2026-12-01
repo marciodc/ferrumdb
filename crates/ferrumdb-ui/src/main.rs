@@ -23,6 +23,7 @@ mod result_table;
 mod results_panel;
 mod snippets_panel;
 mod sql_completion;
+mod structure_modals;
 mod structure_panel;
 mod tabs;
 mod toolbar;

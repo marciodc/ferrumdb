@@ -18,6 +18,7 @@ use crate::result_table::QueryResultDelegate;
 use crate::results_panel::render_results_panel;
 use crate::snippets_panel::render_snippets_panel;
 use crate::sql_completion::{CompletionCatalog, SqlCompletionProvider};
+use crate::structure_modals::{StructureModalState, render_structure_modal};
 use crate::structure_panel::{StructureFormState, StructureSection, TableStructure};
 use crate::tabs::{QueryTab, render_tabs_bar};
 use crate::toolbar::{render_menubar, render_toolbar};
@@ -159,6 +160,7 @@ pub struct FerrumDbApp {
     pub(crate) selected_structure: Option<TableStructure>,
     pub(crate) structure_section: StructureSection,
     pub(crate) structure_form: StructureFormState,
+    pub(crate) structure_modal: StructureModalState,
     pub(crate) erd_nodes: Vec<ErdTableNode>,
     pub(crate) erd_focus_table: Option<String>,
     pub(crate) erd_zoom_pct: u16,
@@ -486,6 +488,7 @@ impl FerrumDbApp {
             selected_structure: None,
             structure_section: StructureSection::Columns,
             structure_form: StructureFormState::new(window, cx),
+            structure_modal: StructureModalState::new(window, cx),
             erd_nodes: Vec::new(),
             erd_focus_table: None,
             erd_zoom_pct: 100,
@@ -932,6 +935,13 @@ impl Render for FerrumDbApp {
         } else {
             None
         };
+        let structure_modal_el = render_structure_modal(
+            &self.structure_modal,
+            self.selected_structure.as_ref(),
+            self.active_schema.as_deref(),
+            &self.tables,
+            cx,
+        );
         let alter_col_modal = if self.alter_col_modal_open {
             let tbl = self
                 .selected_structure
@@ -1189,6 +1199,10 @@ impl Render for FerrumDbApp {
                 }
                 if this.create_table_open && event.keystroke.key == "escape" {
                     this.close_create_table_modal(cx);
+                    return;
+                }
+                if this.structure_modal.kind.is_some() && event.keystroke.key == "escape" {
+                    this.close_structure_modal(cx);
                     return;
                 }
                 if this.alter_col_modal_open {
@@ -1453,6 +1467,7 @@ impl Render for FerrumDbApp {
             .when_some(param_modal, |el, modal| el.child(modal))
             .when_some(create_table_modal, |el, modal| el.child(modal))
             .when_some(alter_col_modal, |el, modal| el.child(modal))
+            .when_some(structure_modal_el, |el, modal| el.child(modal))
             .when_some(export_modal_el, |el, modal| el.child(modal))
             .when_some(import_modal_el, |el, modal| el.child(modal))
             .when_some(bookmark_rename_modal, |el, modal| el.child(modal))
