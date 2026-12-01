@@ -63,6 +63,91 @@ impl DriverKind {
             Self::Custom(name) => name.as_str(),
         }
     }
+
+    /// Connectable drivers with active implementations in `ferrumdb-drivers`.
+    pub const CONNECTABLE: &'static [DriverKind] = &[
+        DriverKind::Sqlite,
+        DriverKind::PostgreSql,
+        DriverKind::MySql,
+        DriverKind::MariaDb,
+    ];
+
+    /// Planned drivers present in the enum without an active driver implementation yet.
+    pub const PLANNED: &'static [DriverKind] = &[
+        DriverKind::DuckDb,
+        DriverKind::SqlServer,
+        DriverKind::ClickHouse,
+    ];
+
+    pub const fn is_connectable(&self) -> bool {
+        matches!(
+            self,
+            Self::Sqlite | Self::PostgreSql | Self::MySql | Self::MariaDb
+        )
+    }
+
+    pub const fn capabilities(&self) -> DriverCapabilities {
+        match self {
+            Self::Sqlite => DriverCapabilities {
+                supports_schemas: false,
+                supports_ddl: true,
+                supports_pagination: true,
+                supports_cancel: true,
+                supports_transactions: true,
+                supports_grid_edit: true,
+                supports_sessions_view: false,
+                supports_ssl: false,
+                supports_ssh: false,
+            },
+            Self::PostgreSql => DriverCapabilities {
+                supports_schemas: true,
+                supports_ddl: true,
+                supports_pagination: true,
+                supports_cancel: true,
+                supports_transactions: true,
+                supports_grid_edit: true,
+                supports_sessions_view: true,
+                supports_ssl: true,
+                supports_ssh: true,
+            },
+            Self::MySql | Self::MariaDb => DriverCapabilities {
+                supports_schemas: true,
+                supports_ddl: true,
+                supports_pagination: true,
+                supports_cancel: true,
+                supports_transactions: true,
+                supports_grid_edit: true,
+                supports_sessions_view: true,
+                supports_ssl: true,
+                supports_ssh: true,
+            },
+            _ => DriverCapabilities {
+                supports_schemas: false,
+                supports_ddl: false,
+                supports_pagination: false,
+                supports_cancel: false,
+                supports_transactions: false,
+                supports_grid_edit: false,
+                supports_sessions_view: false,
+                supports_ssl: false,
+                supports_ssh: false,
+            },
+        }
+    }
+}
+
+/// Feature matrix exposed by a database driver for UI/CLI capability gating.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DriverCapabilities {
+    pub supports_schemas: bool,
+    pub supports_ddl: bool,
+    pub supports_pagination: bool,
+    pub supports_cancel: bool,
+    pub supports_transactions: bool,
+    pub supports_grid_edit: bool,
+    pub supports_sessions_view: bool,
+    pub supports_ssl: bool,
+    pub supports_ssh: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -543,6 +628,132 @@ impl ConnectionConfig {
     }
 }
 
+/// Owns a spawned `ssh -N -L ...` port-forward process and terminates it on drop.
+pub struct SshTunnelGuard {
+    child: std::process::Child,
+}
+
+impl Drop for SshTunnelGuard {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+fn default_port_for_driver(driver: &DriverKind) -> u16 {
+    match driver {
+        DriverKind::PostgreSql => 5432,
+        DriverKind::MySql | DriverKind::MariaDb => 3306,
+        DriverKind::SqlServer => 1433,
+        DriverKind::ClickHouse => 8123,
+        _ => 5432,
+    }
+}
+
+/// Opens an SSH local port-forward if `cfg.ssh_tunnel` is configured, returning
+/// a rewritten `ConnectionConfig` pointing at `127.0.0.1:<local_port>`.
+pub fn open_ssh_tunnel_if_needed(
+    cfg: &ConnectionConfig,
+) -> Result<(ConnectionConfig, Option<SshTunnelGuard>), String> {
+    use std::io::Read as _;
+    use std::net::{TcpListener, TcpStream};
+    use std::process::{Command, Stdio};
+    use std::time::{Duration, Instant};
+
+    let Some(ssh) = cfg.ssh_tunnel.as_ref() else {
+        return Ok((cfg.clone(), None));
+    };
+    if ssh.host.trim().is_empty() {
+        return Err("Host SSH não informado.".to_string());
+    }
+    if let Err(err) = cfg.validate_certificate_paths() {
+        return Err(err.to_string());
+    }
+
+    let local_port = if let Some(preferred) = ssh.local_port.filter(|p| *p > 0) {
+        preferred
+    } else {
+        let listener = TcpListener::bind("127.0.0.1:0")
+            .map_err(|e| format!("Falha ao alocar porta local para túnel SSH: {e}"))?;
+        let port = listener
+            .local_addr()
+            .map_err(|e| format!("Falha ao ler porta local SSH: {e}"))?
+            .port();
+        drop(listener);
+        port
+    };
+
+    let remote_host = cfg
+        .host
+        .as_deref()
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or("127.0.0.1");
+    let remote_port = cfg
+        .port
+        .unwrap_or_else(|| default_port_for_driver(&cfg.driver));
+    let forward = format!("{local_port}:{remote_host}:{remote_port}");
+    let target = if ssh.username.trim().is_empty() {
+        ssh.host.trim().to_string()
+    } else {
+        format!("{}@{}", ssh.username.trim(), ssh.host.trim())
+    };
+
+    let mut cmd = Command::new("ssh");
+    cmd.arg("-N")
+        .arg("-o")
+        .arg("ExitOnForwardFailure=yes")
+        .arg("-o")
+        .arg("BatchMode=yes")
+        .arg("-o")
+        .arg("ConnectTimeout=5")
+        .arg("-p")
+        .arg(ssh.port.to_string())
+        .arg("-L")
+        .arg(&forward);
+    if let Some(key) = ssh
+        .private_key_path
+        .as_deref()
+        .filter(|s| !s.trim().is_empty())
+    {
+        cmd.arg("-i").arg(key.trim());
+    }
+    cmd.arg(&target)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped());
+
+    let mut child = cmd
+        .spawn()
+        .map_err(|e| format!("Falha ao iniciar processo ssh: {e}"))?;
+
+    let deadline = Instant::now() + Duration::from_secs(3);
+    while Instant::now() < deadline {
+        if let Ok(Some(status)) = child.try_wait() {
+            let mut stderr_msg = String::new();
+            if let Some(mut err_pipe) = child.stderr.take() {
+                let _ = err_pipe.read_to_string(&mut stderr_msg);
+            }
+            let detail = stderr_msg.trim();
+            return if detail.is_empty() {
+                Err(format!("Túnel SSH encerrou com status {status}."))
+            } else {
+                Err(format!("Túnel SSH encerrou ({status}): {detail}"))
+            };
+        }
+        if TcpStream::connect(("127.0.0.1", local_port)).is_ok() {
+            let mut tunneled = cfg.clone();
+            tunneled.host = Some("127.0.0.1".to_string());
+            tunneled.port = Some(local_port);
+            return Ok((tunneled, Some(SshTunnelGuard { child })));
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+
+    let _ = child.kill();
+    let _ = child.wait();
+    Err("Tempo limite ao aguardar abertura do túnel SSH (verifique host, porta, chave e BatchMode).".to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -585,6 +796,26 @@ mod tests {
         assert!(!dbg.contains("super_secret_pw"));
         assert!(!dbg.contains("ssh_secret_pp"));
         assert!(dbg.contains("[REDACTED]"));
+    }
+
+    #[test]
+    fn exposes_driver_capabilities_and_connectable_status() {
+        assert!(DriverKind::Sqlite.is_connectable());
+        assert!(DriverKind::PostgreSql.is_connectable());
+        assert!(DriverKind::MySql.is_connectable());
+        assert!(DriverKind::MariaDb.is_connectable());
+        assert!(!DriverKind::DuckDb.is_connectable());
+        assert!(!DriverKind::SqlServer.is_connectable());
+
+        let sqlite_caps = DriverKind::Sqlite.capabilities();
+        assert!(!sqlite_caps.supports_ssl);
+        assert!(!sqlite_caps.supports_ssh);
+        assert!(sqlite_caps.supports_transactions);
+
+        let pg_caps = DriverKind::PostgreSql.capabilities();
+        assert!(pg_caps.supports_ssl);
+        assert!(pg_caps.supports_ssh);
+        assert!(pg_caps.supports_sessions_view);
     }
 
     #[test]

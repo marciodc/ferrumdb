@@ -368,6 +368,24 @@ pub fn render_connection_modal(
                                     })),
                             ),
                     )
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_1p5()
+                            .text_xs()
+                            .text_color(muted)
+                            .child("Previstos (em breve):")
+                            .children(DriverKind::PLANNED.iter().map(|d| {
+                                div()
+                                    .px_1p5()
+                                    .py_0p5()
+                                    .rounded_sm()
+                                    .border_1()
+                                    .border_color(border_color)
+                                    .child(format!("{} (indisponível)", d.display_name()))
+                            })),
+                    )
                     .when(is_sqlite, |el| {
                         el.child(
                             div()
@@ -1254,10 +1272,22 @@ pub struct ConnectionErrorInfo {
 
 /// Maps a raw driver/network error string to a user-friendly Portuguese summary.
 pub fn classify_connection_error(err: &str, is_ssh: bool) -> &'static str {
+    let lower = err.to_lowercase();
     if is_ssh {
+        if lower.contains("permission denied")
+            || lower.contains("publickey")
+            || lower.contains("passphrase")
+        {
+            return "Falha de autenticação SSH (verifique chave privada, usuário e BatchMode/ssh-agent)";
+        }
+        if lower.contains("host key verification failed") || lower.contains("known_hosts") {
+            return "Falha na verificação da chave do host SSH (known_hosts)";
+        }
+        if lower.contains("tempo limite") || lower.contains("timed out") {
+            return "Tempo limite ao abrir o túnel SSH (verifique host, porta SSH e firewall)";
+        }
         return "Não foi possível estabelecer o túnel SSH";
     }
-    let lower = err.to_lowercase();
     if lower.contains("connection refused") || lower.contains("recusada") {
         "Conexão recusada pelo servidor (verifique host, porta e se o serviço está ativo)"
     } else if lower.contains("timed out") || lower.contains("timeout") {
@@ -1277,7 +1307,13 @@ pub fn classify_connection_error(err: &str, is_ssh: bool) -> &'static str {
         || lower.contains("dns")
     {
         "Host não encontrado (verifique o endereço do servidor)"
-    } else if lower.contains("tls") || lower.contains("ssl") || lower.contains("certificate") {
+    } else if lower.contains("certificate")
+        || lower.contains("self-signed")
+        || lower.contains("unknown ca")
+        || lower.contains("hostname")
+    {
+        "Falha na validação do certificado SSL/TLS (verifique CA, SAN/hostname ou modo SSL)"
+    } else if lower.contains("tls") || lower.contains("ssl") {
         "Erro de SSL/TLS ao negociar conexão segura"
     } else if lower.contains("no such file") || lower.contains("unable to open database") {
         "Arquivo de banco de dados não encontrado ou sem permissão de acesso"

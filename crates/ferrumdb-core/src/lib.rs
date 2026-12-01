@@ -19,8 +19,9 @@ pub mod workspace;
 
 pub use compare::{ColumnDiff, TableDiff, TableSchemaSnapshot, diff_schemas, generate_diff_sql};
 pub use connection::{
-    ConnectionConfig, ConnectionId, ConnectionType, DriverKind, IsolationLevel,
-    NavigatorViewMode, ScriptErrorPolicy, SshTunnelConfig, SslMode,
+    ConnectionConfig, ConnectionId, ConnectionType, DriverCapabilities, DriverKind,
+    IsolationLevel, NavigatorViewMode, ScriptErrorPolicy, SshTunnelConfig, SshTunnelGuard,
+    SslMode, open_ssh_tunnel_if_needed,
 };
 pub use datasource::{
     DataSource, DisconnectedSession, DriverFactory, DriverRegistry, InMemoryCursor, QueryCursor,

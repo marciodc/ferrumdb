@@ -346,7 +346,8 @@ async fn run_cli_inner(args: CliArgs) -> Result<String, String> {
     };
     let driver = cfg.driver.clone();
     let is_read_only = cfg.read_only;
-    let ds = registry.connect(cfg).await.map_err(|e| e.to_string())?;
+    let (eff_cfg, _tunnel_guard) = ferrumdb_core::open_ssh_tunnel_if_needed(&cfg)?;
+    let ds = registry.connect(eff_cfg).await.map_err(|e| e.to_string())?;
     let session = ds.open_session().await.map_err(|e| e.to_string())?;
 
     if args.list_tables {
@@ -556,7 +557,12 @@ async fn run_schema_diff(
     format: OutputFormat,
 ) -> Result<String, String> {
     let left_snaps = snapshot_session(left_session).await?;
-    let right_ds = registry.connect(right_cfg).await.map_err(|e| e.to_string())?;
+    let (eff_right_cfg, _right_tunnel_guard) =
+        ferrumdb_core::open_ssh_tunnel_if_needed(&right_cfg)?;
+    let right_ds = registry
+        .connect(eff_right_cfg)
+        .await
+        .map_err(|e| e.to_string())?;
     let right_session = right_ds.open_session().await.map_err(|e| e.to_string())?;
     let right_snaps = snapshot_session(&*right_session).await?;
     let diffs = diff_schemas(&left_snaps, &right_snaps);

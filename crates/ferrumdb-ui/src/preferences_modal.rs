@@ -548,15 +548,60 @@ pub fn render_preferences_modal(
                                         })),
                                 ),
                         ))
-                        .when(section == PreferencesSection::Drivers, |content| content.child(
-                            div()
-                                .flex()
-                                .flex_col()
-                                .gap_2()
-                                .child(div().text_sm().font_semibold().child("Drivers disponíveis"))
-                                .child(div().text_xs().child("SQLite · PostgreSQL · MySQL · MariaDB"))
-                                .child(div().text_xs().child("A configuração de cada driver fica nas propriedades da conexão.")),
-                        )),
+                        .when(section == PreferencesSection::Drivers, |content| {
+                            let cap_rows = ferrumdb_core::DriverKind::CONNECTABLE.iter().map(|drv| {
+                                let caps = drv.capabilities();
+                                let yes_no = |label: &str, ok: bool| {
+                                    if ok { format!("✓ {label}") } else { format!("— {label}") }
+                                };
+                                let summary = [
+                                    yes_no("Schemas", caps.supports_schemas),
+                                    yes_no("DDL", caps.supports_ddl),
+                                    yes_no("Paginação", caps.supports_pagination),
+                                    yes_no("Cancelar", caps.supports_cancel),
+                                    yes_no("Transações", caps.supports_transactions),
+                                    yes_no("Edição", caps.supports_grid_edit),
+                                    yes_no("SSL", caps.supports_ssl),
+                                    yes_no("SSH", caps.supports_ssh),
+                                    yes_no("Sessões", caps.supports_sessions_view),
+                                ]
+                                .join(" · ");
+                                div()
+                                    .p_2()
+                                    .rounded_sm()
+                                    .border_1()
+                                    .border_color(border_color)
+                                    .flex()
+                                    .flex_col()
+                                    .gap_0p5()
+                                    .child(
+                                        div()
+                                            .text_xs()
+                                            .font_semibold()
+                                            .child(format!("{} ({})", drv.display_name(), drv.id())),
+                                    )
+                                    .child(div().text_xs().text_color(theme.muted_foreground).child(summary))
+                            });
+                            let planned = ferrumdb_core::DriverKind::PLANNED
+                                .iter()
+                                .map(|d| d.display_name())
+                                .collect::<Vec<_>>()
+                                .join(", ");
+                            content.child(
+                                div()
+                                    .flex()
+                                    .flex_col()
+                                    .gap_2()
+                                    .child(div().text_sm().font_semibold().child("Drivers conectáveis e capacidades"))
+                                    .children(cap_rows)
+                                    .child(
+                                        div()
+                                            .text_xs()
+                                            .text_color(theme.muted_foreground)
+                                            .child(format!("Previstos no enum (não conectáveis ainda): {planned}.")),
+                                    ),
+                            )
+                        }),
                 )
                 .child(
                     div()
