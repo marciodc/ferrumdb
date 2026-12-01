@@ -2,7 +2,8 @@ use anyhow::Result;
 use gpui_kit::component::input::{CompletionProvider, Rope};
 use gpui_kit::*;
 use lsp_types::{
-    CompletionContext, CompletionItem, CompletionItemKind, CompletionResponse,
+    CompletionContext, CompletionItem, CompletionItemKind, CompletionResponse, CompletionTextEdit,
+    Position, Range, TextEdit,
 };
 use std::sync::{Arc, RwLock};
 
@@ -123,6 +124,12 @@ impl CompletionProvider for SqlCompletionProvider {
         let (qualifier, prefix) = extract_qualifier_and_prefix(text, offset);
         let prefix_lower = prefix.to_ascii_lowercase();
         let full_text = text.to_string();
+        let clamped_offset = offset.min(full_text.len());
+        let replace_start = clamped_offset.saturating_sub(prefix.len());
+        let replace_range = Range::new(
+            byte_offset_to_lsp_position(&full_text, replace_start),
+            byte_offset_to_lsp_position(&full_text, clamped_offset),
+        );
         let alias_table = qualifier
             .as_deref()
             .and_then(|q| resolve_table_for_qualifier(&full_text, q));
@@ -137,13 +144,13 @@ impl CompletionProvider for SqlCompletionProvider {
                         && (prefix_lower.is_empty()
                             || col.to_ascii_lowercase().starts_with(&prefix_lower))
                     {
-                        items.push(CompletionItem {
-                            label: col.clone(),
-                            kind: Some(CompletionItemKind::FIELD),
-                            detail: Some(format!("{table}.{col} ({col_type})")),
-                            insert_text: Some(col.clone()),
-                            ..Default::default()
-                        });
+                        items.push(make_completion_item(
+                            col.clone(),
+                            CompletionItemKind::FIELD,
+                            format!("{table}.{col} ({col_type})"),
+                            col.clone(),
+                            replace_range,
+                        ));
                     }
                 }
                 return Task::ready(Ok(CompletionResponse::Array(items)));
@@ -156,13 +163,13 @@ impl CompletionProvider for SqlCompletionProvider {
                     if prefix_lower.is_empty()
                         || table.to_ascii_lowercase().starts_with(&prefix_lower)
                     {
-                        items.push(CompletionItem {
-                            label: table.clone(),
-                            kind: Some(CompletionItemKind::STRUCT),
-                            detail: Some(format!("{qual}.{table}")),
-                            insert_text: Some(table.clone()),
-                            ..Default::default()
-                        });
+                        items.push(make_completion_item(
+                            table.clone(),
+                            CompletionItemKind::STRUCT,
+                            format!("{qual}.{table}"),
+                            table.clone(),
+                            replace_range,
+                        ));
                     }
                 }
                 return Task::ready(Ok(CompletionResponse::Array(items)));
@@ -173,13 +180,13 @@ impl CompletionProvider for SqlCompletionProvider {
                     if prefix_lower.is_empty()
                         || schema.to_ascii_lowercase().starts_with(&prefix_lower)
                     {
-                        items.push(CompletionItem {
-                            label: schema.clone(),
-                            kind: Some(CompletionItemKind::MODULE),
-                            detail: Some("Schema".to_string()),
-                            insert_text: Some(schema.clone()),
-                            ..Default::default()
-                        });
+                        items.push(make_completion_item(
+                            schema.clone(),
+                            CompletionItemKind::MODULE,
+                            "Schema".to_string(),
+                            schema.clone(),
+                            replace_range,
+                        ));
                     }
                 }
             }
@@ -187,13 +194,13 @@ impl CompletionProvider for SqlCompletionProvider {
             for table in &catalog.tables {
                 if prefix_lower.is_empty() || table.to_ascii_lowercase().starts_with(&prefix_lower)
                 {
-                    items.push(CompletionItem {
-                        label: table.clone(),
-                        kind: Some(CompletionItemKind::STRUCT),
-                        detail: Some("Table".to_string()),
-                        insert_text: Some(table.clone()),
-                        ..Default::default()
-                    });
+                    items.push(make_completion_item(
+                        table.clone(),
+                        CompletionItemKind::STRUCT,
+                        "Table".to_string(),
+                        table.clone(),
+                        replace_range,
+                    ));
                 }
             }
 
@@ -202,13 +209,13 @@ impl CompletionProvider for SqlCompletionProvider {
                     if prefix_lower.is_empty()
                         || col.to_ascii_lowercase().starts_with(&prefix_lower)
                     {
-                        items.push(CompletionItem {
-                            label: col.clone(),
-                            kind: Some(CompletionItemKind::FIELD),
-                            detail: Some(format!("{table}.{col} ({col_type})")),
-                            insert_text: Some(col.clone()),
-                            ..Default::default()
-                        });
+                        items.push(make_completion_item(
+                            col.clone(),
+                            CompletionItemKind::FIELD,
+                            format!("{table}.{col} ({col_type})"),
+                            col.clone(),
+                            replace_range,
+                        ));
                     }
                 }
 
@@ -216,13 +223,13 @@ impl CompletionProvider for SqlCompletionProvider {
                     if prefix_lower.is_empty()
                         || func_name.to_ascii_lowercase().starts_with(&prefix_lower)
                     {
-                        items.push(CompletionItem {
-                            label: func_name.to_string(),
-                            kind: Some(CompletionItemKind::FUNCTION),
-                            detail: Some(sig.to_string()),
-                            insert_text: Some(func_name.to_string()),
-                            ..Default::default()
-                        });
+                        items.push(make_completion_item(
+                            func_name.to_string(),
+                            CompletionItemKind::FUNCTION,
+                            sig.to_string(),
+                            func_name.to_string(),
+                            replace_range,
+                        ));
                     }
                 }
             }
@@ -230,13 +237,13 @@ impl CompletionProvider for SqlCompletionProvider {
 
         for &ty in SQL_TYPES {
             if prefix_lower.is_empty() || ty.to_ascii_lowercase().starts_with(&prefix_lower) {
-                items.push(CompletionItem {
-                    label: ty.to_string(),
-                    kind: Some(CompletionItemKind::TYPE_PARAMETER),
-                    detail: Some("SQL Type".to_string()),
-                    insert_text: Some(ty.to_string()),
-                    ..Default::default()
-                });
+                items.push(make_completion_item(
+                    ty.to_string(),
+                    CompletionItemKind::TYPE_PARAMETER,
+                    "SQL Type".to_string(),
+                    ty.to_string(),
+                    replace_range,
+                ));
             }
         }
 
@@ -244,25 +251,25 @@ impl CompletionProvider for SqlCompletionProvider {
             if prefix_lower.is_empty()
                 || tpl_label.to_ascii_lowercase().starts_with(&prefix_lower)
             {
-                items.push(CompletionItem {
-                    label: tpl_label.to_string(),
-                    kind: Some(CompletionItemKind::SNIPPET),
-                    detail: Some(tpl_detail.to_string()),
-                    insert_text: Some(tpl_body.to_string()),
-                    ..Default::default()
-                });
+                items.push(make_completion_item(
+                    tpl_label.to_string(),
+                    CompletionItemKind::SNIPPET,
+                    tpl_detail.to_string(),
+                    tpl_body.to_string(),
+                    replace_range,
+                ));
             }
         }
 
         for &kw in SQL_KEYWORDS {
             if prefix_lower.is_empty() || kw.to_ascii_lowercase().starts_with(&prefix_lower) {
-                items.push(CompletionItem {
-                    label: kw.to_string(),
-                    kind: Some(CompletionItemKind::KEYWORD),
-                    detail: Some("SQL Keyword".to_string()),
-                    insert_text: Some(kw.to_string()),
-                    ..Default::default()
-                });
+                items.push(make_completion_item(
+                    kw.to_string(),
+                    CompletionItemKind::KEYWORD,
+                    "SQL Keyword".to_string(),
+                    kw.to_string(),
+                    replace_range,
+                ));
             }
         }
 
@@ -275,6 +282,38 @@ impl CompletionProvider for SqlCompletionProvider {
             .next()
             .is_some_and(|c| c.is_ascii_alphanumeric() || c == '_' || c == '.')
     }
+}
+
+fn make_completion_item(
+    label: String,
+    kind: CompletionItemKind,
+    detail: String,
+    new_text: String,
+    replace_range: Range,
+) -> CompletionItem {
+    CompletionItem {
+        label,
+        kind: Some(kind),
+        detail: Some(detail),
+        text_edit: Some(CompletionTextEdit::Edit(TextEdit {
+            range: replace_range,
+            new_text: new_text.clone(),
+        })),
+        insert_text: Some(new_text),
+        ..Default::default()
+    }
+}
+
+fn byte_offset_to_lsp_position(text: &str, byte_offset: usize) -> Position {
+    let mut safe = byte_offset.min(text.len());
+    while safe > 0 && !text.is_char_boundary(safe) {
+        safe -= 1;
+    }
+    let before = &text[..safe];
+    let line = before.bytes().filter(|&b| b == b'\n').count() as u32;
+    let line_start = before.rfind('\n').map(|i| i + 1).unwrap_or(0);
+    let character = before[line_start..].encode_utf16().count() as u32;
+    Position::new(line, character)
 }
 
 fn extract_qualifier_and_prefix(text: &Rope, offset: usize) -> (Option<String>, String) {
@@ -355,4 +394,27 @@ fn is_table_clause_context(sql: &str, offset: usize) -> bool {
         check.to_ascii_uppercase().as_str(),
         "FROM" | "JOIN" | "INTO" | "UPDATE" | "TABLE"
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[core::prelude::v1::test]
+    fn computes_lsp_replace_range_for_typed_prefix() {
+        let sql = "SELECT *\nFROM public.cat";
+        let offset = sql.len();
+        let rope = Rope::from(sql);
+        let (qual, prefix) = extract_qualifier_and_prefix(&rope, offset);
+        assert_eq!(qual.as_deref(), Some("public"));
+        assert_eq!(prefix, "cat");
+
+        let start = offset - prefix.len();
+        let range = Range::new(
+            byte_offset_to_lsp_position(sql, start),
+            byte_offset_to_lsp_position(sql, offset),
+        );
+        assert_eq!(range.start, Position::new(1, 12));
+        assert_eq!(range.end, Position::new(1, 15));
+    }
 }
