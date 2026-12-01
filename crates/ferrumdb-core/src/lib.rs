@@ -18,7 +18,10 @@ pub mod transfer;
 pub mod value;
 pub mod workspace;
 
-pub use compare::{ColumnDiff, TableDiff, TableSchemaSnapshot, diff_schemas, generate_diff_sql};
+pub use compare::{
+    ColumnDiff, DiffSqlStep, ForeignKeyDiff, IndexDiff, TableDiff, TableSchemaSnapshot,
+    diff_schemas, generate_diff_sql, generate_diff_steps,
+};
 pub use connection::{
     ConnectionConfig, ConnectionId, ConnectionType, DriverCapabilities, DriverKind,
     IsolationLevel, NavigatorViewMode, ScriptErrorPolicy, SshTunnelConfig, SshTunnelGuard,

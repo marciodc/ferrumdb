@@ -1,8 +1,11 @@
 use crate::app::FerrumDbApp;
-use ferrumdb_core::{ColumnDiff, ConnectionId, SchemaInfo, TableDiff};
+use ferrumdb_core::{ColumnDiff, ConnectionId, DiffSqlStep, SchemaInfo, TableDiff};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::ActiveTheme as _;
-use gpui_kit::component::button::Button;
+use gpui_kit::component::Sizable as _;
+use gpui_kit::component::StyledExt as _;
+use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 /// Renders the Schema Compare tab showing baseline vs current schema differences.
@@ -11,6 +14,7 @@ pub fn render_compare_panel(
     baseline_label: Option<&str>,
     target_label: Option<&str>,
     diffs: &[TableDiff],
+    steps: &[DiffSqlStep],
     other_connections: &[(ConnectionId, String)],
     active_schema: Option<&str>,
     schemas: &[SchemaInfo],
@@ -104,6 +108,18 @@ pub fn render_compare_panel(
                             this.open_compare_diff_sql(window, cx);
                         })),
                 )
+                .when(!steps.is_empty(), |h| {
+                    h.child(
+                        Button::new("apply-diff-steps")
+                            .primary()
+                            .xsmall()
+                            .label("Aplicar Selecionados (Tx)")
+                            .tooltip("Executa os passos selecionados em transação")
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.apply_selected_compare_steps(cx);
+                            })),
+                    )
+                })
                 .children(conn_buttons)
                 .children(local_schema_buttons),
         )
@@ -170,8 +186,11 @@ pub fn render_compare_panel(
                 TableDiff::Modified {
                     table,
                     column_diffs,
+                    index_diffs,
+                    fk_diffs,
+                    comment_changed,
                 } => {
-                    let col_rows: Vec<_> = column_diffs
+                    let mut col_rows: Vec<_> = column_diffs
                         .iter()
                         .map(|cd| {
                             let line = match cd {
@@ -183,13 +202,42 @@ pub fn render_compare_panel(
                                     right_type,
                                     left_nullable,
                                     right_nullable,
+                                    left_default,
+                                    right_default,
+                                    left_pk,
+                                    right_pk,
+                                    ..
                                 } => format!(
-                                    "  ~ {column}: {left_type} (null={left_nullable}) -> {right_type} (null={right_nullable})"
+                                    "  ~ {column}: {left_type} (null={left_nullable}, pk={left_pk}, def={left_default:?}) -> {right_type} (null={right_nullable}, pk={right_pk}, def={right_default:?})"
                                 ),
                             };
                             div().text_xs().text_color(muted).child(line)
                         })
                         .collect();
+                    for idxd in index_diffs {
+                        col_rows.push(
+                            div()
+                                .text_xs()
+                                .text_color(muted)
+                                .child(format!("  ~ Índice: {idxd:?}")),
+                        );
+                    }
+                    for fkd in fk_diffs {
+                        col_rows.push(
+                            div()
+                                .text_xs()
+                                .text_color(muted)
+                                .child(format!("  ~ FK: {fkd:?}")),
+                        );
+                    }
+                    if let Some((l_c, r_c)) = comment_changed {
+                        col_rows.push(
+                            div()
+                                .text_xs()
+                                .text_color(muted)
+                                .child(format!("  ~ Comentário: {l_c:?} -> {r_c:?}")),
+                        );
+                    }
                     div()
                         .flex()
                         .flex_col()
@@ -207,6 +255,61 @@ pub fn render_compare_panel(
             })
             .collect();
 
+        let step_items: Vec<_> = steps
+            .iter()
+            .enumerate()
+            .map(|(idx, step)| {
+                let toggle = Button::new(("cmp-step-sel", idx))
+                    .xsmall()
+                    .label(if step.selected { "✓" } else { "—" });
+                let toggle = if step.selected {
+                    toggle.primary()
+                } else {
+                    toggle.outline()
+                }
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.toggle_compare_step(idx, cx);
+                }));
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap_1()
+                    .px_3()
+                    .py_2()
+                    .rounded_sm()
+                    .border_1()
+                    .border_color(if step.destructive {
+                        theme.warning
+                    } else {
+                        border_color
+                    })
+                    .bg(sidebar_bg)
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .child(toggle)
+                            .child(div().text_xs().font_semibold().child(step.label.clone()))
+                            .when(step.destructive, |row| {
+                                row.child(
+                                    div()
+                                        .text_xs()
+                                        .text_color(theme.warning)
+                                        .child("[DESTRUTIVO]"),
+                                )
+                            }),
+                    )
+                    .child(
+                        div()
+                            .font_family("monospace")
+                            .text_xs()
+                            .text_color(muted)
+                            .child(step.sql.clone()),
+                    )
+            })
+            .collect();
+
         crate::results_panel::scroll_both(
             "compare-scroll",
             scroll_handle,
@@ -215,7 +318,17 @@ pub fn render_compare_panel(
                 .flex_col()
                 .gap_2()
                 .p_3()
-                .children(items),
+                .children(items)
+                .when(!step_items.is_empty(), |col| {
+                    col.child(
+                        div()
+                            .pt_2()
+                            .text_xs()
+                            .font_semibold()
+                            .child("Plano de Migração (ordenado por dependência)"),
+                    )
+                    .children(step_items)
+                }),
         )
         .into_any_element()
     };

@@ -575,14 +575,26 @@ async fn run_schema_diff(
 async fn snapshot_session(session: &dyn ferrumdb_core::Session) -> Result<Vec<TableSchemaSnapshot>, String> {
     let tables = session.list_tables(None).await.map_err(|e| e.to_string())?;
     let mut snaps = Vec::new();
-    for tbl in tables.into_iter().filter(|t| !t.is_view) {
+    for tbl in tables {
         let columns = session
             .list_columns(None, &tbl.name)
             .await
             .map_err(|e| e.to_string())?;
+        let indexes = session
+            .list_indexes(None, &tbl.name)
+            .await
+            .unwrap_or_default();
+        let foreign_keys = session
+            .list_foreign_keys(None, &tbl.name)
+            .await
+            .unwrap_or_default();
         snaps.push(TableSchemaSnapshot {
             name: tbl.name,
             columns,
+            indexes,
+            foreign_keys,
+            is_view: tbl.is_view,
+            comment: tbl.comment,
         });
     }
     Ok(snaps)
@@ -600,6 +612,9 @@ fn format_diff_report(diffs: &[TableDiff]) -> String {
             TableDiff::Modified {
                 table,
                 column_diffs,
+                index_diffs,
+                fk_diffs,
+                ..
             } => {
                 out.push_str(&format!("~ Tabela: {table}\n"));
                 for cd in column_diffs {
@@ -612,10 +627,17 @@ fn format_diff_report(diffs: &[TableDiff]) -> String {
                             right_type,
                             left_nullable,
                             right_nullable,
+                            ..
                         } => out.push_str(&format!(
                             "  ~ {column}: {left_type} (null={left_nullable}) -> {right_type} (null={right_nullable})\n"
                         )),
                     }
+                }
+                for idxd in index_diffs {
+                    out.push_str(&format!("  ~ Índice: {idxd:?}\n"));
+                }
+                for fkd in fk_diffs {
+                    out.push_str(&format!("  ~ FK: {fkd:?}\n"));
                 }
             }
         }

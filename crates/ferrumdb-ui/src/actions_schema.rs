@@ -3562,15 +3562,26 @@ impl FerrumDbApp {
         let schema = self.active_schema.as_deref();
         self.tables
             .iter()
-            .filter(|t| !t.is_view)
             .map(|tbl| {
                 let columns = self
                     .rt
                     .block_on(self.session.list_columns(schema, &tbl.name))
                     .unwrap_or_default();
+                let indexes = self
+                    .rt
+                    .block_on(self.session.list_indexes(schema, &tbl.name))
+                    .unwrap_or_default();
+                let foreign_keys = self
+                    .rt
+                    .block_on(self.session.list_foreign_keys(schema, &tbl.name))
+                    .unwrap_or_default();
                 TableSchemaSnapshot {
                     name: tbl.name.clone(),
                     columns,
+                    indexes,
+                    foreign_keys,
+                    is_view: tbl.is_view,
+                    comment: tbl.comment.clone(),
                 }
             })
             .collect()
@@ -3579,7 +3590,13 @@ impl FerrumDbApp {
     fn refresh_compare_diffs(&mut self) {
         if let Some((_, base_snaps)) = &self.compare_baseline {
             let current_snaps = self.capture_current_schema_snapshots();
+            let driver = self
+                .active_connection()
+                .map(|c| c.driver.clone())
+                .unwrap_or(DriverKind::PostgreSql);
             self.compare_diffs = diff_schemas(base_snaps, &current_snaps);
+            self.compare_steps =
+                ferrumdb_core::generate_diff_steps(&self.compare_diffs, &current_snaps, &driver);
             self.compare_target_label = Some(self.current_compare_label());
         }
     }
@@ -3591,7 +3608,8 @@ impl FerrumDbApp {
         self.compare_baseline = Some((label.clone(), snapshots));
         self.compare_target_label = Some(label.clone());
         self.compare_diffs.clear();
-        self.status_message = format!("Baseline capturado: {label} ({count} tabelas).");
+        self.compare_steps.clear();
+        self.status_message = format!("Baseline capturado: {label} ({count} objetos).");
         cx.notify();
     }
 
@@ -3624,11 +3642,20 @@ impl FerrumDbApp {
             let session = ds.open_session().await?;
             let tables = session.list_tables(None).await?;
             let mut snaps = Vec::new();
-            for tbl in tables.into_iter().filter(|t| !t.is_view) {
+            for tbl in tables {
                 let columns = session.list_columns(None, &tbl.name).await?;
+                let indexes = session.list_indexes(None, &tbl.name).await.unwrap_or_default();
+                let foreign_keys = session
+                    .list_foreign_keys(None, &tbl.name)
+                    .await
+                    .unwrap_or_default();
                 snaps.push(TableSchemaSnapshot {
                     name: tbl.name,
                     columns,
+                    indexes,
+                    foreign_keys,
+                    is_view: tbl.is_view,
+                    comment: tbl.comment,
                 });
             }
             Ok::<_, ferrumdb_core::DbError>(snaps)
@@ -3658,14 +3685,28 @@ impl FerrumDbApp {
         let res = self.rt.block_on(async {
             let tables = self.session.list_tables(Some(&target_schema)).await?;
             let mut snaps = Vec::new();
-            for tbl in tables.into_iter().filter(|t| !t.is_view) {
+            for tbl in tables {
                 let columns = self
                     .session
                     .list_columns(Some(&target_schema), &tbl.name)
                     .await?;
+                let indexes = self
+                    .session
+                    .list_indexes(Some(&target_schema), &tbl.name)
+                    .await
+                    .unwrap_or_default();
+                let foreign_keys = self
+                    .session
+                    .list_foreign_keys(Some(&target_schema), &tbl.name)
+                    .await
+                    .unwrap_or_default();
                 snaps.push(TableSchemaSnapshot {
                     name: tbl.name,
                     columns,
+                    indexes,
+                    foreign_keys,
+                    is_view: tbl.is_view,
+                    comment: tbl.comment,
                 });
             }
             Ok::<_, ferrumdb_core::DbError>(snaps)
@@ -3707,6 +3748,9 @@ impl FerrumDbApp {
                     TableDiff::Modified {
                         table,
                         column_diffs,
+                        index_diffs,
+                        fk_diffs,
+                        ..
                     } => {
                         out.push_str(&format!("~ Tabela: {table}\n"));
                         for cd in column_diffs {
@@ -3719,10 +3763,17 @@ impl FerrumDbApp {
                                     right_type,
                                     left_nullable,
                                     right_nullable,
+                                    ..
                                 } => out.push_str(&format!(
                                     "  ~ {column}: {left_type} (null={left_nullable}) -> {right_type} (null={right_nullable})\n"
                                 )),
                             }
+                        }
+                        for idxd in index_diffs {
+                            out.push_str(&format!("  ~ Índice: {idxd:?}\n"));
+                        }
+                        for fkd in fk_diffs {
+                            out.push_str(&format!("  ~ FK: {fkd:?}\n"));
                         }
                     }
                 }
@@ -3740,13 +3791,93 @@ impl FerrumDbApp {
             cx.notify();
             return;
         }
-        self.refresh_compare_diffs();
-        let right = self.capture_current_schema_snapshots();
-        let sql = generate_diff_sql(&self.compare_diffs, &right);
+        if self.compare_steps.is_empty() {
+            self.refresh_compare_diffs();
+        }
+        let selected: Vec<_> = self.compare_steps.iter().filter(|s| s.selected).collect();
+        let sql = if selected.is_empty() {
+            let right = self.capture_current_schema_snapshots();
+            generate_diff_sql(&self.compare_diffs, &right)
+        } else {
+            let mut out = String::from("-- FerrumDB Schema Diff Migration Script (selecionados)\n");
+            for step in selected {
+                if step.destructive {
+                    out.push_str(&format!("-- [DESTRUTIVO] {}\n", step.label));
+                }
+                out.push_str(&step.sql);
+                out.push('\n');
+            }
+            out
+        };
         self.new_tab(window, cx);
         self.load_sql_into_active_tab(sql, window, cx);
         self.status_message =
             "Script SQL de migração (Schema Diff) aberto em nova aba.".to_string();
+        cx.notify();
+    }
+
+    pub fn toggle_compare_step(&mut self, idx: usize, cx: &mut Context<Self>) {
+        if let Some(step) = self.compare_steps.get_mut(idx) {
+            step.selected = !step.selected;
+            cx.notify();
+        }
+    }
+
+    pub fn apply_selected_compare_steps(&mut self, cx: &mut Context<Self>) {
+        if self
+            .active_connection()
+            .is_some_and(|c| c.read_only || c.block_ddl)
+        {
+            self.status_message =
+                "Conexão em modo somente leitura ou DDL bloqueado: migração bloqueada.".to_string();
+            cx.notify();
+            return;
+        }
+        let statements: Vec<String> = self
+            .compare_steps
+            .iter()
+            .filter(|s| s.selected && !s.sql.trim_start().starts_with("--"))
+            .map(|s| s.sql.clone())
+            .collect();
+        if statements.is_empty() {
+            self.status_message = "Nenhuma mudança executável selecionada.".to_string();
+            cx.notify();
+            return;
+        }
+
+        let manage_tx = !self
+            .active_connection()
+            .is_some_and(|c| c.auto_begin_transaction);
+        if manage_tx && let Err(err) = self.rt.block_on(self.session.execute("BEGIN")) {
+            self.status_message = format!("Falha ao iniciar transação para Schema Diff: {err}");
+            cx.notify();
+            return;
+        }
+
+        let mut applied = 0usize;
+        for sql in &statements {
+            if let Err(err) = self.rt.block_on(self.session.execute(sql)) {
+                if manage_tx {
+                    let _ = self.rt.block_on(self.session.execute("ROLLBACK"));
+                }
+                self.status_message =
+                    format!("Erro ao aplicar Schema Diff (revertido): {err}");
+                cx.notify();
+                return;
+            }
+            applied += 1;
+        }
+
+        if manage_tx && let Err(err) = self.rt.block_on(self.session.execute("COMMIT")) {
+            let _ = self.rt.block_on(self.session.execute("ROLLBACK"));
+            self.status_message = format!("Erro ao confirmar transação (COMMIT): {err}");
+            cx.notify();
+            return;
+        }
+
+        self.refresh_tables();
+        self.refresh_compare_diffs();
+        self.status_message = format!("{applied} mudança(s) de Schema Diff aplicada(s) com sucesso.");
         cx.notify();
     }
 
