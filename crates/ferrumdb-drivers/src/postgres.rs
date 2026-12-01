@@ -1,9 +1,10 @@
 use async_trait::async_trait;
 use ferrumdb_core::{
     ColumnInfo, ColumnMeta, ConnectionConfig, DataSource, DataType, DbError, DbResult, DbValue,
-    DriverFactory, DriverKind, ExecutionStats, ForeignKeyInfo, IndexInfo, ResultSet, SchemaInfo,
-    Session, SslMode, TableInfo,
+    DriverFactory, DriverKind, ExecutionStats, ForeignKeyInfo, IndexInfo, QueryCursor, ResultSet,
+    SchemaInfo, Session, SslMode, TableInfo,
 };
+use futures_util::StreamExt as _;
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
@@ -218,41 +219,78 @@ pub struct PostgresSession {
     client: Arc<Client>,
 }
 
+struct PostgresCursor {
+    columns: Vec<ColumnMeta>,
+    stream: Pin<Box<tokio_postgres::RowStream>>,
+    exhausted: bool,
+}
+
+#[async_trait]
+impl QueryCursor for PostgresCursor {
+    fn columns(&self) -> &[ColumnMeta] {
+        &self.columns
+    }
+
+    async fn fetch_next(&mut self, batch_size: usize) -> DbResult<Vec<Vec<DbValue>>> {
+        if self.exhausted {
+            return Ok(Vec::new());
+        }
+        let limit = batch_size.max(1);
+        let mut out = Vec::with_capacity(limit);
+        while out.len() < limit {
+            match self.stream.next().await {
+                Some(Ok(row)) => out.push(extract_row_values(&row)),
+                Some(Err(e)) => return Err(DbError::QueryError(e.to_string())),
+                None => {
+                    self.exhausted = true;
+                    break;
+                }
+            }
+        }
+        Ok(out)
+    }
+}
+
 #[async_trait]
 impl Session for PostgresSession {
     async fn query(&self, sql: &str, max_rows: Option<usize>) -> DbResult<ResultSet> {
         let started = Instant::now();
-        let rows_raw = self
+        let stmt = self
             .client
-            .query(sql, &[])
+            .prepare(sql)
             .await
             .map_err(|e| DbError::QueryError(e.to_string()))?;
 
-        let columns: Vec<ColumnMeta> = rows_raw
-            .first()
-            .map(|first| {
-                first
-                    .columns()
-                    .iter()
-                    .map(|col| ColumnMeta {
-                        name: col.name().to_string(),
-                        data_type: map_pg_type(col.type_()),
-                        native_type: col.type_().name().to_string(),
-                        nullable: true,
-                    })
-                    .collect()
-            })
-            .unwrap_or_default();
-
-        let total = rows_raw.len();
-        let limit = max_rows.unwrap_or(total);
-        let truncated = total > limit;
-
-        let rows = rows_raw
+        let columns: Vec<ColumnMeta> = stmt
+            .columns()
             .iter()
-            .take(limit)
-            .map(extract_row_values)
+            .map(|col| ColumnMeta {
+                name: col.name().to_string(),
+                data_type: map_pg_type(col.type_()),
+                native_type: col.type_().name().to_string(),
+                nullable: true,
+            })
             .collect();
+
+        let stream = self
+            .client
+            .query_raw(&stmt, std::iter::empty::<&dyn tokio_postgres::types::ToSql>())
+            .await
+            .map_err(|e| DbError::QueryError(e.to_string()))?;
+        futures_util::pin_mut!(stream);
+
+        let mut rows = Vec::new();
+        let mut truncated = false;
+        while let Some(item) = stream.next().await {
+            let row = item.map_err(|e| DbError::QueryError(e.to_string()))?;
+            if let Some(limit) = max_rows
+                && rows.len() >= limit
+            {
+                truncated = true;
+                break;
+            }
+            rows.push(extract_row_values(&row));
+        }
 
         Ok(ResultSet {
             columns,
@@ -263,6 +301,34 @@ impl Session for PostgresSession {
             },
             truncated,
         })
+    }
+
+    async fn open_cursor(&self, sql: &str, _fetch_size: usize) -> DbResult<Box<dyn QueryCursor>> {
+        let stmt = self
+            .client
+            .prepare(sql)
+            .await
+            .map_err(|e| DbError::QueryError(e.to_string()))?;
+        let columns: Vec<ColumnMeta> = stmt
+            .columns()
+            .iter()
+            .map(|col| ColumnMeta {
+                name: col.name().to_string(),
+                data_type: map_pg_type(col.type_()),
+                native_type: col.type_().name().to_string(),
+                nullable: true,
+            })
+            .collect();
+        let stream = self
+            .client
+            .query_raw(&stmt, std::iter::empty::<&dyn tokio_postgres::types::ToSql>())
+            .await
+            .map_err(|e| DbError::QueryError(e.to_string()))?;
+        Ok(Box::new(PostgresCursor {
+            columns,
+            stream: Box::pin(stream),
+            exhausted: false,
+        }))
     }
 
     async fn execute(&self, sql: &str) -> DbResult<ExecutionStats> {
@@ -553,7 +619,133 @@ fn extract_cell(row: &Row, idx: usize) -> DbValue {
             .try_get::<_, Option<PgUuid>>(idx)
             .ok()
             .flatten()
-            .map(|u| DbValue::Text(u.0))
+            .map(|u| DbValue::Uuid(u.0))
+            .unwrap_or(DbValue::Null),
+        Type::NUMERIC => row
+            .try_get::<_, Option<PgNumeric>>(idx)
+            .ok()
+            .flatten()
+            .map(|n| DbValue::Decimal(n.0))
+            .unwrap_or(DbValue::Null),
+        Type::DATE => row
+            .try_get::<_, Option<PgDate>>(idx)
+            .ok()
+            .flatten()
+            .map(|d| DbValue::Date(d.0))
+            .unwrap_or(DbValue::Null),
+        Type::TIME => row
+            .try_get::<_, Option<PgTime>>(idx)
+            .ok()
+            .flatten()
+            .map(|t| DbValue::Time(t.0))
+            .unwrap_or(DbValue::Null),
+        Type::TIMESTAMP => row
+            .try_get::<_, Option<PgTimestamp>>(idx)
+            .ok()
+            .flatten()
+            .map(|ts| DbValue::Timestamp(ts.0))
+            .unwrap_or(DbValue::Null),
+        Type::TIMESTAMPTZ => row
+            .try_get::<_, Option<PgTimestamp>>(idx)
+            .ok()
+            .flatten()
+            .map(|ts| DbValue::Timestamp(format!("{}+00:00", ts.0)))
+            .unwrap_or(DbValue::Null),
+        Type::BOOL_ARRAY => row
+            .try_get::<_, Option<Vec<Option<bool>>>>(idx)
+            .ok()
+            .flatten()
+            .map(|v| {
+                DbValue::Array(
+                    v.into_iter()
+                        .map(|o| o.map(DbValue::Bool).unwrap_or(DbValue::Null))
+                        .collect(),
+                )
+            })
+            .unwrap_or(DbValue::Null),
+        Type::INT2_ARRAY => row
+            .try_get::<_, Option<Vec<Option<i16>>>>(idx)
+            .ok()
+            .flatten()
+            .map(|v| {
+                DbValue::Array(
+                    v.into_iter()
+                        .map(|o| o.map(|x| DbValue::Int(i64::from(x))).unwrap_or(DbValue::Null))
+                        .collect(),
+                )
+            })
+            .unwrap_or(DbValue::Null),
+        Type::INT4_ARRAY => row
+            .try_get::<_, Option<Vec<Option<i32>>>>(idx)
+            .ok()
+            .flatten()
+            .map(|v| {
+                DbValue::Array(
+                    v.into_iter()
+                        .map(|o| o.map(|x| DbValue::Int(i64::from(x))).unwrap_or(DbValue::Null))
+                        .collect(),
+                )
+            })
+            .unwrap_or(DbValue::Null),
+        Type::INT8_ARRAY => row
+            .try_get::<_, Option<Vec<Option<i64>>>>(idx)
+            .ok()
+            .flatten()
+            .map(|v| {
+                DbValue::Array(
+                    v.into_iter()
+                        .map(|o| o.map(DbValue::Int).unwrap_or(DbValue::Null))
+                        .collect(),
+                )
+            })
+            .unwrap_or(DbValue::Null),
+        Type::FLOAT4_ARRAY => row
+            .try_get::<_, Option<Vec<Option<f32>>>>(idx)
+            .ok()
+            .flatten()
+            .map(|v| {
+                DbValue::Array(
+                    v.into_iter()
+                        .map(|o| o.map(|x| DbValue::Float(f64::from(x))).unwrap_or(DbValue::Null))
+                        .collect(),
+                )
+            })
+            .unwrap_or(DbValue::Null),
+        Type::FLOAT8_ARRAY => row
+            .try_get::<_, Option<Vec<Option<f64>>>>(idx)
+            .ok()
+            .flatten()
+            .map(|v| {
+                DbValue::Array(
+                    v.into_iter()
+                        .map(|o| o.map(DbValue::Float).unwrap_or(DbValue::Null))
+                        .collect(),
+                )
+            })
+            .unwrap_or(DbValue::Null),
+        Type::TEXT_ARRAY | Type::VARCHAR_ARRAY => row
+            .try_get::<_, Option<Vec<Option<String>>>>(idx)
+            .ok()
+            .flatten()
+            .map(|v| {
+                DbValue::Array(
+                    v.into_iter()
+                        .map(|o| o.map(DbValue::Text).unwrap_or(DbValue::Null))
+                        .collect(),
+                )
+            })
+            .unwrap_or(DbValue::Null),
+        Type::UUID_ARRAY => row
+            .try_get::<_, Option<Vec<Option<PgUuid>>>>(idx)
+            .ok()
+            .flatten()
+            .map(|v| {
+                DbValue::Array(
+                    v.into_iter()
+                        .map(|o| o.map(|u| DbValue::Uuid(u.0)).unwrap_or(DbValue::Null))
+                        .collect(),
+                )
+            })
             .unwrap_or(DbValue::Null),
         Type::OID => row
             .try_get::<_, Option<u32>>(idx)
@@ -561,12 +753,23 @@ fn extract_cell(row: &Row, idx: usize) -> DbValue {
             .flatten()
             .map(|v| DbValue::Int(i64::from(v)))
             .unwrap_or(DbValue::Null),
-        _ => row
+        Type::TEXT | Type::VARCHAR | Type::BPCHAR | Type::NAME | Type::UNKNOWN => row
             .try_get::<_, Option<String>>(idx)
             .ok()
             .flatten()
             .map(DbValue::Text)
             .unwrap_or(DbValue::Null),
+        _ => match row.try_get::<_, Option<PgAnyRaw>>(idx) {
+            Ok(Some(raw)) => DbValue::Raw {
+                type_name: ty.name().to_string(),
+                value: raw.0,
+            },
+            Ok(None) => DbValue::Null,
+            Err(err) => DbValue::Raw {
+                type_name: ty.name().to_string(),
+                value: format!("<decode error: {err}>"),
+            },
+        },
     }
 }
 
@@ -595,6 +798,209 @@ impl<'a> FromSql<'a> for PgUuid {
     }
 }
 
+struct PgNumeric(String);
+
+impl<'a> FromSql<'a> for PgNumeric {
+    fn from_sql(
+        _ty: &Type,
+        raw: &'a [u8],
+    ) -> Result<Self, Box<dyn std::error::Error + Sync + Send>> {
+        if raw.len() < 8 {
+            return Err("invalid postgres numeric header".into());
+        }
+        let ndigits = u16::from_be_bytes([raw[0], raw[1]]) as usize;
+        let weight = i16::from_be_bytes([raw[2], raw[3]]);
+        let sign = u16::from_be_bytes([raw[4], raw[5]]);
+        let dscale = u16::from_be_bytes([raw[6], raw[7]]) as usize;
+
+        match sign {
+            0xC000 => return Ok(Self("NaN".to_string())),
+            0xD000 => return Ok(Self("Infinity".to_string())),
+            0xF000 => return Ok(Self("-Infinity".to_string())),
+            0x0000 | 0x4000 => {}
+            other => return Err(format!("unknown numeric sign: {other:#x}").into()),
+        }
+        if raw.len() < 8 + ndigits * 2 {
+            return Err("truncated postgres numeric digits".into());
+        }
+        let digits: Vec<u16> = (0..ndigits)
+            .map(|i| u16::from_be_bytes([raw[8 + i * 2], raw[9 + i * 2]]))
+            .collect();
+
+        if ndigits == 0 {
+            if dscale == 0 {
+                return Ok(Self("0".to_string()));
+            }
+            return Ok(Self(format!("0.{}", "0".repeat(dscale))));
+        }
+
+        let mut out = String::new();
+        if sign == 0x4000 {
+            out.push('-');
+        }
+
+        if weight < 0 {
+            out.push('0');
+        } else {
+            let int_groups = (weight as usize) + 1;
+            for g in 0..int_groups {
+                let d = digits.get(g).copied().unwrap_or(0);
+                if g == 0 {
+                    out.push_str(&d.to_string());
+                } else {
+                    out.push_str(&format!("{d:04}"));
+                }
+            }
+        }
+
+        if dscale > 0 {
+            out.push('.');
+            let mut frac = String::new();
+            let frac_start = if weight < 0 {
+                let leading_zero_groups = (-weight - 1) as usize;
+                for _ in 0..leading_zero_groups {
+                    frac.push_str("0000");
+                }
+                0
+            } else {
+                (weight as usize) + 1
+            };
+            for &d in digits.iter().skip(frac_start) {
+                frac.push_str(&format!("{d:04}"));
+            }
+            while frac.len() < dscale {
+                frac.push('0');
+            }
+            frac.truncate(dscale);
+            out.push_str(&frac);
+        }
+
+        Ok(Self(out))
+    }
+
+    fn accepts(ty: &Type) -> bool {
+        *ty == Type::NUMERIC
+    }
+}
+
+fn civil_from_unix_days(days_since_1970: i64) -> (i64, u32, u32) {
+    let z = days_since_1970 + 719468;
+    let era = if z >= 0 { z } else { z - 146096 } / 146097;
+    let doe = (z - era * 146097) as u64;
+    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+    let y = (yoe as i64) + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = if m <= 2 { y + 1 } else { y };
+    (year, m as u32, d as u32)
+}
+
+struct PgDate(String);
+
+impl<'a> FromSql<'a> for PgDate {
+    fn from_sql(
+        _ty: &Type,
+        raw: &'a [u8],
+    ) -> Result<Self, Box<dyn std::error::Error + Sync + Send>> {
+        if raw.len() != 4 {
+            return Err("invalid postgres date length".into());
+        }
+        let pg_days = i32::from_be_bytes([raw[0], raw[1], raw[2], raw[3]]) as i64;
+        // 2000-01-01 is 10957 days after 1970-01-01.
+        let (y, m, d) = civil_from_unix_days(pg_days + 10_957);
+        Ok(Self(format!("{y:04}-{m:02}-{d:02}")))
+    }
+
+    fn accepts(ty: &Type) -> bool {
+        *ty == Type::DATE
+    }
+}
+
+fn format_time_micros(micros_in_day: i64) -> String {
+    let total_secs = micros_in_day / 1_000_000;
+    let frac = (micros_in_day % 1_000_000) as u32;
+    let h = total_secs / 3600;
+    let m = (total_secs % 3600) / 60;
+    let s = total_secs % 60;
+    if frac == 0 {
+        format!("{h:02}:{m:02}:{s:02}")
+    } else {
+        format!("{h:02}:{m:02}:{s:02}.{frac:06}")
+    }
+}
+
+struct PgTime(String);
+
+impl<'a> FromSql<'a> for PgTime {
+    fn from_sql(
+        _ty: &Type,
+        raw: &'a [u8],
+    ) -> Result<Self, Box<dyn std::error::Error + Sync + Send>> {
+        if raw.len() != 8 {
+            return Err("invalid postgres time length".into());
+        }
+        let micros = i64::from_be_bytes(raw.try_into()?);
+        Ok(Self(format_time_micros(micros.max(0))))
+    }
+
+    fn accepts(ty: &Type) -> bool {
+        *ty == Type::TIME
+    }
+}
+
+struct PgTimestamp(String);
+
+impl<'a> FromSql<'a> for PgTimestamp {
+    fn from_sql(
+        _ty: &Type,
+        raw: &'a [u8],
+    ) -> Result<Self, Box<dyn std::error::Error + Sync + Send>> {
+        if raw.len() != 8 {
+            return Err("invalid postgres timestamp length".into());
+        }
+        let pg_micros = i64::from_be_bytes(raw.try_into()?);
+        if pg_micros == i64::MAX {
+            return Ok(Self("infinity".to_string()));
+        }
+        if pg_micros == i64::MIN {
+            return Ok(Self("-infinity".to_string()));
+        }
+        let day_micros = 86_400_000_000i64;
+        let days = pg_micros.div_euclid(day_micros);
+        let rem = pg_micros.rem_euclid(day_micros);
+        let (y, m, d) = civil_from_unix_days(days + 10_957);
+        let time_str = format_time_micros(rem);
+        Ok(Self(format!("{y:04}-{m:02}-{d:02} {time_str}")))
+    }
+
+    fn accepts(ty: &Type) -> bool {
+        *ty == Type::TIMESTAMP || *ty == Type::TIMESTAMPTZ
+    }
+}
+
+struct PgAnyRaw(String);
+
+impl<'a> FromSql<'a> for PgAnyRaw {
+    fn from_sql(
+        _ty: &Type,
+        raw: &'a [u8],
+    ) -> Result<Self, Box<dyn std::error::Error + Sync + Send>> {
+        match std::str::from_utf8(raw) {
+            Ok(s) => Ok(Self(s.to_string())),
+            Err(_) => {
+                let hex: String = raw.iter().map(|b| format!("{b:02x}")).collect();
+                Ok(Self(format!("0x{hex}")))
+            }
+        }
+    }
+
+    fn accepts(_ty: &Type) -> bool {
+        true
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -608,6 +1014,56 @@ mod tests {
         let decoded = PgUuid::from_sql(&Type::UUID, &bytes).unwrap();
         assert_eq!(decoded.0, "8ceea519-4e01-4ed8-9321-857932978f69");
         assert!(PgUuid::accepts(&Type::UUID));
+    }
+
+    #[test]
+    fn decodes_postgres_numeric_date_time_timestamp_and_unknown() {
+        // NUMERIC: -12345.6700 (ndigits=3, weight=1, sign=0x4000, dscale=4, digits=[1, 2345, 6700])
+        let num_bytes: [u8; 14] = [
+            0, 3, // ndigits
+            0, 1, // weight
+            0x40, 0x00, // sign (negative)
+            0, 4, // dscale
+            0, 1, // 1
+            9, 41, // 2345
+            26, 44, // 6700
+        ];
+        assert_eq!(
+            PgNumeric::from_sql(&Type::NUMERIC, &num_bytes).unwrap().0,
+            "-12345.6700"
+        );
+
+        // DATE: 2026-12-01 => days since 2000-01-01 = 9831
+        let date_bytes = 9831i32.to_be_bytes();
+        assert_eq!(
+            PgDate::from_sql(&Type::DATE, &date_bytes).unwrap().0,
+            "2026-12-01"
+        );
+
+        // TIME: 13:45:09.000500
+        let micros = ((13 * 3600 + 45 * 60 + 9) * 1_000_000i64) + 500;
+        assert_eq!(
+            PgTime::from_sql(&Type::TIME, &micros.to_be_bytes()).unwrap().0,
+            "13:45:09.000500"
+        );
+
+        // TIMESTAMP: 2000-01-01 00:00:00
+        assert_eq!(
+            PgTimestamp::from_sql(&Type::TIMESTAMP, &0i64.to_be_bytes())
+                .unwrap()
+                .0,
+            "2000-01-01 00:00:00"
+        );
+
+        // Unknown/custom type preserves data instead of becoming NULL
+        assert_eq!(
+            PgAnyRaw::from_sql(&Type::TEXT, b"custom_enum_val").unwrap().0,
+            "custom_enum_val"
+        );
+        assert_eq!(
+            PgAnyRaw::from_sql(&Type::BYTEA, &[0xff, 0x00, 0xab]).unwrap().0,
+            "0xff00ab"
+        );
     }
 
     #[test]

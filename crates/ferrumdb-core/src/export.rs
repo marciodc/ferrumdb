@@ -1,5 +1,9 @@
+use crate::datasource::QueryCursor;
+use crate::error::{DbError, DbResult};
 use crate::value::{DbValue, ResultSet};
 use serde_json::{Map, Value};
+use std::io::Write;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 /// Output format for configurable DataTransfer export.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -308,18 +312,199 @@ pub fn export_ascii_table(result: &ResultSet) -> String {
     out
 }
 
+/// Streams rows from a `QueryCursor` in batches directly to `writer` without materializing
+/// the full result set in memory. Returns the number of exported rows.
+pub async fn export_cursor_to_writer<W: Write>(
+    cursor: &mut dyn QueryCursor,
+    format: ExportFormat,
+    table_name: &str,
+    csv_opts: &CsvExportOptions,
+    writer: &mut W,
+    batch_size: usize,
+    cancel: &AtomicBool,
+) -> DbResult<u64> {
+    let columns = cursor.columns().to_vec();
+    let batch_len = batch_size.max(1);
+    let mut exported_rows = 0u64;
+
+    if csv_opts.encoding == ExportEncoding::Utf8Bom {
+        writer
+            .write_all(&[0xEF, 0xBB, 0xBF])
+            .map_err(|e| DbError::Internal(format!("export write failed: {e}")))?;
+    }
+
+    let write_encoded = |writer: &mut W, text: &str| -> DbResult<()> {
+        let bytes = match csv_opts.encoding {
+            ExportEncoding::Utf8 | ExportEncoding::Utf8Bom => text.as_bytes().to_vec(),
+            ExportEncoding::Latin1 => text
+                .chars()
+                .map(|ch| {
+                    let cp = ch as u32;
+                    if cp <= 0xFF { cp as u8 } else { b'?' }
+                })
+                .collect(),
+        };
+        writer
+            .write_all(&bytes)
+            .map_err(|e| DbError::Internal(format!("export write failed: {e}")))
+    };
+
+    match format {
+        ExportFormat::Csv => {
+            if csv_opts.include_header && !columns.is_empty() {
+                let mut hdr = String::new();
+                for (idx, col) in columns.iter().enumerate() {
+                    if idx > 0 {
+                        hdr.push(csv_opts.delimiter);
+                    }
+                    push_csv_field_opts(&mut hdr, &col.name, csv_opts.delimiter, csv_opts.quote);
+                }
+                hdr.push('\n');
+                write_encoded(writer, &hdr)?;
+            }
+        }
+        ExportFormat::Json => {
+            write_encoded(writer, "[\n")?;
+        }
+        ExportFormat::Markdown => {
+            if !columns.is_empty() {
+                let escape_cell = |text: &str| text.replace('|', "\\|").replace('\n', " ");
+                let mut hdr = String::from("|");
+                for col in &columns {
+                    hdr.push(' ');
+                    hdr.push_str(&escape_cell(&col.name));
+                    hdr.push_str(" |");
+                }
+                hdr.push_str("\n|");
+                for _ in &columns {
+                    hdr.push_str(" --- |");
+                }
+                hdr.push('\n');
+                write_encoded(writer, &hdr)?;
+            }
+        }
+        ExportFormat::Sql | ExportFormat::Ascii => {}
+    }
+
+    let escaped_table = table_name.replace('"', "\"\"");
+    let cols_joined = columns
+        .iter()
+        .map(|c| format!("\"{}\"", c.name.replace('"', "\"\"")))
+        .collect::<Vec<_>>()
+        .join(", ");
+
+    let mut first_json = true;
+    loop {
+        if cancel.load(Ordering::Relaxed) {
+            return Err(DbError::Cancelled);
+        }
+        let batch = cursor.fetch_next(batch_len).await?;
+        if batch.is_empty() {
+            break;
+        }
+
+        let mut chunk = String::new();
+        for row in &batch {
+            match format {
+                ExportFormat::Csv => {
+                    for (idx, cell) in row.iter().enumerate() {
+                        if idx > 0 {
+                            chunk.push(csv_opts.delimiter);
+                        }
+                        let text = match cell {
+                            DbValue::Null => csv_opts.null_representation.clone(),
+                            other => other.display_string(),
+                        };
+                        push_csv_field_opts(&mut chunk, &text, csv_opts.delimiter, csv_opts.quote);
+                    }
+                    chunk.push('\n');
+                }
+                ExportFormat::Json => {
+                    let mut map = Map::with_capacity(columns.len());
+                    for (idx, col) in columns.iter().enumerate() {
+                        let val = row.get(idx).map(db_value_to_json).unwrap_or(Value::Null);
+                        map.insert(col.name.clone(), val);
+                    }
+                    if !first_json {
+                        chunk.push_str(",\n");
+                    }
+                    first_json = false;
+                    let obj_json = serde_json::to_string_pretty(&Value::Object(map))
+                        .map_err(|e| DbError::Internal(format!("json encode failed: {e}")))?;
+                    chunk.push_str(&obj_json);
+                }
+                ExportFormat::Sql => {
+                    if !columns.is_empty() {
+                        let vals: Vec<String> = (0..columns.len())
+                            .map(|idx| {
+                                row.get(idx)
+                                    .map(format_sql_literal)
+                                    .unwrap_or_else(|| "NULL".to_string())
+                            })
+                            .collect();
+                        chunk.push_str(&format!(
+                            "INSERT INTO \"{escaped_table}\" ({cols_joined}) VALUES ({});\n",
+                            vals.join(", ")
+                        ));
+                    }
+                }
+                ExportFormat::Markdown | ExportFormat::Ascii => {
+                    let escape_cell = |text: &str| text.replace('|', "\\|").replace('\n', " ");
+                    chunk.push('|');
+                    for idx in 0..columns.len() {
+                        let text = row
+                            .get(idx)
+                            .map(DbValue::display_string)
+                            .unwrap_or_else(|| "NULL".to_string());
+                        chunk.push(' ');
+                        chunk.push_str(&escape_cell(&text));
+                        chunk.push_str(" |");
+                    }
+                    chunk.push('\n');
+                }
+            }
+            exported_rows += 1;
+        }
+        write_encoded(writer, &chunk)?;
+    }
+
+    if format == ExportFormat::Json {
+        write_encoded(writer, "\n]\n")?;
+    }
+    writer
+        .flush()
+        .map_err(|e| DbError::Internal(format!("export flush failed: {e}")))?;
+    Ok(exported_rows)
+}
+
 fn format_sql_literal(val: &DbValue) -> String {
     match val {
         DbValue::Null => "NULL".to_string(),
         DbValue::Bool(b) => if *b { "TRUE" } else { "FALSE" }.to_string(),
         DbValue::Int(i) => i.to_string(),
         DbValue::Float(f) => f.to_string(),
-        DbValue::Text(s) => format!("'{}'", s.replace('\'', "''")),
+        DbValue::Decimal(d) => {
+            if d.parse::<f64>().is_ok() && !d.eq_ignore_ascii_case("nan") && !d.to_ascii_lowercase().contains("inf") {
+                d.clone()
+            } else {
+                format!("'{}'", d.replace('\'', "''"))
+            }
+        }
+        DbValue::Text(s)
+        | DbValue::Date(s)
+        | DbValue::Time(s)
+        | DbValue::Timestamp(s)
+        | DbValue::Uuid(s)
+        | DbValue::Raw { value: s, .. } => format!("'{}'", s.replace('\'', "''")),
         DbValue::Bytes(b) => {
             let hex: String = b.iter().map(|byte| format!("{byte:02x}")).collect();
             format!("X'{hex}'")
         }
         DbValue::Json(v) => format!("'{}'", v.to_string().replace('\'', "''")),
+        DbValue::Array(items) => {
+            let parts: Vec<String> = items.iter().map(format_sql_literal).collect();
+            format!("ARRAY[{}]", parts.join(", "))
+        }
     }
 }
 
@@ -331,9 +516,16 @@ fn db_value_to_json(val: &DbValue) -> Value {
         DbValue::Float(f) => serde_json::Number::from_f64(*f)
             .map(Value::Number)
             .unwrap_or(Value::Null),
-        DbValue::Text(s) => Value::String(s.clone()),
+        DbValue::Decimal(d) => Value::String(d.clone()),
+        DbValue::Text(s)
+        | DbValue::Date(s)
+        | DbValue::Time(s)
+        | DbValue::Timestamp(s)
+        | DbValue::Uuid(s)
+        | DbValue::Raw { value: s, .. } => Value::String(s.clone()),
         DbValue::Bytes(b) => Value::String(format!("<{} bytes>", b.len())),
         DbValue::Json(v) => v.clone(),
+        DbValue::Array(items) => Value::Array(items.iter().map(db_value_to_json).collect()),
     }
 }
 
@@ -422,5 +614,47 @@ mod tests {
         assert!(txt.contains("+----+----------------+"));
         assert!(txt.contains("| id | note           |"));
         assert!(txt.contains("| 2  | NULL           |"));
+    }
+
+    #[test]
+    fn streams_cursor_export_to_writer() {
+        use std::future::Future;
+        use std::pin::Pin;
+        use std::task::{Context, Poll, RawWaker, RawWakerVTable, Waker};
+
+        fn noop_waker() -> Waker {
+            fn clone(_: *const ()) -> RawWaker {
+                RawWaker::new(std::ptr::null(), &VTABLE)
+            }
+            fn noop(_: *const ()) {}
+            static VTABLE: RawWakerVTable = RawWakerVTable::new(clone, noop, noop, noop);
+            unsafe { Waker::from_raw(RawWaker::new(std::ptr::null(), &VTABLE)) }
+        }
+
+        let mut cursor = crate::datasource::InMemoryCursor::new(sample_result());
+        let mut buf = Vec::new();
+        let cancel = AtomicBool::new(false);
+        let csv_opts = CsvExportOptions::default();
+        let count = {
+            let fut = export_cursor_to_writer(
+                &mut cursor,
+                ExportFormat::Csv,
+                "users",
+                &csv_opts,
+                &mut buf,
+                1,
+                &cancel,
+            );
+            let waker = noop_waker();
+            let mut cx = Context::from_waker(&waker);
+            let mut pinned = Box::pin(fut);
+            match Pin::as_mut(&mut pinned).poll(&mut cx) {
+                Poll::Ready(res) => res.unwrap(),
+                Poll::Pending => panic!("InMemoryCursor should resolve immediately"),
+            }
+        };
+        assert_eq!(count, 2);
+        let csv = String::from_utf8(buf).unwrap();
+        assert_eq!(csv, "id,note\n1,\"hello, \"\"world\"\"\"\n2,\n");
     }
 }

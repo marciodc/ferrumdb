@@ -277,9 +277,25 @@ fn format_where_literal(val: &DbValue) -> String {
         DbValue::Bool(b) => if *b { "TRUE" } else { "FALSE" }.to_string(),
         DbValue::Int(i) => i.to_string(),
         DbValue::Float(f) => f.to_string(),
-        DbValue::Text(s) => format!("'{}'", s.replace('\'', "''")),
+        DbValue::Decimal(d) => {
+            if d.parse::<f64>().is_ok() {
+                d.clone()
+            } else {
+                format!("'{}'", d.replace('\'', "''"))
+            }
+        }
+        DbValue::Text(s)
+        | DbValue::Date(s)
+        | DbValue::Time(s)
+        | DbValue::Timestamp(s)
+        | DbValue::Uuid(s)
+        | DbValue::Raw { value: s, .. } => format!("'{}'", s.replace('\'', "''")),
         DbValue::Bytes(b) => format!("'<{} bytes>'", b.len()),
         DbValue::Json(v) => format!("'{}'", v.to_string().replace('\'', "''")),
+        DbValue::Array(items) => {
+            let parts: Vec<String> = items.iter().map(format_where_literal).collect();
+            format!("ARRAY[{}]", parts.join(", "))
+        }
     }
 }
 
@@ -297,6 +313,12 @@ fn compute_column_calc(result: &ResultSet, col_ix: usize) -> String {
             Some(DbValue::Float(f)) => {
                 num_count += 1;
                 sum += *f;
+            }
+            Some(DbValue::Decimal(d)) => {
+                if let Ok(f) = d.parse::<f64>() {
+                    num_count += 1;
+                    sum += f;
+                }
             }
             Some(_) => {}
         }

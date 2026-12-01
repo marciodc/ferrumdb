@@ -144,6 +144,12 @@ impl FerrumDbApp {
         self.preferences.default_auto_commit = true;
         self.preferences.confirm_prod_sql = true;
         self.preferences.confirm_prod_data = true;
+        self.preferences.disable_edit_if_key_missing = false;
+        self.preferences.use_all_columns_as_key = true;
+        self.preferences.confirm_before_save = false;
+        self.preferences.refresh_after_update = true;
+        self.preferences.automatic_row_count = true;
+        self.preferences.show_errors_in_dialog = false;
         self.preferences.save_error = None;
         cx.notify();
     }
@@ -167,14 +173,15 @@ impl FerrumDbApp {
             "default_auto_commit": self.preferences.default_auto_commit,
             "confirm_prod_sql": self.preferences.confirm_prod_sql,
             "confirm_prod_data": self.preferences.confirm_prod_data,
+            "disable_edit_if_key_missing": self.preferences.disable_edit_if_key_missing,
+            "use_all_columns_as_key": self.preferences.use_all_columns_as_key,
+            "confirm_before_save": self.preferences.confirm_before_save,
+            "refresh_after_update": self.preferences.refresh_after_update,
+            "automatic_row_count": self.preferences.automatic_row_count,
+            "show_errors_in_dialog": self.preferences.show_errors_in_dialog,
         });
         let prefs_path = ferrumdb_core::default_config_dir().join("preferences.json");
-        let result = (|| -> std::io::Result<()> {
-            if let Some(parent) = prefs_path.parent() {
-                std::fs::create_dir_all(parent)?;
-            }
-            std::fs::write(&prefs_path, prefs_json.to_string())
-        })();
+        let result = ferrumdb_core::write_restricted_file(&prefs_path, prefs_json.to_string().as_bytes());
         if let Err(err) = result {
             self.preferences.save_error = Some(format!("Não foi possível salvar as preferências: {err}"));
             cx.notify();

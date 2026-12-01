@@ -22,15 +22,20 @@ pub use connection::{
     ConnectionConfig, ConnectionId, ConnectionType, DriverKind, IsolationLevel,
     NavigatorViewMode, ScriptErrorPolicy, SshTunnelConfig, SslMode,
 };
-pub use datasource::{DataSource, DisconnectedSession, DriverFactory, DriverRegistry, Session};
+pub use datasource::{
+    DataSource, DisconnectedSession, DriverFactory, DriverRegistry, InMemoryCursor, QueryCursor,
+    Session,
+};
 pub use error::{DbError, DbResult};
 pub use export::{
     CsvExportOptions, ExportEncoding, ExportFormat, encode_export_bytes, export_ascii_table,
-    export_csv, export_csv_with_options, export_json, export_markdown, export_sql_inserts,
+    export_csv, export_csv_with_options, export_cursor_to_writer, export_json, export_markdown,
+    export_sql_inserts,
 };
 pub use history::{QueryHistory, QueryHistoryEntry};
 pub use import::{
-    CsvImportOptions, ImportColumnMapping, csv_to_sql_script, csv_to_sql_script_with_options,
+    CsvBatchImportOptions, CsvImportOptions, CsvImportReport, ImportColumnMapping,
+    csv_to_sql_script, csv_to_sql_script_with_options, import_csv_reader_in_batches,
     infer_csv_columns, parse_csv_with_delimiter,
 };
 pub use schema::{
@@ -40,7 +45,7 @@ pub use schema::{
 pub use snippets::{ProjectBookmark, SnippetId, SnippetStore, SqlSnippet};
 pub use store::{
     ConnectionStore, default_cache_dir, default_config_dir, default_data_dir, default_scripts_dir,
-    sanitize_script_filename,
+    sanitize_script_filename, write_restricted_file,
 };
 pub use value::{ColumnMeta, DataType, DbValue, ExecutionStats, ResultSet};
 pub use workspace::{SavedTab, SavedTableTab, WorkspaceSnapshot, WorkspaceStore};

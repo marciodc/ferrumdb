@@ -1,16 +1,62 @@
 use crate::connection::{ConnectionConfig, DriverKind};
 use crate::error::{DbError, DbResult};
 use crate::schema::{ColumnInfo, ForeignKeyInfo, IndexInfo, SchemaInfo, TableInfo};
-use crate::value::{ExecutionStats, ResultSet};
+use crate::value::{ColumnMeta, DbValue, ExecutionStats, ResultSet};
 use async_trait::async_trait;
 use std::collections::HashMap;
 use std::sync::Arc;
+
+/// Incremental row cursor for streaming large result sets without loading all rows into memory.
+#[async_trait]
+pub trait QueryCursor: Send {
+    fn columns(&self) -> &[ColumnMeta];
+
+    /// Fetches up to `batch_size` rows. Returns an empty `Vec` when no more rows remain.
+    async fn fetch_next(&mut self, batch_size: usize) -> DbResult<Vec<Vec<DbValue>>>;
+
+    async fn close(&mut self) -> DbResult<()> {
+        Ok(())
+    }
+}
+
+/// Fallback cursor backed by an already-materialized `ResultSet`.
+pub struct InMemoryCursor {
+    columns: Vec<ColumnMeta>,
+    rows: std::vec::IntoIter<Vec<DbValue>>,
+}
+
+impl InMemoryCursor {
+    pub fn new(rs: ResultSet) -> Self {
+        Self {
+            columns: rs.columns,
+            rows: rs.rows.into_iter(),
+        }
+    }
+}
+
+#[async_trait]
+impl QueryCursor for InMemoryCursor {
+    fn columns(&self) -> &[ColumnMeta] {
+        &self.columns
+    }
+
+    async fn fetch_next(&mut self, batch_size: usize) -> DbResult<Vec<Vec<DbValue>>> {
+        let limit = batch_size.max(1);
+        Ok(self.rows.by_ref().take(limit).collect())
+    }
+}
 
 /// Active execution session against a data source (mirrors DBeaver's `DBCSession`).
 #[async_trait]
 pub trait Session: Send + Sync {
     /// Executes a SQL query and returns a tabular result set.
     async fn query(&self, sql: &str, max_rows: Option<usize>) -> DbResult<ResultSet>;
+
+    /// Opens an incremental cursor for streaming large query results in batches.
+    async fn open_cursor(&self, sql: &str, _fetch_size: usize) -> DbResult<Box<dyn QueryCursor>> {
+        let rs = self.query(sql, None).await?;
+        Ok(Box::new(InMemoryCursor::new(rs)))
+    }
 
     /// Executes a non-query statement (INSERT/UPDATE/DELETE/DDL).
     async fn execute(&self, sql: &str) -> DbResult<ExecutionStats>;
@@ -129,6 +175,7 @@ impl DriverRegistry {
     }
 
     pub async fn connect(&self, config: ConnectionConfig) -> DbResult<Arc<dyn DataSource>> {
+        config.validate_certificate_paths()?;
         let factory = self.get(&config.driver).ok_or_else(|| {
             DbError::Unsupported(format!(
                 "driver '{}' is not registered",

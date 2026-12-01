@@ -22,6 +22,9 @@ pub struct ImportModalState {
     pub columns: Vec<ImportColumnMapping>,
     pub col_target_inputs: Vec<Entity<InputState>>,
     pub parse_error: Option<String>,
+    pub use_transaction: bool,
+    pub stop_on_error: bool,
+    pub last_report: Option<ferrumdb_core::CsvImportReport>,
 }
 
 impl ImportModalState {
@@ -38,6 +41,9 @@ impl ImportModalState {
             columns: Vec::new(),
             col_target_inputs: Vec::new(),
             parse_error: None,
+            use_transaction: true,
+            stop_on_error: true,
+            last_report: None,
         }
     }
 }
@@ -390,6 +396,34 @@ pub fn render_import_modal(
                                 })),
                         ),
                 )
+                .when_some(state.last_report.clone(), |card, report| {
+                    let color = if report.error_rows > 0 || report.cancelled {
+                        theme.warning
+                    } else {
+                        theme.success
+                    };
+                    let detail = report
+                        .errors
+                        .first()
+                        .map(|e| format!(" · {e}"))
+                        .unwrap_or_default();
+                    card.child(
+                        div()
+                            .p_2()
+                            .rounded_md()
+                            .border_1()
+                            .border_color(color)
+                            .text_xs()
+                            .text_color(color)
+                            .child(format!(
+                                "Relatório: {} importada(s), {} ignorada(s), {} erro(s){}",
+                                report.imported_rows,
+                                report.skipped_rows,
+                                report.error_rows,
+                                detail
+                            )),
+                    )
+                })
                 .child(
                     div()
                         .flex()
@@ -399,6 +433,21 @@ pub fn render_import_modal(
                         .pt_2()
                         .border_t_1()
                         .border_color(border_color)
+                        .child(
+                            Button::new("imp-tx-toggle")
+                                .outline()
+                                .small()
+                                .label(if state.use_transaction {
+                                    "✓ Transação"
+                                } else {
+                                    "Sem transação"
+                                })
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.import_modal.use_transaction =
+                                        !this.import_modal.use_transaction;
+                                    cx.notify();
+                                })),
+                        )
                         .child(
                             Button::new("imp-cancel")
                                 .outline()
@@ -410,11 +459,20 @@ pub fn render_import_modal(
                         )
                         .child(
                             Button::new("imp-generate")
-                                .primary()
+                                .outline()
                                 .small()
                                 .label("Gerar Script SQL")
                                 .on_click(cx.listener(|this, _, window, cx| {
                                     this.submit_import_modal(window, cx);
+                                })),
+                        )
+                        .child(
+                            Button::new("imp-run-batches")
+                                .primary()
+                                .small()
+                                .label("Importar em Lotes")
+                                .on_click(cx.listener(|this, _, window, cx| {
+                                    this.execute_import_batches_modal(window, cx);
                                 })),
                         ),
                 ),

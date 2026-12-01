@@ -1,5 +1,8 @@
+use crate::error::{DbError, DbResult};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
+use std::fmt;
+use std::path::Path;
 use uuid::Uuid;
 
 /// Unique identifier for a saved or active connection profile.
@@ -162,7 +165,7 @@ impl ScriptErrorPolicy {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SshTunnelConfig {
     pub host: String,
     pub port: u16,
@@ -174,8 +177,21 @@ pub struct SshTunnelConfig {
     pub local_port: Option<u16>,
 }
 
+impl fmt::Debug for SshTunnelConfig {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("SshTunnelConfig")
+            .field("host", &self.host)
+            .field("port", &self.port)
+            .field("username", &self.username)
+            .field("private_key_path", &self.private_key_path)
+            .field("passphrase", &self.passphrase.as_ref().map(|_| "[REDACTED]"))
+            .field("local_port", &self.local_port)
+            .finish()
+    }
+}
+
 /// Complete configuration required to open a database connection.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ConnectionConfig {
     pub id: ConnectionId,
     pub name: String,
@@ -240,7 +256,72 @@ pub struct ConnectionConfig {
     pub properties: HashMap<String, String>,
 }
 
+impl fmt::Debug for ConnectionConfig {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("ConnectionConfig")
+            .field("id", &self.id)
+            .field("name", &self.name)
+            .field("driver", &self.driver)
+            .field("host", &self.host)
+            .field("port", &self.port)
+            .field("database", &self.database)
+            .field("username", &self.username)
+            .field("password", &self.password.as_ref().map(|_| "[REDACTED]"))
+            .field("ask_password", &self.ask_password)
+            .field("file_path", &self.file_path)
+            .field("ssl_mode", &self.ssl_mode)
+            .field("ssl_ca_cert", &self.ssl_ca_cert)
+            .field("ssl_client_cert", &self.ssl_client_cert)
+            .field("ssl_client_key", &self.ssl_client_key)
+            .field("ssh_tunnel", &self.ssh_tunnel)
+            .field("read_only", &self.read_only)
+            .field("is_production", &self.is_production)
+            .field("connection_type", &self.connection_type)
+            .field("project", &self.project)
+            .finish_non_exhaustive()
+    }
+}
+
 impl ConnectionConfig {
+    /// Validates configured SSL certificate/key and SSH private key paths and permissions.
+    pub fn validate_certificate_paths(&self) -> DbResult<()> {
+        fn check_file(label: &str, raw: Option<&str>, check_private_perms: bool) -> DbResult<()> {
+            let Some(path_str) = raw.map(str::trim).filter(|s| !s.is_empty()) else {
+                return Ok(());
+            };
+            let path = Path::new(path_str);
+            let meta = std::fs::metadata(path).map_err(|e| {
+                DbError::InvalidConfig(format!("{label} inacessível ({path_str}): {e}"))
+            })?;
+            if !meta.is_file() {
+                return Err(DbError::InvalidConfig(format!(
+                    "{label} não aponta para um arquivo válido: {path_str}"
+                )));
+            }
+            #[cfg(unix)]
+            if check_private_perms {
+                use std::os::unix::fs::PermissionsExt;
+                let mode = meta.permissions().mode() & 0o777;
+                if mode & 0o077 != 0 {
+                    return Err(DbError::InvalidConfig(format!(
+                        "{label} tem permissões muito abertas ({mode:03o}); restrinja para 0600 (chmod 600 {path_str})."
+                    )));
+                }
+            }
+            #[cfg(not(unix))]
+            let _ = check_private_perms;
+            Ok(())
+        }
+
+        check_file("Certificado CA SSL", self.ssl_ca_cert.as_deref(), false)?;
+        check_file("Certificado cliente SSL", self.ssl_client_cert.as_deref(), false)?;
+        check_file("Chave privada SSL", self.ssl_client_key.as_deref(), true)?;
+        if let Some(ssh) = &self.ssh_tunnel {
+            check_file("Chave privada SSH", ssh.private_key_path.as_deref(), true)?;
+        }
+        Ok(())
+    }
+
     pub fn project_name(&self) -> &str {
         self.project
             .as_deref()
@@ -480,5 +561,36 @@ mod tests {
         assert_eq!(cfg.username.as_deref(), Some("admin"));
         assert_eq!(cfg.password.as_deref(), Some("s3cr3t"));
         assert_eq!(cfg.ssl_mode, SslMode::Require);
+    }
+
+    #[test]
+    fn redacts_secrets_in_debug_output() {
+        let mut cfg = ConnectionConfig::postgres(
+            "Prod",
+            "db.example.com",
+            5432,
+            "app",
+            "admin",
+            Some("super_secret_pw".to_string()),
+        );
+        cfg.ssh_tunnel = Some(SshTunnelConfig {
+            host: "bastion".to_string(),
+            port: 22,
+            username: "ops".to_string(),
+            private_key_path: None,
+            passphrase: Some("ssh_secret_pp".to_string()),
+            local_port: None,
+        });
+        let dbg = format!("{cfg:?}");
+        assert!(!dbg.contains("super_secret_pw"));
+        assert!(!dbg.contains("ssh_secret_pp"));
+        assert!(dbg.contains("[REDACTED]"));
+    }
+
+    #[test]
+    fn validates_certificate_and_key_paths() {
+        let mut cfg = ConnectionConfig::sqlite_in_memory("Test");
+        cfg.ssl_ca_cert = Some("/nonexistent/ferrumdb_ca_missing.pem".to_string());
+        assert!(cfg.validate_certificate_paths().is_err());
     }
 }

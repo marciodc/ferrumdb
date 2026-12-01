@@ -25,6 +25,12 @@ struct PreferenceValues {
     default_auto_commit: bool,
     confirm_prod_sql: bool,
     confirm_prod_data: bool,
+    disable_edit_if_key_missing: bool,
+    use_all_columns_as_key: bool,
+    confirm_before_save: bool,
+    refresh_after_update: bool,
+    automatic_row_count: bool,
+    show_errors_in_dialog: bool,
 }
 
 impl PreferenceValues {
@@ -36,6 +42,12 @@ impl PreferenceValues {
             default_auto_commit: true,
             confirm_prod_sql: true,
             confirm_prod_data: true,
+            disable_edit_if_key_missing: false,
+            use_all_columns_as_key: true,
+            confirm_before_save: false,
+            refresh_after_update: true,
+            automatic_row_count: true,
+            show_errors_in_dialog: false,
         }
     }
 
@@ -57,6 +69,18 @@ impl PreferenceValues {
             default_auto_commit: flag("default_auto_commit", defaults.default_auto_commit),
             confirm_prod_sql: flag("confirm_prod_sql", defaults.confirm_prod_sql),
             confirm_prod_data: flag("confirm_prod_data", defaults.confirm_prod_data),
+            disable_edit_if_key_missing: flag(
+                "disable_edit_if_key_missing",
+                defaults.disable_edit_if_key_missing,
+            ),
+            use_all_columns_as_key: flag(
+                "use_all_columns_as_key",
+                defaults.use_all_columns_as_key,
+            ),
+            confirm_before_save: flag("confirm_before_save", defaults.confirm_before_save),
+            refresh_after_update: flag("refresh_after_update", defaults.refresh_after_update),
+            automatic_row_count: flag("automatic_row_count", defaults.automatic_row_count),
+            show_errors_in_dialog: flag("show_errors_in_dialog", defaults.show_errors_in_dialog),
         })
     }
 }
@@ -68,6 +92,12 @@ struct PreferenceSnapshot {
     default_auto_commit: bool,
     confirm_prod_sql: bool,
     confirm_prod_data: bool,
+    disable_edit_if_key_missing: bool,
+    use_all_columns_as_key: bool,
+    confirm_before_save: bool,
+    refresh_after_update: bool,
+    automatic_row_count: bool,
+    show_errors_in_dialog: bool,
 }
 
 /// Global Workbench preferences modal state (`Janela -> Preferências...`).
@@ -81,6 +111,12 @@ pub struct PreferencesState {
     pub default_auto_commit: bool,
     pub confirm_prod_sql: bool,
     pub confirm_prod_data: bool,
+    pub disable_edit_if_key_missing: bool,
+    pub use_all_columns_as_key: bool,
+    pub confirm_before_save: bool,
+    pub refresh_after_update: bool,
+    pub automatic_row_count: bool,
+    pub show_errors_in_dialog: bool,
     snapshot: Option<PreferenceSnapshot>,
 }
 
@@ -108,6 +144,12 @@ impl PreferencesState {
             default_auto_commit: values.default_auto_commit,
             confirm_prod_sql: values.confirm_prod_sql,
             confirm_prod_data: values.confirm_prod_data,
+            disable_edit_if_key_missing: values.disable_edit_if_key_missing,
+            use_all_columns_as_key: values.use_all_columns_as_key,
+            confirm_before_save: values.confirm_before_save,
+            refresh_after_update: values.refresh_after_update,
+            automatic_row_count: values.automatic_row_count,
+            show_errors_in_dialog: values.show_errors_in_dialog,
             snapshot: None,
         }
     }
@@ -125,6 +167,12 @@ impl PreferencesState {
             default_auto_commit: self.default_auto_commit,
             confirm_prod_sql: self.confirm_prod_sql,
             confirm_prod_data: self.confirm_prod_data,
+            disable_edit_if_key_missing: self.disable_edit_if_key_missing,
+            use_all_columns_as_key: self.use_all_columns_as_key,
+            confirm_before_save: self.confirm_before_save,
+            refresh_after_update: self.refresh_after_update,
+            automatic_row_count: self.automatic_row_count,
+            show_errors_in_dialog: self.show_errors_in_dialog,
         });
         self.open = true;
     }
@@ -137,6 +185,12 @@ impl PreferencesState {
             self.default_auto_commit = saved.default_auto_commit;
             self.confirm_prod_sql = saved.confirm_prod_sql;
             self.confirm_prod_data = saved.confirm_prod_data;
+            self.disable_edit_if_key_missing = saved.disable_edit_if_key_missing;
+            self.use_all_columns_as_key = saved.use_all_columns_as_key;
+            self.confirm_before_save = saved.confirm_before_save;
+            self.refresh_after_update = saved.refresh_after_update;
+            self.automatic_row_count = saved.automatic_row_count;
+            self.show_errors_in_dialog = saved.show_errors_in_dialog;
         }
         self.open = false;
     }
@@ -326,6 +380,129 @@ pub fn render_preferences_modal(
                                         ),
                                 ),
                         ))
+                        .when(section == PreferencesSection::Results, |content| {
+                            content
+                                .child(
+                                    div()
+                                        .flex()
+                                        .items_center()
+                                        .justify_between()
+                                        .child(div().text_xs().child("Desabilitar edição se não houver chave primária"))
+                                        .child(
+                                            toggle_btn(
+                                                "pref-rs-disable-no-key",
+                                                state.disable_edit_if_key_missing,
+                                                "✓ Sim",
+                                                "Não",
+                                            )
+                                            .on_click(cx.listener(|this, _, _, cx| {
+                                                this.preferences.disable_edit_if_key_missing =
+                                                    !this.preferences.disable_edit_if_key_missing;
+                                                cx.notify();
+                                            })),
+                                        ),
+                                )
+                                .child(
+                                    div()
+                                        .flex()
+                                        .items_center()
+                                        .justify_between()
+                                        .child(div().text_xs().child("Usar todas as colunas como chave ao salvar (sem PK)"))
+                                        .child(
+                                            toggle_btn(
+                                                "pref-rs-use-all-cols",
+                                                state.use_all_columns_as_key,
+                                                "✓ Sim",
+                                                "Não",
+                                            )
+                                            .on_click(cx.listener(|this, _, _, cx| {
+                                                this.preferences.use_all_columns_as_key =
+                                                    !this.preferences.use_all_columns_as_key;
+                                                cx.notify();
+                                            })),
+                                        ),
+                                )
+                                .child(
+                                    div()
+                                        .flex()
+                                        .items_center()
+                                        .justify_between()
+                                        .child(div().text_xs().child("Confirmar e revisar SQL antes de salvar alterações"))
+                                        .child(
+                                            toggle_btn(
+                                                "pref-rs-confirm-save",
+                                                state.confirm_before_save,
+                                                "✓ Sim",
+                                                "Não",
+                                            )
+                                            .on_click(cx.listener(|this, _, _, cx| {
+                                                this.preferences.confirm_before_save =
+                                                    !this.preferences.confirm_before_save;
+                                                cx.notify();
+                                            })),
+                                        ),
+                                )
+                                .child(
+                                    div()
+                                        .flex()
+                                        .items_center()
+                                        .justify_between()
+                                        .child(div().text_xs().child("Recarregar grid após atualizar"))
+                                        .child(
+                                            toggle_btn(
+                                                "pref-rs-refresh-after",
+                                                state.refresh_after_update,
+                                                "✓ Sim",
+                                                "Não",
+                                            )
+                                            .on_click(cx.listener(|this, _, _, cx| {
+                                                this.preferences.refresh_after_update =
+                                                    !this.preferences.refresh_after_update;
+                                                cx.notify();
+                                            })),
+                                        ),
+                                )
+                                .child(
+                                    div()
+                                        .flex()
+                                        .items_center()
+                                        .justify_between()
+                                        .child(div().text_xs().child("Contagem automática de linhas (SELECT COUNT)"))
+                                        .child(
+                                            toggle_btn(
+                                                "pref-rs-auto-count",
+                                                state.automatic_row_count,
+                                                "✓ Sim",
+                                                "Não",
+                                            )
+                                            .on_click(cx.listener(|this, _, _, cx| {
+                                                this.preferences.automatic_row_count =
+                                                    !this.preferences.automatic_row_count;
+                                                cx.notify();
+                                            })),
+                                        ),
+                                )
+                                .child(
+                                    div()
+                                        .flex()
+                                        .items_center()
+                                        .justify_between()
+                                        .child(div().text_xs().child("Exibir erros de gravação em uma janela"))
+                                        .child(
+                                            toggle_btn(
+                                                "pref-rs-error-dialog",
+                                                state.show_errors_in_dialog,
+                                                "✓ Sim",
+                                                "Não",
+                                            )
+                                            .on_click(cx.listener(|this, _, _, cx| {
+                                                this.preferences.show_errors_in_dialog =
+                                                    !this.preferences.show_errors_in_dialog;
+                                                cx.notify();
+                                            })),
+                                        ),
+                                )
+                        })
                         .when(section == PreferencesSection::General, |content| content.child(
                             div()
                                 .flex()

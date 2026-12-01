@@ -269,6 +269,10 @@ impl FerrumDbApp {
     }
 
     fn refresh_grid_total_rows(&mut self, table_name: &str, where_expr: Option<&str>) {
+        if !self.preferences.automatic_row_count {
+            self.grid_total_rows = None;
+            return;
+        }
         let qualified = self.qualified_table_ident(table_name);
         let count_sql = match where_expr.map(str::trim).filter(|s| !s.is_empty()) {
             Some(expr) => {
@@ -1480,14 +1484,112 @@ impl FerrumDbApp {
         if self.selected_structure.is_some() {
             self.grid_offset += self.max_rows;
             self.refresh_grid_data(cx);
+            return;
         }
+        let Some(cursor) = self.active_query_cursor.clone() else {
+            return;
+        };
+        let page_size = self.max_rows.max(1);
+        let started = std::time::Instant::now();
+        let fetched = self.rt.block_on(async move {
+            let mut guard = cursor.lock().await;
+            let columns = guard.columns().to_vec();
+            let rows = guard.fetch_next(page_size).await?;
+            Ok::<_, ferrumdb_core::DbError>((columns, rows))
+        });
+        match fetched {
+            Ok((_columns, rows)) if rows.is_empty() => {
+                if let Some(c) = self.active_query_cursor.take() {
+                    self.rt.spawn(async move {
+                        let mut guard = c.lock().await;
+                        let _ = guard.close().await;
+                    });
+                }
+                self.status_message = "Fim dos resultados do cursor.".to_string();
+            }
+            Ok((columns, rows)) => {
+                let count = rows.len();
+                let ms = started.elapsed().as_millis() as u64;
+                self.grid_offset += count;
+                let truncated = count >= page_size;
+                let rs = ferrumdb_core::ResultSet {
+                    columns,
+                    rows,
+                    stats: ferrumdb_core::ExecutionStats {
+                        rows_affected: 0,
+                        elapsed_ms: ms,
+                    },
+                    truncated,
+                };
+                self.result_table.update(cx, |table, cx| {
+                    table.delegate_mut().set_result(rs);
+                    table.refresh(cx);
+                });
+                self.status_message = format!(
+                    "Próxima página via cursor: {count} linha(s) (offset {}) em {ms} ms",
+                    self.grid_offset
+                );
+            }
+            Err(err) => {
+                self.status_message = format!("Erro ao ler próxima página do cursor: {err}");
+            }
+        }
+        cx.notify();
+    }
+
+    fn result_has_primary_key(&self, rs: &ferrumdb_core::ResultSet) -> bool {
+        let Some(structure) = self.selected_structure.as_ref() else {
+            return false;
+        };
+        let pk_names: Vec<&str> = structure
+            .columns
+            .iter()
+            .filter(|c| c.is_primary_key)
+            .map(|c| c.name.as_str())
+            .collect();
+        !pk_names.is_empty()
+            && pk_names
+                .iter()
+                .all(|pk| rs.columns.iter().any(|c| c.name == *pk))
+    }
+
+    fn ensure_grid_editable(&mut self, cx: &mut Context<Self>) -> bool {
+        if self
+            .active_connection()
+            .is_some_and(|c| c.read_only || c.block_dml)
+        {
+            self.status_message =
+                "Conexão em modo somente leitura ou DML bloqueado: edição desabilitada.".to_string();
+            cx.notify();
+            return false;
+        }
+        if self.selected_structure.is_none() {
+            self.status_message =
+                "Edição permitida apenas para tabelas abertas pelo Navigator (consultas arbitrárias são somente leitura).".to_string();
+            cx.notify();
+            return false;
+        }
+        let has_pk = {
+            let rs = self.result_table.read(cx).delegate().result();
+            self.result_has_primary_key(rs)
+        };
+        if !has_pk
+            && (self.preferences.disable_edit_if_key_missing
+                || !self.preferences.use_all_columns_as_key)
+        {
+            self.status_message =
+                "Edição bloqueada: tabela sem chave primária (configure em Preferências > Resultados).".to_string();
+            cx.notify();
+            return false;
+        }
+        true
     }
 
     fn build_row_where_clause(
         &self,
         rs: &ferrumdb_core::ResultSet,
         row: &[ferrumdb_core::DbValue],
-    ) -> String {
+    ) -> Option<String> {
         let pk_names: Vec<&str> = self
             .selected_structure
             .as_ref()
@@ -1500,44 +1602,48 @@ impl FerrumDbApp {
             })
             .unwrap_or_default();
 
-        let mut predicates = Vec::new();
         if !pk_names.is_empty() {
-            for pk in pk_names {
-                if let Some((idx, _)) = rs.columns.iter().enumerate().find(|(_, c)| c.name == pk)
-                    && let Some(val) = row.get(idx)
-                {
-                    let col_ident = format!("\"{}\"", pk.replace('"', "\"\""));
-                    if *val == ferrumdb_core::DbValue::Null {
-                        predicates.push(format!("{col_ident} IS NULL"));
-                    } else {
-                        predicates.push(format!(
-                            "{col_ident} = {}",
-                            db_value_to_sql_literal(val)
-                        ));
-                    }
-                }
-            }
-        }
-
-        if predicates.is_empty() {
-            for (c, val) in rs.columns.iter().zip(row.iter()) {
-                let col_ident = format!("\"{}\"", c.name.replace('"', "\"\""));
+            let mut pk_predicates = Vec::with_capacity(pk_names.len());
+            for pk in &pk_names {
+                let (idx, _) = rs.columns.iter().enumerate().find(|(_, c)| c.name == *pk)?;
+                let val = row.get(idx)?;
+                let col_ident = format!("\"{}\"", pk.replace('"', "\"\""));
                 if *val == ferrumdb_core::DbValue::Null {
-                    predicates.push(format!("{col_ident} IS NULL"));
+                    pk_predicates.push(format!("{col_ident} IS NULL"));
                 } else {
-                    predicates.push(format!("{col_ident} = {}", db_value_to_sql_literal(val)));
+                    pk_predicates.push(format!(
+                        "{col_ident} = {}",
+                        db_value_to_sql_literal(val)
+                    ));
                 }
+            }
+            if !pk_predicates.is_empty() {
+                return Some(pk_predicates.join(" AND "));
             }
         }
 
-        if predicates.is_empty() {
-            "1 = 0".to_string()
+        if !self.preferences.use_all_columns_as_key || self.preferences.disable_edit_if_key_missing {
+            return None;
+        }
+
+        let mut all_predicates = Vec::new();
+        for (c, val) in rs.columns.iter().zip(row.iter()) {
+            let col_ident = format!("\"{}\"", c.name.replace('"', "\"\""));
+            if *val == ferrumdb_core::DbValue::Null {
+                all_predicates.push(format!("{col_ident} IS NULL"));
+            } else {
+                all_predicates.push(format!("{col_ident} = {}", db_value_to_sql_literal(val)));
+            }
+        }
+
+        if all_predicates.is_empty() {
+            None
         } else {
-            predicates.join(" AND ")
+            Some(all_predicates.join(" AND "))
         }
     }
 
-    fn qualified_table_ident(&self, table_name: &str) -> String {
+    pub(crate) fn qualified_table_ident(&self, table_name: &str) -> String {
         let escaped = table_name.replace('"', "\"\"");
         match self.active_schema.as_deref() {
             Some(s) if s != "main" => format!("\"{}\".\"{escaped}\"", s.replace('"', "\"\"")),
@@ -1551,6 +1657,12 @@ impl FerrumDbApp {
         table_label: Option<&str>,
         cx: &mut Context<Self>,
     ) {
+        if let Some(prev) = self.active_query_cursor.take() {
+            self.rt.spawn(async move {
+                let mut guard = prev.lock().await;
+                let _ = guard.close().await;
+            });
+        }
         match self.rt.block_on(self.session.query(query, Some(self.max_rows))) {
             Ok(rs) => {
                 let rows = rs.row_count();
@@ -1597,9 +1709,7 @@ impl FerrumDbApp {
     }
 
     pub fn start_inline_cell_edit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.active_connection().is_some_and(|c| c.read_only) {
-            self.status_message = "Conexão em modo somente leitura: edição bloqueada.".to_string();
-            cx.notify();
+        if !self.ensure_grid_editable(cx) {
             return;
         }
         let Some((row_ix, col_ix)) = self.selected_data_cell(cx) else {
@@ -1607,11 +1717,6 @@ impl FerrumDbApp {
             cx.notify();
             return;
         };
-        if self.selected_structure.is_none() {
-            self.status_message = "Selecione uma tabela no Navigator para editar no grid.".to_string();
-            cx.notify();
-            return;
-        }
         self.result_table.update(cx, |table, cx| {
             table.delegate_mut().start_edit(row_ix, col_ix, window, cx);
             table.refresh(cx);
@@ -1634,9 +1739,7 @@ impl FerrumDbApp {
         new_val: ferrumdb_core::DbValue,
         cx: &mut Context<Self>,
     ) {
-        if self.active_connection().is_some_and(|c| c.read_only) {
-            self.status_message = "Conexão em modo somente leitura: edição bloqueada.".to_string();
-            cx.notify();
+        if !self.ensure_grid_editable(cx) {
             return;
         }
         let Some(table_name) = self
@@ -1644,8 +1747,6 @@ impl FerrumDbApp {
             .as_ref()
             .map(|s| s.table_name.clone())
         else {
-            self.status_message = "Selecione uma tabela no Navigator para editar no grid.".to_string();
-            cx.notify();
             return;
         };
 
@@ -1663,7 +1764,13 @@ impl FerrumDbApp {
             if self.pending_new_row == Some(row_ix) {
                 None
             } else {
-                let where_clause = self.build_row_where_clause(rs, row);
+                let Some(where_clause) = self.build_row_where_clause(rs, row) else {
+                    self.status_message =
+                        "Não foi possível identificar a linha com segurança para atualização."
+                            .to_string();
+                    cx.notify();
+                    return;
+                };
                 let qualified = self.qualified_table_ident(&table_name);
                 Some(format!(
                     "UPDATE {qualified} SET \"{}\" = {} WHERE {where_clause};",
@@ -1714,9 +1821,7 @@ impl FerrumDbApp {
     }
 
     pub fn delete_selected_grid_row(&mut self, cx: &mut Context<Self>) {
-        if self.active_connection().is_some_and(|c| c.read_only) {
-            self.status_message = "Conexão em modo somente leitura: exclusão bloqueada.".to_string();
-            cx.notify();
+        if !self.ensure_grid_editable(cx) {
             return;
         }
         let Some((row_ix, _)) = self.selected_data_cell(cx) else {
@@ -1739,8 +1844,6 @@ impl FerrumDbApp {
             .as_ref()
             .map(|s| s.table_name.clone())
         else {
-            self.status_message = "Selecione uma tabela no Navigator para excluir registros.".to_string();
-            cx.notify();
             return;
         };
         let delete_sql = {
@@ -1748,7 +1851,12 @@ impl FerrumDbApp {
             let Some(row) = rs.rows.get(row_ix) else {
                 return;
             };
-            let where_clause = self.build_row_where_clause(rs, row);
+            let Some(where_clause) = self.build_row_where_clause(rs, row) else {
+                self.status_message =
+                    "Não foi possível identificar a linha com segurança para exclusão.".to_string();
+                cx.notify();
+                return;
+            };
             let qualified = self.qualified_table_ident(&table_name);
             format!("DELETE FROM {qualified} WHERE {where_clause};")
         };
@@ -1868,8 +1976,12 @@ impl FerrumDbApp {
     }
 
     pub fn commit_grid_changes(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.active_connection().is_some_and(|c| c.read_only) {
-            self.status_message = "Conexão em modo somente leitura: alterações bloqueadas.".to_string();
+        if self
+            .active_connection()
+            .is_some_and(|c| c.read_only || c.block_dml)
+        {
+            self.status_message =
+                "Conexão em modo somente leitura ou DML bloqueado: alterações bloqueadas.".to_string();
             cx.notify();
             return;
         }
@@ -1877,33 +1989,107 @@ impl FerrumDbApp {
             self.commit_inline_cell_edit(window, cx);
         }
         let stmts = self.collect_pending_grid_statements(cx);
-        self.pending_grid_sql.clear();
-        self.pending_new_row = None;
-
         if stmts.is_empty() {
             self.status_message = "Nenhuma alteração pendente no grid.".to_string();
             cx.notify();
             return;
         }
 
+        let needs_confirm = self.preferences.confirm_before_save
+            || self.active_connection().is_some_and(|c| {
+                c.confirm_data_changes || (c.is_production && self.preferences.confirm_prod_data)
+            });
+
+        if needs_confirm {
+            let has_primary_key = {
+                let rs = self.result_table.read(cx).delegate().result();
+                self.result_has_primary_key(rs)
+            };
+            self.grid_confirm_modal = Some(GridConfirmModalState {
+                statements: stmts,
+                has_primary_key,
+            });
+            cx.notify();
+            return;
+        }
+
+        self.execute_pending_grid_changes(stmts, cx);
+    }
+
+    pub fn execute_pending_grid_changes(&mut self, stmts: Vec<String>, cx: &mut Context<Self>) {
+        self.grid_confirm_modal = None;
+        if stmts.is_empty() {
+            self.status_message = "Nenhuma alteração pendente no grid.".to_string();
+            cx.notify();
+            return;
+        }
+
+        let manage_tx = !self
+            .active_connection()
+            .is_some_and(|c| c.auto_begin_transaction);
+        if manage_tx && let Err(err) = self.rt.block_on(self.session.execute("BEGIN")) {
+            let msg = format!("Falha ao iniciar transação para salvar alterações: {err}");
+            self.report_grid_save_error(msg, cx);
+            return;
+        }
+
         let mut total_affected = 0u64;
-        for sql in &stmts {
+        for (idx, sql) in stmts.iter().enumerate() {
             match self.rt.block_on(self.session.execute(sql)) {
-                Ok(stats) => total_affected += stats.rows_affected,
+                Ok(stats) => {
+                    if let Err(reason) = validate_dml_rows_affected(sql, stats.rows_affected) {
+                        if manage_tx {
+                            let _ = self.rt.block_on(self.session.execute("ROLLBACK"));
+                        }
+                        let msg = format!(
+                            "Alterações revertidas na instrução #{} ({reason}).\nSQL: {sql}",
+                            idx + 1
+                        );
+                        self.report_grid_save_error(msg, cx);
+                        return;
+                    }
+                    total_affected += stats.rows_affected;
+                }
                 Err(err) => {
-                    self.status_message = format!("Erro ao salvar alteração no grid: {err}");
-                    cx.notify();
+                    if manage_tx {
+                        let _ = self.rt.block_on(self.session.execute("ROLLBACK"));
+                    }
+                    let msg = format!(
+                        "Erro ao executar instrução #{} (alterações revertidas): {err}\nSQL: {sql}",
+                        idx + 1
+                    );
+                    self.report_grid_save_error(msg, cx);
                     return;
                 }
             }
         }
-        self.refresh_grid_data(cx);
+
+        if manage_tx && let Err(err) = self.rt.block_on(self.session.execute("COMMIT")) {
+            let _ = self.rt.block_on(self.session.execute("ROLLBACK"));
+            let msg = format!("Erro ao confirmar transação (COMMIT): {err}");
+            self.report_grid_save_error(msg, cx);
+            return;
+        }
+
+        self.pending_grid_sql.clear();
+        self.pending_new_row = None;
+        if self.preferences.refresh_after_update {
+            self.refresh_grid_data(cx);
+        }
         self.value_panel_synced = None;
         self.status_message = format!(
             "Alterações salvas no banco ({} instrução(ões), {} linha(s) afetada(s)).",
             stmts.len(),
             total_affected
         );
+        cx.notify();
+    }
+
+    fn report_grid_save_error(&mut self, msg: String, cx: &mut Context<Self>) {
+        self.status_message = msg.lines().next().unwrap_or(&msg).to_string();
+        if self.preferences.show_errors_in_dialog || msg.contains("Conflito de concorrência") {
+            self.grid_error_modal = Some(msg);
+        }
         cx.notify();
     }
 
@@ -3933,14 +4119,22 @@ fn parse_cell_input_for_type(
         return ferrumdb_core::DbValue::Null;
     }
     match data_type {
-        Some(
-            ferrumdb_core::DataType::Text
-            | ferrumdb_core::DataType::Date
-            | ferrumdb_core::DataType::Time
-            | ferrumdb_core::DataType::Timestamp
-            | ferrumdb_core::DataType::Uuid
-            | ferrumdb_core::DataType::Blob,
-        ) => ferrumdb_core::DbValue::Text(raw.to_string()),
+        Some(ferrumdb_core::DataType::Text | ferrumdb_core::DataType::Blob) => {
+            ferrumdb_core::DbValue::Text(raw.to_string())
+        }
+        Some(ferrumdb_core::DataType::Date) => ferrumdb_core::DbValue::Date(trimmed.to_string()),
+        Some(ferrumdb_core::DataType::Time) => ferrumdb_core::DbValue::Time(trimmed.to_string()),
+        Some(ferrumdb_core::DataType::Timestamp) => {
+            ferrumdb_core::DbValue::Timestamp(trimmed.to_string())
+        }
+        Some(ferrumdb_core::DataType::Uuid) => ferrumdb_core::DbValue::Uuid(trimmed.to_string()),
+        Some(ferrumdb_core::DataType::Decimal) => {
+            if trimmed.parse::<f64>().is_ok() {
+                ferrumdb_core::DbValue::Decimal(trimmed.to_string())
+            } else {
+                ferrumdb_core::DbValue::Text(raw.to_string())
+            }
+        }
         Some(ferrumdb_core::DataType::Boolean) => {
             if trimmed.eq_ignore_ascii_case("TRUE")
                 || trimmed == "1"
@@ -3961,7 +4155,7 @@ fn parse_cell_input_for_type(
             .parse::<i64>()
             .map(ferrumdb_core::DbValue::Int)
             .unwrap_or_else(|_| ferrumdb_core::DbValue::Text(raw.to_string())),
-        Some(ferrumdb_core::DataType::Float | ferrumdb_core::DataType::Decimal) => trimmed
+        Some(ferrumdb_core::DataType::Float) => trimmed
             .parse::<f64>()
             .map(ferrumdb_core::DbValue::Float)
             .unwrap_or_else(|_| ferrumdb_core::DbValue::Text(raw.to_string())),
@@ -3990,12 +4184,30 @@ fn db_value_to_sql_literal(val: &ferrumdb_core::DbValue) -> String {
         ferrumdb_core::DbValue::Bool(b) => if *b { "TRUE" } else { "FALSE" }.to_string(),
         ferrumdb_core::DbValue::Int(i) => i.to_string(),
         ferrumdb_core::DbValue::Float(f) => f.to_string(),
-        ferrumdb_core::DbValue::Text(s) => format!("'{}'", s.replace('\'', "''")),
+        ferrumdb_core::DbValue::Decimal(d) => {
+            if d.parse::<f64>().is_ok() {
+                d.clone()
+            } else {
+                format!("'{}'", d.replace('\'', "''"))
+            }
+        }
+        ferrumdb_core::DbValue::Text(s)
+        | ferrumdb_core::DbValue::Date(s)
+        | ferrumdb_core::DbValue::Time(s)
+        | ferrumdb_core::DbValue::Timestamp(s)
+        | ferrumdb_core::DbValue::Uuid(s)
+        | ferrumdb_core::DbValue::Raw { value: s, .. } => {
+            format!("'{}'", s.replace('\'', "''"))
+        }
         ferrumdb_core::DbValue::Bytes(b) => {
             let hex: String = b.iter().map(|byte| format!("{byte:02x}")).collect();
             format!("X'{hex}'")
         }
         ferrumdb_core::DbValue::Json(v) => format!("'{}'", v.to_string().replace('\'', "''")),
+        ferrumdb_core::DbValue::Array(items) => {
+            let parts: Vec<String> = items.iter().map(db_value_to_sql_literal).collect();
+            format!("ARRAY[{}]", parts.join(", "))
+        }
     }
 }
 
@@ -4291,5 +4503,295 @@ pub fn build_drop_fk_sql(
             format!("ALTER TABLE {q_tbl} DROP FOREIGN KEY {q_fk}")
         }
         _ => format!("ALTER TABLE {q_tbl} DROP CONSTRAINT {q_fk}"),
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct GridConfirmModalState {
+    pub statements: Vec<String>,
+    pub has_primary_key: bool,
+}
+
+pub fn validate_dml_rows_affected(sql: &str, rows_affected: u64) -> Result<(), String> {
+    let upper = sql.trim_start().to_ascii_uppercase();
+    if upper.starts_with("UPDATE ") || upper.starts_with("DELETE ") {
+        if rows_affected == 0 {
+            return Err("Conflito de concorrência ou registro não encontrado (0 linhas afetadas)".to_string());
+        }
+        if rows_affected > 1 {
+            return Err(format!(
+                "Conflito de identidade: afetaria {rows_affected} linhas em vez de 1"
+            ));
+        }
+    }
+    Ok(())
+}
+
+pub fn render_grid_confirm_modal(
+    state: &GridConfirmModalState,
+    cx: &mut Context<FerrumDbApp>,
+) -> impl IntoElement + use<> {
+    use gpui_kit::component::Sizable as _;
+    use gpui_kit::component::StyledExt as _;
+    use gpui_kit::component::button::{Button, ButtonVariants as _};
+    use gpui_kit::component::ActiveTheme as _;
+    use gpui_kit::prelude::FluentBuilder as _;
+
+    let theme = cx.theme();
+    let bg = theme.background;
+    let border_color = theme.border;
+    let subtle = theme.secondary;
+    let preview = state.statements.join("\n");
+    let count = state.statements.len();
+    let stmts_to_run = state.statements.clone();
+
+    div()
+        .id("grid-confirm-backdrop")
+        .absolute()
+        .inset_0()
+        .bg(rgba(0x00000088))
+        .flex()
+        .items_center()
+        .justify_center()
+        .on_click(cx.listener(|this, _, _, cx| {
+            this.grid_confirm_modal = None;
+            cx.notify();
+        }))
+        .child(
+            div()
+                .id("grid-confirm-card")
+                .w(px(640.))
+                .bg(bg)
+                .border_1()
+                .border_color(border_color)
+                .rounded_lg()
+                .shadow_lg()
+                .p_4()
+                .flex()
+                .flex_col()
+                .gap_3()
+                .on_click(|_, _, cx| cx.stop_propagation())
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .pb_2()
+                        .border_b_1()
+                        .border_color(border_color)
+                        .child(
+                            div()
+                                .text_base()
+                                .font_semibold()
+                                .child(format!("Confirmar alterações no grid ({count} instrução(ões))")),
+                        )
+                        .child(
+                            Button::new("grid-confirm-close")
+                                .ghost()
+                                .xsmall()
+                                .label("×")
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.grid_confirm_modal = None;
+                                    cx.notify();
+                                })),
+                        ),
+                )
+                .when(!state.has_primary_key, |card| {
+                    card.child(
+                        div()
+                            .p_2()
+                            .rounded_md()
+                            .border_1()
+                            .border_color(theme.warning)
+                            .text_xs()
+                            .text_color(theme.warning)
+                            .child("Atenção: tabela sem chave primária. A identificação será feita por todas as colunas e abortada se afetar mais de 1 linha."),
+                    )
+                })
+                .child(
+                    div()
+                        .id("grid-confirm-sql-preview")
+                        .max_h(px(260.))
+                        .overflow_y_scroll()
+                        .p_3()
+                        .rounded_md()
+                        .bg(subtle)
+                        .border_1()
+                        .border_color(border_color)
+                        .font_family("monospace")
+                        .text_xs()
+                        .child(preview),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_end()
+                        .gap_2()
+                        .pt_2()
+                        .border_t_1()
+                        .border_color(border_color)
+                        .child(
+                            Button::new("grid-confirm-open-editor")
+                                .outline()
+                                .small()
+                                .label("Abrir no Editor")
+                                .on_click(cx.listener(|this, _, window, cx| {
+                                    this.grid_confirm_modal = None;
+                                    this.preview_pending_grid_sql(window, cx);
+                                })),
+                        )
+                        .child(
+                            Button::new("grid-confirm-cancel")
+                                .outline()
+                                .small()
+                                .label("Cancelar")
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.grid_confirm_modal = None;
+                                    cx.notify();
+                                })),
+                        )
+                        .child(
+                            Button::new("grid-confirm-apply")
+                                .primary()
+                                .small()
+                                .label("Aplicar alterações")
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.execute_pending_grid_changes(stmts_to_run.clone(), cx);
+                                })),
+                        ),
+                ),
+        )
+}
+
+pub fn render_grid_error_modal(
+    error_message: &str,
+    cx: &mut Context<FerrumDbApp>,
+) -> impl IntoElement + use<> {
+    use gpui_kit::component::Sizable as _;
+    use gpui_kit::component::StyledExt as _;
+    use gpui_kit::component::button::{Button, ButtonVariants as _};
+    use gpui_kit::component::ActiveTheme as _;
+
+    let theme = cx.theme();
+    let bg = theme.background;
+    let border_color = theme.border;
+    let subtle = theme.secondary;
+    let msg_owned = error_message.to_string();
+    let msg_for_copy = msg_owned.clone();
+
+    div()
+        .id("grid-error-backdrop")
+        .absolute()
+        .inset_0()
+        .bg(rgba(0x00000088))
+        .flex()
+        .items_center()
+        .justify_center()
+        .on_click(cx.listener(|this, _, _, cx| {
+            this.grid_error_modal = None;
+            cx.notify();
+        }))
+        .child(
+            div()
+                .id("grid-error-card")
+                .w(px(580.))
+                .bg(bg)
+                .border_1()
+                .border_color(border_color)
+                .rounded_lg()
+                .shadow_lg()
+                .p_4()
+                .flex()
+                .flex_col()
+                .gap_3()
+                .on_click(|_, _, cx| cx.stop_propagation())
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .pb_2()
+                        .border_b_1()
+                        .border_color(border_color)
+                        .child(
+                            div()
+                                .text_base()
+                                .font_semibold()
+                                .text_color(theme.danger)
+                                .child("Erro ao salvar alterações no grid"),
+                        )
+                        .child(
+                            Button::new("grid-error-close")
+                                .ghost()
+                                .xsmall()
+                                .label("×")
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.grid_error_modal = None;
+                                    cx.notify();
+                                })),
+                        ),
+                )
+                .child(
+                    div()
+                        .id("grid-error-details")
+                        .max_h(px(240.))
+                        .overflow_y_scroll()
+                        .p_3()
+                        .rounded_md()
+                        .bg(subtle)
+                        .border_1()
+                        .border_color(border_color)
+                        .font_family("monospace")
+                        .text_xs()
+                        .child(msg_owned),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_end()
+                        .gap_2()
+                        .pt_2()
+                        .border_t_1()
+                        .border_color(border_color)
+                        .child(
+                            Button::new("grid-error-copy")
+                                .outline()
+                                .small()
+                                .label("Copiar detalhes")
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    cx.write_to_clipboard(ClipboardItem::new_string(
+                                        msg_for_copy.clone(),
+                                    ));
+                                    this.status_message = "Detalhes do erro copiados.".to_string();
+                                    cx.notify();
+                                })),
+                        )
+                        .child(
+                            Button::new("grid-error-ok")
+                                .primary()
+                                .small()
+                                .label("Fechar")
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.grid_error_modal = None;
+                                    cx.notify();
+                                })),
+                        ),
+                ),
+        )
+}
+
+#[cfg(test)]
+mod grid_safety_tests {
+    use super::validate_dml_rows_affected;
+
+    #[test]
+    fn validates_dml_rows_affected_for_concurrency_and_identity() {
+        assert!(validate_dml_rows_affected("UPDATE t SET a = 1 WHERE id = 1;", 1).is_ok());
+        assert!(validate_dml_rows_affected("DELETE FROM t WHERE id = 1;", 1).is_ok());
+        assert!(validate_dml_rows_affected("INSERT INTO t (a) VALUES (1);", 1).is_ok());
+        assert!(validate_dml_rows_affected("UPDATE t SET a = 1 WHERE id = 1;", 0).is_err());
+        assert!(validate_dml_rows_affected("DELETE FROM t WHERE id = 1;", 2).is_err());
     }
 }

@@ -1,9 +1,10 @@
 use async_trait::async_trait;
 use ferrumdb_core::{
     ColumnInfo, ColumnMeta, ConnectionConfig, DataSource, DataType, DbError, DbResult, DbValue,
-    DriverFactory, DriverKind, ExecutionStats, ForeignKeyInfo, IndexInfo, ResultSet, SchemaInfo,
-    Session, SslMode, TableInfo,
+    DriverFactory, DriverKind, ExecutionStats, ForeignKeyInfo, IndexInfo, QueryCursor, ResultSet,
+    SchemaInfo, Session, SslMode, TableInfo,
 };
+use futures_util::StreamExt as _;
 use mysql_async::{
     OptsBuilder, Pool, Row, SslOpts, Value,
     consts::ColumnType,
@@ -53,7 +54,7 @@ impl DriverFactory for MysqlDriverFactory {
         let session = Arc::new(MysqlSession {
             pool: pool.clone(),
             default_schema: config.database.clone(),
-            active_conn_id: AtomicU32::new(0),
+            active_conn_id: Arc::new(AtomicU32::new(0)),
         });
 
         Ok(Arc::new(MysqlDataSource { config, session }))
@@ -117,7 +118,7 @@ impl DataSource for MysqlDataSource {
 pub struct MysqlSession {
     pool: Pool,
     default_schema: Option<String>,
-    active_conn_id: AtomicU32,
+    active_conn_id: Arc<AtomicU32>,
 }
 
 struct ActiveConnGuard<'a>(&'a AtomicU32);
@@ -125,6 +126,43 @@ struct ActiveConnGuard<'a>(&'a AtomicU32);
 impl Drop for ActiveConnGuard<'_> {
     fn drop(&mut self) {
         self.0.store(0, Ordering::Relaxed);
+    }
+}
+
+struct MysqlCursor {
+    columns: Vec<ColumnMeta>,
+    rx: tokio::sync::mpsc::Receiver<DbResult<Vec<Vec<DbValue>>>>,
+    buffer: Vec<Vec<DbValue>>,
+}
+
+#[async_trait]
+impl QueryCursor for MysqlCursor {
+    fn columns(&self) -> &[ColumnMeta] {
+        &self.columns
+    }
+
+    async fn fetch_next(&mut self, batch_size: usize) -> DbResult<Vec<Vec<DbValue>>> {
+        let limit = batch_size.max(1);
+        let mut out = Vec::new();
+        while out.len() < limit {
+            if !self.buffer.is_empty() {
+                let take = (limit - out.len()).min(self.buffer.len());
+                out.extend(self.buffer.drain(..take));
+                continue;
+            }
+            match self.rx.recv().await {
+                Some(Ok(next_batch)) => self.buffer = next_batch,
+                Some(Err(err)) => return Err(err),
+                None => break,
+            }
+        }
+        Ok(out)
+    }
+
+    async fn close(&mut self) -> DbResult<()> {
+        self.rx.close();
+        self.buffer.clear();
+        Ok(())
     }
 }
 
@@ -140,36 +178,49 @@ impl Session for MysqlSession {
         self.active_conn_id.store(conn.id(), Ordering::Relaxed);
         let _guard = ActiveConnGuard(&self.active_conn_id);
 
-        let rows_raw: Vec<Row> = conn
-            .query(sql)
+        let mut result = conn
+            .query_iter(sql)
             .await
             .map_err(|e| DbError::QueryError(e.to_string()))?;
 
-        let columns: Vec<ColumnMeta> = rows_raw
-            .first()
-            .map(|first| {
-                first
-                    .columns_ref()
-                    .iter()
-                    .map(|col| ColumnMeta {
-                        name: col.name_str().into_owned(),
-                        data_type: map_mysql_type(col.column_type()),
-                        native_type: format!("{:?}", col.column_type()),
-                        nullable: true,
-                    })
-                    .collect()
-            })
-            .unwrap_or_default();
-
-        let total = rows_raw.len();
-        let limit = max_rows.unwrap_or(total);
-        let truncated = total > limit;
-
-        let rows = rows_raw
+        let columns: Vec<ColumnMeta> = result
+            .columns_ref()
             .iter()
-            .take(limit)
-            .map(|row| (0..row.len()).map(|i| map_mysql_value(row.as_ref(i))).collect())
+            .map(|col| ColumnMeta {
+                name: col.name_str().into_owned(),
+                data_type: map_mysql_type(col.column_type()),
+                native_type: format!("{:?}", col.column_type()),
+                nullable: true,
+            })
             .collect();
+
+        let mut rows = Vec::new();
+        let mut truncated = false;
+        let mut stream = result
+            .stream::<Row>()
+            .await
+            .map_err(|e| DbError::QueryError(e.to_string()))?
+            .ok_or_else(|| DbError::QueryError("empty mysql result stream".into()))?;
+
+        while let Some(item) = stream.next().await {
+            let row = item.map_err(|e| DbError::QueryError(e.to_string()))?;
+            if let Some(limit) = max_rows
+                && rows.len() >= limit
+            {
+                truncated = true;
+                break;
+            }
+            rows.push(
+                (0..row.len())
+                    .map(|i| {
+                        let col_ty = row.columns_ref().get(i).map(|c| c.column_type());
+                        map_mysql_value(row.as_ref(i), col_ty)
+                    })
+                    .collect(),
+            );
+        }
+        drop(stream);
+        let _ = result.drop_result().await;
 
         Ok(ResultSet {
             columns,
@@ -180,6 +231,95 @@ impl Session for MysqlSession {
             },
             truncated,
         })
+    }
+
+    async fn open_cursor(&self, sql: &str, fetch_size: usize) -> DbResult<Box<dyn QueryCursor>> {
+        let batch_size = fetch_size.max(1);
+        let mut conn = self
+            .pool
+            .get_conn()
+            .await
+            .map_err(|e| DbError::ConnectionFailed(e.to_string()))?;
+        let active_id = Arc::clone(&self.active_conn_id);
+        let sql_owned = sql.to_string();
+
+        let (meta_tx, meta_rx) = tokio::sync::oneshot::channel::<DbResult<Vec<ColumnMeta>>>();
+        let (batch_tx, batch_rx) = tokio::sync::mpsc::channel::<DbResult<Vec<Vec<DbValue>>>>(2);
+
+        tokio::spawn(async move {
+            active_id.store(conn.id(), Ordering::Relaxed);
+            let _guard = ActiveConnGuard(&active_id);
+
+            let mut result = match conn.query_iter(&sql_owned).await {
+                Ok(r) => r,
+                Err(e) => {
+                    let _ = meta_tx.send(Err(DbError::QueryError(e.to_string())));
+                    return;
+                }
+            };
+            let columns: Vec<ColumnMeta> = result
+                .columns_ref()
+                .iter()
+                .map(|col| ColumnMeta {
+                    name: col.name_str().into_owned(),
+                    data_type: map_mysql_type(col.column_type()),
+                    native_type: format!("{:?}", col.column_type()),
+                    nullable: true,
+                })
+                .collect();
+
+            let mut stream = match result.stream::<Row>().await {
+                Ok(Some(s)) => s,
+                Ok(None) => {
+                    let _ = meta_tx.send(Ok(columns));
+                    return;
+                }
+                Err(e) => {
+                    let _ = meta_tx.send(Err(DbError::QueryError(e.to_string())));
+                    return;
+                }
+            };
+            if meta_tx.send(Ok(columns)).is_err() {
+                return;
+            }
+
+            let mut batch = Vec::with_capacity(batch_size);
+            while let Some(item) = stream.next().await {
+                match item {
+                    Ok(row) => {
+                        let vals = (0..row.len())
+                            .map(|i| {
+                                let col_ty = row.columns_ref().get(i).map(|c| c.column_type());
+                                map_mysql_value(row.as_ref(i), col_ty)
+                            })
+                            .collect();
+                        batch.push(vals);
+                        if batch.len() >= batch_size {
+                            let to_send = std::mem::replace(&mut batch, Vec::with_capacity(batch_size));
+                            if batch_tx.send(Ok(to_send)).await.is_err() {
+                                return;
+                            }
+                        }
+                    }
+                    Err(e) => {
+                        let _ = batch_tx.send(Err(DbError::QueryError(e.to_string()))).await;
+                        return;
+                    }
+                }
+            }
+            if !batch.is_empty() {
+                let _ = batch_tx.send(Ok(batch)).await;
+            }
+        });
+
+        let columns = meta_rx
+            .await
+            .map_err(|_| DbError::Internal("mysql cursor initialization aborted".into()))??;
+        Ok(Box::new(MysqlCursor {
+            columns,
+            rx: batch_rx,
+            buffer: Vec::new(),
+        }))
     }
 
     async fn execute(&self, sql: &str) -> DbResult<ExecutionStats> {
@@ -424,24 +564,49 @@ fn map_mysql_type(ty: ColumnType) -> DataType {
     }
 }
 
-fn map_mysql_value(val: Option<&Value>) -> DbValue {
+fn map_mysql_value(val: Option<&Value>, col_type: Option<ColumnType>) -> DbValue {
     match val {
         None | Some(Value::NULL) => DbValue::Null,
         Some(Value::Int(i)) => DbValue::Int(*i),
-        Some(Value::UInt(u)) => DbValue::Int(*u as i64),
+        Some(Value::UInt(u)) => i64::try_from(*u)
+            .map(DbValue::Int)
+            .unwrap_or_else(|_| DbValue::Decimal(u.to_string())),
         Some(Value::Float(f)) => DbValue::Float(f64::from(*f)),
         Some(Value::Double(d)) => DbValue::Float(*d),
         Some(Value::Bytes(bytes)) => match std::str::from_utf8(bytes) {
-            Ok(s) => DbValue::Text(s.to_string()),
+            Ok(s) => match col_type {
+                Some(ColumnType::MYSQL_TYPE_DECIMAL | ColumnType::MYSQL_TYPE_NEWDECIMAL) => {
+                    DbValue::Decimal(s.to_string())
+                }
+                Some(ColumnType::MYSQL_TYPE_DATE) => DbValue::Date(s.to_string()),
+                Some(ColumnType::MYSQL_TYPE_TIME) => DbValue::Time(s.to_string()),
+                Some(ColumnType::MYSQL_TYPE_DATETIME | ColumnType::MYSQL_TYPE_TIMESTAMP) => {
+                    DbValue::Timestamp(s.to_string())
+                }
+                Some(ColumnType::MYSQL_TYPE_JSON) => serde_json::from_slice(bytes)
+                    .map(DbValue::Json)
+                    .unwrap_or_else(|_| DbValue::Text(s.to_string())),
+                _ => DbValue::Text(s.to_string()),
+            },
             Err(_) => DbValue::Bytes(bytes.clone()),
         },
-        Some(Value::Date(y, m, d, h, min, s, _)) => {
-            DbValue::Text(format!("{y:04}-{m:02}-{d:02} {h:02}:{min:02}:{s:02}"))
+        Some(Value::Date(y, m, d, h, min, s, micro)) => {
+            if col_type == Some(ColumnType::MYSQL_TYPE_DATE) {
+                DbValue::Date(format!("{y:04}-{m:02}-{d:02}"))
+            } else if *micro > 0 {
+                DbValue::Timestamp(format!("{y:04}-{m:02}-{d:02} {h:02}:{min:02}:{s:02}.{micro:06}"))
+            } else {
+                DbValue::Timestamp(format!("{y:04}-{m:02}-{d:02} {h:02}:{min:02}:{s:02}"))
+            }
         }
-        Some(Value::Time(neg, d, h, min, s, _)) => {
+        Some(Value::Time(neg, d, h, min, s, micro)) => {
             let sign = if *neg { "-" } else { "" };
             let total_hours = (*d) * 24 + u32::from(*h);
-            DbValue::Text(format!("{sign}{total_hours:02}:{min:02}:{s:02}"))
+            if *micro > 0 {
+                DbValue::Time(format!("{sign}{total_hours:02}:{min:02}:{s:02}.{micro:06}"))
+            } else {
+                DbValue::Time(format!("{sign}{total_hours:02}:{min:02}:{s:02}"))
+            }
         }
     }
 }

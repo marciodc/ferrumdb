@@ -20,6 +20,7 @@ pub struct ExportModalState {
     pub encoding: ExportEncoding,
     pub target_path: Option<PathBuf>,
     pub table_name: String,
+    pub stream_from_db: bool,
 }
 
 impl ExportModalState {
@@ -35,6 +36,7 @@ impl ExportModalState {
             encoding: ExportEncoding::Utf8,
             target_path: None,
             table_name: "exported_table".to_string(),
+            stream_from_db: false,
         }
     }
 }
@@ -284,6 +286,32 @@ pub fn render_export_modal(
                                 )
                             }),
                         )),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .gap_2()
+                        .child(div().text_xs().font_semibold().child("Fonte dos dados"))
+                        .child({
+                            let btn = Button::new("exp-stream-toggle").xsmall().label(
+                                if state.stream_from_db {
+                                    "✓ Tudo do banco (cursor/stream)"
+                                } else {
+                                    "Somente grid carregado"
+                                },
+                            );
+                            if state.stream_from_db {
+                                btn.primary()
+                            } else {
+                                btn.outline()
+                            }
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.export_modal.stream_from_db = !this.export_modal.stream_from_db;
+                                cx.notify();
+                            }))
+                        }),
                 )
                 .child(
                     div()

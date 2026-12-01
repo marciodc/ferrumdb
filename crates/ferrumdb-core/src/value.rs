@@ -28,9 +28,16 @@ pub enum DbValue {
     Bool(bool),
     Int(i64),
     Float(f64),
+    Decimal(String),
     Text(String),
     Bytes(Vec<u8>),
+    Date(String),
+    Time(String),
+    Timestamp(String),
+    Uuid(String),
     Json(serde_json::Value),
+    Array(Vec<DbValue>),
+    Raw { type_name: String, value: String },
 }
 
 impl DbValue {
@@ -45,9 +52,16 @@ impl DbValue {
             Self::Bool(b) => b.to_string(),
             Self::Int(i) => i.to_string(),
             Self::Float(f) => f.to_string(),
+            Self::Decimal(d) => d.clone(),
             Self::Text(s) => s.clone(),
             Self::Bytes(bytes) => format!("<{} bytes>", bytes.len()),
+            Self::Date(d) | Self::Time(d) | Self::Timestamp(d) | Self::Uuid(d) => d.clone(),
             Self::Json(v) => v.to_string(),
+            Self::Array(items) => {
+                let parts: Vec<String> = items.iter().map(Self::display_string).collect();
+                format!("[{}]", parts.join(", "))
+            }
+            Self::Raw { value, .. } => value.clone(),
         }
     }
 
@@ -61,6 +75,10 @@ impl DbValue {
             (Self::Float(x), Self::Float(y)) => x.total_cmp(y),
             (Self::Int(x), Self::Float(y)) => (*x as f64).total_cmp(y),
             (Self::Float(x), Self::Int(y)) => x.total_cmp(&(*y as f64)),
+            (Self::Decimal(x), Self::Decimal(y)) => match (x.parse::<f64>(), y.parse::<f64>()) {
+                (Ok(fx), Ok(fy)) => fx.total_cmp(&fy),
+                _ => x.cmp(y),
+            },
             (Self::Bool(x), Self::Bool(y)) => x.cmp(y),
             _ => self.display_string().cmp(&other.display_string()),
         }

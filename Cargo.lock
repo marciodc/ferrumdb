@@ -1796,9 +1796,15 @@ dependencies = [
 name = "ferrumdb-core"
 version = "0.1.0"
 dependencies = [
+ "aes",
  "async-trait",
+ "base64 0.22.1",
+ "cbc",
+ "hmac 0.12.1",
+ "rand 0.8.8",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
  "thiserror 2.0.21",
  "uuid",
 ]
@@ -1809,6 +1815,7 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "ferrumdb-core",
+ "futures-util",
  "mysql_async",
  "native-tls",
  "rusqlite",

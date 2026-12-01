@@ -1,4 +1,7 @@
+use crate::datasource::Session;
 use crate::error::{DbError, DbResult};
+use std::io::BufRead;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 /// Mapping configuration for a single CSV column during import.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -250,6 +253,304 @@ pub fn parse_csv_with_delimiter(input: &str, delimiter: char) -> DbResult<Vec<Ve
     }
 
     Ok(records)
+}
+
+/// Options for streaming batch CSV import into a database session.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CsvBatchImportOptions {
+    pub options: CsvImportOptions,
+    pub batch_size: usize,
+    pub null_marker: String,
+    pub use_transaction: bool,
+    pub stop_on_error: bool,
+}
+
+/// Summary report produced by a batch CSV import.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct CsvImportReport {
+    pub total_rows: usize,
+    pub imported_rows: usize,
+    pub skipped_rows: usize,
+    pub error_rows: usize,
+    pub errors: Vec<String>,
+    pub cancelled: bool,
+}
+
+fn next_csv_record<R: BufRead>(
+    reader: &mut R,
+    delimiter: char,
+    line_buf: &mut String,
+) -> DbResult<Option<Vec<String>>> {
+    let mut row = Vec::new();
+    let mut field = String::new();
+    let mut in_quotes = false;
+
+    loop {
+        line_buf.clear();
+        let bytes = reader
+            .read_line(line_buf)
+            .map_err(|e| DbError::Internal(format!("failed to read CSV stream: {e}")))?;
+        if bytes == 0 {
+            if in_quotes {
+                return Err(DbError::InvalidConfig(
+                    "unterminated quoted field in CSV".into(),
+                ));
+            }
+            if !field.is_empty() || !row.is_empty() {
+                row.push(field);
+                return Ok(Some(row));
+            }
+            return Ok(None);
+        }
+
+        let trimmed_line = line_buf.trim_end_matches(['\r', '\n']);
+        let mut chars = trimmed_line.chars().peekable();
+        while let Some(ch) = chars.next() {
+            if in_quotes {
+                if ch == '"' {
+                    if chars.peek() == Some(&'"') {
+                        field.push('"');
+                        chars.next();
+                    } else {
+                        in_quotes = false;
+                    }
+                } else {
+                    field.push(ch);
+                }
+            } else if ch == '"' {
+                in_quotes = true;
+            } else if ch == delimiter {
+                row.push(std::mem::take(&mut field));
+            } else {
+                field.push(ch);
+            }
+        }
+
+        if in_quotes {
+            field.push('\n');
+            continue;
+        }
+
+        row.push(field);
+        return Ok(Some(row));
+    }
+}
+
+fn format_typed_cell_for_batch(
+    cell: &str,
+    data_type: &str,
+    null_marker: &str,
+) -> Result<String, String> {
+    let trimmed = cell.trim();
+    if trimmed.is_empty() || (!null_marker.is_empty() && trimmed == null_marker) {
+        return Ok("NULL".to_string());
+    }
+    match data_type.to_ascii_uppercase().as_str() {
+        "INTEGER" | "INT" | "BIGINT" | "SMALLINT" => {
+            if trimmed.parse::<i64>().is_ok() {
+                Ok(trimmed.to_string())
+            } else {
+                Err(format!("valor '{trimmed}' inválido para {data_type}"))
+            }
+        }
+        "REAL" | "FLOAT" | "DOUBLE" | "NUMERIC" | "DECIMAL" => {
+            if trimmed.parse::<f64>().is_ok() {
+                Ok(trimmed.to_string())
+            } else {
+                Err(format!("valor '{trimmed}' inválido para {data_type}"))
+            }
+        }
+        "BOOLEAN" | "BOOL" => match trimmed.to_ascii_lowercase().as_str() {
+            "true" | "1" | "t" | "yes" | "sim" => Ok("TRUE".to_string()),
+            "false" | "0" | "f" | "no" | "nao" | "não" => Ok("FALSE".to_string()),
+            _ => Err(format!("valor '{trimmed}' inválido para BOOLEAN")),
+        },
+        _ => Ok(format!("'{}'", cell.replace('\'', "''"))),
+    }
+}
+
+/// Streams a CSV `BufRead` into `session` using multi-row `INSERT` batches, optional transaction,
+/// cancellation support, and per-row/batch error reporting.
+pub async fn import_csv_reader_in_batches<R: BufRead>(
+    session: &dyn Session,
+    mut reader: R,
+    opts: &CsvBatchImportOptions,
+    cancel: &AtomicBool,
+    mut on_progress: impl FnMut(usize, usize),
+) -> DbResult<CsvImportReport> {
+    let active_cols: Vec<&ImportColumnMapping> = opts
+        .options
+        .columns
+        .iter()
+        .filter(|c| c.include)
+        .collect();
+    if active_cols.is_empty() {
+        return Err(DbError::InvalidConfig(
+            "Nenhuma coluna selecionada para importação".into(),
+        ));
+    }
+
+    let table = if opts.options.table_name.trim().is_empty() {
+        "imported_csv"
+    } else {
+        opts.options.table_name.trim()
+    };
+    let escaped_table = quote_ident(table);
+    let cols_joined = active_cols
+        .iter()
+        .map(|c| quote_ident(&c.target_name))
+        .collect::<Vec<_>>()
+        .join(", ");
+
+    if opts.options.create_table {
+        let col_defs: Vec<String> = active_cols
+            .iter()
+            .map(|col| format!("    {} {}", quote_ident(&col.target_name), col.data_type))
+            .collect();
+        let create_sql = format!(
+            "CREATE TABLE IF NOT EXISTS {escaped_table} (\n{}\n);",
+            col_defs.join(",\n")
+        );
+        session.execute(&create_sql).await?;
+    }
+
+    if opts.use_transaction {
+        session.execute("BEGIN").await?;
+    }
+
+    let mut report = CsvImportReport::default();
+    let mut line_buf = String::new();
+    if opts.options.has_header {
+        let _ = next_csv_record(&mut reader, opts.options.delimiter, &mut line_buf)?;
+    }
+
+    let batch_cap = opts.batch_size.max(1);
+    let mut pending_tuples: Vec<(usize, String)> = Vec::with_capacity(batch_cap);
+    let mut row_num = 0usize;
+
+    let flush_batch = |tuples: &[(usize, String)]| -> String {
+        let vals = tuples
+            .iter()
+            .map(|(_, t)| t.as_str())
+            .collect::<Vec<_>>()
+            .join(", ");
+        format!("INSERT INTO {escaped_table} ({cols_joined}) VALUES {vals};")
+    };
+
+    loop {
+        if cancel.load(Ordering::Relaxed) {
+            report.cancelled = true;
+            if opts.use_transaction {
+                let _ = session.execute("ROLLBACK").await;
+            }
+            return Ok(report);
+        }
+
+        let Some(record) = next_csv_record(&mut reader, opts.options.delimiter, &mut line_buf)?
+        else {
+            break;
+        };
+        row_num += 1;
+        report.total_rows += 1;
+
+        if record.iter().all(|c| c.trim().is_empty()) {
+            report.skipped_rows += 1;
+            continue;
+        }
+
+        let mut tuple_vals = Vec::with_capacity(active_cols.len());
+        let mut row_err = None;
+        for col in &active_cols {
+            let cell = record.get(col.source_index).map(String::as_str).unwrap_or("");
+            match format_typed_cell_for_batch(cell, &col.data_type, &opts.null_marker) {
+                Ok(lit) => tuple_vals.push(lit),
+                Err(msg) => {
+                    row_err = Some(format!("Linha {row_num} (coluna '{}'): {msg}", col.target_name));
+                    break;
+                }
+            }
+        }
+        if let Some(err_msg) = row_err {
+            report.error_rows += 1;
+            report.errors.push(err_msg);
+            if opts.stop_on_error {
+                if opts.use_transaction {
+                    let _ = session.execute("ROLLBACK").await;
+                }
+                return Ok(report);
+            }
+            continue;
+        }
+
+        pending_tuples.push((row_num, format!("({})", tuple_vals.join(", "))));
+        if pending_tuples.len() >= batch_cap {
+            let batch_sql = flush_batch(&pending_tuples);
+            match session.execute(&batch_sql).await {
+                Ok(_) => {
+                    report.imported_rows += pending_tuples.len();
+                }
+                Err(err) => {
+                    if opts.stop_on_error || opts.use_transaction {
+                        report.error_rows += pending_tuples.len();
+                        report.errors.push(format!("Erro no lote até linha {row_num}: {err}"));
+                        if opts.use_transaction {
+                            let _ = session.execute("ROLLBACK").await;
+                        }
+                        return Ok(report);
+                    }
+                    for (r_ix, tuple) in &pending_tuples {
+                        let single_sql =
+                            format!("INSERT INTO {escaped_table} ({cols_joined}) VALUES {tuple};");
+                        match session.execute(&single_sql).await {
+                            Ok(_) => report.imported_rows += 1,
+                            Err(row_e) => {
+                                report.error_rows += 1;
+                                report.errors.push(format!("Linha {r_ix}: {row_e}"));
+                            }
+                        }
+                    }
+                }
+            }
+            pending_tuples.clear();
+            on_progress(report.imported_rows, report.total_rows);
+        }
+    }
+
+    if !pending_tuples.is_empty() {
+        let batch_sql = flush_batch(&pending_tuples);
+        match session.execute(&batch_sql).await {
+            Ok(_) => {
+                report.imported_rows += pending_tuples.len();
+            }
+            Err(err) => {
+                if opts.stop_on_error || opts.use_transaction {
+                    report.error_rows += pending_tuples.len();
+                    report.errors.push(format!("Erro no lote final: {err}"));
+                    if opts.use_transaction {
+                        let _ = session.execute("ROLLBACK").await;
+                    }
+                    return Ok(report);
+                }
+                for (r_ix, tuple) in &pending_tuples {
+                    let single_sql =
+                        format!("INSERT INTO {escaped_table} ({cols_joined}) VALUES {tuple};");
+                    match session.execute(&single_sql).await {
+                        Ok(_) => report.imported_rows += 1,
+                        Err(row_e) => {
+                            report.error_rows += 1;
+                            report.errors.push(format!("Linha {r_ix}: {row_e}"));
+                        }
+                    }
+                }
+            }
+        }
+        on_progress(report.imported_rows, report.total_rows);
+    }
+
+    if opts.use_transaction {
+        session.execute("COMMIT").await?;
+    }
+    Ok(report)
 }
 
 #[cfg(test)]

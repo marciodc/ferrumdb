@@ -14,6 +14,12 @@ use gpui_kit::component::{ActiveTheme as _, Theme, ThemeMode};
 use gpui_kit::*;
 use std::rc::Rc;
 
+struct AsyncQueryProgress {
+    rows_so_far: usize,
+    elapsed_ms: u64,
+    partial: Option<ResultSet>,
+}
+
 struct AsyncSqlOutcome {
     conn_name: String,
     sql: String,
@@ -24,6 +30,7 @@ struct AsyncSqlOutcome {
     ran_ddl: bool,
     error: Option<String>,
     cancelled: bool,
+    next_cursor: Option<std::sync::Arc<tokio::sync::Mutex<Box<dyn ferrumdb_core::QueryCursor>>>>,
 }
 
 impl FerrumDbApp {
@@ -1055,6 +1062,12 @@ impl FerrumDbApp {
     }
 
     pub fn cancel_running_query(&mut self, cx: &mut Context<Self>) {
+        if let Some(cursor) = self.active_query_cursor.take() {
+            self.rt.spawn(async move {
+                let mut guard = cursor.lock().await;
+                let _ = guard.close().await;
+            });
+        }
         if let Some(tx) = self.query_cancel_tx.take() {
             let _ = tx.send(());
             let session = self.session.clone();
@@ -1129,11 +1142,19 @@ impl FerrumDbApp {
             }
         }
 
+        if let Some(prev_cursor) = self.active_query_cursor.take() {
+            self.rt.spawn(async move {
+                let mut guard = prev_cursor.lock().await;
+                let _ = guard.close().await;
+            });
+        }
         let session = self.session.clone();
-        let limit = self.max_rows;
+        let limit = self.max_rows.max(1);
         let stop_on_error = self.stop_on_error;
         let (cancel_tx, mut cancel_rx) = tokio::sync::oneshot::channel::<()>();
-        let (done_tx, done_rx) = tokio::sync::oneshot::channel::<AsyncSqlOutcome>();
+        let (progress_tx, mut progress_rx) =
+            tokio::sync::mpsc::unbounded_channel::<AsyncQueryProgress>();
+        let (done_tx, mut done_rx) = tokio::sync::oneshot::channel::<AsyncSqlOutcome>();
 
         self.query_running = true;
         self.query_cancel_tx = Some(cancel_tx);
@@ -1150,44 +1171,127 @@ impl FerrumDbApp {
                 let mut total_ms = 0u64;
                 let mut ran_ddl = false;
                 let mut first_error: Option<String> = None;
+                let mut next_cursor = None;
 
                 for stmt in parsed {
                     if stmt.kind == StatementKind::Ddl {
                         ran_ddl = true;
                     }
                     match stmt.kind {
-                        StatementKind::Query => match session.query(&stmt.sql, Some(limit)).await {
-                            Ok(rs) => {
-                                let rows = rs.row_count();
-                                let ms = rs.stats.elapsed_ms;
-                                total_ms += ms;
-                                let idx = result_sets.len() + 1;
-                                logs.push(format!(
-                                    "[OK] Consulta #{idx}: {rows} linha(s) em {ms} ms — {}",
-                                    stmt.sql.lines().next().unwrap_or("")
-                                ));
-                                result_sets.push((format!("Resultado {idx}"), rs));
-                            }
-                            Err(err) => {
-                                logs.push(format!("[ERRO] {err}"));
-                                if stop_on_error {
-                                    return AsyncSqlOutcome {
-                                        conn_name,
-                                        sql: sql_for_history,
-                                        result_sets,
-                                        logs,
-                                        total_affected,
-                                        total_ms,
-                                        ran_ddl,
-                                        error: Some(format!("Erro na consulta: {err}")),
-                                        cancelled: false,
-                                    };
+                        StatementKind::Query => {
+                            let started = std::time::Instant::now();
+                            match session.open_cursor(&stmt.sql, 200).await {
+                                Ok(mut cursor) => {
+                                    let columns = cursor.columns().to_vec();
+                                    let mut rows = Vec::new();
+                                    let mut truncated = false;
+                                    let mut stream_err = None;
+
+                                    loop {
+                                        let remaining = limit.saturating_sub(rows.len());
+                                        if remaining == 0 {
+                                            truncated = true;
+                                            break;
+                                        }
+                                        let batch_req = remaining.min(200);
+                                        match cursor.fetch_next(batch_req).await {
+                                            Ok(batch) if batch.is_empty() => break,
+                                            Ok(batch) => {
+                                                rows.extend(batch);
+                                                let elapsed_ms = started.elapsed().as_millis() as u64;
+                                                let _ = progress_tx.send(AsyncQueryProgress {
+                                                    rows_so_far: rows.len(),
+                                                    elapsed_ms,
+                                                    partial: Some(ResultSet {
+                                                        columns: columns.clone(),
+                                                        rows: rows.clone(),
+                                                        stats: ferrumdb_core::ExecutionStats {
+                                                            rows_affected: 0,
+                                                            elapsed_ms,
+                                                        },
+                                                        truncated: rows.len() >= limit,
+                                                    }),
+                                                });
+                                            }
+                                            Err(err) => {
+                                                stream_err = Some(err);
+                                                break;
+                                            }
+                                        }
+                                    }
+
+                                    if let Some(err) = stream_err {
+                                        let _ = cursor.close().await;
+                                        logs.push(format!("[ERRO] {err}"));
+                                        if stop_on_error {
+                                            return AsyncSqlOutcome {
+                                                conn_name,
+                                                sql: sql_for_history,
+                                                result_sets,
+                                                logs,
+                                                total_affected,
+                                                total_ms,
+                                                ran_ddl,
+                                                error: Some(format!("Erro na consulta: {err}")),
+                                                cancelled: false,
+                                                next_cursor: None,
+                                            };
+                                        }
+                                        if first_error.is_none() {
+                                            first_error = Some(format!("Erro na consulta: {err}"));
+                                        }
+                                    } else {
+                                        let ms = started.elapsed().as_millis() as u64;
+                                        total_ms += ms;
+                                        let row_count = rows.len();
+                                        let idx = result_sets.len() + 1;
+                                        logs.push(format!(
+                                            "[OK] Consulta #{idx}: {row_count} linha(s) em {ms} ms — {}",
+                                            stmt.sql.lines().next().unwrap_or("")
+                                        ));
+                                        result_sets.push((
+                                            format!("Resultado {idx}"),
+                                            ResultSet {
+                                                columns,
+                                                rows,
+                                                stats: ferrumdb_core::ExecutionStats {
+                                                    rows_affected: 0,
+                                                    elapsed_ms: ms,
+                                                },
+                                                truncated,
+                                            },
+                                        ));
+                                        if truncated {
+                                            next_cursor = Some(std::sync::Arc::new(
+                                                tokio::sync::Mutex::new(cursor),
+                                            ));
+                                        } else {
+                                            let _ = cursor.close().await;
+                                        }
+                                    }
                                 }
-                                if first_error.is_none() {
-                                    first_error = Some(format!("Erro na consulta: {err}"));
+                                Err(err) => {
+                                    logs.push(format!("[ERRO] {err}"));
+                                    if stop_on_error {
+                                        return AsyncSqlOutcome {
+                                            conn_name,
+                                            sql: sql_for_history,
+                                            result_sets,
+                                            logs,
+                                            total_affected,
+                                            total_ms,
+                                            ran_ddl,
+                                            error: Some(format!("Erro na consulta: {err}")),
+                                            cancelled: false,
+                                            next_cursor: None,
+                                        };
+                                    }
+                                    if first_error.is_none() {
+                                        first_error = Some(format!("Erro na consulta: {err}"));
+                                    }
                                 }
                             }
-                        },
+                        }
                         _ => match session.execute(&stmt.sql).await {
                             Ok(stats) => {
                                 total_affected += stats.rows_affected;
@@ -1212,6 +1316,7 @@ impl FerrumDbApp {
                                         ran_ddl,
                                         error: Some(format!("Erro ao executar: {err}")),
                                         cancelled: false,
+                                        next_cursor: None,
                                     };
                                 }
                                 if first_error.is_none() {
@@ -1237,6 +1342,7 @@ impl FerrumDbApp {
                         None
                     },
                     cancelled: false,
+                    next_cursor,
                 }
             };
 
@@ -1251,6 +1357,7 @@ impl FerrumDbApp {
                     ran_ddl: false,
                     error: None,
                     cancelled: true,
+                    next_cursor: None,
                 },
                 res = work => res,
             };
@@ -1258,18 +1365,47 @@ impl FerrumDbApp {
         });
 
         cx.spawn(async move |this, cx| {
-            if let Ok(outcome) = done_rx.await {
-                let _ = this.update(cx, |app, cx| {
-                    app.finish_async_sql(outcome, cx);
-                });
+            loop {
+                tokio::select! {
+                    maybe_prog = progress_rx.recv() => {
+                        if let Some(prog) = maybe_prog {
+                            let _ = this.update(cx, |app, cx| {
+                                if app.query_running {
+                                    app.status_message = format!(
+                                        "Executando... {} linha(s) ({} ms)",
+                                        prog.rows_so_far, prog.elapsed_ms
+                                    );
+                                    if let Some(partial_rs) = prog.partial {
+                                        app.sql_results_visible = true;
+                                        app.bottom_view = crate::app::BottomViewMode::Data;
+                                        app.result_table.update(cx, |table, cx| {
+                                            table.delegate_mut().set_result(partial_rs);
+                                            table.refresh(cx);
+                                        });
+                                    }
+                                    cx.notify();
+                                }
+                            });
+                        }
+                    }
+                    res = &mut done_rx => {
+                        if let Ok(outcome) = res {
+                            let _ = this.update(cx, |app, cx| {
+                                app.finish_async_sql(outcome, cx);
+                            });
+                        }
+                        break;
+                    }
+                }
             }
         })
         .detach();
     }
 
-    fn finish_async_sql(&mut self, outcome: AsyncSqlOutcome, cx: &mut Context<Self>) {
+    fn finish_async_sql(&mut self, mut outcome: AsyncSqlOutcome, cx: &mut Context<Self>) {
         self.query_running = false;
         self.query_cancel_tx = None;
+        self.active_query_cursor = outcome.next_cursor.take();
         self.sql_output_log = outcome.logs;
 
         if outcome.cancelled {
@@ -1642,9 +1778,87 @@ impl FerrumDbApp {
         cx.notify();
     }
 
+    fn stream_export_to_path(
+        &self,
+        out_path: &std::path::Path,
+        cx: &App,
+    ) -> Result<u64, String> {
+        let query_sql = if let Some(structure) = self.selected_structure.as_ref() {
+            format!("SELECT * FROM {}", self.qualified_table_ident(&structure.table_name))
+        } else {
+            let tab_sql = self
+                .tabs
+                .get(self.active_tab)
+                .and_then(|t| t.editor.as_ref())
+                .map(|ed| ed.read(cx).value().to_string())
+                .unwrap_or_default();
+            let trimmed = tab_sql.trim().trim_end_matches(';').trim().to_string();
+            if trimmed.is_empty() {
+                return Err("Nenhuma tabela selecionada ou consulta SQL ativa para exportar.".to_string());
+            }
+            trimmed
+        };
+        if let Some(parent) = out_path.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        let file = std::fs::File::create(out_path)
+            .map_err(|e| format!("Erro ao criar arquivo {}: {e}", out_path.display()))?;
+        let mut writer = std::io::BufWriter::new(file);
+        let csv_opts = ferrumdb_core::CsvExportOptions {
+            delimiter: self.export_modal.delimiter,
+            quote: self.export_modal.quote,
+            null_representation: self.export_modal.null_input.read(cx).value().to_string(),
+            include_header: self.export_modal.include_header,
+            encoding: self.export_modal.encoding,
+        };
+        let format = self.export_modal.format;
+        let table_name = self.export_modal.table_name.clone();
+        let session = self.session.clone();
+        let cancel = std::sync::atomic::AtomicBool::new(false);
+        self.rt.block_on(async move {
+            let mut cursor = session
+                .open_cursor(&query_sql, 500)
+                .await
+                .map_err(|e| e.to_string())?;
+            ferrumdb_core::export_cursor_to_writer(
+                cursor.as_mut(),
+                format,
+                &table_name,
+                &csv_opts,
+                &mut writer,
+                500,
+                &cancel,
+            )
+            .await
+            .map_err(|e| e.to_string())
+        })
+    }
+
     pub fn export_modal_save_file(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.active_connection().is_some_and(|c| c.block_export) {
             self.status_message = "Exportação de dados bloqueada para esta conexão.".to_string();
+            cx.notify();
+            return;
+        }
+        if self.export_modal.stream_from_db {
+            let Some(out_path) = self.export_modal.target_path.clone() else {
+                self.status_message = "Escolha o arquivo de destino antes de exportar em stream.".to_string();
+                cx.notify();
+                return;
+            };
+            let label = self.export_modal.format.label();
+            match self.stream_export_to_path(&out_path, cx) {
+                Ok(rows) => {
+                    self.export_modal.open = false;
+                    self.status_message = format!(
+                        "{label} exportado via stream ({rows} linhas) em {}",
+                        out_path.display()
+                    );
+                }
+                Err(err) => {
+                    self.status_message = format!("Erro ao exportar {label}: {err}");
+                }
+            }
             cx.notify();
             return;
         }
@@ -1927,6 +2141,72 @@ impl FerrumDbApp {
             }
             Err(err) => {
                 self.import_modal.parse_error = Some(format!("Falha ao gerar SQL: {err}"));
+            }
+        }
+        cx.notify();
+    }
+
+    pub fn execute_import_batches_modal(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
+        if self.active_connection().is_some_and(|c| {
+            c.read_only || c.block_dml || (self.import_modal.create_table && c.block_ddl)
+        }) {
+            self.import_modal.parse_error = Some(
+                "Conexão em modo somente leitura ou com DML/DDL bloqueado.".to_string(),
+            );
+            cx.notify();
+            return;
+        }
+
+        let table_name = self.import_modal.table_input.read(cx).value().to_string();
+        let mut columns = self.import_modal.columns.clone();
+        for (i, col) in columns.iter_mut().enumerate() {
+            if let Some(inp) = self.import_modal.col_target_inputs.get(i) {
+                let v = inp.read(cx).value().trim().to_string();
+                if !v.is_empty() {
+                    col.target_name = v;
+                }
+            }
+        }
+        let batch_opts = ferrumdb_core::CsvBatchImportOptions {
+            options: CsvImportOptions {
+                table_name,
+                delimiter: self.import_modal.delimiter,
+                has_header: self.import_modal.has_header,
+                create_table: self.import_modal.create_table,
+                columns,
+            },
+            batch_size: 500,
+            null_marker: "NULL".to_string(),
+            use_transaction: self.import_modal.use_transaction,
+            stop_on_error: self.import_modal.stop_on_error,
+        };
+        let raw_bytes = self.import_modal.raw_csv.as_bytes().to_vec();
+        let session = self.session.clone();
+        let cancel = std::sync::atomic::AtomicBool::new(false);
+
+        let res = self.rt.block_on(async move {
+            ferrumdb_core::import_csv_reader_in_batches(
+                session.as_ref(),
+                std::io::Cursor::new(raw_bytes),
+                &batch_opts,
+                &cancel,
+                |_, _| {},
+            )
+            .await
+        });
+
+        match res {
+            Ok(report) => {
+                self.import_modal.parse_error = None;
+                self.status_message = format!(
+                    "Importação em lotes: {} importada(s), {} ignorada(s), {} erro(s).",
+                    report.imported_rows, report.skipped_rows, report.error_rows
+                );
+                self.import_modal.last_report = Some(report);
+                self.refresh_tables();
+            }
+            Err(err) => {
+                self.import_modal.parse_error = Some(format!("Erro na importação em lotes: {err}"));
             }
         }
         cx.notify();

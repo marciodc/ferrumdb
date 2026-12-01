@@ -1,8 +1,8 @@
 use async_trait::async_trait;
 use ferrumdb_core::{
     ColumnInfo, ColumnMeta, ConnectionConfig, DataSource, DataType, DbError, DbResult, DbValue,
-    DriverFactory, DriverKind, ExecutionStats, ForeignKeyInfo, IndexInfo, ResultSet, SchemaInfo,
-    Session, TableInfo,
+    DriverFactory, DriverKind, ExecutionStats, ForeignKeyInfo, IndexInfo, QueryCursor, ResultSet,
+    SchemaInfo, Session, TableInfo,
 };
 use rusqlite::{Connection, InterruptHandle, OpenFlags, types::ValueRef};
 use std::sync::{Arc, Mutex};
@@ -33,7 +33,7 @@ impl DriverFactory for SqliteDriverFactory {
 
         let interrupt = conn.get_interrupt_handle();
         let shared_session = Arc::new(SqliteSession {
-            conn: Mutex::new(conn),
+            conn: Arc::new(Mutex::new(conn)),
             interrupt,
         });
 
@@ -63,8 +63,45 @@ impl DataSource for SqliteDataSource {
 }
 
 pub struct SqliteSession {
-    conn: Mutex<Connection>,
+    conn: Arc<Mutex<Connection>>,
     interrupt: InterruptHandle,
+}
+
+struct SqliteCursor {
+    columns: Vec<ColumnMeta>,
+    rx: tokio::sync::mpsc::Receiver<DbResult<Vec<Vec<DbValue>>>>,
+    buffer: Vec<Vec<DbValue>>,
+}
+
+#[async_trait]
+impl QueryCursor for SqliteCursor {
+    fn columns(&self) -> &[ColumnMeta] {
+        &self.columns
+    }
+
+    async fn fetch_next(&mut self, batch_size: usize) -> DbResult<Vec<Vec<DbValue>>> {
+        let limit = batch_size.max(1);
+        let mut out = Vec::new();
+        while out.len() < limit {
+            if !self.buffer.is_empty() {
+                let take = (limit - out.len()).min(self.buffer.len());
+                out.extend(self.buffer.drain(..take));
+                continue;
+            }
+            match self.rx.recv().await {
+                Some(Ok(next_batch)) => self.buffer = next_batch,
+                Some(Err(err)) => return Err(err),
+                None => break,
+            }
+        }
+        Ok(out)
+    }
+
+    async fn close(&mut self) -> DbResult<()> {
+        self.rx.close();
+        self.buffer.clear();
+        Ok(())
+    }
 }
 
 #[async_trait]
@@ -127,6 +164,95 @@ impl Session for SqliteSession {
             },
             truncated,
         })
+    }
+
+    async fn open_cursor(&self, sql: &str, fetch_size: usize) -> DbResult<Box<dyn QueryCursor>> {
+        let batch_size = fetch_size.max(1);
+        let conn_arc = Arc::clone(&self.conn);
+        let sql_owned = sql.to_string();
+
+        let (meta_tx, meta_rx) = tokio::sync::oneshot::channel::<DbResult<Vec<ColumnMeta>>>();
+        let (batch_tx, batch_rx) = tokio::sync::mpsc::channel::<DbResult<Vec<Vec<DbValue>>>>(2);
+
+        tokio::task::spawn_blocking(move || {
+            let conn = match conn_arc.lock() {
+                Ok(c) => c,
+                Err(_) => {
+                    let _ = meta_tx.send(Err(DbError::Internal("sqlite mutex poisoned".into())));
+                    return;
+                }
+            };
+            let mut stmt = match conn.prepare(&sql_owned) {
+                Ok(s) => s,
+                Err(e) => {
+                    let _ = meta_tx.send(Err(DbError::QueryError(e.to_string())));
+                    return;
+                }
+            };
+            let col_count = stmt.column_count();
+            let columns: Vec<ColumnMeta> = (0..col_count)
+                .map(|idx| ColumnMeta {
+                    name: stmt.column_name(idx).unwrap_or("").to_string(),
+                    data_type: DataType::Text,
+                    native_type: "ANY".to_string(),
+                    nullable: true,
+                })
+                .collect();
+            let mut rows_iter = match stmt.query([]) {
+                Ok(r) => r,
+                Err(e) => {
+                    let _ = meta_tx.send(Err(DbError::QueryError(e.to_string())));
+                    return;
+                }
+            };
+            if meta_tx.send(Ok(columns)).is_err() {
+                return;
+            }
+
+            let mut batch = Vec::with_capacity(batch_size);
+            loop {
+                match rows_iter.next() {
+                    Ok(Some(row)) => {
+                        let mut values = Vec::with_capacity(col_count);
+                        for idx in 0..col_count {
+                            match row.get_ref(idx) {
+                                Ok(val_ref) => values.push(map_value_ref(val_ref)),
+                                Err(e) => {
+                                    let _ = batch_tx.blocking_send(Err(DbError::QueryError(e.to_string())));
+                                    return;
+                                }
+                            }
+                        }
+                        batch.push(values);
+                        if batch.len() >= batch_size {
+                            let to_send = std::mem::replace(&mut batch, Vec::with_capacity(batch_size));
+                            if batch_tx.blocking_send(Ok(to_send)).is_err() {
+                                return;
+                            }
+                        }
+                    }
+                    Ok(None) => {
+                        if !batch.is_empty() {
+                            let _ = batch_tx.blocking_send(Ok(batch));
+                        }
+                        break;
+                    }
+                    Err(e) => {
+                        let _ = batch_tx.blocking_send(Err(DbError::QueryError(e.to_string())));
+                        break;
+                    }
+                }
+            }
+        });
+
+        let columns = meta_rx
+            .await
+            .map_err(|_| DbError::Internal("sqlite cursor initialization aborted".into()))??;
+        Ok(Box::new(SqliteCursor {
+            columns,
+            rx: batch_rx,
+            buffer: Vec::new(),
+        }))
     }
 
     async fn execute(&self, sql: &str) -> DbResult<ExecutionStats> {
@@ -437,5 +563,119 @@ mod tests {
         assert_eq!(fks.len(), 1);
         assert_eq!(fks[0].referenced_table, "items");
         assert_eq!(fks[0].columns, vec!["item_id"]);
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn sqlite_streams_large_result_via_cursor() {
+        let registry = {
+            let mut reg = ferrumdb_core::DriverRegistry::new();
+            crate::register_builtin_drivers(&mut reg);
+            reg
+        };
+        let ds = registry
+            .connect(ConnectionConfig::sqlite_in_memory("cursor-test"))
+            .await
+            .unwrap();
+        let session = ds.open_session().await.unwrap();
+        session
+            .execute("CREATE TABLE nums (n INTEGER PRIMARY KEY)")
+            .await
+            .unwrap();
+        for start in (0..50).step_by(10) {
+            let vals: Vec<String> = (start..start + 10).map(|i| format!("({i})")).collect();
+            session
+                .execute(&format!("INSERT INTO nums (n) VALUES {}", vals.join(", ")))
+                .await
+                .unwrap();
+        }
+        let mut cursor = session
+            .open_cursor("SELECT n FROM nums ORDER BY n", 12)
+            .await
+            .unwrap();
+        assert_eq!(cursor.columns().len(), 1);
+        let mut total = 0;
+        loop {
+            let batch = cursor.fetch_next(15).await.unwrap();
+            if batch.is_empty() {
+                break;
+            }
+            total += batch.len();
+        }
+        assert_eq!(total, 50);
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn sqlite_batch_csv_import_and_streaming_cursor_export_roundtrip() {
+        use std::io::Cursor;
+        use std::sync::atomic::AtomicBool;
+
+        let registry = {
+            let mut reg = ferrumdb_core::DriverRegistry::new();
+            crate::register_builtin_drivers(&mut reg);
+            reg
+        };
+        let ds = registry
+            .connect(ConnectionConfig::sqlite_in_memory("batch-roundtrip"))
+            .await
+            .unwrap();
+        let session = ds.open_session().await.unwrap();
+
+        let mut csv = String::from("id,name,score\n");
+        for i in 1..=25 {
+            if i % 5 == 0 {
+                csv.push_str(&format!("{i},user_{i},NULL\n"));
+            } else {
+                csv.push_str(&format!("{i},user_{i},{i}.5\n"));
+            }
+        }
+        let rows = ferrumdb_core::parse_csv_with_delimiter(&csv, ',').unwrap();
+        let columns = ferrumdb_core::infer_csv_columns(&rows, true);
+        let opts = ferrumdb_core::CsvBatchImportOptions {
+            options: ferrumdb_core::CsvImportOptions {
+                table_name: "batch_users".to_string(),
+                delimiter: ',',
+                has_header: true,
+                create_table: true,
+                columns,
+            },
+            batch_size: 10,
+            null_marker: "NULL".to_string(),
+            use_transaction: true,
+            stop_on_error: true,
+        };
+        let cancel = AtomicBool::new(false);
+        let report = ferrumdb_core::import_csv_reader_in_batches(
+            session.as_ref(),
+            Cursor::new(csv.as_bytes()),
+            &opts,
+            &cancel,
+            |_, _| {},
+        )
+        .await
+        .unwrap();
+        assert_eq!(report.imported_rows, 25);
+        assert_eq!(report.error_rows, 0);
+        assert!(!report.cancelled);
+
+        let mut cursor = session
+            .open_cursor("SELECT id, name, score FROM batch_users ORDER BY id", 7)
+            .await
+            .unwrap();
+        let mut exported = Vec::new();
+        let exported_count = ferrumdb_core::export_cursor_to_writer(
+            cursor.as_mut(),
+            ferrumdb_core::ExportFormat::Csv,
+            "batch_users",
+            &ferrumdb_core::CsvExportOptions::default(),
+            &mut exported,
+            7,
+            &cancel,
+        )
+        .await
+        .unwrap();
+        assert_eq!(exported_count, 25);
+        let exported_str = String::from_utf8(exported).unwrap();
+        assert!(exported_str.starts_with("id,name,score\n1,user_1,1.5\n"));
+        assert!(exported_str.contains("5,user_5,\n"));
     }
 }

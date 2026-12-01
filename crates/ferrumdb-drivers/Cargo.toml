@@ -7,6 +7,7 @@ license.workspace = true
 [dependencies]
 async-trait.workspace = true
 ferrumdb-core = { path = "../ferrumdb-core" }
+futures-util = "0.3"
 rusqlite.workspace = true
 serde_json.workspace = true
 tokio.workspace = true
