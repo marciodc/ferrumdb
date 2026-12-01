@@ -1111,7 +1111,7 @@ impl TableDelegate for QueryResultDelegate {
     ) -> Stateful<Div> {
         let mut tr = div().id(("grid-tr", row_ix));
         if self.all_selected && row_ix < self.result.rows.len() {
-            tr = tr.bg(rgba(0x3b82f628));
+            tr = tr.bg(rgba(0x3b82f628)).hover(|s| s.bg(rgba(0x3b82f628)));
         }
         tr
     }
