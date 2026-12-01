@@ -779,9 +779,9 @@ pub fn render_results_panel(
             let col = result_snapshot.columns.get(col_ix)?;
             let val = result_snapshot.rows.get(row_ix)?.get(col_ix)?;
             let raw = val.display_string();
-            let pretty = if matches!(val, ferrumdb_core::DbValue::Json(_))
-                || (raw.trim_start().starts_with('{') || raw.trim_start().starts_with('['))
-            {
+            let is_json = matches!(val, ferrumdb_core::DbValue::Json(_))
+                || (raw.trim_start().starts_with('{') || raw.trim_start().starts_with('['));
+            let pretty = if is_json {
                 serde_json::from_str::<serde_json::Value>(raw.trim())
                     .ok()
                     .and_then(|v| serde_json::to_string_pretty(&v).ok())
@@ -795,11 +795,17 @@ pub fn render_results_panel(
                 col.native_type.clone(),
                 pretty,
                 val.is_null(),
+                is_json,
             ))
         });
+        let format_label = match &cell_info {
+            Some((_, _, _, _, true, _)) => "NULL",
+            Some((_, _, _, _, false, true)) => "JSON",
+            _ => "Text",
+        };
         Some(
             div()
-                .w(px(290.))
+                .w(px(320.))
                 .h_full()
                 .flex_shrink_0()
                 .flex()
@@ -807,6 +813,57 @@ pub fn render_results_panel(
                 .bg(bg)
                 .border_l_1()
                 .border_color(border_color)
+                .child(
+                    div()
+                        .bg(sidebar_bg)
+                        .border_b_1()
+                        .border_color(border_color)
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .pr_1()
+                        .child(
+                            div()
+                                .bg(bg)
+                                .border_r_1()
+                                .border_color(border_color)
+                                .px_2()
+                                .py_1()
+                                .flex()
+                                .items_center()
+                                .gap_1p5()
+                                .child(
+                                    gpui_kit::component::Icon::new(IconName::FileText)
+                                        .size_3p5()
+                                        .text_color(rgb(0x0284c7)),
+                                )
+                                .child(div().text_xs().font_semibold().child("Valor"))
+                                .child(
+                                    div()
+                                        .id("value-panel-close")
+                                        .ml_1()
+                                        .cursor_pointer()
+                                        .text_xs()
+                                        .text_color(muted)
+                                        .child("×")
+                                        .on_click(cx.listener(|this, _, _, cx| {
+                                            this.value_panel_open = false;
+                                            cx.notify();
+                                        })),
+                                ),
+                        )
+                        .child(
+                            Button::new("value-panel-min")
+                                .ghost()
+                                .small()
+                                .label("−")
+                                .tooltip("Fechar painel Valor")
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.value_panel_open = false;
+                                    cx.notify();
+                                })),
+                        ),
+                )
                 .child(
                     div()
                         .px_2()
@@ -817,63 +874,71 @@ pub fn render_results_panel(
                         .flex()
                         .items_center()
                         .justify_between()
-                        .child(div().text_xs().font_semibold().child("Valor"))
-                        .when(cell_info.is_some(), |el| {
-                            el.child(
-                                div()
-                                    .flex()
-                                    .items_center()
-                                    .gap_0p5()
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap_2()
+                                .child(
+                                    div()
+                                        .flex()
+                                        .items_center()
+                                        .gap_1()
+                                        .text_xs()
+                                        .child(
+                                            gpui_kit::component::Icon::new(IconName::FileText)
+                                                .size_3p5()
+                                                .text_color(rgb(0x0284c7)),
+                                        )
+                                        .child(format_label),
+                                )
+                                .when(cell_info.is_some(), |el| {
+                                    el.child(
+                                        Button::new("val-panel-edit")
+                                            .ghost()
+                                            .small()
+                                            .icon(IconName::Pencil)
+                                            .label("Editar")
+                                            .tooltip("Editar valor em modal")
+                                            .on_click(cx.listener(|this, _, window, cx| {
+                                                this.open_selected_value_modal(window, cx);
+                                            })),
+                                    )
                                     .child(
                                         Button::new("val-panel-copy")
                                             .ghost()
                                             .small()
                                             .icon(IconName::Copy)
+                                            .label("Copiar")
                                             .tooltip("Copiar valor")
                                             .on_click(cx.listener(|this, _, _, cx| {
                                                 this.copy_selected_grid_cell(cx);
                                             })),
                                     )
-                                    .child(
-                                        Button::new("val-panel-edit")
-                                            .ghost()
-                                            .small()
-                                            .icon(IconName::Pencil)
-                                            .tooltip("Editar valor em modal")
-                                            .on_click(cx.listener(|this, _, window, cx| {
-                                                this.open_selected_value_modal(window, cx);
-                                            })),
-                                    ),
+                                }),
+                        )
+                        .when_some(cell_info.as_ref(), |el, (row_num, col_name, _, _, _, _)| {
+                            el.child(
+                                div()
+                                    .text_xs()
+                                    .text_color(muted)
+                                    .truncate()
+                                    .child(format!("L{row_num} • {col_name}")),
                             )
                         }),
                 )
                 .child(match cell_info {
-                    Some((row_num, col_name, type_name, text, is_null)) => div()
-                        .flex_1()
-                        .overflow_hidden()
-                        .flex()
-                        .flex_col()
-                        .child(
-                            div()
-                                .px_2()
-                                .py_1()
-                                .border_b_1()
-                                .border_color(border_color)
-                                .text_xs()
-                                .text_color(muted)
-                                .truncate()
-                                .child(format!("L{row_num} • {col_name} ({type_name})")),
-                        )
-                        .child(
-                            div()
-                                .flex_1()
-                                .p_2()
-                                .font_family(mono_font.clone())
-                                .text_xs()
-                                .when(is_null, |el| el.text_color(muted))
-                                .child(text),
-                        )
-                        .into_any_element(),
+                    Some((_, _, _, text, is_null, _)) => scroll_both(
+                        "value-panel-scroll",
+                        aux_scroll_handle,
+                        div()
+                            .p_2()
+                            .font_family(mono_font.clone())
+                            .text_xs()
+                            .when(is_null, |el| el.text_color(muted))
+                            .child(text),
+                    )
+                    .into_any_element(),
                     None => div()
                         .flex_1()
                         .flex()
