@@ -778,7 +778,7 @@ pub fn render_results_panel(
 
     let value_panel = if value_panel_open {
         let cell_info = selected_cell.and_then(|(row_ix, col_ix)| {
-            let col = result_snapshot.columns.get(col_ix)?;
+            let _col = result_snapshot.columns.get(col_ix)?;
             let val = result_snapshot.rows.get(row_ix)?.get(col_ix)?;
             let raw = val.display_string();
             let is_json = matches!(val, ferrumdb_core::DbValue::Json(_))
@@ -801,17 +801,11 @@ pub fn render_results_panel(
                     .join(" "),
                 _ => raw,
             };
-            Some((
-                row_ix + 1,
-                col.name.clone(),
-                formatted,
-                val.is_null(),
-                eff_fmt,
-            ))
+            Some((formatted, val.is_null(), eff_fmt))
         });
         let format_label = match &cell_info {
-            Some((_, _, _, true, _)) if value_panel_format == "Auto" => "NULL",
-            Some((_, _, _, _, fmt)) => fmt,
+            Some((_, true, _)) if value_panel_format == "Auto" => "NULL",
+            Some((_, _, fmt)) => fmt,
             None => value_panel_format,
         };
         let val_fmt_app = cx.entity().clone();
@@ -935,19 +929,10 @@ pub fn render_results_panel(
                                             })),
                                     )
                                 }),
-                        )
-                        .when_some(cell_info.as_ref(), |el, (row_num, col_name, _, _, _)| {
-                            el.child(
-                                div()
-                                    .text_xs()
-                                    .text_color(muted)
-                                    .truncate()
-                                    .child(format!("L{row_num} • {col_name}")),
-                            )
-                        }),
+                        ),
                 )
                 .child(match cell_info {
-                    Some((_, _, text, is_null, _)) => scroll_both(
+                    Some((text, is_null, _)) => scroll_both(
                         "value-panel-scroll",
                         aux_scroll_handle,
                         div()
