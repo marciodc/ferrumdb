@@ -464,10 +464,31 @@ pub fn render_structure_panel(
                 ));
             }
             let count = items.len();
+            let app_cons = cx.entity().clone();
+            let header = div()
+                .flex()
+                .items_center()
+                .gap_3()
+                .px_2()
+                .py_1()
+                .bg(bg_sidebar)
+                .border_b_1()
+                .border_color(border_color)
+                .text_xs()
+                .font_semibold()
+                .text_color(muted)
+                .child(div().w_48().child("Nome"))
+                .child(div().w(px(112.)).child("Tipo"))
+                .child(div().flex_1().child("Colunas / Expressão"));
             let rows: Vec<_> = items
                 .into_iter()
-                .map(|(name, kind, cols, color)| {
+                .enumerate()
+                .map(|(ci, (name, kind, cols, color))| {
+                    let a_row = app_cons.clone();
+                    let cname_copy = name.clone();
+                    let cname_drop = name.clone();
                     div()
+                        .id(("prop-cons-row", ci))
                         .flex()
                         .items_center()
                         .gap_3()
@@ -476,20 +497,98 @@ pub fn render_structure_panel(
                         .border_b_1()
                         .border_color(border_color)
                         .text_xs()
+                        .hover(move |s| s.bg(hover_bg))
+                        .context_menu(move |menu, _, _| {
+                            let a1 = a_row.clone();
+                            let a2 = a_row.clone();
+                            let a3 = a_row.clone();
+                            let n_copy = cname_copy.clone();
+                            let n_drop = cname_drop.clone();
+                            menu.item(
+                                PopupMenuItem::new("Criar nova Constraint...")
+                                    .icon(IconName::Plus)
+                                    .on_click(move |_, window, cx| {
+                                        a1.update(cx, |app, cx| {
+                                            app.open_create_constraint_template(window, cx);
+                                        });
+                                    }),
+                            )
+                            .item(
+                                PopupMenuItem::new("Copiar Nome")
+                                    .icon(IconName::Copy)
+                                    .on_click(move |_, _, cx| {
+                                        a2.update(cx, |app, cx| {
+                                            app.copy_text_to_clipboard(
+                                                n_copy.clone(),
+                                                "Nome da constraint copiado",
+                                                cx,
+                                            );
+                                        });
+                                    }),
+                            )
+                            .separator()
+                            .item(
+                                PopupMenuItem::new("Excluir Constraint")
+                                    .icon(IconName::Trash)
+                                    .on_click(move |_, _, cx| {
+                                        a3.update(cx, |app, cx| {
+                                            app.drop_constraint_from_structure(n_drop.clone(), cx);
+                                        });
+                                    }),
+                            )
+                        })
                         .child(div().w_48().font_semibold().truncate().child(name))
                         .child(div().w(px(112.)).font_semibold().text_color(color).child(kind))
                         .child(div().flex_1().truncate().child(cols))
                 })
                 .collect();
+            let empty_cons = app_cons.clone();
             let body = crate::results_panel::scroll_both(
                 "prop-constraints-scroll",
                 scroll_handle,
-                div().flex().flex_col().children(rows),
+                div()
+                    .flex()
+                    .flex_col()
+                    .child(header)
+                    .children(rows)
+                    .child(
+                        div()
+                            .id("prop-cons-empty")
+                            .flex_1()
+                            .min_h_12()
+                            .context_menu(move |menu, _, _| {
+                                let a = empty_cons.clone();
+                                menu.item(
+                                    PopupMenuItem::new("Criar nova Constraint...")
+                                        .icon(IconName::Plus)
+                                        .on_click(move |_, window, cx| {
+                                            a.update(cx, |app, cx| {
+                                                app.open_create_constraint_template(window, cx);
+                                            });
+                                        }),
+                                )
+                            }),
+                    ),
             )
             .into_any_element();
             (count, body)
         }
         StructureSection::ForeignKeys => {
+            let app_fk = cx.entity().clone();
+            let header = div()
+                .flex()
+                .items_center()
+                .gap_3()
+                .px_2()
+                .py_1()
+                .bg(bg_sidebar)
+                .border_b_1()
+                .border_color(border_color)
+                .text_xs()
+                .font_semibold()
+                .text_color(muted)
+                .child(div().w_48().child("Nome"))
+                .child(div().flex_1().child("Colunas → Referência"));
             let rows: Vec<_> = info
                 .foreign_keys
                 .iter()
@@ -501,8 +600,11 @@ pub fn render_structure_panel(
                         fk.referenced_table,
                         fk.referenced_columns.join(", ")
                     );
+                    let fk_name_copy = fk.name.clone();
                     let fk_name_drop = fk.name.clone();
+                    let a_row = app_fk.clone();
                     div()
+                        .id(("prop-fk-row", i))
                         .flex()
                         .items_center()
                         .gap_3()
@@ -511,20 +613,49 @@ pub fn render_structure_panel(
                         .border_b_1()
                         .border_color(border_color)
                         .text_xs()
+                        .hover(move |s| s.bg(hover_bg))
+                        .context_menu(move |menu, _, _| {
+                            let a1 = a_row.clone();
+                            let a2 = a_row.clone();
+                            let a3 = a_row.clone();
+                            let n_copy = fk_name_copy.clone();
+                            let n_drop = fk_name_drop.clone();
+                            menu.item(
+                                PopupMenuItem::new("Criar nova FK...")
+                                    .icon(IconName::Plus)
+                                    .on_click(move |_, _, cx| {
+                                        a1.update(cx, |app, cx| app.toggle_fk_create_form(cx));
+                                    }),
+                            )
+                            .item(
+                                PopupMenuItem::new("Copiar Nome")
+                                    .icon(IconName::Copy)
+                                    .on_click(move |_, _, cx| {
+                                        a2.update(cx, |app, cx| {
+                                            app.copy_text_to_clipboard(
+                                                n_copy.clone(),
+                                                "Nome da FK copiado",
+                                                cx,
+                                            );
+                                        });
+                                    }),
+                            )
+                            .separator()
+                            .item(
+                                PopupMenuItem::new("Excluir Chave Estrangeira")
+                                    .icon(IconName::Trash)
+                                    .on_click(move |_, _, cx| {
+                                        a3.update(cx, |app, cx| {
+                                            app.drop_fk_from_structure(n_drop.clone(), cx);
+                                        });
+                                    }),
+                            )
+                        })
                         .child(div().w_48().font_semibold().truncate().child(fk.name.clone()))
                         .child(div().flex_1().truncate().child(mapping))
-                        .child(
-                            Button::new(("drop-fk", i))
-                                .ghost()
-                                .small()
-                                .icon(IconName::Trash)
-                                .tooltip("Excluir chave estrangeira")
-                                .on_click(cx.listener(move |this, _, _, cx| {
-                                    this.drop_fk_from_structure(fk_name_drop.clone(), cx);
-                                })),
-                        )
                 })
                 .collect();
+            let empty_fk = app_fk.clone();
             let body = div()
                 .flex_1()
                 .flex()
@@ -567,20 +698,59 @@ pub fn render_structure_panel(
                 .child(crate::results_panel::scroll_both(
                     "prop-fks-scroll",
                     scroll_handle,
-                    div().flex().flex_col().children(rows),
+                    div()
+                        .flex()
+                        .flex_col()
+                        .child(header)
+                        .children(rows)
+                        .child(
+                            div()
+                                .id("prop-fks-empty")
+                                .flex_1()
+                                .min_h_12()
+                                .context_menu(move |menu, _, _| {
+                                    let a = empty_fk.clone();
+                                    menu.item(
+                                        PopupMenuItem::new("Criar nova FK...")
+                                            .icon(IconName::Plus)
+                                            .on_click(move |_, _, cx| {
+                                                a.update(cx, |app, cx| app.toggle_fk_create_form(cx));
+                                            }),
+                                    )
+                                }),
+                        ),
                 ))
                 .into_any_element();
             (info.foreign_keys.len(), body)
         }
         StructureSection::Indexes => {
+            let app_idx = cx.entity().clone();
+            let header = div()
+                .flex()
+                .items_center()
+                .gap_3()
+                .px_2()
+                .py_1()
+                .bg(bg_sidebar)
+                .border_b_1()
+                .border_color(border_color)
+                .text_xs()
+                .font_semibold()
+                .text_color(muted)
+                .child(div().w_48().child("Nome"))
+                .child(div().w_20().child("Tipo"))
+                .child(div().flex_1().child("Colunas"));
             let rows: Vec<_> = info
                 .indexes
                 .iter()
                 .enumerate()
                 .map(|(i, idx)| {
                     let kind = if idx.unique { "UNIQUE" } else { "INDEX" };
+                    let idx_name_copy = idx.name.clone();
                     let idx_name_drop = idx.name.clone();
+                    let a_row = app_idx.clone();
                     div()
+                        .id(("prop-idx-row", i))
                         .flex()
                         .items_center()
                         .gap_3()
@@ -589,21 +759,50 @@ pub fn render_structure_panel(
                         .border_b_1()
                         .border_color(border_color)
                         .text_xs()
+                        .hover(move |s| s.bg(hover_bg))
+                        .context_menu(move |menu, _, _| {
+                            let a1 = a_row.clone();
+                            let a2 = a_row.clone();
+                            let a3 = a_row.clone();
+                            let n_copy = idx_name_copy.clone();
+                            let n_drop = idx_name_drop.clone();
+                            menu.item(
+                                PopupMenuItem::new("Criar novo Índice...")
+                                    .icon(IconName::Plus)
+                                    .on_click(move |_, _, cx| {
+                                        a1.update(cx, |app, cx| app.toggle_idx_create_form(cx));
+                                    }),
+                            )
+                            .item(
+                                PopupMenuItem::new("Copiar Nome")
+                                    .icon(IconName::Copy)
+                                    .on_click(move |_, _, cx| {
+                                        a2.update(cx, |app, cx| {
+                                            app.copy_text_to_clipboard(
+                                                n_copy.clone(),
+                                                "Nome do índice copiado",
+                                                cx,
+                                            );
+                                        });
+                                    }),
+                            )
+                            .separator()
+                            .item(
+                                PopupMenuItem::new("Excluir Índice")
+                                    .icon(IconName::Trash)
+                                    .on_click(move |_, _, cx| {
+                                        a3.update(cx, |app, cx| {
+                                            app.drop_index_from_structure(n_drop.clone(), cx);
+                                        });
+                                    }),
+                            )
+                        })
                         .child(div().w_48().font_semibold().truncate().child(idx.name.clone()))
                         .child(div().w_20().text_color(muted).child(kind))
                         .child(div().flex_1().truncate().child(idx.columns.join(", ")))
-                        .child(
-                            Button::new(("drop-idx", i))
-                                .ghost()
-                                .small()
-                                .icon(IconName::Trash)
-                                .tooltip("Excluir índice")
-                                .on_click(cx.listener(move |this, _, _, cx| {
-                                    this.drop_index_from_structure(idx_name_drop.clone(), cx);
-                                })),
-                        )
                 })
                 .collect();
+            let empty_idx = app_idx.clone();
             let body = div()
                 .flex_1()
                 .flex()
@@ -658,19 +857,59 @@ pub fn render_structure_panel(
                 .child(crate::results_panel::scroll_both(
                     "prop-idxs-scroll",
                     scroll_handle,
-                    div().flex().flex_col().children(rows),
+                    div()
+                        .flex()
+                        .flex_col()
+                        .child(header)
+                        .children(rows)
+                        .child(
+                            div()
+                                .id("prop-idxs-empty")
+                                .flex_1()
+                                .min_h_12()
+                                .context_menu(move |menu, _, _| {
+                                    let a = empty_idx.clone();
+                                    menu.item(
+                                        PopupMenuItem::new("Criar novo Índice...")
+                                            .icon(IconName::Plus)
+                                            .on_click(move |_, _, cx| {
+                                                a.update(cx, |app, cx| {
+                                                    app.toggle_idx_create_form(cx);
+                                                });
+                                            }),
+                                    )
+                                }),
+                        ),
                 ))
                 .into_any_element();
             (info.indexes.len(), body)
         }
         StructureSection::Triggers => {
+            let app_trg = cx.entity().clone();
+            let header = div()
+                .flex()
+                .items_center()
+                .gap_3()
+                .px_2()
+                .py_1()
+                .bg(bg_sidebar)
+                .border_b_1()
+                .border_color(border_color)
+                .text_xs()
+                .font_semibold()
+                .text_color(muted)
+                .child(div().w_48().child("Nome"))
+                .child(div().flex_1().child("Definição"));
             let rows: Vec<_> = info
                 .triggers
                 .iter()
                 .enumerate()
                 .map(|(i, (name, def))| {
                     let def_copy = def.clone();
+                    let trg_drop = name.clone();
+                    let a_row = app_trg.clone();
                     div()
+                        .id(("prop-trg-row", i))
                         .flex()
                         .items_center()
                         .gap_3()
@@ -679,31 +918,59 @@ pub fn render_structure_panel(
                         .border_b_1()
                         .border_color(border_color)
                         .text_xs()
+                        .hover(move |s| s.bg(hover_bg))
+                        .context_menu(move |menu, _, _| {
+                            let a1 = a_row.clone();
+                            let a2 = a_row.clone();
+                            let a3 = a_row.clone();
+                            let d_copy = def_copy.clone();
+                            let n_drop = trg_drop.clone();
+                            menu.item(
+                                PopupMenuItem::new("Criar novo Trigger...")
+                                    .icon(IconName::Plus)
+                                    .on_click(move |_, window, cx| {
+                                        a1.update(cx, |app, cx| {
+                                            app.open_create_trigger_template(window, cx);
+                                        });
+                                    }),
+                            )
+                            .item(
+                                PopupMenuItem::new("Copiar Definição")
+                                    .icon(IconName::Copy)
+                                    .on_click(move |_, _, cx| {
+                                        a2.update(cx, |app, cx| {
+                                            app.copy_text_to_clipboard(
+                                                d_copy.clone(),
+                                                "Definição do trigger copiada",
+                                                cx,
+                                            );
+                                        });
+                                    }),
+                            )
+                            .separator()
+                            .item(
+                                PopupMenuItem::new("Excluir Trigger")
+                                    .icon(IconName::Trash)
+                                    .on_click(move |_, _, cx| {
+                                        a3.update(cx, |app, cx| {
+                                            app.drop_trigger_from_structure(n_drop.clone(), cx);
+                                        });
+                                    }),
+                            )
+                        })
                         .child(div().w_48().font_semibold().truncate().child(name.clone()))
                         .child(div().flex_1().text_color(muted).truncate().child(def.clone()))
-                        .child(
-                            Button::new(("copy-trg", i))
-                                .ghost()
-                                .small()
-                                .icon(IconName::Copy)
-                                .tooltip("Copiar definição")
-                                .on_click(cx.listener(move |this, _, _, cx| {
-                                    this.copy_text_to_clipboard(
-                                        def_copy.clone(),
-                                        "Definição do trigger copiada",
-                                        cx,
-                                    );
-                                })),
-                        )
                 })
                 .collect();
             let empty_msg = info.triggers.is_empty();
+            let empty_trg = app_trg.clone();
             let body = crate::results_panel::scroll_both(
                 "prop-trgs-scroll",
                 scroll_handle,
                 div()
                     .flex()
                     .flex_col()
+                    .child(header)
                     .children(rows)
                     .when(empty_msg, |el| {
                         el.child(
@@ -713,7 +980,25 @@ pub fn render_structure_panel(
                                 .text_color(muted)
                                 .child("Nenhum trigger encontrado para esta tabela."),
                         )
-                    }),
+                    })
+                    .child(
+                        div()
+                            .id("prop-trgs-empty")
+                            .flex_1()
+                            .min_h_12()
+                            .context_menu(move |menu, _, _| {
+                                let a = empty_trg.clone();
+                                menu.item(
+                                    PopupMenuItem::new("Criar novo Trigger...")
+                                        .icon(IconName::Plus)
+                                        .on_click(move |_, window, cx| {
+                                            a.update(cx, |app, cx| {
+                                                app.open_create_trigger_template(window, cx);
+                                            });
+                                        }),
+                                )
+                            }),
+                    ),
             )
             .into_any_element();
             (info.triggers.len(), body)
@@ -945,6 +1230,17 @@ pub fn render_structure_panel(
                             })),
                     )
                 })
+                .when(active_section == StructureSection::Constraints, |el| {
+                    el.child(
+                        Button::new("add-cons-properties")
+                            .ghost()
+                            .icon(IconName::Plus)
+                            .label("Nova Constraint")
+                            .on_click(cx.listener(|this, _, window, cx| {
+                                this.open_create_constraint_template(window, cx);
+                            })),
+                    )
+                })
                 .when(active_section == StructureSection::ForeignKeys, |el| {
                     el.child(
                         Button::new("add-fk-properties")
@@ -964,6 +1260,17 @@ pub fn render_structure_panel(
                             .label("Novo Índice")
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.toggle_idx_create_form(cx);
+                            })),
+                    )
+                })
+                .when(active_section == StructureSection::Triggers, |el| {
+                    el.child(
+                        Button::new("add-trg-properties")
+                            .ghost()
+                            .icon(IconName::Plus)
+                            .label("Novo Trigger")
+                            .on_click(cx.listener(|this, _, window, cx| {
+                                this.open_create_trigger_template(window, cx);
                             })),
                     )
                 })

@@ -2708,6 +2708,121 @@ impl FerrumDbApp {
         cx.notify();
     }
 
+    pub fn open_create_constraint_template(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let tbl = self
+            .selected_structure
+            .as_ref()
+            .map(|s| s.table_name.clone())
+            .unwrap_or_else(|| "tabela".to_string());
+        let qualified = self.qualified_table_ident(&tbl);
+        let sql = format!(
+            "-- Criar nova Constraint (UNIQUE ou CHECK)\n\
+             ALTER TABLE {qualified}\n    ADD CONSTRAINT uq_{tbl}_coluna UNIQUE (\"coluna\");\n\n\
+             -- Ou CHECK:\n\
+             -- ALTER TABLE {qualified} ADD CONSTRAINT chk_{tbl}_regra CHECK (\"coluna\" <> '');\n"
+        );
+        self.new_tab(window, cx);
+        self.load_sql_into_active_tab(sql, window, cx);
+        self.status_message = "Template de Constraint aberto no Editor SQL.".to_string();
+        cx.notify();
+    }
+
+    pub fn drop_constraint_from_structure(&mut self, name: String, cx: &mut Context<Self>) {
+        if !self.guard_writable(cx) {
+            return;
+        }
+        let Some(table_name) = self
+            .selected_structure
+            .as_ref()
+            .map(|s| s.table_name.clone())
+        else {
+            return;
+        };
+        let qualified = self.qualified_table_ident(&table_name);
+        let q_name = format!("\"{}\"", name.replace('"', "\"\""));
+        let sql = format!("ALTER TABLE {qualified} DROP CONSTRAINT {q_name};");
+        match self.rt.block_on(self.session.execute(&sql)) {
+            Ok(_) => {
+                self.load_table_structure(&table_name);
+                self.status_message = format!("Constraint '{name}' excluída.");
+            }
+            Err(err) => {
+                self.status_message = format!("Erro ao excluir Constraint '{name}': {err}");
+            }
+        }
+        cx.notify();
+    }
+
+    pub fn open_create_trigger_template(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let tbl = self
+            .selected_structure
+            .as_ref()
+            .map(|s| s.table_name.clone())
+            .unwrap_or_else(|| "tabela".to_string());
+        let qualified = self.qualified_table_ident(&tbl);
+        let driver = self
+            .active_connection()
+            .map(|c| c.driver.clone())
+            .unwrap_or(DriverKind::Sqlite);
+        let sql = match driver {
+            DriverKind::PostgreSql => format!(
+                "-- Criar Trigger (PostgreSQL)\n\
+                 CREATE TRIGGER trg_{tbl}_audit\n\
+                 AFTER INSERT OR UPDATE ON {qualified}\n\
+                 FOR EACH ROW\n\
+                 EXECUTE FUNCTION sua_funcao_trigger();\n"
+            ),
+            _ => format!(
+                "-- Criar Trigger\n\
+                 CREATE TRIGGER trg_{tbl}_audit\n\
+                 AFTER INSERT ON {qualified}\n\
+                 FOR EACH ROW\n\
+                 BEGIN\n\
+                     -- comandos aqui\n\
+                 END;\n"
+            ),
+        };
+        self.new_tab(window, cx);
+        self.load_sql_into_active_tab(sql, window, cx);
+        self.status_message = "Template de Trigger aberto no Editor SQL.".to_string();
+        cx.notify();
+    }
+
+    pub fn drop_trigger_from_structure(&mut self, name: String, cx: &mut Context<Self>) {
+        if !self.guard_writable(cx) {
+            return;
+        }
+        let Some(table_name) = self
+            .selected_structure
+            .as_ref()
+            .map(|s| s.table_name.clone())
+        else {
+            return;
+        };
+        let driver = self
+            .active_connection()
+            .map(|c| c.driver.clone())
+            .unwrap_or(DriverKind::Sqlite);
+        let q_name = format!("\"{}\"", name.replace('"', "\"\""));
+        let sql = match driver {
+            DriverKind::PostgreSql => {
+                let qualified = self.qualified_table_ident(&table_name);
+                format!("DROP TRIGGER {q_name} ON {qualified};")
+            }
+            _ => format!("DROP TRIGGER {q_name};"),
+        };
+        match self.rt.block_on(self.session.execute(&sql)) {
+            Ok(_) => {
+                self.load_table_structure(&table_name);
+                self.status_message = format!("Trigger '{name}' excluído.");
+            }
+            Err(err) => {
+                self.status_message = format!("Erro ao excluir Trigger '{name}': {err}");
+            }
+        }
+        cx.notify();
+    }
+
     pub(crate) fn load_erd_diagram(&mut self) {
         let schema = self.active_schema.as_deref();
         let table_names: Vec<String> = self.tables.iter().map(|t| t.name.clone()).collect();
