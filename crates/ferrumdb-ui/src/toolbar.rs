@@ -149,14 +149,6 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                     )
                     .separator()
                     .item({
-                        let a_mig = app_file.clone();
-                        PopupMenuItem::new("Importar Workspace DBeaver...")
-                            .icon(IconName::FolderOpen)
-                            .on_click(move |_, window, cx| {
-                                a_mig.update(cx, |app, cx| app.open_dbeaver_migration_modal(window, cx));
-                            })
-                    })
-                    .item({
                         let a_bkp = app_file.clone();
                         PopupMenuItem::new("Exportar Backup do Workspace (JSON)")
                             .icon(IconName::Save)
@@ -228,6 +220,15 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                                 e4.update(cx, |app, cx| app.export_current_json(cx));
                             }),
                     )
+                    .separator()
+                    .item({
+                        let e_prefs = app_edit.clone();
+                        PopupMenuItem::new("Preferências...")
+                            .icon(IconName::Settings)
+                            .on_click(move |_, window, cx| {
+                                e_prefs.update(cx, |app, cx| app.open_preferences_modal(window, cx));
+                            })
+                    })
                 }),
         )
         .child(
@@ -729,7 +730,6 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                     let w2 = app_win.clone();
                     let w3 = app_win.clone();
                     let w4 = app_win.clone();
-                    let w5 = app_win.clone();
                     menu.item(
                         PopupMenuItem::new("Histórico SQL (Ctrl+H)")
                             .icon(IconName::Clock)
@@ -817,14 +817,6 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                             .icon(IconName::SunMoon)
                             .on_click(move |_, _, cx| {
                                 w4.update(cx, |app, cx| app.toggle_theme(cx));
-                            }),
-                    )
-                    .separator()
-                    .item(
-                        PopupMenuItem::new("Preferências...")
-                            .icon(IconName::Settings)
-                            .on_click(move |_, window, cx| {
-                                w5.update(cx, |app, cx| app.open_preferences_modal(window, cx));
                             }),
                     )
                 }),

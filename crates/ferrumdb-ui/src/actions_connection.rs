@@ -209,12 +209,6 @@ impl FerrumDbApp {
         cx.notify();
     }
 
-    pub fn open_dbeaver_migration_modal(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.open_preferences_modal(window, cx);
-        self.preferences.section = crate::preferences_modal::PreferencesSection::Migration;
-        cx.notify();
-    }
-
     pub fn export_workspace_backup_json(&mut self, cx: &mut Context<Self>) {
         let backup_dir = ferrumdb_core::default_config_dir();
         let ws = self.workspace_store.load().unwrap_or_default();
@@ -236,65 +230,6 @@ impl FerrumDbApp {
             }
             Err(err) => {
                 self.status_message = format!("Erro ao exportar backup: {err}");
-            }
-        }
-        cx.notify();
-    }
-
-    pub fn preview_dbeaver_migration_action(&mut self, cx: &mut Context<Self>) {
-        self.preferences.dbeaver_error = None;
-        self.preferences.dbeaver_report = None;
-        let raw_path = self.preferences.dbeaver_path_input.read(cx).value().trim().to_string();
-        if raw_path.is_empty() {
-            self.preferences.dbeaver_error = Some("Informe o caminho do workspace6 do DBeaver.".to_string());
-            cx.notify();
-            return;
-        }
-        match ferrumdb_core::preview_dbeaver_workspace(
-            std::path::Path::new(&raw_path),
-            &self.connections,
-        ) {
-            Ok(preview) => {
-                self.preferences.dbeaver_preview = Some(preview);
-            }
-            Err(err) => {
-                self.preferences.dbeaver_preview = None;
-                self.preferences.dbeaver_error = Some(err.to_string());
-            }
-        }
-        cx.notify();
-    }
-
-    pub fn apply_dbeaver_migration_action(&mut self, cx: &mut Context<Self>) {
-        let Some(preview) = self.preferences.dbeaver_preview.clone() else {
-            return;
-        };
-        let policy = self.preferences.dbeaver_policy;
-        match ferrumdb_core::apply_dbeaver_migration(
-            &preview,
-            policy,
-            &self.store,
-            &self.workspace_store,
-        ) {
-            Ok(report) => {
-                self.connections = self.store.load().unwrap_or_else(|_| self.connections.clone());
-                if let Ok(ws) = self.workspace_store.load() {
-                    for p in ws.projects {
-                        if !self.projects.iter().any(|cur| cur.eq_ignore_ascii_case(&p)) {
-                            self.projects.push(p);
-                        }
-                    }
-                }
-                self.status_message = format!(
-                    "Migração DBeaver concluída: {} conexão(ões), {} script(s).",
-                    report.imported_connections + report.overwritten_connections,
-                    report.imported_scripts
-                );
-                self.preferences.dbeaver_report = Some(report);
-                self.preferences.dbeaver_error = None;
-            }
-            Err(err) => {
-                self.preferences.dbeaver_error = Some(err.to_string());
             }
         }
         cx.notify();

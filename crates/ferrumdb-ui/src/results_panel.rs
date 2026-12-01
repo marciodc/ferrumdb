@@ -589,6 +589,19 @@ pub fn render_results_panel(
                         }),
                 )
                 .child(v_sep())
+                .child(
+                    Button::new("grid-configure-btn")
+                        .ghost()
+                        .icon(IconName::Settings)
+                        .tooltip("Configurar Editor de Dados")
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            this.open_preferences_section(
+                                crate::preferences_modal::PreferencesSection::Results,
+                                window,
+                                cx,
+                            );
+                        })),
+                )
                 .child(limit_selector)
                 .child(v_sep())
                 .child(div().text_sm().text_color(muted).child(rows_badge))
