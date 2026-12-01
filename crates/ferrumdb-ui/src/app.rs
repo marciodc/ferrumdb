@@ -150,6 +150,7 @@ pub struct FerrumDbApp {
     pub(crate) grid_order_by: Option<(String, bool)>,
     pub(crate) bottom_view: BottomViewMode,
     pub(crate) data_display_mode: DataDisplayMode,
+    pub(crate) value_panel_open: bool,
     pub(crate) record_view_row: usize,
     pub(crate) selected_structure: Option<TableStructure>,
     pub(crate) structure_section: StructureSection,
@@ -470,6 +471,7 @@ impl FerrumDbApp {
             grid_order_by: None,
             bottom_view: BottomViewMode::Data,
             data_display_mode: DataDisplayMode::Grid,
+            value_panel_open: false,
             record_view_row: 0,
             selected_structure: None,
             structure_section: StructureSection::Columns,
@@ -730,6 +732,7 @@ impl Render for FerrumDbApp {
         let results_pane = render_results_panel(
             self.bottom_view,
             self.data_display_mode,
+            self.value_panel_open,
             self.record_view_row,
             &self.result_table,
             &self.query_result_sets,

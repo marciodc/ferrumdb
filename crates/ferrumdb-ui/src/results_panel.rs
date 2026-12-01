@@ -8,7 +8,7 @@ use crate::structure_panel::{
 };
 use ferrumdb_core::{ConnectionId, ResultSet, SchemaInfo, TableDiff};
 use gpui_kit::assets::IconName;
-use gpui_kit::base::Disableable as _;
+use gpui_kit::base::{Disableable as _, Selectable as _};
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _, DropdownButton};
 use gpui_kit::component::input::{Input, InputState};
@@ -24,6 +24,7 @@ use gpui_kit::*;
 pub fn render_results_panel(
     bottom_view: BottomViewMode,
     data_display_mode: DataDisplayMode,
+    value_panel_open: bool,
     record_view_row: usize,
     result_table: &Entity<TableState<QueryResultDelegate>>,
     query_result_sets: &[(String, ResultSet)],
@@ -773,6 +774,144 @@ pub fn render_results_panel(
         None
     };
 
+    let value_panel = if value_panel_open {
+        let cell_info = selected_cell.and_then(|(row_ix, col_ix)| {
+            let col = result_snapshot.columns.get(col_ix)?;
+            let val = result_snapshot.rows.get(row_ix)?.get(col_ix)?;
+            let raw = val.display_string();
+            let pretty = if matches!(val, ferrumdb_core::DbValue::Json(_))
+                || (raw.trim_start().starts_with('{') || raw.trim_start().starts_with('['))
+            {
+                serde_json::from_str::<serde_json::Value>(raw.trim())
+                    .ok()
+                    .and_then(|v| serde_json::to_string_pretty(&v).ok())
+                    .unwrap_or_else(|| raw.clone())
+            } else {
+                raw
+            };
+            Some((
+                row_ix + 1,
+                col.name.clone(),
+                col.native_type.clone(),
+                pretty,
+                val.is_null(),
+            ))
+        });
+        Some(
+            div()
+                .w(px(290.))
+                .h_full()
+                .flex_shrink_0()
+                .flex()
+                .flex_col()
+                .bg(bg)
+                .border_l_1()
+                .border_color(border_color)
+                .child(
+                    div()
+                        .px_2()
+                        .py_1()
+                        .bg(sidebar_bg)
+                        .border_b_1()
+                        .border_color(border_color)
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .child(div().text_xs().font_semibold().child("Valor"))
+                        .when(cell_info.is_some(), |el| {
+                            el.child(
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .gap_0p5()
+                                    .child(
+                                        Button::new("val-panel-copy")
+                                            .ghost()
+                                            .small()
+                                            .icon(IconName::Copy)
+                                            .tooltip("Copiar valor")
+                                            .on_click(cx.listener(|this, _, _, cx| {
+                                                this.copy_selected_grid_cell(cx);
+                                            })),
+                                    )
+                                    .child(
+                                        Button::new("val-panel-edit")
+                                            .ghost()
+                                            .small()
+                                            .icon(IconName::Pencil)
+                                            .tooltip("Editar valor em modal")
+                                            .on_click(cx.listener(|this, _, window, cx| {
+                                                this.open_selected_value_modal(window, cx);
+                                            })),
+                                    ),
+                            )
+                        }),
+                )
+                .child(match cell_info {
+                    Some((row_num, col_name, type_name, text, is_null)) => div()
+                        .flex_1()
+                        .overflow_hidden()
+                        .flex()
+                        .flex_col()
+                        .child(
+                            div()
+                                .px_2()
+                                .py_1()
+                                .border_b_1()
+                                .border_color(border_color)
+                                .text_xs()
+                                .text_color(muted)
+                                .truncate()
+                                .child(format!("L{row_num} • {col_name} ({type_name})")),
+                        )
+                        .child(
+                            div()
+                                .flex_1()
+                                .p_2()
+                                .font_family(mono_font.clone())
+                                .text_xs()
+                                .when(is_null, |el| el.text_color(muted))
+                                .child(text),
+                        )
+                        .into_any_element(),
+                    None => div()
+                        .flex_1()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .p_3()
+                        .text_xs()
+                        .text_color(muted)
+                        .child("Selecione uma célula para visualizar o valor.")
+                        .into_any_element(),
+                }),
+        )
+    } else {
+        None
+    };
+
+    let right_panel_rail = div()
+        .flex()
+        .flex_col()
+        .items_center()
+        .gap_1()
+        .p_1()
+        .bg(sidebar_bg)
+        .border_l_1()
+        .border_color(border_color)
+        .child(
+            Button::new("toggle-value-panel")
+                .ghost()
+                .small()
+                .selected(value_panel_open)
+                .icon(IconName::FileText)
+                .tooltip("Valor")
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.value_panel_open = !this.value_panel_open;
+                    cx.notify();
+                })),
+        );
+
     let output_lines: Vec<String> = sql_output_log.to_vec();
     let body = match bottom_view {
         BottomViewMode::Data => div()
@@ -789,7 +928,9 @@ pub fn render_results_panel(
                     .flex_1()
                     .overflow_hidden()
                     .child(mode_rail)
-                    .child(data_surface),
+                    .child(data_surface)
+                    .when_some(value_panel, |el, panel| el.child(panel))
+                    .child(right_panel_rail),
             )
             .child(data_toolbar)
             .into_any_element(),
