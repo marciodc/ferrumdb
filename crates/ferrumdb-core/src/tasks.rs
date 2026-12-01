@@ -162,7 +162,7 @@ mod tests {
             last_run_epoch_secs: Some(1_700_000_000),
             last_status: Some("OK".to_string()),
         };
-        store.save(&[task.clone()]).unwrap();
+        store.save(std::slice::from_ref(&task)).unwrap();
 
         let found = store.find_by_name("nightly_check").unwrap().unwrap();
         assert_eq!(found.id, task.id);

@@ -42,6 +42,7 @@ pub enum QuickSearchTarget {
 }
 
 /// Renders the DBeaver-style Quick Search modal for tables, views, objects, connections, scripts, commands, and data search.
+#[allow(clippy::too_many_arguments)]
 pub fn render_quick_search_modal(
     input: &Entity<InputState>,
     query: &str,

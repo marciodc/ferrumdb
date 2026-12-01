@@ -237,7 +237,7 @@ fn tokenize_preserving_quotes(input: &str) -> Vec<String> {
             lookahead.next();
             if lookahead.peek() == Some(&'-') {
                 let mut buf = String::new();
-                while let Some(c) = chars.next() {
+                for c in chars.by_ref() {
                     if c == '\n' {
                         break;
                     }
