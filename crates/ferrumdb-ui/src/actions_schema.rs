@@ -839,18 +839,23 @@ impl FerrumDbApp {
         if count == 0 {
             return;
         }
-        let cur = self
-            .result_table
-            .read(cx)
-            .selected_row()
-            .unwrap_or(0);
+        let cur = {
+            let tbl = self.result_table.read(cx);
+            tbl.selected_row()
+                .or_else(|| tbl.selected_cell().map(|(r, _)| r))
+                .unwrap_or(0)
+        };
         let next = (cur as isize + delta).clamp(0, (count - 1) as isize) as usize;
         self.select_grid_row(next, cx);
     }
 
     fn select_grid_row(&mut self, row_ix: usize, cx: &mut Context<Self>) {
         self.result_table.update(cx, |tbl, cx| {
+            let prev_col = tbl.selected_cell().map(|(_, c)| c);
             tbl.set_selected_row(row_ix, cx);
+            if let Some(col_ix) = prev_col {
+                tbl.set_selected_cell(row_ix, col_ix, cx);
+            }
         });
         self.record_view_row = row_ix;
         cx.notify();

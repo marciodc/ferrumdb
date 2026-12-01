@@ -432,39 +432,49 @@ pub fn render_results_panel(
                 )
                 .child(v_sep())
                 .child(
-                    Button::new("page-first")
+                    Button::new("row-first")
                         .ghost()
                         .icon(IconName::ChevronsLeft)
-                        .disabled(grid_offset == 0)
-                        .tooltip("Primeira página")
+                        .disabled(shown_rows == 0)
+                        .tooltip("Primeira linha")
                         .on_click(cx.listener(|this, _, _, cx| {
-                            this.grid_first_page(cx);
+                            this.grid_row_first(cx);
                         })),
                 )
                 .child(
-                    Button::new("page-prev")
+                    Button::new("row-prev")
                         .ghost()
                         .icon(IconName::ChevronLeft)
-                        .disabled(grid_offset == 0)
-                        .tooltip("Página anterior")
+                        .disabled(shown_rows == 0)
+                        .tooltip("Linha anterior")
                         .on_click(cx.listener(|this, _, _, cx| {
-                            this.grid_prev_page(cx);
+                            this.grid_row_step(-1, cx);
                         })),
                 )
                 .child(
-                    Button::new("page-next")
+                    Button::new("row-next")
                         .ghost()
                         .icon(IconName::ChevronRight)
-                        .disabled(active_table.is_none() || shown_rows < max_rows)
-                        .tooltip("Próxima página")
+                        .disabled(shown_rows == 0)
+                        .tooltip("Próxima linha")
                         .on_click(cx.listener(|this, _, _, cx| {
-                            this.grid_next_page(cx);
+                            this.grid_row_step(1, cx);
+                        })),
+                )
+                .child(
+                    Button::new("row-last")
+                        .ghost()
+                        .icon(IconName::ChevronsRight)
+                        .disabled(shown_rows == 0)
+                        .tooltip("Última linha")
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.grid_row_last(cx);
                         })),
                 )
                 .child(
                     Button::new("fetch-all-rows")
                         .ghost()
-                        .icon(IconName::ChevronsRight)
+                        .icon(IconName::Maximize2)
                         .disabled(active_table.is_none())
                         .tooltip("Recuperar todos os dados")
                         .on_click(cx.listener(|this, _, window, cx| {
