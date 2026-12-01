@@ -725,6 +725,273 @@ impl FerrumDbApp {
         self.apply_cell_value(row_ix, col_ix, ferrumdb_core::DbValue::Null, cx);
     }
 
+    pub fn set_selected_cell_default(&mut self, cx: &mut Context<Self>) {
+        let Some((row_ix, col_ix)) = self.selected_data_cell(cx) else {
+            self.status_message = "Selecione uma célula no grid.".to_string();
+            cx.notify();
+            return;
+        };
+        let col_name = self
+            .result_table
+            .read(cx)
+            .delegate()
+            .result()
+            .columns
+            .get(col_ix)
+            .map(|c| c.name.clone())
+            .unwrap_or_default();
+        let def_raw = self
+            .selected_structure
+            .as_ref()
+            .and_then(|s| s.columns.iter().find(|c| c.name == col_name))
+            .and_then(|c| c.default_value.clone());
+        let val = match def_raw {
+            Some(d) => {
+                let col_type = self
+                    .result_table
+                    .read(cx)
+                    .delegate()
+                    .result()
+                    .columns
+                    .get(col_ix)
+                    .map(|c| c.data_type.clone());
+                parse_cell_input_for_type(&d, col_type.as_ref())
+            }
+            None => ferrumdb_core::DbValue::Null,
+        };
+        self.apply_cell_value(row_ix, col_ix, val, cx);
+    }
+
+    pub fn reset_selected_cell_changes(&mut self, cx: &mut Context<Self>) {
+        let Some((row_ix, col_ix)) = self.selected_data_cell(cx) else {
+            self.status_message = "Selecione uma célula no grid.".to_string();
+            cx.notify();
+            return;
+        };
+        let orig = self.result_table.update(cx, |table, cx| {
+            let v = table.delegate_mut().reset_cell_to_original(row_ix, col_ix);
+            table.refresh(cx);
+            v
+        });
+        if let Some(orig_val) = orig {
+            self.status_message = format!("Célula restaurada para '{}'.", orig_val.display_string());
+        } else {
+            self.status_message = "Não foi possível restaurar a célula.".to_string();
+        }
+        cx.notify();
+    }
+
+    pub fn copy_cell_from_adjacent(&mut self, delta: isize, cx: &mut Context<Self>) {
+        let Some((row_ix, col_ix)) = self.selected_data_cell(cx) else {
+            self.status_message = "Selecione uma célula no grid.".to_string();
+            cx.notify();
+            return;
+        };
+        let src_ix = row_ix as isize + delta;
+        let val = if src_ix >= 0 {
+            self.result_table
+                .read(cx)
+                .delegate()
+                .result()
+                .rows
+                .get(src_ix as usize)
+                .and_then(|r| r.get(col_ix))
+                .cloned()
+        } else {
+            None
+        };
+        let Some(val) = val else {
+            self.status_message = "Não há linha adjacente nesta direção.".to_string();
+            cx.notify();
+            return;
+        };
+        self.apply_cell_value(row_ix, col_ix, val, cx);
+    }
+
+    pub fn generate_uuid_for_selected_cell(&mut self, cx: &mut Context<Self>) {
+        let Some((row_ix, col_ix)) = self.selected_data_cell(cx) else {
+            self.status_message = "Selecione uma célula no grid.".to_string();
+            cx.notify();
+            return;
+        };
+        let id = ferrumdb_core::ConnectionId::new().0.to_string();
+        self.apply_cell_value(row_ix, col_ix, ferrumdb_core::DbValue::Text(id), cx);
+    }
+
+    pub fn grid_row_first(&mut self, cx: &mut Context<Self>) {
+        self.select_grid_row(0, cx);
+    }
+
+    pub fn grid_row_last(&mut self, cx: &mut Context<Self>) {
+        let count = self.result_table.read(cx).delegate().result().rows.len();
+        if count > 0 {
+            self.select_grid_row(count - 1, cx);
+        }
+    }
+
+    pub fn grid_row_step(&mut self, delta: isize, cx: &mut Context<Self>) {
+        let count = self.result_table.read(cx).delegate().result().rows.len();
+        if count == 0 {
+            return;
+        }
+        let cur = self
+            .result_table
+            .read(cx)
+            .selected_row()
+            .unwrap_or(0);
+        let next = (cur as isize + delta).clamp(0, (count - 1) as isize) as usize;
+        self.select_grid_row(next, cx);
+    }
+
+    fn select_grid_row(&mut self, row_ix: usize, cx: &mut Context<Self>) {
+        self.result_table.update(cx, |tbl, cx| {
+            tbl.set_selected_row(row_ix, cx);
+        });
+        self.record_view_row = row_ix;
+        cx.notify();
+    }
+
+    pub fn grid_fetch_all(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.max_rows = 100_000;
+        self.max_rows_input.update(cx, |inp, cx| {
+            inp.set_value("100000".to_string(), window, cx);
+        });
+        self.grid_offset = 0;
+        self.refresh_grid_data(cx);
+        self.status_message = "Recuperando todos os registros (limite 100.000)...".to_string();
+        cx.notify();
+    }
+
+    pub fn grid_zoom_in(&mut self, cx: &mut Context<Self>) {
+        let pct = self.result_table.update(cx, |tbl, cx| {
+            let p = tbl.delegate_mut().zoom_in();
+            tbl.refresh(cx);
+            p
+        });
+        self.status_message = format!("Zoom do grid: {pct}%");
+        cx.notify();
+    }
+
+    pub fn grid_zoom_out(&mut self, cx: &mut Context<Self>) {
+        let pct = self.result_table.update(cx, |tbl, cx| {
+            let p = tbl.delegate_mut().zoom_out();
+            tbl.refresh(cx);
+            p
+        });
+        self.status_message = format!("Zoom do grid: {pct}%");
+        cx.notify();
+    }
+
+    pub fn open_goto_grid_modal(
+        &mut self,
+        is_column: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.goto_grid_is_column = is_column;
+        self.goto_grid_modal_open = true;
+        self.goto_grid_input.update(cx, |inp, cx| {
+            inp.set_value(String::new(), window, cx);
+        });
+        cx.notify();
+    }
+
+    pub fn close_goto_grid_modal(&mut self, cx: &mut Context<Self>) {
+        self.goto_grid_modal_open = false;
+        cx.notify();
+    }
+
+    pub fn submit_goto_grid_modal(&mut self, cx: &mut Context<Self>) {
+        let val = self.goto_grid_input.read(cx).value().trim().to_string();
+        self.goto_grid_modal_open = false;
+        if val.is_empty() {
+            cx.notify();
+            return;
+        }
+        if self.goto_grid_is_column {
+            let real_ix = self
+                .result_table
+                .read(cx)
+                .delegate()
+                .result()
+                .columns
+                .iter()
+                .position(|c| c.name.eq_ignore_ascii_case(&val))
+                .or_else(|| {
+                    val.parse::<usize>()
+                        .ok()
+                        .and_then(|n| n.checked_sub(1))
+                });
+            if let Some(ix) = real_ix {
+                let row = self.result_table.read(cx).selected_row().unwrap_or(0);
+                self.result_table.update(cx, |tbl, cx| {
+                    if let Some(vis) = tbl.delegate().visible_col_ix_for_real(ix) {
+                        tbl.set_selected_cell(row, vis, cx);
+                    }
+                });
+                self.status_message = format!("Ir para coluna '{val}'.");
+            } else {
+                self.status_message = format!("Coluna '{val}' não encontrada.");
+            }
+        } else if let Ok(row_1) = val.parse::<usize>()
+            && row_1 >= 1
+        {
+            let max_r = self.result_table.read(cx).delegate().result().rows.len();
+            if max_r > 0 {
+                let target = (row_1 - 1).min(max_r - 1);
+                self.select_grid_row(target, cx);
+                self.status_message = format!("Linha {} selecionada.", target + 1);
+            }
+        }
+        cx.notify();
+    }
+
+    pub fn save_grid_filter_preset(&mut self, cx: &mut Context<Self>) {
+        let Some(tbl) = self
+            .selected_structure
+            .as_ref()
+            .map(|s| s.table_name.clone())
+        else {
+            self.status_message = "Nenhuma tabela selecionada para salvar filtro.".to_string();
+            cx.notify();
+            return;
+        };
+        let flt = self.result_filter.read(cx).value().trim().to_string();
+        if flt.is_empty() {
+            self.saved_grid_filters.remove(&tbl);
+        } else {
+            self.saved_grid_filters.insert(tbl.clone(), flt.clone());
+        }
+        if let Some(parent) = self.grid_filters_path.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        if let Ok(json) = serde_json::to_string_pretty(&self.saved_grid_filters) {
+            let _ = std::fs::write(&self.grid_filters_path, json);
+        }
+        self.status_message = format!("Configuração de filtro salva para '{tbl}'.");
+        cx.notify();
+    }
+
+    pub fn reset_grid_filter_preset(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(tbl) = self
+            .selected_structure
+            .as_ref()
+            .map(|s| s.table_name.clone())
+        {
+            self.saved_grid_filters.remove(&tbl);
+            if let Ok(json) = serde_json::to_string_pretty(&self.saved_grid_filters) {
+                let _ = std::fs::write(&self.grid_filters_path, json);
+            }
+        }
+        self.grid_order_by = None;
+        self.result_filter.update(cx, |i, cx| {
+            i.set_value(String::new(), window, cx);
+        });
+        self.apply_grid_filter(window, cx);
+        self.status_message = "Filtro padrão redefinido.".to_string();
+        cx.notify();
+    }
+
     pub fn filter_by_selected_grid_cell(
         &mut self,
         window: &mut Window,
@@ -1570,6 +1837,20 @@ impl FerrumDbApp {
             total_affected
         );
         cx.notify();
+    }
+
+    pub fn commit_grid_changes_and_commit_tx(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.commit_grid_changes(window, cx);
+        if self
+            .active_connection()
+            .is_some_and(|c| c.auto_begin_transaction)
+        {
+            self.commit_transaction(cx);
+        }
     }
 
     pub fn discard_grid_changes(&mut self, cx: &mut Context<Self>) {

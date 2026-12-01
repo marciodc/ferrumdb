@@ -19,6 +19,8 @@ pub struct QueryResultDelegate {
     filter_query: String,
     columns: Vec<Column>,
     visible_indices: Vec<Option<usize>>,
+    col_order: Vec<usize>,
+    zoom_pct: usize,
     hidden_cols: HashSet<String>,
     pinned_cols: HashSet<String>,
     col_widths: HashMap<String, f32>,
@@ -36,8 +38,15 @@ impl QueryResultDelegate {
         inline_editor: Entity<InputState>,
         app: WeakEntity<FerrumDbApp>,
     ) -> Self {
-        let (columns, visible_indices) =
-            build_columns(&result, &HashSet::new(), &HashSet::new(), &HashMap::new());
+        let col_order: Vec<usize> = (0..result.columns.len()).collect();
+        let (columns, visible_indices) = build_columns(
+            &result,
+            &col_order,
+            100,
+            &HashSet::new(),
+            &HashSet::new(),
+            &HashMap::new(),
+        );
         let original_rows = result.rows.clone();
         Self {
             result,
@@ -45,6 +54,8 @@ impl QueryResultDelegate {
             filter_query: String::new(),
             columns,
             visible_indices,
+            col_order,
+            zoom_pct: 100,
             hidden_cols: HashSet::new(),
             pinned_cols: HashSet::new(),
             col_widths: HashMap::new(),
@@ -61,6 +72,7 @@ impl QueryResultDelegate {
         self.hidden_cols.clear();
         self.pinned_cols.clear();
         self.col_widths.clear();
+        self.col_order = (0..result.columns.len()).collect();
         self.original_rows = result.rows.clone();
         self.editing_cell = None;
         self.edited_cells.clear();
@@ -78,14 +90,76 @@ impl QueryResultDelegate {
     }
 
     fn rebuild_columns(&mut self) {
+        if self.col_order.len() != self.result.columns.len() {
+            self.col_order = (0..self.result.columns.len()).collect();
+        }
         let (cols, vis) = build_columns(
             &self.result,
+            &self.col_order,
+            self.zoom_pct,
             &self.hidden_cols,
             &self.pinned_cols,
             &self.col_widths,
         );
         self.columns = cols;
         self.visible_indices = vis;
+    }
+
+    pub fn visible_col_ix_for_real(&self, real_col_ix: usize) -> Option<usize> {
+        self.visible_indices
+            .iter()
+            .position(|v| *v == Some(real_col_ix))
+    }
+
+    pub fn move_column_left_by_name(&mut self, col_name: &str) {
+        if let Some(real_ix) = self.result.columns.iter().position(|c| c.name == col_name) {
+            self.move_column_left(real_ix);
+        }
+    }
+
+    pub fn move_column_right_by_name(&mut self, col_name: &str) {
+        if let Some(real_ix) = self.result.columns.iter().position(|c| c.name == col_name) {
+            self.move_column_right(real_ix);
+        }
+    }
+
+    pub fn move_column_left(&mut self, real_col_ix: usize) {
+        if let Some(pos) = self.col_order.iter().position(|&c| c == real_col_ix)
+            && pos > 0
+        {
+            self.col_order.swap(pos, pos - 1);
+            self.rebuild_columns();
+        }
+    }
+
+    pub fn move_column_right(&mut self, real_col_ix: usize) {
+        if let Some(pos) = self.col_order.iter().position(|&c| c == real_col_ix)
+            && pos + 1 < self.col_order.len()
+        {
+            self.col_order.swap(pos, pos + 1);
+            self.rebuild_columns();
+        }
+    }
+
+    pub fn zoom_in(&mut self) -> usize {
+        self.zoom_pct = (self.zoom_pct + 15).min(200);
+        self.rebuild_columns();
+        self.zoom_pct
+    }
+
+    pub fn zoom_out(&mut self) -> usize {
+        self.zoom_pct = self.zoom_pct.saturating_sub(15).max(70);
+        self.rebuild_columns();
+        self.zoom_pct
+    }
+
+    pub fn reset_cell_to_original(&mut self, row_ix: usize, real_col_ix: usize) -> Option<DbValue> {
+        let orig = self.original_rows.get(row_ix)?.get(real_col_ix)?.clone();
+        if let Some(cell) = self.result.rows.get_mut(row_ix).and_then(|r| r.get_mut(real_col_ix)) {
+            *cell = orig.clone();
+        }
+        self.edited_cells.remove(&(row_ix, real_col_ix));
+        Some(orig)
     }
 
     pub fn toggle_pin_column(&mut self, col_name: &str) {
@@ -262,17 +336,28 @@ impl QueryResultDelegate {
 
 fn build_columns(
     result: &ResultSet,
+    col_order: &[usize],
+    zoom_pct: usize,
     hidden_cols: &HashSet<String>,
     pinned_cols: &HashSet<String>,
     col_widths: &HashMap<String, f32>,
 ) -> (Vec<Column>, Vec<Option<usize>>) {
     let mut cols = Vec::new();
     let mut vis = Vec::new();
+    let scale = (zoom_pct as f32) / 100.0;
     if !result.columns.is_empty() {
-        cols.push(Column::new("__row_num__", "").width(px(44.)).fixed_left());
+        cols.push(Column::new("__row_num__", "").width(px(44. * scale)).fixed_left());
         vis.push(None);
     }
-    for (idx, col) in result.columns.iter().enumerate() {
+    let indices: Vec<usize> = if col_order.len() == result.columns.len() {
+        col_order.to_vec()
+    } else {
+        (0..result.columns.len()).collect()
+    };
+    for idx in indices {
+        let Some(col) = result.columns.get(idx) else {
+            continue;
+        };
         if hidden_cols.contains(&col.name) {
             continue;
         }
@@ -281,7 +366,9 @@ fn build_columns(
             c = c.fixed_left();
         }
         if let Some(&w) = col_widths.get(&col.name) {
-            c = c.width(px(w));
+            c = c.width(px(w * scale));
+        } else if zoom_pct != 100 {
+            c = c.width(px(140.0 * scale));
         }
         cols.push(c);
         vis.push(Some(idx));
@@ -589,13 +676,37 @@ impl TableDelegate for QueryResultDelegate {
                                 .item(
                                     PopupMenuItem::new("Remover todos os filtros/ordenamentos")
                                         .icon(IconName::X)
+                                        .on_click({
+                                            let c_app = clear_app.clone();
+                                            move |_, window, cx| {
+                                                let _ = c_app.update(cx, |app, cx| {
+                                                    app.grid_order_by = None;
+                                                    app.result_filter.update(cx, |i, cx| {
+                                                        i.set_value(String::new(), window, cx);
+                                                    });
+                                                    app.apply_grid_filter(window, cx);
+                                                });
+                                            }
+                                        }),
+                                )
+                                .separator()
+                                .item(
+                                    PopupMenuItem::new("Salvar configurações de filtro")
+                                        .icon(IconName::Save)
+                                        .on_click({
+                                            let s_app = clear_app.clone();
+                                            move |_, _, cx| {
+                                                let _ = s_app.update(cx, |app, cx| {
+                                                    app.save_grid_filter_preset(cx);
+                                                });
+                                            }
+                                        }),
+                                )
+                                .item(
+                                    PopupMenuItem::new("Redefinir filtro padrão")
                                         .on_click(move |_, window, cx| {
                                             let _ = clear_app.update(cx, |app, cx| {
-                                                app.grid_order_by = None;
-                                                app.result_filter.update(cx, |i, cx| {
-                                                    i.set_value(String::new(), window, cx);
-                                                });
-                                                app.apply_grid_filter(window, cx);
+                                                app.reset_grid_filter_preset(window, cx);
                                             });
                                         }),
                                 )
@@ -873,6 +984,48 @@ impl TableDelegate for QueryResultDelegate {
                             });
                         }),
                     )
+                    .item({
+                        let tbl_ml = tbl_fit_s.clone();
+                        let c_ml = c_hide.clone();
+                        PopupMenuItem::new("Mover coluna para esquerda")
+                            .on_click(move |_, _, cx| {
+                                tbl_ml.update(cx, |state, cx| {
+                                    state.delegate_mut().move_column_left_by_name(&c_ml);
+                                    state.refresh(cx);
+                                });
+                            })
+                    })
+                    .item({
+                        let tbl_mr = tbl_fit_s.clone();
+                        let c_mr = c_hide.clone();
+                        PopupMenuItem::new("Mover coluna para direita")
+                            .on_click(move |_, _, cx| {
+                                tbl_mr.update(cx, |state, cx| {
+                                    state.delegate_mut().move_column_right_by_name(&c_mr);
+                                    state.refresh(cx);
+                                });
+                            })
+                    })
+                    .item({
+                        let tbl_zi = tbl_fit_s.clone();
+                        PopupMenuItem::new("Ampliar grade (Zoom +)")
+                            .on_click(move |_, _, cx| {
+                                tbl_zi.update(cx, |state, cx| {
+                                    state.delegate_mut().zoom_in();
+                                    state.refresh(cx);
+                                });
+                            })
+                    })
+                    .item({
+                        let tbl_zo = tbl_fit_s.clone();
+                        PopupMenuItem::new("Reduzir grade (Zoom -)")
+                            .on_click(move |_, _, cx| {
+                                tbl_zo.update(cx, |state, cx| {
+                                    state.delegate_mut().zoom_out();
+                                    state.refresh(cx);
+                                });
+                            })
+                    })
                     .item(
                         PopupMenuItem::new("Largura das colunas: ajustar à tela")
                             .on_click(move |_, _, cx| {

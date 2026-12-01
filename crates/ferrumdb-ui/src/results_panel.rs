@@ -478,6 +478,58 @@ pub fn render_results_panel(
                             this.grid_next_page(cx);
                         })),
                 )
+                .child(
+                    Button::new("fetch-all-rows")
+                        .ghost()
+                        .small()
+                        .icon(IconName::ChevronsRight)
+                        .disabled(active_table.is_none())
+                        .tooltip("Recuperar todos os dados")
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            this.grid_fetch_all(window, cx);
+                        })),
+                )
+                .child(v_sep())
+                .child(
+                    Button::new("goto-row-btn")
+                        .ghost()
+                        .small()
+                        .label("Ir Linha")
+                        .tooltip("Ir para linha")
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            this.open_goto_grid_modal(false, window, cx);
+                        })),
+                )
+                .child(
+                    Button::new("goto-col-btn")
+                        .ghost()
+                        .small()
+                        .label("Ir Col")
+                        .tooltip("Ir para coluna")
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            this.open_goto_grid_modal(true, window, cx);
+                        })),
+                )
+                .child(
+                    Button::new("grid-zoom-out")
+                        .ghost()
+                        .small()
+                        .label("A-")
+                        .tooltip("Reduzir grade")
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.grid_zoom_out(cx);
+                        })),
+                )
+                .child(
+                    Button::new("grid-zoom-in")
+                        .ghost()
+                        .small()
+                        .label("A+")
+                        .tooltip("Ampliar grade")
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.grid_zoom_in(cx);
+                        })),
+                )
                 .child(v_sep())
                 .child(
                     DropdownButton::new("export-data-dropdown")
@@ -1216,7 +1268,21 @@ pub(crate) fn add_grid_row_menu_items(menu: PopupMenu, app_entity: Entity<Ferrum
     let e5 = app_entity.clone();
     let e6 = app_entity.clone();
     let e7 = app_entity.clone();
-    let e8 = app_entity;
+    let e8 = app_entity.clone();
+    let e_def = app_entity.clone();
+    let e_reset = app_entity.clone();
+    let e_above = app_entity.clone();
+    let e_below = app_entity.clone();
+    let e_uuid = app_entity.clone();
+    let e_r1 = app_entity.clone();
+    let e_rp = app_entity.clone();
+    let e_rn = app_entity.clone();
+    let e_rl = app_entity.clone();
+    let e_fall = app_entity.clone();
+    let e_gr = app_entity.clone();
+    let e_gc = app_entity.clone();
+    let e_commit_tx = app_entity.clone();
+    let e_gen_sql = app_entity;
     menu.item(
         PopupMenuItem::new("Selecionar Tudo (Ctrl+A)")
             .icon(IconName::Check)
@@ -1255,6 +1321,37 @@ pub(crate) fn add_grid_row_menu_items(menu: PopupMenu, app_entity: Entity<Ferrum
             }),
     )
     .item(
+        PopupMenuItem::new("Definir com padrão")
+            .on_click(move |_, _, cx| {
+                e_def.update(cx, |app, cx| app.set_selected_cell_default(cx));
+            }),
+    )
+    .item(
+        PopupMenuItem::new("Redefinir alterações da célula")
+            .icon(IconName::Undo2)
+            .on_click(move |_, _, cx| {
+                e_reset.update(cx, |app, cx| app.reset_selected_cell_changes(cx));
+            }),
+    )
+    .item(
+        PopupMenuItem::new("Copiar da linha acima")
+            .on_click(move |_, _, cx| {
+                e_above.update(cx, |app, cx| app.copy_cell_from_adjacent(-1, cx));
+            }),
+    )
+    .item(
+        PopupMenuItem::new("Copiar da linha abaixo")
+            .on_click(move |_, _, cx| {
+                e_below.update(cx, |app, cx| app.copy_cell_from_adjacent(1, cx));
+            }),
+    )
+    .item(
+        PopupMenuItem::new("Gerar UUID")
+            .on_click(move |_, _, cx| {
+                e_uuid.update(cx, |app, cx| app.generate_uuid_for_selected_cell(cx));
+            }),
+    )
+    .item(
         PopupMenuItem::new("Duplicar Linha")
             .icon(IconName::Plus)
             .on_click(move |_, window, cx| {
@@ -1266,6 +1363,68 @@ pub(crate) fn add_grid_row_menu_items(menu: PopupMenu, app_entity: Entity<Ferrum
             .icon(IconName::Trash)
             .on_click(move |_, _, cx| {
                 e_del_row.update(cx, |app, cx| app.delete_selected_grid_row(cx));
+            }),
+    )
+    .separator()
+    .item(
+        PopupMenuItem::new("Aplicar alterações com COMMIT")
+            .icon(IconName::Check)
+            .on_click(move |_, window, cx| {
+                e_commit_tx.update(cx, |app, cx| app.commit_grid_changes_and_commit_tx(window, cx));
+            }),
+    )
+    .item(
+        PopupMenuItem::new("Gerar script das alterações")
+            .icon(IconName::Code)
+            .on_click(move |_, window, cx| {
+                e_gen_sql.update(cx, |app, cx| app.preview_pending_grid_sql(window, cx));
+            }),
+    )
+    .separator()
+    .item(
+        PopupMenuItem::new("Primeira linha")
+            .icon(IconName::ChevronsLeft)
+            .on_click(move |_, _, cx| {
+                e_r1.update(cx, |app, cx| app.grid_row_first(cx));
+            }),
+    )
+    .item(
+        PopupMenuItem::new("Linha anterior")
+            .icon(IconName::ChevronLeft)
+            .on_click(move |_, _, cx| {
+                e_rp.update(cx, |app, cx| app.grid_row_step(-1, cx));
+            }),
+    )
+    .item(
+        PopupMenuItem::new("Próxima linha")
+            .icon(IconName::ChevronRight)
+            .on_click(move |_, _, cx| {
+                e_rn.update(cx, |app, cx| app.grid_row_step(1, cx));
+            }),
+    )
+    .item(
+        PopupMenuItem::new("Última linha")
+            .icon(IconName::ChevronsRight)
+            .on_click(move |_, _, cx| {
+                e_rl.update(cx, |app, cx| app.grid_row_last(cx));
+            }),
+    )
+    .item(
+        PopupMenuItem::new("Recuperar todos os dados")
+            .on_click(move |_, window, cx| {
+                e_fall.update(cx, |app, cx| app.grid_fetch_all(window, cx));
+            }),
+    )
+    .item(
+        PopupMenuItem::new("Ir para linha...")
+            .on_click(move |_, window, cx| {
+                e_gr.update(cx, |app, cx| app.open_goto_grid_modal(false, window, cx));
+            }),
+    )
+    .item(
+        PopupMenuItem::new("Ir para coluna...")
+            .on_click(move |_, window, cx| {
+                e_gc.update(cx, |app, cx| app.open_goto_grid_modal(true, window, cx));
             }),
     )
     .separator()
@@ -1403,4 +1562,71 @@ pub(crate) fn scroll_both(id: impl Into<ElementId>, handle: &ScrollHandle, inner
                 .child(inner.min_w_full().flex_shrink_0()),
         )
         .scrollbar(handle, ScrollbarAxis::Both)
+}
+
+pub fn render_goto_grid_modal(
+    is_column: bool,
+    input: &Entity<InputState>,
+    cx: &mut Context<FerrumDbApp>,
+) -> impl IntoElement + use<> {
+    let theme = cx.theme();
+    let bg = theme.background;
+    let border_color = theme.border;
+    let title = if is_column {
+        "Ir para Coluna (nome ou número)"
+    } else {
+        "Ir para Linha (número)"
+    };
+    div()
+        .id("goto-grid-backdrop")
+        .absolute()
+        .inset_0()
+        .bg(rgba(0x00000066))
+        .flex()
+        .items_center()
+        .justify_center()
+        .on_click(cx.listener(|this, _, _, cx| {
+            this.close_goto_grid_modal(cx);
+        }))
+        .child(
+            div()
+                .id("goto-grid-card")
+                .w(px(340.))
+                .bg(bg)
+                .border_1()
+                .border_color(border_color)
+                .rounded_md()
+                .shadow_lg()
+                .p_4()
+                .flex()
+                .flex_col()
+                .gap_3()
+                .on_click(|_, _, cx| cx.stop_propagation())
+                .child(div().text_sm().font_semibold().child(title))
+                .child(Input::new(input).small())
+                .child(
+                    div()
+                        .flex()
+                        .justify_end()
+                        .gap_2()
+                        .child(
+                            Button::new("goto-grid-cancel")
+                                .outline()
+                                .small()
+                                .label("Cancelar")
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.close_goto_grid_modal(cx);
+                                })),
+                        )
+                        .child(
+                            Button::new("goto-grid-ok")
+                                .primary()
+                                .small()
+                                .label("Ir")
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.submit_goto_grid_modal(cx);
+                                })),
+                        ),
+                ),
+        )
 }

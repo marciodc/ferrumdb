@@ -247,6 +247,11 @@ pub struct FerrumDbApp {
     pub(crate) nav_link_editor: bool,
     pub(crate) table_rename_target: Option<String>,
     pub(crate) table_rename_input: Entity<InputState>,
+    pub(crate) saved_grid_filters: HashMap<String, String>,
+    pub(crate) grid_filters_path: PathBuf,
+    pub(crate) goto_grid_modal_open: bool,
+    pub(crate) goto_grid_is_column: bool,
+    pub(crate) goto_grid_input: Entity<InputState>,
     pub(crate) status_message: String,
 }
 
@@ -411,6 +416,14 @@ impl FerrumDbApp {
             cx.new(|cx| InputState::new(window, cx).placeholder("Nome do bookmark"));
         let table_rename_input =
             cx.new(|cx| InputState::new(window, cx).placeholder("Novo nome da tabela"));
+        let grid_filters_path = config_dir().join("grid_filters.json");
+        let saved_grid_filters: HashMap<String, String> =
+            std::fs::read_to_string(&grid_filters_path)
+                .ok()
+                .and_then(|s| serde_json::from_str(&s).ok())
+                .unwrap_or_default();
+        let goto_grid_input =
+            cx.new(|cx| InputState::new(window, cx).placeholder("Número da linha ou nome da coluna"));
         let mut app = Self {
             rt,
             registry,
@@ -546,6 +559,11 @@ impl FerrumDbApp {
             nav_link_editor: false,
             table_rename_target: None,
             table_rename_input,
+            saved_grid_filters,
+            grid_filters_path,
+            goto_grid_modal_open: false,
+            goto_grid_is_column: false,
+            goto_grid_input,
             status_message:
                 "Nenhuma conexão ativa. Clique em '+' para conectar ou criar o banco de exemplo."
                     .to_string(),
@@ -851,6 +869,15 @@ impl Render for FerrumDbApp {
         } else {
             None
         };
+        let goto_grid_modal = if self.goto_grid_modal_open {
+            Some(crate::results_panel::render_goto_grid_modal(
+                self.goto_grid_is_column,
+                &self.goto_grid_input,
+                cx,
+            ))
+        } else {
+            None
+        };
         let alter_col_modal = if self.alter_col_modal_open {
             let tbl = self
                 .selected_structure
@@ -996,6 +1023,10 @@ impl Render for FerrumDbApp {
                     this.close_bookmark_rename(cx);
                     return;
                 }
+                if this.goto_grid_modal_open && event.keystroke.key == "escape" {
+                    this.close_goto_grid_modal(cx);
+                    return;
+                }
                 if this.table_rename_target.is_some() && event.keystroke.key == "escape" {
                     this.close_rename_table(cx);
                     return;
@@ -1048,6 +1079,10 @@ impl Render for FerrumDbApp {
                 }
                 if this.bookmark_rename_target.is_some() && event.keystroke.key == "escape" {
                     this.close_bookmark_rename(cx);
+                    return;
+                }
+                if this.goto_grid_modal_open && event.keystroke.key == "escape" {
+                    this.close_goto_grid_modal(cx);
                     return;
                 }
                 if this.table_rename_target.is_some() && event.keystroke.key == "escape" {
@@ -1323,6 +1358,7 @@ impl Render for FerrumDbApp {
             .when_some(import_modal_el, |el, modal| el.child(modal))
             .when_some(bookmark_rename_modal, |el, modal| el.child(modal))
             .when_some(table_rename_modal, |el, modal| el.child(modal))
+            .when_some(goto_grid_modal, |el, modal| el.child(modal))
     }
 }
 
