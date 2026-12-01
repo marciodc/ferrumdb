@@ -621,6 +621,17 @@ pub fn render_results_panel(
             .min_h_0()
             .overflow_hidden()
             .p_1()
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|this, _, _, cx| {
+                    if this.result_table.read(cx).delegate().is_all_selected() {
+                        this.result_table.update(cx, |tbl, cx| {
+                            tbl.delegate_mut().set_all_selected(false);
+                            cx.notify();
+                        });
+                    }
+                }),
+            )
             .child(
                 DataTable::new(&table_entity)
                     .stripe(true)

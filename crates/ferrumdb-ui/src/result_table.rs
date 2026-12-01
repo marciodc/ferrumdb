@@ -221,6 +221,10 @@ impl QueryResultDelegate {
         self.all_selected = !self.all_selected;
     }
 
+    pub fn set_all_selected(&mut self, selected: bool) {
+        self.all_selected = selected;
+    }
+
     pub fn editing_cell(&self) -> Option<(usize, usize)> {
         self.editing_cell
     }
@@ -456,7 +460,9 @@ impl TableDelegate for QueryResultDelegate {
                 .text_xs()
                 .font_bold()
                 .text_color(if all_sel { rgb(0x15803d) } else { rgb(0x16a34a) })
+                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                 .on_click(move |_, _, cx| {
+                    cx.stop_propagation();
                     let _ = app_weak.update(cx, |app, cx| {
                         app.toggle_select_all_grid(cx);
                     });
@@ -1126,6 +1132,7 @@ impl TableDelegate for QueryResultDelegate {
                 .on_click(move |_, _, cx| {
                     let _ = app_weak.update(cx, |app, cx| {
                         app.result_table.update(cx, |tbl, cx| {
+                            tbl.delegate_mut().set_all_selected(false);
                             tbl.set_selected_row(row_ix, cx);
                         });
                     });
@@ -1301,6 +1308,10 @@ impl TableDelegate for QueryResultDelegate {
             })
             .when(is_null, |el| el.text_color(muted))
             .on_click(cx.listener(move |table, event: &ClickEvent, window, cx| {
+                if table.delegate().is_all_selected() {
+                    table.delegate_mut().set_all_selected(false);
+                    cx.notify();
+                }
                 if event.click_count() >= 2 {
                     table.delegate_mut().start_edit(row_ix, col_ix, window, cx);
                     cx.notify();
