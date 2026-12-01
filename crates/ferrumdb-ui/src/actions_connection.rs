@@ -121,6 +121,101 @@ impl FerrumDbApp {
             .find(|c| c.id == self.active_connection_id)
     }
 
+    pub fn open_preferences_modal(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let cur = self.max_rows.to_string();
+        self.preferences.max_rows_input.update(cx, |inp, cx| {
+            inp.set_value(cur, window, cx);
+        });
+        self.preferences.open = true;
+        cx.notify();
+    }
+
+    pub fn close_preferences_modal(&mut self, cx: &mut Context<Self>) {
+        self.preferences.open = false;
+        cx.notify();
+    }
+
+    pub fn save_preferences_modal(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let raw_max = self.preferences.max_rows_input.read(cx).value().trim().to_string();
+        if let Ok(n) = raw_max.parse::<usize>()
+            && n >= 1
+        {
+            self.max_rows = n;
+            self.max_rows_input.update(cx, |inp, cx| {
+                inp.set_value(n.to_string(), window, cx);
+            });
+        }
+        let prefs_json = serde_json::json!({
+            "max_rows": self.max_rows,
+            "editor_font_size": self.preferences.editor_font_size,
+            "grid_font_size": self.preferences.grid_font_size,
+            "default_auto_commit": self.preferences.default_auto_commit,
+            "confirm_prod_sql": self.preferences.confirm_prod_sql,
+            "confirm_prod_data": self.preferences.confirm_prod_data,
+        });
+        let prefs_path = ferrumdb_core::default_config_dir().join("preferences.json");
+        if let Some(parent) = prefs_path.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        if let Ok(text) = serde_json::to_string_pretty(&prefs_json) {
+            let _ = std::fs::write(&prefs_path, text);
+        }
+        self.preferences.open = false;
+        self.status_message = format!("Preferências salvas (max_rows = {}).", self.max_rows);
+        cx.notify();
+    }
+
+    pub fn collect_diagnostic_info(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let conn_info = self
+            .active_connection()
+            .map(|c| format!("{} ({})", c.name, c.driver.display_name()))
+            .unwrap_or_else(|| "Nenhuma".to_string());
+        let report = format!(
+            "-- Diagnóstico FerrumDB\n\
+             -- Versão: 0.1.0\n\
+             -- SO / Arch: {} / {}\n\
+             -- Config Dir: {}\n\
+             -- Scripts Dir: {}\n\
+             -- Cache Dir: {}\n\
+             -- Conexão Ativa: {}\n\
+             -- Conexões Salvas: {} ({} conectadas)\n\
+             -- Abas Abertas: {}\n\
+             -- Histórico SQL: {} entradas\n",
+            std::env::consts::OS,
+            std::env::consts::ARCH,
+            ferrumdb_core::default_config_dir().display(),
+            ferrumdb_core::default_scripts_dir().display(),
+            ferrumdb_core::default_cache_dir().display(),
+            conn_info,
+            self.connections.len(),
+            self.connected_connections.len(),
+            self.tabs.len(),
+            self.history.entries().len(),
+        );
+        self.new_tab(window, cx);
+        self.load_sql_into_active_tab(report, window, cx);
+        self.status_message = "Informações de diagnóstico coletadas em nova aba.".to_string();
+        cx.notify();
+    }
+
+    pub fn reset_user_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.max_rows = 1000;
+        self.max_rows_input.update(cx, |inp, cx| {
+            inp.set_value("1000".to_string(), window, cx);
+        });
+        self.preferences.editor_font_size = 13;
+        self.preferences.grid_font_size = 12;
+        self.preferences.default_auto_commit = true;
+        self.preferences.confirm_prod_sql = true;
+        self.preferences.confirm_prod_data = true;
+        self.saved_grid_filters.clear();
+        let cfg_dir = ferrumdb_core::default_config_dir();
+        let _ = std::fs::remove_file(cfg_dir.join("preferences.json"));
+        let _ = std::fs::remove_file(&self.grid_filters_path);
+        self.status_message = "Configurações de usuário redefinidas para o padrão.".to_string();
+        cx.notify();
+    }
+
     pub fn open_connection_form(&mut self, cx: &mut Context<Self>) {
         let proj = self.active_project.clone();
         self.open_connection_form_in_project(proj, cx);

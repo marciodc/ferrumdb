@@ -17,6 +17,7 @@ mod history_panel;
 mod import_modal;
 mod navigator;
 mod param_dialog;
+mod preferences_modal;
 mod quick_search;
 mod result_table;
 mod results_panel;

@@ -1975,13 +1975,25 @@ pub fn render_navigator(
                                                 let db_copy_name = db_name.clone();
                                                 let db_adv_name = db_name.clone();
                                                 move |menu, window, cx| {
+                                                    let a_def = db_menu_app.clone();
                                                     let a_copy = db_menu_app.clone();
                                                     let a_adv = db_menu_app.clone();
                                                     let a_ref = db_menu_app.clone();
                                                     let copy_n = db_copy_name.clone();
                                                     let adv_n = db_adv_name.clone();
+                                                    let m = menu.item(
+                                                        PopupMenuItem::new("Definir como padrão (Ctrl+Shift+A)")
+                                                            .icon(IconName::Check)
+                                                            .on_click(move |_, window, cx| {
+                                                                a_def.update(cx, |app, cx| {
+                                                                    app.set_default_connection(
+                                                                        conn_id, window, cx,
+                                                                    );
+                                                                });
+                                                            }),
+                                                    );
                                                     add_dbeaver_node_submenus(
-                                                        menu,
+                                                        m,
                                                         db_menu_app.clone(),
                                                         window,
                                                         cx,

@@ -411,6 +411,7 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                     let w2 = app_win.clone();
                     let w3 = app_win.clone();
                     let w4 = app_win.clone();
+                    let w5 = app_win.clone();
                     menu.item(
                         PopupMenuItem::new("Histórico SQL (Ctrl+H)")
                             .icon(IconName::Clock)
@@ -440,6 +441,14 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                                 w4.update(cx, |app, cx| app.toggle_theme(cx));
                             }),
                     )
+                    .separator()
+                    .item(
+                        PopupMenuItem::new("Preferências...")
+                            .icon(IconName::Settings)
+                            .on_click(move |_, window, cx| {
+                                w5.update(cx, |app, cx| app.open_preferences_modal(window, cx));
+                            }),
+                    )
                 }),
         )
         .child(
@@ -450,6 +459,9 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                 .dropdown_menu(move |menu, _, _| {
                     let h1 = app_help.clone();
                     let h2 = app_help.clone();
+                    let h3 = app_help.clone();
+                    let h4 = app_help.clone();
+                    let h5 = app_help.clone();
                     menu.item(
                         PopupMenuItem::new("Atalhos de Teclado")
                             .icon(IconName::Info)
@@ -460,6 +472,29 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                                 });
                             }),
                     )
+                    .item(
+                        PopupMenuItem::new("Coletar informações de diagnóstico")
+                            .icon(IconName::FileText)
+                            .on_click(move |_, window, cx| {
+                                h3.update(cx, |app, cx| app.collect_diagnostic_info(window, cx));
+                            }),
+                    )
+                    .separator()
+                    .item(
+                        PopupMenuItem::new("Limpar histórico...")
+                            .icon(IconName::Trash)
+                            .on_click(move |_, _, cx| {
+                                h4.update(cx, |app, cx| app.clear_history(cx));
+                            }),
+                    )
+                    .item(
+                        PopupMenuItem::new("Redefinir configurações...")
+                            .icon(IconName::Undo2)
+                            .on_click(move |_, window, cx| {
+                                h5.update(cx, |app, cx| app.reset_user_settings(window, cx));
+                            }),
+                    )
+                    .separator()
                     .item(
                         PopupMenuItem::new("Sobre o FerrumDB")
                             .icon(IconName::Database)

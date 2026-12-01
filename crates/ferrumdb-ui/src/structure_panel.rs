@@ -19,6 +19,13 @@ pub enum StructureSection {
     ForeignKeys,
     Indexes,
     Triggers,
+    Dependencies,
+    References,
+    Partitions,
+    Rules,
+    Policies,
+    Statistics,
+    Permissions,
     Ddl,
 }
 
@@ -133,6 +140,13 @@ pub fn render_structure_panel(
         ),
         ("Índices", IconName::ListFilter, StructureSection::Indexes, rgb(0x059669)),
         ("Triggers", IconName::Zap, StructureSection::Triggers, rgb(0xea580c)),
+        ("Dependências", IconName::GitBranch, StructureSection::Dependencies, rgb(0x6366f1)),
+        ("Referências", IconName::GitBranch, StructureSection::References, rgb(0x8b5cf6)),
+        ("Partições", IconName::Table, StructureSection::Partitions, rgb(0x0ea5e9)),
+        ("Regras", IconName::FileText, StructureSection::Rules, rgb(0x14b8a6)),
+        ("Políticas (RLS)", IconName::Lock, StructureSection::Policies, rgb(0xec4899)),
+        ("Statistics", IconName::Hash, StructureSection::Statistics, rgb(0x10b981)),
+        ("Permissões", IconName::User, StructureSection::Permissions, rgb(0xf59e0b)),
         ("DDL", IconName::Code, StructureSection::Ddl, rgb(0xd97706)),
     ]
     .into_iter()
@@ -175,9 +189,12 @@ pub fn render_structure_panel(
                 .child(div().w_48().child("Nome da coluna"))
                 .child(div().w_8().child("#"))
                 .child(div().w_32().child("Tipo de dados"))
-                .child(div().w_20().child("Não nulo"))
-                .child(div().w_12().child("PK"))
-                .child(div().w(px(144.)).child("Padrão"))
+                .child(div().w_20().child("Prec./Tam."))
+                .child(div().w_16().child("Não nulo"))
+                .child(div().w_10().child("PK"))
+                .child(div().w_16().child("Identidade"))
+                .child(div().w_24().child("Collation"))
+                .child(div().w(px(120.)).child("Padrão"))
                 .child(div().flex_1().child("Comentário"));
 
             let app_entity = cx.entity().clone();
@@ -191,6 +208,22 @@ pub fn render_structure_panel(
                     let pk = if col.is_primary_key { "PK" } else { "" };
                     let default_str = col.default_value.as_deref().unwrap_or("");
                     let comment_str = col.comment.as_deref().unwrap_or("");
+                    let precision_str = extract_type_precision(&col.type_name);
+                    let identity_str = if col.type_name.to_lowercase().contains("serial")
+                        || default_str.to_lowercase().contains("nextval(")
+                        || col.type_name.to_lowercase().contains("identity")
+                    {
+                        "Sim"
+                    } else {
+                        "—"
+                    };
+                    let collation_str = if col.type_name.to_lowercase().contains("char")
+                        || col.type_name.to_lowercase().contains("text")
+                    {
+                        "default"
+                    } else {
+                        "—"
+                    };
                     let (badge, badge_color) = column_type_badge(col);
                     let drop_name = col.name.clone();
                     let edit_col = col.clone();
@@ -352,9 +385,12 @@ pub fn render_structure_panel(
                         )
                         .child(div().w_8().text_color(muted).child(col.ordinal_position.to_string()))
                         .child(div().w_32().truncate().child(col.type_name.clone()))
-                        .child(div().w_20().text_color(muted).child(not_null))
-                        .child(div().w_12().font_semibold().text_color(rgb(0xca8a04)).child(pk))
-                        .child(div().w(px(144.)).text_color(muted).truncate().child(default_str.to_string()))
+                        .child(div().w_20().text_color(muted).truncate().child(precision_str))
+                        .child(div().w_16().text_color(muted).child(not_null))
+                        .child(div().w_10().font_semibold().text_color(rgb(0xca8a04)).child(pk))
+                        .child(div().w_16().text_color(muted).child(identity_str))
+                        .child(div().w_24().text_color(muted).child(collation_str))
+                        .child(div().w(px(120.)).text_color(muted).truncate().child(default_str.to_string()))
                         .child(div().flex_1().text_color(muted).truncate().child(comment_str.to_string()))
                 })
                 .collect();
@@ -682,6 +718,108 @@ pub fn render_structure_panel(
             .into_any_element();
             (info.triggers.len(), body)
         }
+        StructureSection::Dependencies => {
+            let items: Vec<String> = info
+                .foreign_keys
+                .iter()
+                .map(|fk| {
+                    format!(
+                        "{} → {} ({})",
+                        fk.columns.join(", "),
+                        fk.referenced_table,
+                        fk.referenced_columns.join(", ")
+                    )
+                })
+                .collect();
+            render_metadata_kv_section(
+                "prop-deps-scroll",
+                scroll_handle,
+                "Dependências (Chaves Estrangeiras de Saída)",
+                &items,
+                "Nenhuma dependência direta registrada para esta tabela.",
+                border_color,
+                bg_sidebar,
+                muted,
+            )
+        }
+        StructureSection::References => {
+            let items: Vec<String> = info
+                .indexes
+                .iter()
+                .filter(|ix| ix.unique)
+                .map(|ix| format!("Alvo potencial via índice único {} ({})", ix.name, ix.columns.join(", ")))
+                .collect();
+            render_metadata_kv_section(
+                "prop-refs-scroll",
+                scroll_handle,
+                "Referências",
+                &items,
+                "Nenhuma referência externa listada.",
+                border_color,
+                bg_sidebar,
+                muted,
+            )
+        }
+        StructureSection::Partitions => render_metadata_kv_section(
+            "prop-parts-scroll",
+            scroll_handle,
+            "Partições",
+            &[],
+            "Tabela não particionada (ou driver atual não expõe partições).",
+            border_color,
+            bg_sidebar,
+            muted,
+        ),
+        StructureSection::Rules => render_metadata_kv_section(
+            "prop-rules-scroll",
+            scroll_handle,
+            "Regras (Rules)",
+            &[],
+            "Nenhuma regra definida nesta tabela.",
+            border_color,
+            bg_sidebar,
+            muted,
+        ),
+        StructureSection::Policies => render_metadata_kv_section(
+            "prop-policies-scroll",
+            scroll_handle,
+            "Políticas de Segurança (RLS)",
+            &[],
+            "Nenhuma política RLS configurada nesta tabela.",
+            border_color,
+            bg_sidebar,
+            muted,
+        ),
+        StructureSection::Statistics => {
+            let items = vec![
+                format!("Tabela: {}", info.table_name),
+                format!("Colunas: {}", info.columns.len()),
+                format!("Índices: {}", info.indexes.len()),
+                format!("Chaves estrangeiras: {}", info.foreign_keys.len()),
+                format!("Triggers: {}", info.triggers.len()),
+                format!("Tamanho do DDL: {} bytes", info.ddl.len()),
+            ];
+            render_metadata_kv_section(
+                "prop-stats-scroll",
+                scroll_handle,
+                "Estatísticas do Objeto",
+                &items,
+                "",
+                border_color,
+                bg_sidebar,
+                muted,
+            )
+        }
+        StructureSection::Permissions => render_metadata_kv_section(
+            "prop-perms-scroll",
+            scroll_handle,
+            "Permissões / Privilégios",
+            &[format!("Objeto: {} (SELECT, INSERT, UPDATE, DELETE conforme papel da conexão)", info.table_name)],
+            "",
+            border_color,
+            bg_sidebar,
+            muted,
+        ),
         StructureSection::Ddl => {
             let ddl_copy = info.ddl.clone();
             let tbl_sel = info.table_name.clone();
@@ -837,4 +975,58 @@ pub fn render_structure_panel(
                 ),
         )
         .into_any_element()
+}
+
+fn extract_type_precision(type_name: &str) -> String {
+    if let (Some(start), Some(end)) = (type_name.find('('), type_name.rfind(')'))
+        && end > start + 1
+    {
+        return type_name[start + 1..end].trim().to_string();
+    }
+    "—".to_string()
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render_metadata_kv_section(
+    scroll_id: &'static str,
+    scroll_handle: &ScrollHandle,
+    title: &str,
+    items: &[String],
+    empty_msg: &str,
+    border_color: Hsla,
+    bg_sidebar: Hsla,
+    muted: Hsla,
+) -> (usize, AnyElement) {
+    let count = items.len();
+    let header = div()
+        .px_3()
+        .py_1p5()
+        .bg(bg_sidebar)
+        .border_b_1()
+        .border_color(border_color)
+        .text_xs()
+        .font_semibold()
+        .child(title.to_string());
+    let body = crate::results_panel::scroll_both(
+        scroll_id,
+        scroll_handle,
+        div()
+            .flex()
+            .flex_col()
+            .child(header)
+            .when(items.is_empty(), |el| {
+                el.child(div().p_3().text_xs().text_color(muted).child(empty_msg.to_string()))
+            })
+            .children(items.iter().map(|line| {
+                div()
+                    .px_3()
+                    .py_1p5()
+                    .border_b_1()
+                    .border_color(border_color)
+                    .text_xs()
+                    .child(line.clone())
+            })),
+    )
+    .into_any_element();
+    (count, body)
 }

@@ -12,6 +12,7 @@ use crate::history_panel::render_history_panel;
 use crate::import_modal::{ImportModalState, render_import_modal};
 use crate::navigator::render_navigator;
 use crate::param_dialog::render_param_dialog;
+use crate::preferences_modal::{PreferencesState, render_preferences_modal};
 use crate::quick_search::render_quick_search_modal;
 use crate::result_table::QueryResultDelegate;
 use crate::results_panel::render_results_panel;
@@ -255,6 +256,7 @@ pub struct FerrumDbApp {
     pub(crate) tab_rename_target: Option<usize>,
     pub(crate) tab_rename_input: Entity<InputState>,
     pub(crate) sql_word_wrap: bool,
+    pub(crate) preferences: PreferencesState,
     pub(crate) status_message: String,
 }
 
@@ -429,6 +431,7 @@ impl FerrumDbApp {
             cx.new(|cx| InputState::new(window, cx).placeholder("Número da linha ou nome da coluna"));
         let tab_rename_input =
             cx.new(|cx| InputState::new(window, cx).placeholder("Nome do script"));
+        let preferences = PreferencesState::new(1000, window, cx);
         let mut app = Self {
             rt,
             registry,
@@ -572,6 +575,7 @@ impl FerrumDbApp {
             tab_rename_target: None,
             tab_rename_input,
             sql_word_wrap: true,
+            preferences,
             status_message:
                 "Nenhuma conexão ativa. Clique em '+' para conectar ou criar o banco de exemplo."
                     .to_string(),
@@ -894,6 +898,11 @@ impl Render for FerrumDbApp {
         } else {
             None
         };
+        let prefs_modal = if self.preferences.open {
+            Some(render_preferences_modal(&self.preferences, cx))
+        } else {
+            None
+        };
         let alter_col_modal = if self.alter_col_modal_open {
             let tbl = self
                 .selected_structure
@@ -1039,6 +1048,10 @@ impl Render for FerrumDbApp {
                     this.close_bookmark_rename(cx);
                     return;
                 }
+                if this.preferences.open && event.keystroke.key == "escape" {
+                    this.close_preferences_modal(cx);
+                    return;
+                }
                 if this.tab_rename_target.is_some() && event.keystroke.key == "escape" {
                     this.close_rename_tab(cx);
                     return;
@@ -1099,6 +1112,10 @@ impl Render for FerrumDbApp {
                 }
                 if this.bookmark_rename_target.is_some() && event.keystroke.key == "escape" {
                     this.close_bookmark_rename(cx);
+                    return;
+                }
+                if this.preferences.open && event.keystroke.key == "escape" {
+                    this.close_preferences_modal(cx);
                     return;
                 }
                 if this.tab_rename_target.is_some() && event.keystroke.key == "escape" {
@@ -1384,6 +1401,7 @@ impl Render for FerrumDbApp {
             .when_some(table_rename_modal, |el, modal| el.child(modal))
             .when_some(goto_grid_modal, |el, modal| el.child(modal))
             .when_some(tab_rename_modal, |el, modal| el.child(modal))
+            .when_some(prefs_modal, |el, modal| el.child(modal))
     }
 }
 
