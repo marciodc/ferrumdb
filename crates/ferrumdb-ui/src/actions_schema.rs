@@ -29,7 +29,7 @@ impl FerrumDbApp {
         cx.notify();
     }
 
-    fn load_nav_object_folder(&mut self, kind: crate::app::NavObjectKind) {
+    pub(crate) fn load_nav_object_folder(&mut self, kind: crate::app::NavObjectKind) {
         use crate::app::NavObjectKind;
         let driver = self
             .active_connection()
@@ -55,17 +55,26 @@ impl FerrumDbApp {
                 NavObjectKind::Triggers => format!(
                     "SELECT trigger_name FROM information_schema.triggers WHERE trigger_schema = '{schema}' ORDER BY trigger_name;"
                 ),
+                NavObjectKind::Types => format!(
+                    "SELECT t.typname FROM pg_type t JOIN pg_namespace n ON n.oid = t.typnamespace WHERE n.nspname = '{schema}' AND t.typtype IN ('e','c','d') ORDER BY t.typname;"
+                ),
+                NavObjectKind::Roles => {
+                    "SELECT rolname FROM pg_roles ORDER BY rolname;".to_string()
+                }
             }),
             ferrumdb_core::DriverKind::MySql | ferrumdb_core::DriverKind::MariaDb => match kind {
                 NavObjectKind::Indexes => Some(
                     "SELECT DISTINCT index_name FROM information_schema.statistics WHERE table_schema = DATABASE() ORDER BY index_name;".to_string(),
                 ),
-                NavObjectKind::Sequences => None,
+                NavObjectKind::Sequences | NavObjectKind::Types => None,
                 NavObjectKind::Functions => Some(
                     "SELECT routine_name FROM information_schema.routines WHERE routine_schema = DATABASE() ORDER BY routine_name;".to_string(),
                 ),
                 NavObjectKind::Triggers => Some(
                     "SELECT trigger_name FROM information_schema.triggers WHERE trigger_schema = DATABASE() ORDER BY trigger_name;".to_string(),
+                ),
+                NavObjectKind::Roles => Some(
+                    "SELECT DISTINCT GRANTEE FROM information_schema.user_privileges ORDER BY GRANTEE;".to_string(),
                 ),
             },
             ferrumdb_core::DriverKind::Sqlite => match kind {
@@ -75,7 +84,10 @@ impl FerrumDbApp {
                 NavObjectKind::Triggers => Some(
                     "SELECT name FROM sqlite_master WHERE type = 'trigger' ORDER BY name;".to_string(),
                 ),
-                NavObjectKind::Sequences | NavObjectKind::Functions => None,
+                NavObjectKind::Sequences
+                | NavObjectKind::Functions
+                | NavObjectKind::Types
+                | NavObjectKind::Roles => None,
             },
             _ => None,
         };
@@ -172,6 +184,12 @@ impl FerrumDbApp {
                 NavObjectKind::Triggers => Some(format!(
                     "SELECT pg_get_triggerdef(t.oid) FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = '{safe_schema}' AND t.tgname = '{safe_name}' LIMIT 1;"
                 )),
+                NavObjectKind::Types => Some(format!(
+                    "SELECT t.typname, t.typtype, COALESCE(e.enumlabel, '') AS enum_label FROM pg_type t JOIN pg_namespace n ON n.oid = t.typnamespace LEFT JOIN pg_enum e ON e.enumtypid = t.oid WHERE n.nspname = '{safe_schema}' AND t.typname = '{safe_name}' ORDER BY e.enumsortorder;"
+                )),
+                NavObjectKind::Roles => Some(format!(
+                    "SELECT rolname, rolsuper, rolcreaterole, rolcreatedb, rolcanlogin FROM pg_roles WHERE rolname = '{safe_name}';"
+                )),
             },
             DriverKind::MySql | DriverKind::MariaDb => match kind {
                 NavObjectKind::Indexes => Some(format!(
@@ -183,7 +201,10 @@ impl FerrumDbApp {
                 NavObjectKind::Triggers => Some(format!(
                     "SELECT action_statement FROM information_schema.triggers WHERE trigger_schema = DATABASE() AND trigger_name = '{safe_name}';"
                 )),
-                NavObjectKind::Sequences => None,
+                NavObjectKind::Roles => Some(format!(
+                    "SELECT GRANTEE, PRIVILEGE_TYPE, IS_GRANTABLE FROM information_schema.user_privileges WHERE GRANTEE = '{safe_name}';"
+                )),
+                NavObjectKind::Sequences | NavObjectKind::Types => None,
             },
             DriverKind::Sqlite => Some(format!(
                 "SELECT sql FROM sqlite_master WHERE name = '{safe_name}';"

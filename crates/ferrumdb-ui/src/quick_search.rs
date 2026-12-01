@@ -84,6 +84,8 @@ pub fn render_quick_search_modal(
         (NavObjectKind::Functions, "Função", IconName::Code),
         (NavObjectKind::Sequences, "Sequência", IconName::List),
         (NavObjectKind::Triggers, "Trigger", IconName::Zap),
+        (NavObjectKind::Types, "Tipo", IconName::Braces),
+        (NavObjectKind::Roles, "Role/Usuário", IconName::Shield),
     ] {
         if let Some(items) = nav_objects.get(&kind) {
             for name in items {

@@ -1568,6 +1568,8 @@ pub fn render_navigator(
                                 (NavObjectKind::Functions, "Funções", IconName::Code),
                                 (NavObjectKind::Sequences, "Sequências", IconName::Hash),
                                 (NavObjectKind::Triggers, "Triggers", IconName::Zap),
+                                (NavObjectKind::Types, "Tipos", IconName::Braces),
+                                (NavObjectKind::Roles, "Usuários/Roles", IconName::Shield),
                             ]
                             .into_iter()
                             .map(|(kind, label, icon)| {

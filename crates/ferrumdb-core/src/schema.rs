@@ -13,6 +13,9 @@ pub enum ObjectKind {
     Procedure,
     Function,
     Trigger,
+    Sequence,
+    Type,
+    Role,
 }
 
 /// Generic descriptor for any navigable object in a database.

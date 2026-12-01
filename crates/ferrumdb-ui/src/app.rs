@@ -102,6 +102,8 @@ pub enum NavObjectKind {
     Sequences,
     Functions,
     Triggers,
+    Types,
+    Roles,
 }
 
 /// Cached navigator tree data for a connected database so multiple connections

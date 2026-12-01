@@ -2693,6 +2693,18 @@ impl FerrumDbApp {
 
     pub fn open_quick_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         use gpui_kit::Focusable as _;
+        for kind in [
+            crate::app::NavObjectKind::Indexes,
+            crate::app::NavObjectKind::Sequences,
+            crate::app::NavObjectKind::Functions,
+            crate::app::NavObjectKind::Triggers,
+            crate::app::NavObjectKind::Types,
+            crate::app::NavObjectKind::Roles,
+        ] {
+            if !self.nav_objects.contains_key(&kind) {
+                self.load_nav_object_folder(kind);
+            }
+        }
         self.quick_search_open = true;
         self.quick_search_input.update(cx, |input, cx| {
             input.set_value(String::new(), window, cx);
