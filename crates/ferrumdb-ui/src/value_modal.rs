@@ -137,8 +137,8 @@ pub fn render_value_modal(
         .child(
             div()
                 .id("value-modal-card")
-                .w(px(640.))
-                .h(px(460.))
+                .w(px(820.))
+                .h(px(520.))
                 .bg(bg)
                 .border_1()
                 .border_color(border_color)
@@ -189,12 +189,21 @@ pub fn render_value_modal(
                                 })),
                         ),
                 )
-                .child(div().flex_1().p_2().overflow_hidden().child(Editor::new(editor)))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_h_0()
+                        .p_2()
+                        .overflow_hidden()
+                        .child(Editor::new(editor).h(relative(1.))),
+                )
                 .child(
                     div()
                         .flex()
+                        .flex_wrap()
                         .items_center()
                         .justify_between()
+                        .gap_2()
                         .px_3()
                         .py_2()
                         .bg(sidebar_bg)
@@ -203,8 +212,9 @@ pub fn render_value_modal(
                         .child(
                             div()
                                 .flex()
+                                .flex_wrap()
                                 .items_center()
-                                .gap_2()
+                                .gap_1p5()
                                 .child(
                                     Button::new("value-modal-pretty-json")
                                         .ghost()
