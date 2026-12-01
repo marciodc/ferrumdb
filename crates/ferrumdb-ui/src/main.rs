@@ -90,25 +90,17 @@ fn main() {
                     }) {
                         Ok((main_window, _)) => {
                             let _ = main_window.update(cx, |_, window, _| {
-                                window.on_next_frame(move |_, cx| {
+                                window.on_next_frame(move |window, cx| {
+                                    // Maximize right after the first frame is presented so the
+                                    // compositor records the centered unmaximized position without
+                                    // lingering in the windowed state.
+                                    if !window.is_maximized() {
+                                        window.zoom_window();
+                                    }
                                     cx.spawn(async move |cx| {
-                                        // Let the compositor map and center the unmaximized window
-                                        // before maximizing, so unmaximizing restores it centered.
-                                        cx.background_executor()
-                                            .timer(Duration::from_millis(150))
-                                            .await;
-                                        cx.update(|cx| {
-                                            let _ = main_window.update(cx, |_, window, _| {
-                                                if !window.is_maximized() {
-                                                    window.zoom_window();
-                                                }
-                                            });
-                                        });
-
-                                        // Wait briefly for the window manager to apply maximization.
                                         for _ in 0..10 {
                                             cx.background_executor()
-                                                .timer(Duration::from_millis(50))
+                                                .timer(Duration::from_millis(20))
                                                 .await;
                                             if cx.update(|cx| {
                                                 main_window
