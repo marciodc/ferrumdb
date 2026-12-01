@@ -1051,22 +1051,11 @@ impl FerrumDbApp {
     pub fn copy_selected_grid_row(&mut self, cx: &mut Context<Self>) {
         let all_sel = self.result_table.read(cx).delegate().is_all_selected();
         if all_sel {
-            let tsv = self
-                .result_table
-                .read(cx)
-                .delegate()
-                .result()
-                .rows
-                .iter()
-                .map(|r| {
-                    r.iter()
-                        .map(|v| v.display_string())
-                        .collect::<Vec<_>>()
-                        .join("\t")
-                })
-                .collect::<Vec<_>>()
-                .join("\n");
-            self.copy_text_to_clipboard(tsv, "Todas as linhas copiadas (TSV)", cx);
+            let formatted = {
+                let rows = &self.result_table.read(cx).delegate().result().rows;
+                format_aligned_rows(rows)
+            };
+            self.copy_text_to_clipboard(formatted, "Todas as linhas copiadas (alinhadas)", cx);
             return;
         }
         let Some(row_ix) = self
@@ -1083,14 +1072,9 @@ impl FerrumDbApp {
             .result()
             .rows
             .get(row_ix)
-            .map(|r| {
-                r.iter()
-                    .map(|v| v.display_string())
-                    .collect::<Vec<_>>()
-                    .join("\t")
-            })
+            .map(|r| format_aligned_rows(std::slice::from_ref(r)))
             .unwrap_or_default();
-        self.copy_text_to_clipboard(row_str, "Linha copiada (TSV)", cx);
+        self.copy_text_to_clipboard(row_str, "Linha copiada", cx);
     }
 
     pub fn filter_selected_grid_cell_not_eq(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -3642,12 +3626,69 @@ pub fn looks_like_sql_where(raw: &str) -> bool {
         || lower.contains(" between ")
 }
 
+/// Formats grid rows with space-padded columns so pasted text stays aligned.
+fn format_aligned_rows(rows: &[Vec<ferrumdb_core::DbValue>]) -> String {
+    if rows.is_empty() {
+        return String::new();
+    }
+    let str_rows: Vec<Vec<String>> = rows
+        .iter()
+        .map(|r| r.iter().map(|v| v.display_string()).collect())
+        .collect();
+    let num_cols = str_rows.iter().map(Vec::len).max().unwrap_or(0);
+    let mut widths = vec![0usize; num_cols];
+    for row in &str_rows {
+        for (i, cell) in row.iter().enumerate() {
+            widths[i] = widths[i].max(cell.chars().count());
+        }
+    }
+    str_rows
+        .into_iter()
+        .map(|row| {
+            let mut line = String::new();
+            let last_idx = row.len().saturating_sub(1);
+            for (i, cell) in row.into_iter().enumerate() {
+                line.push_str(&cell);
+                if i < last_idx {
+                    let pad = widths[i].saturating_sub(cell.chars().count()) + 2;
+                    for _ in 0..pad {
+                        line.push(' ');
+                    }
+                }
+            }
+            line
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{build_erd_svg, looks_like_sql_where, xml_escape};
+    use super::{build_erd_svg, format_aligned_rows, looks_like_sql_where, xml_escape};
     use crate::erd_panel::ErdTableNode;
-    use ferrumdb_core::{ColumnInfo, ForeignKeyInfo};
+    use ferrumdb_core::{ColumnInfo, DbValue, ForeignKeyInfo};
     use std::collections::HashMap;
+
+    #[test]
+    fn formats_copied_rows_aligned_with_spaces() {
+        let rows = vec![
+            vec![
+                DbValue::Int(1),
+                DbValue::Null,
+                DbValue::Text("Ana Claudia".to_string()),
+            ],
+            vec![
+                DbValue::Int(100),
+                DbValue::Text("abc-123".to_string()),
+                DbValue::Text("Bruno".to_string()),
+            ],
+        ];
+        let out = format_aligned_rows(&rows);
+        assert_eq!(
+            out,
+            "1    [NULL]   Ana Claudia\n100  abc-123  Bruno"
+        );
+    }
 
     #[test]
     fn builds_valid_erd_svg_with_nodes_and_fk_lines() {
