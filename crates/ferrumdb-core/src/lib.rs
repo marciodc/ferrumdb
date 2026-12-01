@@ -54,6 +54,7 @@ pub use store::{
     sanitize_script_filename, write_restricted_file,
 };
 pub use tasks::{SavedTask, SavedTaskKind, TaskRunLog, TaskStore};
+pub use uuid::Uuid;
 pub use transfer::{
     DataTransferPlan, DataTransferReport, TransferColumnMapping, TransferMode,
     execute_data_transfer, preview_transfer_sql,

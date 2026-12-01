@@ -339,35 +339,52 @@ async fn run_cli_inner(args: CliArgs) -> Result<String, String> {
         let task_store = ferrumdb_core::TaskStore::new(
             ferrumdb_core::default_config_dir().join("tasks.json"),
         );
-        let task = task_store
+        let mut task = task_store
             .find_by_name(task_name)
             .map_err(|e| e.to_string())?
             .ok_or_else(|| format!("Tarefa '{task_name}' não encontrada em tasks.json"))?;
-        match task.kind {
+        let started_epoch_secs = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        let t0 = std::time::Instant::now();
+        let mut step_logs = Vec::new();
+        let mut errors = Vec::new();
+        let exec_res: Result<String, String> = match &task.kind {
             ferrumdb_core::SavedTaskKind::SqlScript { connection_name, sql } => {
-                let cfg = resolve_named_connection(&store_path, &connection_name)?;
+                step_logs.push(format!("Conectando em '{connection_name}'"));
+                let cfg = resolve_named_connection(&store_path, connection_name)?;
                 let (eff_cfg, _guard) = ferrumdb_core::open_ssh_tunnel_if_needed(&cfg)?;
                 let ds = registry.connect(eff_cfg).await.map_err(|e| e.to_string())?;
                 let session = ds.open_session().await.map_err(|e| e.to_string())?;
-                let stmts = parse_script(&sql, &cfg.driver).map_err(|e| e.to_string())?;
+                let stmts = parse_script(sql, &cfg.driver).map_err(|e| e.to_string())?;
+                let total = stmts.len();
                 let mut executed = 0usize;
-                for stmt in stmts {
-                    if stmt.kind == StatementKind::Query {
-                        let _ = session.query(&stmt.sql, args.limit).await.map_err(|e| e.to_string())?;
+                for (idx, stmt) in stmts.into_iter().enumerate() {
+                    let res = if stmt.kind == StatementKind::Query {
+                        session.query(&stmt.sql, args.limit).await.map(|_| ())
                     } else {
-                        let _ = session.execute(&stmt.sql).await.map_err(|e| e.to_string())?;
+                        session.execute(&stmt.sql).await.map(|_| ())
+                    };
+                    if let Err(err) = res {
+                        let msg = format!("Etapa {}/{total}: {err}", idx + 1);
+                        errors.push(msg.clone());
+                        step_logs.push(msg.clone());
+                        return Err(msg);
                     }
                     executed += 1;
+                    step_logs.push(format!("Etapa {executed}/{total} concluída."));
                 }
-                return Ok(format!("Tarefa '{task_name}' concluída ({executed} instrução(ões))."));
+                Ok(format!("Tarefa '{task_name}' concluída ({executed} instrução(ões))."))
             }
             ferrumdb_core::SavedTaskKind::DataTransfer {
                 source_connection,
                 target_connection,
                 plan,
             } => {
-                let src_cfg = resolve_named_connection(&store_path, &source_connection)?;
-                let dst_cfg = resolve_named_connection(&store_path, &target_connection)?;
+                step_logs.push(format!("Conectando origem '{source_connection}' -> destino '{target_connection}'"));
+                let src_cfg = resolve_named_connection(&store_path, source_connection)?;
+                let dst_cfg = resolve_named_connection(&store_path, target_connection)?;
                 let (eff_src, _g1) = ferrumdb_core::open_ssh_tunnel_if_needed(&src_cfg)?;
                 let (eff_dst, _g2) = ferrumdb_core::open_ssh_tunnel_if_needed(&dst_cfg)?;
                 let src_ds = registry.connect(eff_src).await.map_err(|e| e.to_string())?;
@@ -378,18 +395,125 @@ async fn run_cli_inner(args: CliArgs) -> Result<String, String> {
                 let rep = ferrumdb_core::execute_data_transfer(
                     src_sess.as_ref(),
                     dst_sess.as_ref(),
-                    &plan,
+                    plan,
                     &cancel,
                     |_| {},
                 )
                 .await
-                .map_err(|e| e.to_string())?;
-                return Ok(format!(
-                    "Tarefa '{task_name}' concluída: {} de {} linha(s) transferida(s) em {} ms.",
+                .map_err(|e| {
+                    errors.push(e.to_string());
+                    e.to_string()
+                })?;
+                step_logs.push(format!(
+                    "Transferidas {} de {} linha(s) em {} ms.",
                     rep.transferred_rows, rep.total_rows, rep.elapsed_ms
                 ));
+                Ok(format!(
+                    "Tarefa '{task_name}' concluída: {} de {} linha(s) transferida(s) em {} ms.",
+                    rep.transferred_rows, rep.total_rows, rep.elapsed_ms
+                ))
             }
-        }
+            ferrumdb_core::SavedTaskKind::CsvExport {
+                connection_name,
+                sql,
+                output_path,
+            } => {
+                step_logs.push(format!("Exportando consulta de '{connection_name}' para {}", output_path.display()));
+                let cfg = resolve_named_connection(&store_path, connection_name)?;
+                let (eff_cfg, _guard) = ferrumdb_core::open_ssh_tunnel_if_needed(&cfg)?;
+                let ds = registry.connect(eff_cfg).await.map_err(|e| e.to_string())?;
+                let session = ds.open_session().await.map_err(|e| e.to_string())?;
+                let mut cursor = session.open_cursor(sql, 500).await.map_err(|e| e.to_string())?;
+                let mut file = std::fs::File::create(output_path)
+                    .map_err(|e| format!("Falha ao criar '{}': {e}", output_path.display()))?;
+                let cancel = std::sync::atomic::AtomicBool::new(false);
+                let rows = ferrumdb_core::export_cursor_to_writer(
+                    cursor.as_mut(),
+                    ferrumdb_core::ExportFormat::Csv,
+                    "export",
+                    &ferrumdb_core::CsvExportOptions::default(),
+                    &mut file,
+                    500,
+                    &cancel,
+                )
+                .await
+                .map_err(|e| e.to_string())?;
+                step_logs.push(format!("{rows} linha(s) exportada(s)."));
+                Ok(format!("Tarefa '{task_name}' concluída: {rows} linha(s) exportada(s)."))
+            }
+            ferrumdb_core::SavedTaskKind::CsvImport {
+                connection_name,
+                table_name,
+                input_path,
+            } => {
+                step_logs.push(format!("Importando {} em '{table_name}' ({connection_name})", input_path.display()));
+                let cfg = resolve_named_connection(&store_path, connection_name)?;
+                let (eff_cfg, _guard) = ferrumdb_core::open_ssh_tunnel_if_needed(&cfg)?;
+                let ds = registry.connect(eff_cfg).await.map_err(|e| e.to_string())?;
+                let session = ds.open_session().await.map_err(|e| e.to_string())?;
+                let raw = std::fs::read_to_string(input_path)
+                    .map_err(|e| format!("Falha ao ler '{}': {e}", input_path.display()))?;
+                let parsed = ferrumdb_core::parse_csv_with_delimiter(&raw, ',')
+                    .map_err(|e| e.to_string())?;
+                let columns = ferrumdb_core::infer_csv_columns(&parsed, true);
+                let opts = ferrumdb_core::CsvBatchImportOptions {
+                    options: ferrumdb_core::CsvImportOptions {
+                        table_name: table_name.clone(),
+                        delimiter: ',',
+                        has_header: true,
+                        create_table: false,
+                        columns,
+                    },
+                    batch_size: 200,
+                    null_marker: String::new(),
+                    use_transaction: true,
+                    stop_on_error: false,
+                };
+                let cancel = std::sync::atomic::AtomicBool::new(false);
+                let reader = std::io::Cursor::new(raw.into_bytes());
+                let rep = ferrumdb_core::import_csv_reader_in_batches(
+                    session.as_ref(),
+                    reader,
+                    &opts,
+                    &cancel,
+                    |_, _| {},
+                )
+                .await
+                .map_err(|e| e.to_string())?;
+                errors.extend(rep.errors.clone());
+                step_logs.push(format!(
+                    "Importadas {} linha(s), {} erro(s).",
+                    rep.imported_rows,
+                    rep.errors.len()
+                ));
+                Ok(format!(
+                    "Tarefa '{task_name}' concluída: {} linha(s) importada(s), {} erro(s).",
+                    rep.imported_rows,
+                    rep.errors.len()
+                ))
+            }
+        };
+        let elapsed_ms = t0.elapsed().as_millis() as u64;
+        let success = exec_res.is_ok();
+        let summary = match &exec_res {
+            Ok(s) => s.clone(),
+            Err(e) => e.clone(),
+        };
+        task.last_run_epoch_secs = Some(started_epoch_secs);
+        task.last_status = Some(if success { "OK".to_string() } else { format!("Erro: {summary}") });
+        let _ = task_store.upsert_task(task.clone());
+        let _ = task_store.append_log(ferrumdb_core::TaskRunLog {
+            task_id: task.id,
+            task_name: task.name.clone(),
+            started_epoch_secs,
+            elapsed_ms,
+            success,
+            summary: summary.clone(),
+            cancelled: false,
+            step_logs,
+            errors,
+        });
+        return exec_res;
     }
 
     if args.list_connections {

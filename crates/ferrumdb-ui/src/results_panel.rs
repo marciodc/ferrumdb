@@ -68,6 +68,15 @@ pub fn render_results_panel(
     schemas: &[SchemaInfo],
     active_sessions: &ResultSet,
     sessions_show_locks: bool,
+    selected_session_row: Option<usize>,
+    supports_sessions: bool,
+    is_read_only: bool,
+    saved_tasks: &[ferrumdb_core::SavedTask],
+    task_logs: &[ferrumdb_core::TaskRunLog],
+    selected_task_id: Option<ferrumdb_core::Uuid>,
+    task_running: bool,
+    task_progress_label: Option<&str>,
+    task_name_input: &Entity<InputState>,
     alter_col_name: &Entity<InputState>,
     alter_col_type: &Entity<InputState>,
     cx: &mut Context<FerrumDbApp>,
@@ -109,6 +118,7 @@ pub fn render_results_panel(
             visible_tabs.push((label, mode));
         }
     }
+    visible_tabs.push(("Tarefas", BottomViewMode::Tasks));
 
     let mode_tabs: Vec<_> = visible_tabs
         .into_iter()
@@ -1237,6 +1247,21 @@ pub fn render_results_panel(
                 .map(|c| c.name.clone())
                 .collect();
             let rows = active_sessions.rows.clone();
+            let can_admin = supports_sessions && !is_read_only;
+            let selected_details: Option<Vec<(String, String)>> = selected_session_row
+                .and_then(|idx| rows.get(idx))
+                .map(|row| {
+                    cols.iter()
+                        .enumerate()
+                        .map(|(i, col)| {
+                            let val = row
+                                .get(i)
+                                .map(|v| v.display_string())
+                                .unwrap_or_default();
+                            (col.clone(), val)
+                        })
+                        .collect()
+                });
             div()
                 .flex()
                 .flex_col()
@@ -1284,7 +1309,19 @@ pub fn render_results_panel(
                                         .on_click(cx.listener(|this, _, _, cx| {
                                             this.set_sessions_mode(true, cx);
                                         })),
-                                ),
+                                )
+                                .when(!can_admin, |el| {
+                                    el.child(
+                                        div()
+                                            .text_xs()
+                                            .text_color(muted)
+                                            .child(if !supports_sessions {
+                                                "(driver sem suporte administrativo)"
+                                            } else {
+                                                "(somente leitura: ações desabilitadas)"
+                                            }),
+                                    )
+                                }),
                         )
                         .child(
                             Button::new("refresh-sessions")
@@ -1325,10 +1362,10 @@ pub fn render_results_panel(
                                     .border_color(border_color)
                                     .text_xs()
                                     .font_semibold()
-                                    .children(cols.iter().take(5).map(|c| {
+                                    .children(cols.iter().take(6).map(|c| {
                                         div().flex_1().truncate().child(c.clone())
                                     }))
-                                    .child(div().w(px(72.)).child("Ação")),
+                                    .child(div().w(px(140.)).child("Ações")),
                             )
                         })
                         .children(rows.into_iter().enumerate().map(|(r_idx, row)| {
@@ -1336,8 +1373,12 @@ pub fn render_results_panel(
                                 .first()
                                 .map(|v| v.display_string())
                                 .unwrap_or_default();
-                            let pid_click = pid.clone();
+                            let pid_valid = pid.trim().parse::<i64>().is_ok();
+                            let pid_cancel = pid.clone();
+                            let pid_kill = pid.clone();
+                            let is_selected = selected_session_row == Some(r_idx);
                             div()
+                                .id(("session-row", r_idx))
                                 .flex()
                                 .items_center()
                                 .gap_2()
@@ -1345,8 +1386,13 @@ pub fn render_results_panel(
                                 .py_1()
                                 .border_b_1()
                                 .border_color(border_color)
+                                .when(is_selected, |el| el.bg(hover_bg))
+                                .cursor_pointer()
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.select_session_row(r_idx, cx);
+                                }))
                                 .text_xs()
-                                .children(row.into_iter().take(5).map(|v| {
+                                .children(row.into_iter().take(6).map(|v| {
                                     div()
                                         .flex_1()
                                         .font_family(mono_font.clone())
@@ -1354,22 +1400,72 @@ pub fn render_results_panel(
                                         .child(v.display_string())
                                 }))
                                 .child(
-                                    div().w(px(72.)).child(
-                                        Button::new(("kill-session", r_idx))
-                                            .ghost()
-                                            .small()
-                                            .icon(IconName::X)
-                                            .label("Kill")
-                                            .tooltip("Encerrar sessão")
-                                            .on_click(cx.listener(move |this, _, _, cx| {
-                                                this.terminate_db_session(pid_click.clone(), cx);
-                                            })),
-                                    ),
+                                    div()
+                                        .w(px(140.))
+                                        .flex()
+                                        .items_center()
+                                        .gap_1()
+                                        .child(
+                                            Button::new(("cancel-session", r_idx))
+                                                .ghost()
+                                                .small()
+                                                .label("Cancelar")
+                                                .tooltip("Cancelar consulta em execução")
+                                                .disabled(!can_admin || !pid_valid)
+                                                .on_click(cx.listener(move |this, _, _, cx| {
+                                                    this.cancel_db_session(pid_cancel.clone(), cx);
+                                                })),
+                                        )
+                                        .child(
+                                            Button::new(("kill-session", r_idx))
+                                                .ghost()
+                                                .small()
+                                                .icon(IconName::X)
+                                                .label("Kill")
+                                                .tooltip("Encerrar sessão")
+                                                .disabled(!can_admin || !pid_valid)
+                                                .on_click(cx.listener(move |this, _, _, cx| {
+                                                    this.terminate_db_session(pid_kill.clone(), cx);
+                                                })),
+                                        ),
                                 )
                         })),
                 ))
+                .when_some(selected_details, |el, details| {
+                    el.child(
+                        div()
+                            .px_3()
+                            .py_2()
+                            .bg(sidebar_bg)
+                            .border_t_1()
+                            .border_color(border_color)
+                            .flex()
+                            .flex_wrap()
+                            .gap_3()
+                            .text_xs()
+                            .children(details.into_iter().map(|(k, v)| {
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .gap_1()
+                                    .child(div().font_semibold().child(format!("{k}:")))
+                                    .child(div().font_family(mono_font.clone()).child(v))
+                            })),
+                    )
+                })
                 .into_any_element()
         }
+        BottomViewMode::Tasks => crate::tasks_panel::render_tasks_panel(
+            saved_tasks,
+            task_logs,
+            selected_task_id,
+            task_running,
+            task_progress_label,
+            task_name_input,
+            aux_scroll_handle,
+            cx,
+        )
+        .into_any_element(),
     };
 
     div()

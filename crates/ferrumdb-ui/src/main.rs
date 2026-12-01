@@ -26,6 +26,7 @@ mod sql_completion;
 mod structure_modals;
 mod structure_panel;
 mod tabs;
+mod tasks_panel;
 mod toolbar;
 mod transfer_modal;
 mod value_inspector;

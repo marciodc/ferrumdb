@@ -137,7 +137,7 @@ pub fn render_tabs_bar(
             TabKind::Table { .. } => IconName::Table,
             TabKind::View { mode } => match mode {
                 BottomViewMode::Erd | BottomViewMode::Compare => IconName::GitBranch,
-                BottomViewMode::Sessions => IconName::List,
+                BottomViewMode::Sessions | BottomViewMode::Tasks => IconName::List,
                 _ => IconName::Table,
             },
         };

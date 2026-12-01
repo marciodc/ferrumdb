@@ -52,6 +52,7 @@ pub enum BottomViewMode {
     Dashboard,
     Compare,
     Sessions,
+    Tasks,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -179,6 +180,15 @@ pub struct FerrumDbApp {
     pub(crate) compare_target_label: Option<String>,
     pub(crate) active_sessions: ResultSet,
     pub(crate) sessions_show_locks: bool,
+    pub(crate) selected_session_row: Option<usize>,
+    pub(crate) task_store: ferrumdb_core::TaskStore,
+    pub(crate) saved_tasks: Vec<ferrumdb_core::SavedTask>,
+    pub(crate) task_logs: Vec<ferrumdb_core::TaskRunLog>,
+    pub(crate) selected_task_id: Option<ferrumdb_core::Uuid>,
+    pub(crate) task_running: bool,
+    pub(crate) task_progress_label: Option<String>,
+    pub(crate) task_cancel_flag: Arc<std::sync::atomic::AtomicBool>,
+    pub(crate) task_name_input: Entity<InputState>,
     pub(crate) connection_form: ConnectionFormState,
     pub(crate) history: QueryHistory,
     pub(crate) history_path: PathBuf,
@@ -362,6 +372,13 @@ impl FerrumDbApp {
 
         let cell_edit_input =
             cx.new(|cx| InputState::new(window, cx).placeholder("Editar célula (ou NULL)..."));
+        let task_name_input =
+            cx.new(|cx| InputState::new(window, cx).placeholder("Nome da tarefa..."));
+        let task_store = ferrumdb_core::TaskStore::new(
+            ferrumdb_core::default_config_dir().join("tasks.json"),
+        );
+        let saved_tasks = task_store.load().unwrap_or_default();
+        let task_logs = task_store.load_logs().unwrap_or_default();
         let cell_edit_focus = cell_edit_input.read(cx).focus_handle(cx);
         cx.on_blur(&cell_edit_focus, window, |this, window, cx| {
             if this
@@ -522,6 +539,15 @@ impl FerrumDbApp {
             compare_target_label: None,
             active_sessions: ResultSet::default(),
             sessions_show_locks: false,
+            selected_session_row: None,
+            task_store,
+            saved_tasks,
+            task_logs,
+            selected_task_id: None,
+            task_running: false,
+            task_progress_label: None,
+            task_cancel_flag: Arc::new(std::sync::atomic::AtomicBool::new(false)),
+            task_name_input,
             connection_form,
             history,
             history_path,
@@ -777,6 +803,10 @@ impl Render for FerrumDbApp {
                 table.delegate_mut().set_filter(&result_filter_text);
             });
         }
+        let (sessions_supports_view, sessions_read_only) = self
+            .active_connection()
+            .map(|c| (c.driver.capabilities().supports_sessions_view, c.read_only))
+            .unwrap_or((false, false));
         let other_connections: Vec<(ConnectionId, String)> = self
             .connections
             .iter()
@@ -833,6 +863,15 @@ impl Render for FerrumDbApp {
             &self.schemas,
             &self.active_sessions,
             self.sessions_show_locks,
+            self.selected_session_row,
+            sessions_supports_view,
+            sessions_read_only,
+            &self.saved_tasks,
+            &self.task_logs,
+            self.selected_task_id,
+            self.task_running,
+            self.task_progress_label.as_deref(),
+            &self.task_name_input,
             &self.alter_col_name_input,
             &self.alter_col_type_input,
             cx,

@@ -2229,24 +2229,34 @@ impl FerrumDbApp {
     }
 
     pub fn load_active_sessions(&mut self) {
+        self.selected_session_row = None;
         let driver = self
             .active_connection()
             .map(|c| c.driver.clone())
             .unwrap_or(ferrumdb_core::DriverKind::Sqlite);
+        let caps = driver.capabilities();
+        if !caps.supports_sessions_view {
+            self.active_sessions = ferrumdb_core::ResultSet::default();
+            self.status_message = format!(
+                "Gerenciador de sessões/locks não suportado pelo driver {}.",
+                driver.display_name()
+            );
+            return;
+        }
         let sql_opt = if self.sessions_show_locks {
             match driver {
                 ferrumdb_core::DriverKind::PostgreSql => Some(
-                    "SELECT l.pid, a.usename AS usuario, l.locktype AS tipo, COALESCE(c.relname, '-') AS tabela, l.mode AS modo FROM pg_locks l LEFT JOIN pg_stat_activity a ON a.pid = l.pid LEFT JOIN pg_class c ON c.oid = l.relation ORDER BY l.granted ASC, l.pid;"
+                    "SELECT l.pid, a.usename AS usuario, l.locktype AS tipo, COALESCE(c.relname, '-') AS tabela, l.mode AS modo, l.granted AS concedido, left(COALESCE(a.query, ''), 120) AS consulta FROM pg_locks l LEFT JOIN pg_stat_activity a ON a.pid = l.pid LEFT JOIN pg_class c ON c.oid = l.relation ORDER BY l.granted ASC, l.pid;"
                 ),
                 ferrumdb_core::DriverKind::MySql | ferrumdb_core::DriverKind::MariaDb => Some(
-                    "SELECT engine_transaction_id AS tx_id, object_schema, object_name, lock_type, lock_mode FROM performance_schema.data_locks;"
+                    "SELECT OBJECT_SCHEMA AS schema_nome, OBJECT_NAME AS tabela, LOCK_TYPE AS tipo, LOCK_MODE AS modo, LOCK_STATUS AS status, ENGINE_TRANSACTION_ID AS tx_id FROM performance_schema.data_locks;"
                 ),
                 _ => None,
             }
         } else {
             match driver {
                 ferrumdb_core::DriverKind::PostgreSql => Some(
-                    "SELECT pid, usename AS usuario, datname AS banco, state AS estado, left(query, 120) AS consulta FROM pg_stat_activity ORDER BY pid;"
+                    "SELECT pid, usename AS usuario, datname AS banco, state AS estado, COALESCE(wait_event_type, '-') AS espera, left(COALESCE(query, ''), 160) AS consulta, COALESCE(to_char(now() - query_start, 'HH24:MI:SS'), '-') AS duracao FROM pg_stat_activity ORDER BY pid;"
                 ),
                 ferrumdb_core::DriverKind::MySql | ferrumdb_core::DriverKind::MariaDb => {
                     Some("SHOW FULL PROCESSLIST;")
@@ -2319,6 +2329,372 @@ impl FerrumDbApp {
                 }
             }
         }
+        cx.notify();
+    }
+
+    pub fn select_session_row(&mut self, idx: usize, cx: &mut Context<Self>) {
+        self.selected_session_row = Some(idx);
+        cx.notify();
+    }
+
+    pub fn cancel_db_session(&mut self, pid: String, cx: &mut Context<Self>) {
+        if self.active_connection().is_some_and(|c| c.read_only) {
+            self.status_message = "Conexão em modo somente leitura: cancelamento bloqueado.".to_string();
+            cx.notify();
+            return;
+        }
+        let Ok(pid_num) = pid.trim().parse::<i64>() else {
+            return;
+        };
+        let driver = self
+            .active_connection()
+            .map(|c| c.driver.clone())
+            .unwrap_or(ferrumdb_core::DriverKind::Sqlite);
+        if !driver.capabilities().supports_sessions_view {
+            return;
+        }
+        let sql_opt = match driver {
+            ferrumdb_core::DriverKind::PostgreSql => Some(format!("SELECT pg_cancel_backend({pid_num});")),
+            ferrumdb_core::DriverKind::MySql | ferrumdb_core::DriverKind::MariaDb => {
+                Some(format!("KILL QUERY {pid_num};"))
+            }
+            _ => None,
+        };
+        if let Some(sql) = sql_opt {
+            match self.rt.block_on(self.session.execute(&sql)) {
+                Ok(_) => {
+                    self.status_message = format!("Consulta da sessão {pid_num} cancelada.");
+                    self.load_active_sessions();
+                }
+                Err(err) => {
+                    self.status_message = format!("Erro ao cancelar consulta {pid_num}: {err}");
+                }
+            }
+        }
+        cx.notify();
+    }
+
+    pub fn reload_tasks(&mut self, cx: &mut Context<Self>) {
+        self.saved_tasks = self.task_store.load().unwrap_or_default();
+        self.task_logs = self.task_store.load_logs().unwrap_or_default();
+        cx.notify();
+    }
+
+    pub fn select_saved_task(&mut self, id: ferrumdb_core::Uuid, cx: &mut Context<Self>) {
+        self.selected_task_id = if self.selected_task_id == Some(id) {
+            None
+        } else {
+            Some(id)
+        };
+        cx.notify();
+    }
+
+    pub fn save_active_sql_task(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let name = self.task_name_input.read(cx).value().trim().to_string();
+        if name.is_empty() {
+            self.status_message = "Informe um nome para a tarefa antes de salvar.".to_string();
+            cx.notify();
+            return;
+        }
+        let sql = self
+            .tabs
+            .get(self.active_tab)
+            .and_then(|t| t.editor.as_ref())
+            .map(|ed| ed.read(cx).value().trim().to_string())
+            .unwrap_or_default();
+        if sql.is_empty() {
+            self.status_message = "Editor SQL vazio: nada para salvar como tarefa.".to_string();
+            cx.notify();
+            return;
+        }
+        let connection_name = self
+            .active_connection()
+            .map(|c| c.name.clone())
+            .unwrap_or_else(|| "Demo".to_string());
+        let task = ferrumdb_core::SavedTask {
+            id: ferrumdb_core::Uuid::new_v4(),
+            name: name.clone(),
+            kind: ferrumdb_core::SavedTaskKind::SqlScript {
+                connection_name,
+                sql,
+            },
+            last_run_epoch_secs: None,
+            last_status: None,
+        };
+        match self.task_store.upsert_task(task) {
+            Ok(()) => {
+                self.task_name_input.update(cx, |inp, cx| inp.set_value("", window, cx));
+                self.saved_tasks = self.task_store.load().unwrap_or_default();
+                self.status_message = format!("Tarefa '{name}' salva em tasks.json.");
+            }
+            Err(err) => {
+                self.status_message = format!("Erro ao salvar tarefa: {err}");
+            }
+        }
+        cx.notify();
+    }
+
+    pub fn delete_saved_task(&mut self, id: ferrumdb_core::Uuid, cx: &mut Context<Self>) {
+        if let Err(err) = self.task_store.delete_task(id) {
+            self.status_message = format!("Erro ao excluir tarefa: {err}");
+        } else {
+            if self.selected_task_id == Some(id) {
+                self.selected_task_id = None;
+            }
+            self.saved_tasks = self.task_store.load().unwrap_or_default();
+            self.status_message = "Tarefa excluída.".to_string();
+        }
+        cx.notify();
+    }
+
+    pub fn cancel_running_task(&mut self, cx: &mut Context<Self>) {
+        self.task_cancel_flag.store(true, std::sync::atomic::Ordering::Relaxed);
+        self.task_progress_label = Some("Cancelando tarefa...".to_string());
+        cx.notify();
+    }
+
+    pub fn run_saved_task(&mut self, id: ferrumdb_core::Uuid, cx: &mut Context<Self>) {
+        let Some(mut task) = self.saved_tasks.iter().find(|t| t.id == id).cloned() else {
+            return;
+        };
+        self.task_cancel_flag.store(false, std::sync::atomic::Ordering::Relaxed);
+        self.task_running = true;
+        self.task_progress_label = Some(format!("Executando '{}'...", task.name));
+        let started_epoch_secs = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        let t0 = std::time::Instant::now();
+        let mut step_logs = Vec::new();
+        let mut errors = Vec::new();
+        let mut cancelled = false;
+
+        let res: Result<String, String> = match &task.kind {
+            ferrumdb_core::SavedTaskKind::SqlScript { connection_name, sql } => {
+                let driver = self
+                    .connections
+                    .iter()
+                    .find(|c| c.name == *connection_name)
+                    .map(|c| c.driver.clone())
+                    .unwrap_or(ferrumdb_core::DriverKind::Sqlite);
+                match ferrumdb_sql::parse_script(sql, &driver) {
+                    Err(e) => Err(e.to_string()),
+                    Ok(stmts) => {
+                        let total = stmts.len();
+                        let mut ok_count = 0usize;
+                        let mut err_msg = None;
+                        for (idx, stmt) in stmts.into_iter().enumerate() {
+                            if self.task_cancel_flag.load(std::sync::atomic::Ordering::Relaxed) {
+                                cancelled = true;
+                                step_logs.push(format!("Cancelado na etapa {}/{total}.", idx + 1));
+                                break;
+                            }
+                            let step_res = self.rt.block_on(async {
+                                if stmt.kind == ferrumdb_sql::StatementKind::Query {
+                                    self.session.query(&stmt.sql, Some(self.max_rows)).await.map(|_| ())
+                                } else {
+                                    self.session.execute(&stmt.sql).await.map(|_| ())
+                                }
+                            });
+                            match step_res {
+                                Ok(()) => {
+                                    ok_count += 1;
+                                    step_logs.push(format!("Etapa {ok_count}/{total} concluída."));
+                                }
+                                Err(e) => {
+                                    let msg = format!("Etapa {}/{total}: {e}", idx + 1);
+                                    errors.push(msg.clone());
+                                    step_logs.push(msg.clone());
+                                    err_msg = Some(msg);
+                                    break;
+                                }
+                            }
+                        }
+                        if cancelled {
+                            Err(format!("Tarefa '{}' cancelada.", task.name))
+                        } else if let Some(msg) = err_msg {
+                            Err(msg)
+                        } else {
+                            Ok(format!("{} instrução(ões) executada(s).", ok_count))
+                        }
+                    }
+                }
+            }
+            ferrumdb_core::SavedTaskKind::CsvExport {
+                sql,
+                output_path,
+                ..
+            } => {
+                let out = output_path.clone();
+                let cancel = self.task_cancel_flag.clone();
+                let r = self.rt.block_on(async {
+                    if cancel.load(std::sync::atomic::Ordering::Relaxed) {
+                        return Err("Cancelada antes de iniciar".to_string());
+                    }
+                    let mut cursor = self.session.open_cursor(sql, 500).await.map_err(|e| e.to_string())?;
+                    let mut file = std::fs::File::create(&out)
+                        .map_err(|e| format!("Falha ao criar '{}': {e}", out.display()))?;
+                    let rows = ferrumdb_core::export_cursor_to_writer(
+                        cursor.as_mut(),
+                        ferrumdb_core::ExportFormat::Csv,
+                        "export",
+                        &ferrumdb_core::CsvExportOptions::default(),
+                        &mut file,
+                        500,
+                        &cancel,
+                    )
+                    .await
+                    .map_err(|e| e.to_string())?;
+                    Ok(rows)
+                });
+                match r {
+                    Ok(rows) => {
+                        step_logs.push(format!("{rows} linha(s) exportada(s) para {}.", out.display()));
+                        Ok(format!("{rows} linha(s) exportada(s)."))
+                    }
+                    Err(e) => {
+                        errors.push(e.clone());
+                        Err(e)
+                    }
+                }
+            }
+            ferrumdb_core::SavedTaskKind::CsvImport {
+                table_name,
+                input_path,
+                ..
+            } => {
+                match std::fs::read_to_string(input_path) {
+                    Err(e) => {
+                        let msg = format!("Falha ao ler '{}': {e}", input_path.display());
+                        errors.push(msg.clone());
+                        Err(msg)
+                    }
+                    Ok(raw) => match ferrumdb_core::parse_csv_with_delimiter(&raw, ',') {
+                        Err(e) => {
+                            let msg = e.to_string();
+                            errors.push(msg.clone());
+                            Err(msg)
+                        }
+                        Ok(parsed) => {
+                            let columns = ferrumdb_core::infer_csv_columns(&parsed, true);
+                            let opts = ferrumdb_core::CsvBatchImportOptions {
+                                options: ferrumdb_core::CsvImportOptions {
+                                    table_name: table_name.clone(),
+                                    delimiter: ',',
+                                    has_header: true,
+                                    create_table: false,
+                                    columns,
+                                },
+                                batch_size: 200,
+                                null_marker: String::new(),
+                                use_transaction: true,
+                                stop_on_error: false,
+                            };
+                            let reader = std::io::Cursor::new(raw.into_bytes());
+                            let cancel = self.task_cancel_flag.clone();
+                            match self.rt.block_on(ferrumdb_core::import_csv_reader_in_batches(
+                                self.session.as_ref(),
+                                reader,
+                                &opts,
+                                &cancel,
+                                |_, _| {},
+                            )) {
+                                Ok(rep) => {
+                                    errors.extend(rep.errors.clone());
+                                    step_logs.push(format!(
+                                        "Importadas {} linha(s) em '{table_name}', {} erro(s).",
+                                        rep.imported_rows,
+                                        rep.errors.len()
+                                    ));
+                                    Ok(format!("{} linha(s) importada(s).", rep.imported_rows))
+                                }
+                                Err(e) => {
+                                    let msg = e.to_string();
+                                    errors.push(msg.clone());
+                                    Err(msg)
+                                }
+                            }
+                        }
+                    },
+                }
+            }
+            ferrumdb_core::SavedTaskKind::DataTransfer {
+                source_connection,
+                target_connection,
+                plan,
+            } => {
+                let src_cfg = self.connections.iter().find(|c| c.name == *source_connection).cloned();
+                let dst_cfg = self.connections.iter().find(|c| c.name == *target_connection).cloned();
+                match (src_cfg, dst_cfg) {
+                    (Some(s), Some(d)) => {
+                        let mut reg = ferrumdb_core::DriverRegistry::new();
+                        ferrumdb_drivers::register_builtin_drivers(&mut reg);
+                        let cancel = self.task_cancel_flag.clone();
+                        let r = self.rt.block_on(async {
+                            let (es, _g1) = ferrumdb_core::open_ssh_tunnel_if_needed(&s).map_err(|e| e.to_string())?;
+                            let (ed, _g2) = ferrumdb_core::open_ssh_tunnel_if_needed(&d).map_err(|e| e.to_string())?;
+                            let sds = reg.connect(es).await.map_err(|e| e.to_string())?;
+                            let dds = reg.connect(ed).await.map_err(|e| e.to_string())?;
+                            let ss = sds.open_session().await.map_err(|e| e.to_string())?;
+                            let ds = dds.open_session().await.map_err(|e| e.to_string())?;
+                            ferrumdb_core::execute_data_transfer(ss.as_ref(), ds.as_ref(), plan, &cancel, |_| {})
+                                .await
+                                .map_err(|e| e.to_string())
+                        });
+                        match r {
+                            Ok(rep) => {
+                                step_logs.push(format!(
+                                    "{} de {} linha(s) transferida(s) em {} ms.",
+                                    rep.transferred_rows, rep.total_rows, rep.elapsed_ms
+                                ));
+                                Ok(format!("{} linha(s) transferida(s).", rep.transferred_rows))
+                            }
+                            Err(e) => {
+                                errors.push(e.clone());
+                                Err(e)
+                            }
+                        }
+                    }
+                    _ => {
+                        let msg = "Conexão de origem ou destino não encontrada.".to_string();
+                        errors.push(msg.clone());
+                        Err(msg)
+                    }
+                }
+            }
+        };
+
+        let elapsed_ms = t0.elapsed().as_millis() as u64;
+        let success = res.is_ok() && !cancelled;
+        let summary = match &res {
+            Ok(s) => s.clone(),
+            Err(e) => e.clone(),
+        };
+        task.last_run_epoch_secs = Some(started_epoch_secs);
+        task.last_status = Some(if cancelled {
+            "Cancelada".to_string()
+        } else if success {
+            "OK".to_string()
+        } else {
+            format!("Erro: {summary}")
+        });
+        let _ = self.task_store.upsert_task(task.clone());
+        let _ = self.task_store.append_log(ferrumdb_core::TaskRunLog {
+            task_id: task.id,
+            task_name: task.name.clone(),
+            started_epoch_secs,
+            elapsed_ms,
+            success,
+            summary: summary.clone(),
+            cancelled,
+            step_logs,
+            errors,
+        });
+        self.saved_tasks = self.task_store.load().unwrap_or_default();
+        self.task_logs = self.task_store.load_logs().unwrap_or_default();
+        self.task_running = false;
+        self.task_progress_label = None;
+        self.status_message = format!("Tarefa '{}': {summary}", task.name);
         cx.notify();
     }
 
