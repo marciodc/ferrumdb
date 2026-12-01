@@ -366,6 +366,8 @@ pub fn render_editor_panel(
                                         let s6 = e_exec.clone();
                                         let s7 = e_exec.clone();
                                         let s8 = e_exec.clone();
+                                        let s9 = e_exec.clone();
+                                        let s10 = e_exec.clone();
                                         sub.item(
                                             PopupMenuItem::new("Executar instrução (Ctrl+Enter)")
                                                 .icon(IconName::Play)
@@ -442,6 +444,20 @@ pub fn render_editor_panel(
                                                 .icon(IconName::Zap)
                                                 .on_click(move |_, _, cx| {
                                                     s3.update(cx, |app, cx| app.explain_active_sql(cx));
+                                                }),
+                                        )
+                                        .item(
+                                            PopupMenuItem::new("Validar Sintaxe SQL")
+                                                .icon(IconName::Check)
+                                                .on_click(move |_, _, cx| {
+                                                    s9.update(cx, |app, cx| app.validate_active_sql_diagnostics(cx));
+                                                }),
+                                        )
+                                        .item(
+                                            PopupMenuItem::new("Ir para Definição do Objeto")
+                                                .icon(IconName::Table)
+                                                .on_click(move |_, _, cx| {
+                                                    s10.update(cx, |app, cx| app.go_to_sql_object_definition(cx));
                                                 }),
                                         )
                                     },

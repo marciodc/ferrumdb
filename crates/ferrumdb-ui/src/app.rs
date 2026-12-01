@@ -319,6 +319,7 @@ impl FerrumDbApp {
         let active_connection_id = first_connection_id.unwrap_or_default();
 
         let completion_catalog = Arc::new(RwLock::new(CompletionCatalog {
+            schemas: Vec::new(),
             tables: Vec::new(),
             columns: Vec::new(),
         }));

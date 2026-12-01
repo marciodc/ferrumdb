@@ -613,6 +613,96 @@ impl FerrumDbApp {
         cx.notify();
     }
 
+    pub fn validate_active_sql_diagnostics(&mut self, cx: &mut Context<Self>) {
+        let Some(ed) = self
+            .tabs
+            .get(self.active_tab)
+            .and_then(|t| t.editor.as_ref())
+        else {
+            return;
+        };
+        let sql = ed.read(cx).value().to_string();
+        let driver = self
+            .active_connection()
+            .map(|c| c.driver.clone())
+            .unwrap_or(DriverKind::Sqlite);
+        self.sql_output_log.clear();
+        match parse_script(&sql, &driver) {
+            Ok(stmts) => {
+                let msg = format!("Sintaxe válida ({} instrução(ões)).", stmts.len());
+                self.sql_output_log.push(format!("[OK] {msg}"));
+                self.status_message = msg;
+            }
+            Err(err) => {
+                let msg = format!("Diagnóstico SQL: {err}");
+                self.sql_output_log.push(format!("[ERRO] {msg}"));
+                self.sql_results_visible = true;
+                self.bottom_view = crate::app::BottomViewMode::Output;
+                self.status_message = msg;
+            }
+        }
+        cx.notify();
+    }
+
+    pub fn go_to_sql_object_definition(&mut self, cx: &mut Context<Self>) {
+        let Some(ed) = self
+            .tabs
+            .get(self.active_tab)
+            .and_then(|t| t.editor.as_ref())
+        else {
+            return;
+        };
+        let state = ed.read(cx);
+        let selected = state.selected_text().to_string();
+        let full = state.value().to_string();
+        let candidate = if !selected.trim().is_empty() {
+            selected.trim().trim_matches('"').to_string()
+        } else {
+            extract_last_referenced_table(&full).unwrap_or_default()
+        };
+        let target_name = candidate.rsplit('.').next().unwrap_or(&candidate).trim();
+        if let Some(tbl) = self
+            .tables
+            .iter()
+            .find(|t| t.name.eq_ignore_ascii_case(target_name))
+            .map(|t| t.name.clone())
+        {
+            self.load_table_structure(&tbl);
+            self.sql_results_visible = true;
+            self.bottom_view = crate::app::BottomViewMode::Structure;
+            self.status_message = format!("Definição aberta: {tbl}");
+        } else {
+            self.status_message =
+                "Selecione o nome de uma tabela/view no editor para ir à definição.".to_string();
+        }
+        cx.notify();
+    }
+}
+
+fn extract_last_referenced_table(sql: &str) -> Option<String> {
+    let tokens: Vec<&str> = sql
+        .split(|c: char| c.is_whitespace() || matches!(c, ',' | '(' | ')' | ';'))
+        .map(|s| s.trim_matches('"'))
+        .filter(|s| !s.is_empty())
+        .collect();
+    let mut last = None;
+    for i in 0..tokens.len() {
+        let kw = tokens[i];
+        if (kw.eq_ignore_ascii_case("FROM")
+            || kw.eq_ignore_ascii_case("JOIN")
+            || kw.eq_ignore_ascii_case("INTO")
+            || kw.eq_ignore_ascii_case("UPDATE")
+            || kw.eq_ignore_ascii_case("TABLE"))
+            && let Some(&tbl) = tokens.get(i + 1)
+        {
+            last = Some(tbl.to_string());
+        }
+    }
+    last
+}
+
+impl FerrumDbApp {
+
     pub fn open_sql_find(&mut self, replace: bool, window: &mut Window, cx: &mut Context<Self>) {
         self.sql_find_open = true;
         self.sql_find_replace_open = replace;
