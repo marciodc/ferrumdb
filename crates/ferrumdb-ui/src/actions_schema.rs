@@ -2266,7 +2266,7 @@ impl FerrumDbApp {
                 _ => None,
             };
             self.erd_selected_col = None;
-            self.load_erd_diagram();
+            self.load_erd_diagram(cx);
         } else if mode == BottomViewMode::Dashboard {
             self.load_dashboard_metrics(cx);
         } else if mode == BottomViewMode::Compare && self.compare_baseline.is_some() {
@@ -3214,10 +3214,55 @@ impl FerrumDbApp {
     }
 
     pub fn refresh_schema_action(&mut self, cx: &mut Context<Self>) {
-        self.refresh_tables();
+        let schema = self.active_schema.clone();
+        let session = self.session.clone();
+        let catalog = self.completion_catalog.clone();
+        let schemas: Vec<String> = self.schemas.iter().map(|s| s.name.clone()).collect();
         self.expanded_columns.clear();
-        self.status_message = format!("Schema atualizado ({} tabelas)", self.tables.len());
+        self.background_loading_label = Some("Atualizando schema...".to_string());
         cx.notify();
+
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        self.rt.spawn(async move {
+            let tables_res = session.list_tables(schema.as_deref()).await;
+            if let Ok(ref tables) = tables_res {
+                let table_names: Vec<String> = tables.iter().map(|t| t.name.clone()).collect();
+                let mut columns = Vec::new();
+                for tbl in table_names.iter().take(60) {
+                    if let Ok(cols) = session.list_columns(schema.as_deref(), tbl).await {
+                        for c in cols {
+                            columns.push((tbl.clone(), c.name, c.type_name));
+                        }
+                    }
+                }
+                if let Ok(mut shared) = catalog.write() {
+                    shared.schemas = schemas;
+                    shared.tables = table_names;
+                    shared.columns = columns;
+                }
+            }
+            let _ = tx.send(tables_res);
+        });
+
+        cx.spawn(async move |this, cx| {
+            if let Ok(tables_res) = rx.await {
+                let _ = this.update(cx, |app, cx| {
+                    app.background_loading_label = None;
+                    match tables_res {
+                        Ok(tables) => {
+                            app.tables = tables;
+                            app.status_message =
+                                format!("Schema atualizado ({} tabelas)", app.tables.len());
+                        }
+                        Err(err) => {
+                            app.status_message = format!("Erro ao atualizar schema: {err}");
+                        }
+                    }
+                    cx.notify();
+                });
+            }
+        })
+        .detach();
     }
 
     pub fn clear_table_filter(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -3988,26 +4033,40 @@ impl FerrumDbApp {
         cx.notify();
     }
 
-    pub(crate) fn load_erd_diagram(&mut self) {
-        let schema = self.active_schema.as_deref();
+    pub(crate) fn load_erd_diagram(&mut self, cx: &mut Context<Self>) {
+        let schema = self.active_schema.clone();
         let table_names: Vec<String> = self.tables.iter().map(|t| t.name.clone()).collect();
-        let mut nodes = Vec::with_capacity(table_names.len());
-        for name in table_names {
-            let cols = self
-                .rt
-                .block_on(self.session.list_columns(schema, &name))
-                .unwrap_or_default();
-            let fks = self
-                .rt
-                .block_on(self.session.list_foreign_keys(schema, &name))
-                .unwrap_or_default();
-            nodes.push(ErdTableNode {
-                name,
-                columns: cols,
-                foreign_keys: fks,
-            });
-        }
-        self.erd_nodes = nodes;
+        let session = self.session.clone();
+        self.background_loading_label = Some("Carregando Diagrama ER...".to_string());
+        cx.notify();
+
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        self.rt.spawn(async move {
+            let mut nodes = Vec::with_capacity(table_names.len());
+            for name in table_names {
+                let (cols_res, fks_res) = tokio::join!(
+                    session.list_columns(schema.as_deref(), &name),
+                    session.list_foreign_keys(schema.as_deref(), &name),
+                );
+                nodes.push(ErdTableNode {
+                    name,
+                    columns: cols_res.unwrap_or_default(),
+                    foreign_keys: fks_res.unwrap_or_default(),
+                });
+            }
+            let _ = tx.send(nodes);
+        });
+
+        cx.spawn(async move |this, cx| {
+            if let Ok(nodes) = rx.await {
+                let _ = this.update(cx, |app, cx| {
+                    app.erd_nodes = nodes;
+                    app.background_loading_label = None;
+                    cx.notify();
+                });
+            }
+        })
+        .detach();
     }
 
     pub(crate) fn load_dashboard_metrics(&mut self, cx: &mut Context<Self>) {
@@ -4258,7 +4317,7 @@ impl FerrumDbApp {
         match self.rt.block_on(self.session.execute(&sql)) {
             Ok(_) => {
                 self.erd_fk_source = None;
-                self.load_erd_diagram();
+                self.load_erd_diagram(cx);
                 self.status_message = format!(
                     "Relação FK criada: {src_tbl}.{src_col} → {dst_tbl}.{dst_col}"
                 );
@@ -4427,44 +4486,62 @@ impl FerrumDbApp {
             return;
         };
         let label = format!("{} ({})", cfg.name, cfg.driver.display_name());
-        let res = self.rt.block_on(async {
-            let ds = self.registry.connect(cfg).await?;
-            let session = ds.open_session().await?;
-            let tables = session.list_tables(None).await?;
-            let mut snaps = Vec::new();
-            for tbl in tables {
-                let columns = session.list_columns(None, &tbl.name).await?;
-                let indexes = session.list_indexes(None, &tbl.name).await.unwrap_or_default();
-                let foreign_keys = session
-                    .list_foreign_keys(None, &tbl.name)
-                    .await
-                    .unwrap_or_default();
-                snaps.push(TableSchemaSnapshot {
-                    name: tbl.name,
-                    columns,
-                    indexes,
-                    foreign_keys,
-                    is_view: tbl.is_view,
-                    comment: tbl.comment,
-                });
+        self.background_loading_label = Some(format!("Comparando schema com '{label}'..."));
+        cx.notify();
+
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        self.rt.spawn(async move {
+            let mut reg = ferrumdb_core::DriverRegistry::new();
+            ferrumdb_drivers::register_builtin_drivers(&mut reg);
+            let res = async {
+                let ds = reg.connect(cfg).await?;
+                let session = ds.open_session().await?;
+                let tables = session.list_tables(None).await?;
+                let mut snaps = Vec::new();
+                for tbl in tables {
+                    let (cols_res, idxs_res, fks_res) = tokio::join!(
+                        session.list_columns(None, &tbl.name),
+                        session.list_indexes(None, &tbl.name),
+                        session.list_foreign_keys(None, &tbl.name),
+                    );
+                    snaps.push(TableSchemaSnapshot {
+                        name: tbl.name,
+                        columns: cols_res?,
+                        indexes: idxs_res.unwrap_or_default(),
+                        foreign_keys: fks_res.unwrap_or_default(),
+                        is_view: tbl.is_view,
+                        comment: tbl.comment,
+                    });
+                }
+                Ok::<_, ferrumdb_core::DbError>(snaps)
             }
-            Ok::<_, ferrumdb_core::DbError>(snaps)
+            .await;
+            let _ = tx.send(res);
         });
 
-        match res {
-            Ok(snaps) => {
-                self.compare_baseline = Some((label.clone(), snaps));
-                self.refresh_compare_diffs();
-                self.status_message = format!(
-                    "Comparado '{label}' vs atual: {} diferença(s).",
-                    self.compare_diffs.len()
-                );
+        cx.spawn(async move |this, cx| {
+            if let Ok(res) = rx.await {
+                let _ = this.update(cx, |app, cx| {
+                    app.background_loading_label = None;
+                    match res {
+                        Ok(snaps) => {
+                            app.compare_baseline = Some((label.clone(), snaps));
+                            app.refresh_compare_diffs();
+                            app.status_message = format!(
+                                "Comparado '{label}' vs atual: {} diferença(s).",
+                                app.compare_diffs.len()
+                            );
+                        }
+                        Err(err) => {
+                            app.status_message =
+                                format!("Erro ao conectar em '{label}' para diff: {err}");
+                        }
+                    }
+                    cx.notify();
+                });
             }
-            Err(err) => {
-                self.status_message = format!("Erro ao conectar em '{label}' para diff: {err}");
-            }
-        }
-        cx.notify();
+        })
+        .detach();
     }
 
     pub fn compare_against_local_schema(
@@ -4472,51 +4549,61 @@ impl FerrumDbApp {
         target_schema: String,
         cx: &mut Context<Self>,
     ) {
-        let res = self.rt.block_on(async {
-            let tables = self.session.list_tables(Some(&target_schema)).await?;
-            let mut snaps = Vec::new();
-            for tbl in tables {
-                let columns = self
-                    .session
-                    .list_columns(Some(&target_schema), &tbl.name)
-                    .await?;
-                let indexes = self
-                    .session
-                    .list_indexes(Some(&target_schema), &tbl.name)
-                    .await
-                    .unwrap_or_default();
-                let foreign_keys = self
-                    .session
-                    .list_foreign_keys(Some(&target_schema), &tbl.name)
-                    .await
-                    .unwrap_or_default();
-                snaps.push(TableSchemaSnapshot {
-                    name: tbl.name,
-                    columns,
-                    indexes,
-                    foreign_keys,
-                    is_view: tbl.is_view,
-                    comment: tbl.comment,
+        let session = self.session.clone();
+        let label = format!("schema {target_schema}");
+        self.background_loading_label = Some(format!("Comparando com '{label}'..."));
+        cx.notify();
+
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        self.rt.spawn(async move {
+            let res = async {
+                let tables = session.list_tables(Some(&target_schema)).await?;
+                let mut snaps = Vec::new();
+                for tbl in tables {
+                    let (cols_res, idxs_res, fks_res) = tokio::join!(
+                        session.list_columns(Some(&target_schema), &tbl.name),
+                        session.list_indexes(Some(&target_schema), &tbl.name),
+                        session.list_foreign_keys(Some(&target_schema), &tbl.name),
+                    );
+                    snaps.push(TableSchemaSnapshot {
+                        name: tbl.name,
+                        columns: cols_res?,
+                        indexes: idxs_res.unwrap_or_default(),
+                        foreign_keys: fks_res.unwrap_or_default(),
+                        is_view: tbl.is_view,
+                        comment: tbl.comment,
+                    });
+                }
+                Ok::<_, ferrumdb_core::DbError>(snaps)
+            }
+            .await;
+            let _ = tx.send((target_schema, res));
+        });
+
+        cx.spawn(async move |this, cx| {
+            if let Ok((target_schema, res)) = rx.await {
+                let _ = this.update(cx, |app, cx| {
+                    app.background_loading_label = None;
+                    match res {
+                        Ok(snaps) => {
+                            let label = format!("schema {target_schema}");
+                            app.compare_baseline = Some((label.clone(), snaps));
+                            app.refresh_compare_diffs();
+                            app.status_message = format!(
+                                "Comparado '{label}' vs atual: {} diferença(s).",
+                                app.compare_diffs.len()
+                            );
+                        }
+                        Err(err) => {
+                            app.status_message =
+                                format!("Erro ao ler schema '{target_schema}' para diff: {err}");
+                        }
+                    }
+                    cx.notify();
                 });
             }
-            Ok::<_, ferrumdb_core::DbError>(snaps)
-        });
-        match res {
-            Ok(snaps) => {
-                let label = format!("schema {target_schema}");
-                self.compare_baseline = Some((label.clone(), snaps));
-                self.refresh_compare_diffs();
-                self.status_message = format!(
-                    "Comparado '{label}' vs atual: {} diferença(s).",
-                    self.compare_diffs.len()
-                );
-            }
-            Err(err) => {
-                self.status_message =
-                    format!("Erro ao ler schema '{target_schema}' para diff: {err}");
-            }
-        }
-        cx.notify();
+        })
+        .detach();
     }
 
     pub fn copy_compare_summary(&mut self, cx: &mut Context<Self>) {

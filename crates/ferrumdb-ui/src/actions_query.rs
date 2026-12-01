@@ -121,7 +121,7 @@ impl FerrumDbApp {
                         self.erd_focus_table = Some(table_name);
                         self.erd_selected_col = None;
                         if self.erd_nodes.is_empty() {
-                            self.load_erd_diagram();
+                            self.load_erd_diagram(cx);
                         }
                     }
                     cx.notify();
@@ -1634,7 +1634,7 @@ impl FerrumDbApp {
 
         self.refresh_tables();
         if outcome.ran_ddl && self.bottom_view == crate::app::BottomViewMode::Erd {
-            self.load_erd_diagram();
+            self.load_erd_diagram(cx);
         }
         self.persist_workspace(cx);
         cx.notify();
