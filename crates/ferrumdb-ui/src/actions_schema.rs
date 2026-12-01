@@ -250,8 +250,10 @@ impl FerrumDbApp {
             self.select_tab(existing_idx, window, cx);
             return;
         }
-        self.tabs
-            .push(crate::tabs::QueryTab::table(table_name.clone(), query.clone()));
+        let mut tab = crate::tabs::QueryTab::table(table_name.clone(), query.clone());
+        tab.connection_id = Some(self.active_connection_id);
+        tab.schema_name = self.active_schema.clone();
+        self.tabs.push(tab);
         self.active_tab = self.tabs.len() - 1;
         self.sql_editor_open = false;
         self.pending_grid_sql.clear();
@@ -263,6 +265,7 @@ impl FerrumDbApp {
         self.refresh_grid_total_rows(&table_name, None);
         self.bottom_view = BottomViewMode::Data;
         self.run_internal_grid_query(&query, Some(&table_name), cx);
+        self.persist_workspace(cx);
     }
 
     fn refresh_grid_total_rows(&mut self, table_name: &str, where_expr: Option<&str>) {

@@ -43,4 +43,4 @@ pub use store::{
     sanitize_script_filename,
 };
 pub use value::{ColumnMeta, DataType, DbValue, ExecutionStats, ResultSet};
-pub use workspace::{SavedTab, WorkspaceSnapshot, WorkspaceStore};
+pub use workspace::{SavedTab, SavedTableTab, WorkspaceSnapshot, WorkspaceStore};

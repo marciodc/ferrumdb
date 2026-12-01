@@ -315,6 +315,7 @@ impl FerrumDbApp {
             tables: Vec::new(),
             columns: Vec::new(),
         }));
+        let saved_open_tables = saved_ws.open_tables.clone();
         let (tabs, active_tab, next_tab_number) = if saved_ws.tabs.is_empty() {
             (Vec::new(), 0, 1)
         } else {
@@ -600,6 +601,18 @@ impl FerrumDbApp {
         };
         if let Some(conn_id) = first_connection_id {
             app.switch_connection(conn_id, window, cx);
+        }
+        if app.connected_connections.contains(&app.active_connection_id) {
+            let active_conn_str = app.active_connection_id.0.to_string();
+            for tbl in saved_open_tables {
+                let conn_matches = tbl
+                    .connection_id
+                    .as_deref()
+                    .is_none_or(|cid| cid == active_conn_str);
+                if conn_matches && app.tables.iter().any(|t| t.name == tbl.table_name) {
+                    app.open_table_preview(tbl.table_name, tbl.query, window, cx);
+                }
+            }
         }
         for tab in &app.tabs {
             if let Some(ed) = &tab.editor {

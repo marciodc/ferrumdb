@@ -13,10 +13,23 @@ pub struct SavedTab {
     pub project: Option<String>,
 }
 
+/// Serializable snapshot of an open table tab to reopen on restart.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SavedTableTab {
+    pub table_name: String,
+    pub query: String,
+    #[serde(default)]
+    pub connection_id: Option<String>,
+    #[serde(default)]
+    pub schema_name: Option<String>,
+}
+
 /// Serializable workbench session state (open tabs, active index, and projects).
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct WorkspaceSnapshot {
     pub tabs: Vec<SavedTab>,
+    #[serde(default)]
+    pub open_tables: Vec<SavedTableTab>,
     pub active_tab: usize,
     #[serde(default)]
     pub projects: Vec<String>,
@@ -92,6 +105,12 @@ mod tests {
                     project: Some("RW3".into()),
                 },
             ],
+            open_tables: vec![SavedTableTab {
+                table_name: "catalog".into(),
+                query: "SELECT * FROM \"public\".\"catalog\" LIMIT 1000;".into(),
+                connection_id: Some("conn-1".into()),
+                schema_name: Some("public".into()),
+            }],
             active_tab: 1,
             projects: vec!["General".into(), "RW3".into()],
             active_project: Some("RW3".into()),

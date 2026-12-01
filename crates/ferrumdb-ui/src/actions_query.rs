@@ -3,7 +3,8 @@ use crate::sql_completion::SqlCompletionProvider;
 use crate::tabs::{QueryTab, ScriptTabSnapshot, TabKind, TableTabSnapshot};
 use ferrumdb_core::{
     CsvExportOptions, CsvImportOptions, DriverKind, ExportFormat, QueryHistoryEntry, ResultSet,
-    SavedTab, SnippetId, SqlSnippet, WorkspaceSnapshot, csv_to_sql_script_with_options,
+    SavedTab, SavedTableTab, SnippetId, SqlSnippet, WorkspaceSnapshot,
+    csv_to_sql_script_with_options,
     encode_export_bytes, export_ascii_table, export_csv, export_csv_with_options, export_json,
     export_markdown, export_sql_inserts, infer_csv_columns, parse_csv_with_delimiter,
 };
@@ -1467,8 +1468,30 @@ impl FerrumDbApp {
                 })
             })
             .collect();
+        let open_tables: Vec<SavedTableTab> = self
+            .tabs
+            .iter()
+            .filter_map(|t| match &t.kind {
+                crate::tabs::TabKind::Table { table_name, query } => Some(SavedTableTab {
+                    table_name: table_name.clone(),
+                    query: query.clone(),
+                    connection_id: Some(
+                        t.connection_id
+                            .unwrap_or(self.active_connection_id)
+                            .0
+                            .to_string(),
+                    ),
+                    schema_name: t
+                        .schema_name
+                        .clone()
+                        .or_else(|| self.active_schema.clone()),
+                }),
+                _ => None,
+            })
+            .collect();
         let snap = WorkspaceSnapshot {
             tabs,
+            open_tables,
             active_tab: self.active_tab,
             projects: self.projects.clone(),
             active_project: Some(self.active_project.clone()),
