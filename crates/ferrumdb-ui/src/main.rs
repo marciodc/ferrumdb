@@ -30,6 +30,7 @@ mod value_inspector;
 mod value_modal;
 
 use app::FerrumDbApp;
+use gpui_kit::component::scroll::ScrollbarMode;
 use gpui_kit::component::{Root, Theme, TitleBar};
 use gpui_kit::*;
 
@@ -38,6 +39,7 @@ fn main() {
         .with_assets(gpui_kit::assets::AllAssets)
         .run(|cx| {
             gpui_kit::init(cx);
+            Theme::set_scrollbar_mode(ScrollbarMode::Always, cx);
             if Theme::global(cx).font_family == ".SystemUIFont" {
                 let installed = cx.text_system().all_font_names();
                 for candidate in [
