@@ -144,6 +144,31 @@ impl FerrumDbApp {
         self.preferences.erd_show_types = true;
         self.preferences.erd_show_grid = true;
         self.preferences.erd_orthogonal_lines = false;
+        self.preferences.tb_apply_changes = true;
+        self.preferences.tb_reject_changes = true;
+        self.preferences.tb_undo = false;
+        self.preferences.tb_redo = false;
+        self.preferences.tb_edit_cell = true;
+        self.preferences.tb_add_row = true;
+        self.preferences.tb_dup_row = true;
+        self.preferences.tb_del_row = true;
+        self.preferences.tb_first_row = true;
+        self.preferences.tb_prev_row = true;
+        self.preferences.tb_next_row = true;
+        self.preferences.tb_last_row = true;
+        self.preferences.tb_fetch_next_page = true;
+        self.preferences.tb_fetch_all = true;
+        self.preferences.tb_sql_show_output = true;
+        self.preferences.tb_sql_show_log = true;
+        self.preferences.tb_sql_show_vars = true;
+        self.preferences.tb_sql_show_structure = true;
+        self.preferences.dict_resolve_fk_labels = true;
+        self.preferences.sql_auto_close_brackets = true;
+        self.preferences.sql_highlight_current_line = true;
+        self.preferences.sql_qualify_schema = false;
+        self.preferences.sql_auto_insert_single_proposal = true;
+        self.preferences.sql_scripts_confirm_delete = true;
+        self.preferences.sql_terminal_show_output = true;
         self.preferences.save_error = None;
         cx.notify();
     }
@@ -250,6 +275,31 @@ impl FerrumDbApp {
             "erd_show_types": self.preferences.erd_show_types,
             "erd_show_grid": self.preferences.erd_show_grid,
             "erd_orthogonal_lines": self.preferences.erd_orthogonal_lines,
+            "tb_apply_changes": self.preferences.tb_apply_changes,
+            "tb_reject_changes": self.preferences.tb_reject_changes,
+            "tb_undo": self.preferences.tb_undo,
+            "tb_redo": self.preferences.tb_redo,
+            "tb_edit_cell": self.preferences.tb_edit_cell,
+            "tb_add_row": self.preferences.tb_add_row,
+            "tb_dup_row": self.preferences.tb_dup_row,
+            "tb_del_row": self.preferences.tb_del_row,
+            "tb_first_row": self.preferences.tb_first_row,
+            "tb_prev_row": self.preferences.tb_prev_row,
+            "tb_next_row": self.preferences.tb_next_row,
+            "tb_last_row": self.preferences.tb_last_row,
+            "tb_fetch_next_page": self.preferences.tb_fetch_next_page,
+            "tb_fetch_all": self.preferences.tb_fetch_all,
+            "tb_sql_show_output": self.preferences.tb_sql_show_output,
+            "tb_sql_show_log": self.preferences.tb_sql_show_log,
+            "tb_sql_show_vars": self.preferences.tb_sql_show_vars,
+            "tb_sql_show_structure": self.preferences.tb_sql_show_structure,
+            "dict_resolve_fk_labels": self.preferences.dict_resolve_fk_labels,
+            "sql_auto_close_brackets": self.preferences.sql_auto_close_brackets,
+            "sql_highlight_current_line": self.preferences.sql_highlight_current_line,
+            "sql_qualify_schema": self.preferences.sql_qualify_schema,
+            "sql_auto_insert_single_proposal": self.preferences.sql_auto_insert_single_proposal,
+            "sql_scripts_confirm_delete": self.preferences.sql_scripts_confirm_delete,
+            "sql_terminal_show_output": self.preferences.sql_terminal_show_output,
             "shortcuts": serde_json::Value::Object(shortcuts),
         });
         let prefs_path = ferrumdb_core::default_config_dir().join("preferences.json");

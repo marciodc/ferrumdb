@@ -39,14 +39,39 @@ pub enum GridConfigTab {
     ToolbarCustomization,
     PresentationGrid,
     PresentationText,
+    Dictionaries,
     BinaryEditor,
     DataFormats,
     SqlEditor,
+    SqlCodeEditor,
     SqlFormatting,
+    SqlTemplates,
+    SqlCodeCompletion,
     SqlProcessing,
+    SqlScripts,
+    SqlTerminal,
     ErrorsTimeouts,
     Metadata,
     DataTransfer,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct GridToolbarVisibility {
+    pub apply_changes: bool,
+    pub reject_changes: bool,
+    pub undo: bool,
+    pub redo: bool,
+    pub edit_cell: bool,
+    pub add_row: bool,
+    pub dup_row: bool,
+    pub del_row: bool,
+    pub first_row: bool,
+    pub prev_row: bool,
+    pub next_row: bool,
+    pub last_row: bool,
+    pub fetch_all: bool,
+    pub export_data: bool,
+    pub limit_selector: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -133,6 +158,31 @@ struct PreferenceValues {
     erd_show_types: bool,
     erd_show_grid: bool,
     erd_orthogonal_lines: bool,
+    tb_apply_changes: bool,
+    tb_reject_changes: bool,
+    tb_undo: bool,
+    tb_redo: bool,
+    tb_edit_cell: bool,
+    tb_add_row: bool,
+    tb_dup_row: bool,
+    tb_del_row: bool,
+    tb_first_row: bool,
+    tb_prev_row: bool,
+    tb_next_row: bool,
+    tb_last_row: bool,
+    tb_fetch_next_page: bool,
+    tb_fetch_all: bool,
+    tb_sql_show_output: bool,
+    tb_sql_show_log: bool,
+    tb_sql_show_vars: bool,
+    tb_sql_show_structure: bool,
+    dict_resolve_fk_labels: bool,
+    sql_auto_close_brackets: bool,
+    sql_highlight_current_line: bool,
+    sql_qualify_schema: bool,
+    sql_auto_insert_single_proposal: bool,
+    sql_scripts_confirm_delete: bool,
+    sql_terminal_show_output: bool,
 }
 
 impl PreferenceValues {
@@ -220,6 +270,31 @@ impl PreferenceValues {
             erd_show_types: true,
             erd_show_grid: true,
             erd_orthogonal_lines: false,
+            tb_apply_changes: true,
+            tb_reject_changes: true,
+            tb_undo: false,
+            tb_redo: false,
+            tb_edit_cell: true,
+            tb_add_row: true,
+            tb_dup_row: true,
+            tb_del_row: true,
+            tb_first_row: true,
+            tb_prev_row: true,
+            tb_next_row: true,
+            tb_last_row: true,
+            tb_fetch_next_page: true,
+            tb_fetch_all: true,
+            tb_sql_show_output: true,
+            tb_sql_show_log: true,
+            tb_sql_show_vars: true,
+            tb_sql_show_structure: true,
+            dict_resolve_fk_labels: true,
+            sql_auto_close_brackets: true,
+            sql_highlight_current_line: true,
+            sql_qualify_schema: false,
+            sql_auto_insert_single_proposal: true,
+            sql_scripts_confirm_delete: true,
+            sql_terminal_show_output: true,
         }
     }
 
@@ -335,6 +410,31 @@ impl PreferenceValues {
             erd_show_types: flag("erd_show_types", defaults.erd_show_types),
             erd_show_grid: flag("erd_show_grid", defaults.erd_show_grid),
             erd_orthogonal_lines: flag("erd_orthogonal_lines", defaults.erd_orthogonal_lines),
+            tb_apply_changes: flag("tb_apply_changes", defaults.tb_apply_changes),
+            tb_reject_changes: flag("tb_reject_changes", defaults.tb_reject_changes),
+            tb_undo: flag("tb_undo", defaults.tb_undo),
+            tb_redo: flag("tb_redo", defaults.tb_redo),
+            tb_edit_cell: flag("tb_edit_cell", defaults.tb_edit_cell),
+            tb_add_row: flag("tb_add_row", defaults.tb_add_row),
+            tb_dup_row: flag("tb_dup_row", defaults.tb_dup_row),
+            tb_del_row: flag("tb_del_row", defaults.tb_del_row),
+            tb_first_row: flag("tb_first_row", defaults.tb_first_row),
+            tb_prev_row: flag("tb_prev_row", defaults.tb_prev_row),
+            tb_next_row: flag("tb_next_row", defaults.tb_next_row),
+            tb_last_row: flag("tb_last_row", defaults.tb_last_row),
+            tb_fetch_next_page: flag("tb_fetch_next_page", defaults.tb_fetch_next_page),
+            tb_fetch_all: flag("tb_fetch_all", defaults.tb_fetch_all),
+            tb_sql_show_output: flag("tb_sql_show_output", defaults.tb_sql_show_output),
+            tb_sql_show_log: flag("tb_sql_show_log", defaults.tb_sql_show_log),
+            tb_sql_show_vars: flag("tb_sql_show_vars", defaults.tb_sql_show_vars),
+            tb_sql_show_structure: flag("tb_sql_show_structure", defaults.tb_sql_show_structure),
+            dict_resolve_fk_labels: flag("dict_resolve_fk_labels", defaults.dict_resolve_fk_labels),
+            sql_auto_close_brackets: flag("sql_auto_close_brackets", defaults.sql_auto_close_brackets),
+            sql_highlight_current_line: flag("sql_highlight_current_line", defaults.sql_highlight_current_line),
+            sql_qualify_schema: flag("sql_qualify_schema", defaults.sql_qualify_schema),
+            sql_auto_insert_single_proposal: flag("sql_auto_insert_single_proposal", defaults.sql_auto_insert_single_proposal),
+            sql_scripts_confirm_delete: flag("sql_scripts_confirm_delete", defaults.sql_scripts_confirm_delete),
+            sql_terminal_show_output: flag("sql_terminal_show_output", defaults.sql_terminal_show_output),
         })
     }
 }
@@ -422,6 +522,31 @@ struct PreferenceSnapshot {
     erd_show_types: bool,
     erd_show_grid: bool,
     erd_orthogonal_lines: bool,
+    tb_apply_changes: bool,
+    tb_reject_changes: bool,
+    tb_undo: bool,
+    tb_redo: bool,
+    tb_edit_cell: bool,
+    tb_add_row: bool,
+    tb_dup_row: bool,
+    tb_del_row: bool,
+    tb_first_row: bool,
+    tb_prev_row: bool,
+    tb_next_row: bool,
+    tb_last_row: bool,
+    tb_fetch_next_page: bool,
+    tb_fetch_all: bool,
+    tb_sql_show_output: bool,
+    tb_sql_show_log: bool,
+    tb_sql_show_vars: bool,
+    tb_sql_show_structure: bool,
+    dict_resolve_fk_labels: bool,
+    sql_auto_close_brackets: bool,
+    sql_highlight_current_line: bool,
+    sql_qualify_schema: bool,
+    sql_auto_insert_single_proposal: bool,
+    sql_scripts_confirm_delete: bool,
+    sql_terminal_show_output: bool,
 }
 
 /// Global Workbench preferences modal state (`Editar -> Preferências...`) and Grid settings state.
@@ -514,6 +639,31 @@ pub struct PreferencesState {
     pub erd_show_types: bool,
     pub erd_show_grid: bool,
     pub erd_orthogonal_lines: bool,
+    pub tb_apply_changes: bool,
+    pub tb_reject_changes: bool,
+    pub tb_undo: bool,
+    pub tb_redo: bool,
+    pub tb_edit_cell: bool,
+    pub tb_add_row: bool,
+    pub tb_dup_row: bool,
+    pub tb_del_row: bool,
+    pub tb_first_row: bool,
+    pub tb_prev_row: bool,
+    pub tb_next_row: bool,
+    pub tb_last_row: bool,
+    pub tb_fetch_next_page: bool,
+    pub tb_fetch_all: bool,
+    pub tb_sql_show_output: bool,
+    pub tb_sql_show_log: bool,
+    pub tb_sql_show_vars: bool,
+    pub tb_sql_show_structure: bool,
+    pub dict_resolve_fk_labels: bool,
+    pub sql_auto_close_brackets: bool,
+    pub sql_highlight_current_line: bool,
+    pub sql_qualify_schema: bool,
+    pub sql_auto_insert_single_proposal: bool,
+    pub sql_scripts_confirm_delete: bool,
+    pub sql_terminal_show_output: bool,
     pub shortcut_inputs: Vec<(String, &'static str, Entity<InputState>)>,
     snapshot: Option<PreferenceSnapshot>,
 }
@@ -654,6 +804,31 @@ impl PreferencesState {
             erd_show_types: values.erd_show_types,
             erd_show_grid: values.erd_show_grid,
             erd_orthogonal_lines: values.erd_orthogonal_lines,
+            tb_apply_changes: values.tb_apply_changes,
+            tb_reject_changes: values.tb_reject_changes,
+            tb_undo: values.tb_undo,
+            tb_redo: values.tb_redo,
+            tb_edit_cell: values.tb_edit_cell,
+            tb_add_row: values.tb_add_row,
+            tb_dup_row: values.tb_dup_row,
+            tb_del_row: values.tb_del_row,
+            tb_first_row: values.tb_first_row,
+            tb_prev_row: values.tb_prev_row,
+            tb_next_row: values.tb_next_row,
+            tb_last_row: values.tb_last_row,
+            tb_fetch_next_page: values.tb_fetch_next_page,
+            tb_fetch_all: values.tb_fetch_all,
+            tb_sql_show_output: values.tb_sql_show_output,
+            tb_sql_show_log: values.tb_sql_show_log,
+            tb_sql_show_vars: values.tb_sql_show_vars,
+            tb_sql_show_structure: values.tb_sql_show_structure,
+            dict_resolve_fk_labels: values.dict_resolve_fk_labels,
+            sql_auto_close_brackets: values.sql_auto_close_brackets,
+            sql_highlight_current_line: values.sql_highlight_current_line,
+            sql_qualify_schema: values.sql_qualify_schema,
+            sql_auto_insert_single_proposal: values.sql_auto_insert_single_proposal,
+            sql_scripts_confirm_delete: values.sql_scripts_confirm_delete,
+            sql_terminal_show_output: values.sql_terminal_show_output,
             shortcut_inputs,
             snapshot: None,
         }
@@ -748,6 +923,31 @@ impl PreferencesState {
             erd_show_types: self.erd_show_types,
             erd_show_grid: self.erd_show_grid,
             erd_orthogonal_lines: self.erd_orthogonal_lines,
+            tb_apply_changes: self.tb_apply_changes,
+            tb_reject_changes: self.tb_reject_changes,
+            tb_undo: self.tb_undo,
+            tb_redo: self.tb_redo,
+            tb_edit_cell: self.tb_edit_cell,
+            tb_add_row: self.tb_add_row,
+            tb_dup_row: self.tb_dup_row,
+            tb_del_row: self.tb_del_row,
+            tb_first_row: self.tb_first_row,
+            tb_prev_row: self.tb_prev_row,
+            tb_next_row: self.tb_next_row,
+            tb_last_row: self.tb_last_row,
+            tb_fetch_next_page: self.tb_fetch_next_page,
+            tb_fetch_all: self.tb_fetch_all,
+            tb_sql_show_output: self.tb_sql_show_output,
+            tb_sql_show_log: self.tb_sql_show_log,
+            tb_sql_show_vars: self.tb_sql_show_vars,
+            tb_sql_show_structure: self.tb_sql_show_structure,
+            dict_resolve_fk_labels: self.dict_resolve_fk_labels,
+            sql_auto_close_brackets: self.sql_auto_close_brackets,
+            sql_highlight_current_line: self.sql_highlight_current_line,
+            sql_qualify_schema: self.sql_qualify_schema,
+            sql_auto_insert_single_proposal: self.sql_auto_insert_single_proposal,
+            sql_scripts_confirm_delete: self.sql_scripts_confirm_delete,
+            sql_terminal_show_output: self.sql_terminal_show_output,
         });
         self.open = true;
     }
@@ -848,8 +1048,53 @@ impl PreferencesState {
             self.erd_show_types = saved.erd_show_types;
             self.erd_show_grid = saved.erd_show_grid;
             self.erd_orthogonal_lines = saved.erd_orthogonal_lines;
+            self.tb_apply_changes = saved.tb_apply_changes;
+            self.tb_reject_changes = saved.tb_reject_changes;
+            self.tb_undo = saved.tb_undo;
+            self.tb_redo = saved.tb_redo;
+            self.tb_edit_cell = saved.tb_edit_cell;
+            self.tb_add_row = saved.tb_add_row;
+            self.tb_dup_row = saved.tb_dup_row;
+            self.tb_del_row = saved.tb_del_row;
+            self.tb_first_row = saved.tb_first_row;
+            self.tb_prev_row = saved.tb_prev_row;
+            self.tb_next_row = saved.tb_next_row;
+            self.tb_last_row = saved.tb_last_row;
+            self.tb_fetch_next_page = saved.tb_fetch_next_page;
+            self.tb_fetch_all = saved.tb_fetch_all;
+            self.tb_sql_show_output = saved.tb_sql_show_output;
+            self.tb_sql_show_log = saved.tb_sql_show_log;
+            self.tb_sql_show_vars = saved.tb_sql_show_vars;
+            self.tb_sql_show_structure = saved.tb_sql_show_structure;
+            self.dict_resolve_fk_labels = saved.dict_resolve_fk_labels;
+            self.sql_auto_close_brackets = saved.sql_auto_close_brackets;
+            self.sql_highlight_current_line = saved.sql_highlight_current_line;
+            self.sql_qualify_schema = saved.sql_qualify_schema;
+            self.sql_auto_insert_single_proposal = saved.sql_auto_insert_single_proposal;
+            self.sql_scripts_confirm_delete = saved.sql_scripts_confirm_delete;
+            self.sql_terminal_show_output = saved.sql_terminal_show_output;
         }
         self.open = false;
+    }
+
+    pub fn grid_toolbar_visibility(&self) -> GridToolbarVisibility {
+        GridToolbarVisibility {
+            apply_changes: self.tb_apply_changes,
+            reject_changes: self.tb_reject_changes,
+            undo: self.tb_undo,
+            redo: self.tb_redo,
+            edit_cell: self.tb_edit_cell,
+            add_row: self.tb_add_row,
+            dup_row: self.tb_dup_row,
+            del_row: self.tb_del_row,
+            first_row: self.tb_first_row,
+            prev_row: self.tb_prev_row,
+            next_row: self.tb_next_row,
+            last_row: self.tb_last_row,
+            fetch_all: self.tb_fetch_all,
+            export_data: self.tb_show_export,
+            limit_selector: self.tb_show_limit,
+        }
     }
 
     pub fn finish_edit(&mut self) {
@@ -2298,11 +2543,17 @@ pub fn render_grid_config_modal(
         GridConfigTab::DataEditor => "Editores — Editor de Dados",
         GridConfigTab::PresentationGrid => "Editor de Dados — Apresentação: Grade",
         GridConfigTab::PresentationText => "Editor de Dados — Apresentação: Texto Puro",
+        GridConfigTab::Dictionaries => "Editor de Dados — Dicionários",
         GridConfigTab::BinaryEditor => "Editor de Dados — Editor de Binários",
         GridConfigTab::DataFormats => "Editor de Dados — Formatos de Dados",
         GridConfigTab::SqlEditor => "Editores — Editor SQL",
+        GridConfigTab::SqlCodeEditor => "Editor SQL — Editor de Código",
         GridConfigTab::SqlFormatting => "Editor SQL — Formatação SQL",
+        GridConfigTab::SqlTemplates => "Editor SQL — Modelos (Templates)",
+        GridConfigTab::SqlCodeCompletion => "Editor SQL — Preenchimento de Código",
         GridConfigTab::SqlProcessing => "Editor SQL — Processamento de SQL",
+        GridConfigTab::SqlScripts => "Editor SQL — Scripts",
+        GridConfigTab::SqlTerminal => "Editor SQL — Terminal SQL",
         GridConfigTab::ErrorsTimeouts => "Erros e Timeouts",
         GridConfigTab::Metadata => "Metadados",
         GridConfigTab::DataTransfer => "Transferência de Dados",
@@ -2407,6 +2658,12 @@ pub fn render_grid_config_modal(
                                     3,
                                 ))
                                 .child(tab_item(
+                                    "grid-cfg-tab-dict",
+                                    "Dicionários",
+                                    GridConfigTab::Dictionaries,
+                                    2,
+                                ))
+                                .child(tab_item(
                                     "grid-cfg-tab-bin",
                                     "Editor de binários",
                                     GridConfigTab::BinaryEditor,
@@ -2425,15 +2682,45 @@ pub fn render_grid_config_modal(
                                     1,
                                 ))
                                 .child(tab_item(
+                                    "grid-cfg-tab-sql-code",
+                                    "Editor de código",
+                                    GridConfigTab::SqlCodeEditor,
+                                    2,
+                                ))
+                                .child(tab_item(
                                     "grid-cfg-tab-sql-fmt",
                                     "Formatação SQL",
                                     GridConfigTab::SqlFormatting,
                                     2,
                                 ))
                                 .child(tab_item(
+                                    "grid-cfg-tab-sql-tpl",
+                                    "Modelos",
+                                    GridConfigTab::SqlTemplates,
+                                    2,
+                                ))
+                                .child(tab_item(
+                                    "grid-cfg-tab-sql-comp",
+                                    "Preenchimento de código",
+                                    GridConfigTab::SqlCodeCompletion,
+                                    2,
+                                ))
+                                .child(tab_item(
                                     "grid-cfg-tab-sql-proc",
                                     "Processamento de SQL",
                                     GridConfigTab::SqlProcessing,
+                                    2,
+                                ))
+                                .child(tab_item(
+                                    "grid-cfg-tab-sql-scripts",
+                                    "Scripts",
+                                    GridConfigTab::SqlScripts,
+                                    2,
+                                ))
+                                .child(tab_item(
+                                    "grid-cfg-tab-sql-term",
+                                    "Terminal SQL",
+                                    GridConfigTab::SqlTerminal,
                                     2,
                                 ))
                                 .child(tab_item(
@@ -2878,64 +3165,304 @@ pub fn render_grid_config_modal(
                                         })
                                         .when(active_tab == GridConfigTab::ToolbarCustomization, |content| {
                                             content
-                                                .child(pref_group_header("Barra de Ferramentas Inferior do Grid", cx))
+                                                .child(pref_group_header("Barra de ferramentas inferior", cx))
+                                                .child(
+                                                    div()
+                                                        .flex()
+                                                        .gap_6()
+                                                        .child(
+                                                            div()
+                                                                .flex_1()
+                                                                .min_w_0()
+                                                                .flex()
+                                                                .flex_col()
+                                                                .gap_1()
+                                                                .child(
+                                                                    pref_check_row("tb-apply", state.tb_apply_changes, "Aplicar alterações", cx)
+                                                                        .on_click(cx.listener(|this, _, _, cx| {
+                                                                            this.preferences.tb_apply_changes = !this.preferences.tb_apply_changes;
+                                                                            cx.notify();
+                                                                        })),
+                                                                )
+                                                                .child(
+                                                                    pref_check_row("tb-reject", state.tb_reject_changes, "Rejeitar alterações", cx)
+                                                                        .on_click(cx.listener(|this, _, _, cx| {
+                                                                            this.preferences.tb_reject_changes = !this.preferences.tb_reject_changes;
+                                                                            cx.notify();
+                                                                        })),
+                                                                )
+                                                                .child(
+                                                                    pref_check_row("tb-undo", state.tb_undo, "Undo", cx)
+                                                                        .on_click(cx.listener(|this, _, _, cx| {
+                                                                            this.preferences.tb_undo = !this.preferences.tb_undo;
+                                                                            cx.notify();
+                                                                        })),
+                                                                )
+                                                                .child(
+                                                                    pref_check_row("tb-redo", state.tb_redo, "Redo", cx)
+                                                                        .on_click(cx.listener(|this, _, _, cx| {
+                                                                            this.preferences.tb_redo = !this.preferences.tb_redo;
+                                                                            cx.notify();
+                                                                        })),
+                                                                )
+                                                                .child(
+                                                                    pref_check_row("tb-edit-cell", state.tb_edit_cell, "Editar célula", cx)
+                                                                        .on_click(cx.listener(|this, _, _, cx| {
+                                                                            this.preferences.tb_edit_cell = !this.preferences.tb_edit_cell;
+                                                                            cx.notify();
+                                                                        })),
+                                                                )
+                                                                .child(
+                                                                    pref_check_row("tb-add-row", state.tb_add_row, "Adicionar linha", cx)
+                                                                        .on_click(cx.listener(|this, _, _, cx| {
+                                                                            this.preferences.tb_add_row = !this.preferences.tb_add_row;
+                                                                            cx.notify();
+                                                                        })),
+                                                                )
+                                                                .child(
+                                                                    pref_check_row("tb-dup-row", state.tb_dup_row, "Duplicar linha", cx)
+                                                                        .on_click(cx.listener(|this, _, _, cx| {
+                                                                            this.preferences.tb_dup_row = !this.preferences.tb_dup_row;
+                                                                            cx.notify();
+                                                                        })),
+                                                                )
+                                                                .child(
+                                                                    pref_check_row("tb-del-row", state.tb_del_row, "Apagar linha", cx)
+                                                                        .on_click(cx.listener(|this, _, _, cx| {
+                                                                            this.preferences.tb_del_row = !this.preferences.tb_del_row;
+                                                                            cx.notify();
+                                                                        })),
+                                                                ),
+                                                        )
+                                                        .child(
+                                                            div()
+                                                                .flex_1()
+                                                                .min_w_0()
+                                                                .flex()
+                                                                .flex_col()
+                                                                .gap_1()
+                                                                .child(
+                                                                    pref_check_row("tb-first-row", state.tb_first_row, "Primeira linha", cx)
+                                                                        .on_click(cx.listener(|this, _, _, cx| {
+                                                                            this.preferences.tb_first_row = !this.preferences.tb_first_row;
+                                                                            cx.notify();
+                                                                        })),
+                                                                )
+                                                                .child(
+                                                                    pref_check_row("tb-prev-row", state.tb_prev_row, "Linha anterior", cx)
+                                                                        .on_click(cx.listener(|this, _, _, cx| {
+                                                                            this.preferences.tb_prev_row = !this.preferences.tb_prev_row;
+                                                                            cx.notify();
+                                                                        })),
+                                                                )
+                                                                .child(
+                                                                    pref_check_row("tb-next-row", state.tb_next_row, "Próxima linha", cx)
+                                                                        .on_click(cx.listener(|this, _, _, cx| {
+                                                                            this.preferences.tb_next_row = !this.preferences.tb_next_row;
+                                                                            cx.notify();
+                                                                        })),
+                                                                )
+                                                                .child(
+                                                                    pref_check_row("tb-last-row", state.tb_last_row, "Última linha", cx)
+                                                                        .on_click(cx.listener(|this, _, _, cx| {
+                                                                            this.preferences.tb_last_row = !this.preferences.tb_last_row;
+                                                                            cx.notify();
+                                                                        })),
+                                                                )
+                                                                .child(
+                                                                    pref_check_row("tb-fetch-next", state.tb_fetch_next_page, "Recuperar próxima página", cx)
+                                                                        .on_click(cx.listener(|this, _, _, cx| {
+                                                                            this.preferences.tb_fetch_next_page = !this.preferences.tb_fetch_next_page;
+                                                                            cx.notify();
+                                                                        })),
+                                                                )
+                                                                .child(
+                                                                    pref_check_row("tb-fetch-all", state.tb_fetch_all, "Recuperar todos os dados", cx)
+                                                                        .on_click(cx.listener(|this, _, _, cx| {
+                                                                            this.preferences.tb_fetch_all = !this.preferences.tb_fetch_all;
+                                                                            cx.notify();
+                                                                        })),
+                                                                )
+                                                                .child(
+                                                                    pref_check_row("tb-show-export", state.tb_show_export, "Exportar dados", cx)
+                                                                        .on_click(cx.listener(|this, _, _, cx| {
+                                                                            this.preferences.tb_show_export = !this.preferences.tb_show_export;
+                                                                            cx.notify();
+                                                                        })),
+                                                                )
+                                                                .child(
+                                                                    pref_check_row("tb-show-limit", state.tb_show_limit, "Seletor de limite de linhas", cx)
+                                                                        .on_click(cx.listener(|this, _, _, cx| {
+                                                                            this.preferences.tb_show_limit = !this.preferences.tb_show_limit;
+                                                                            cx.notify();
+                                                                        })),
+                                                                ),
+                                                        ),
+                                                )
+                                                .child(div().pt_2().child(pref_group_header("Barra inferior do editor SQL", cx)))
+                                                .child(
+                                                    pref_check_row("tb-sql-out", state.tb_sql_show_output, "Mostrar saída do servidor", cx)
+                                                        .on_click(cx.listener(|this, _, _, cx| {
+                                                            this.preferences.tb_sql_show_output = !this.preferences.tb_sql_show_output;
+                                                            cx.notify();
+                                                        })),
+                                                )
+                                                .child(
+                                                    pref_check_row("tb-sql-log", state.tb_sql_show_log, "Mostrar log de execução", cx)
+                                                        .on_click(cx.listener(|this, _, _, cx| {
+                                                            this.preferences.tb_sql_show_log = !this.preferences.tb_sql_show_log;
+                                                            cx.notify();
+                                                        })),
+                                                )
+                                                .child(
+                                                    pref_check_row("tb-sql-vars", state.tb_sql_show_vars, "Mostrar variáveis SQL", cx)
+                                                        .on_click(cx.listener(|this, _, _, cx| {
+                                                            this.preferences.tb_sql_show_vars = !this.preferences.tb_sql_show_vars;
+                                                            cx.notify();
+                                                        })),
+                                                )
+                                                .child(
+                                                    pref_check_row("tb-sql-struct", state.tb_sql_show_structure, "Mostrar estrutura", cx)
+                                                        .on_click(cx.listener(|this, _, _, cx| {
+                                                            this.preferences.tb_sql_show_structure = !this.preferences.tb_sql_show_structure;
+                                                            cx.notify();
+                                                        })),
+                                                )
+                                        })
+                                        .when(active_tab == GridConfigTab::Dictionaries, |content| {
+                                            content
+                                                .child(pref_group_header("Dicionários de Chaves Estrangeiras", cx))
                                                 .child(
                                                     pref_check_row(
-                                                        "tb-show-save-cancel",
-                                                        state.tb_show_save_cancel,
-                                                        "Exibir botões Aplicar / Rejeitar alterações e Preview SQL",
+                                                        "grid-dict-fk",
+                                                        state.dict_resolve_fk_labels,
+                                                        "Resolver rótulos descritivos para colunas de Chave Estrangeira (FK)",
                                                         cx,
                                                     )
                                                     .on_click(cx.listener(|this, _, _, cx| {
-                                                        this.preferences.tb_show_save_cancel = !this.preferences.tb_show_save_cancel;
+                                                        this.preferences.dict_resolve_fk_labels = !this.preferences.dict_resolve_fk_labels;
+                                                        cx.notify();
+                                                    })),
+                                                )
+                                        })
+                                        .when(active_tab == GridConfigTab::SqlCodeEditor, |content| {
+                                            content
+                                                .child(pref_group_header("Editor de Código SQL", cx))
+                                                .child(
+                                                    pref_check_row(
+                                                        "grid-sql-brackets",
+                                                        state.sql_auto_close_brackets,
+                                                        "Fechar parênteses, colchetes e aspas automaticamente",
+                                                        cx,
+                                                    )
+                                                    .on_click(cx.listener(|this, _, _, cx| {
+                                                        this.preferences.sql_auto_close_brackets = !this.preferences.sql_auto_close_brackets;
                                                         cx.notify();
                                                     })),
                                                 )
                                                 .child(
                                                     pref_check_row(
-                                                        "tb-show-row-ops",
-                                                        state.tb_show_row_ops,
-                                                        "Exibir botões Editar célula, Adicionar, Duplicar e Apagar linha",
+                                                        "grid-sql-curline",
+                                                        state.sql_highlight_current_line,
+                                                        "Destacar linha atual no editor",
                                                         cx,
                                                     )
                                                     .on_click(cx.listener(|this, _, _, cx| {
-                                                        this.preferences.tb_show_row_ops = !this.preferences.tb_show_row_ops;
+                                                        this.preferences.sql_highlight_current_line = !this.preferences.sql_highlight_current_line;
+                                                        cx.notify();
+                                                    })),
+                                                )
+                                        })
+                                        .when(active_tab == GridConfigTab::SqlTemplates, |content| {
+                                            content
+                                                .child(pref_group_header("Modelos (Templates) SQL", cx))
+                                                .child(
+                                                    div()
+                                                        .text_xs()
+                                                        .text_color(muted)
+                                                        .child("Modelos rápidos disponíveis no Editor SQL e Snippets (Ctrl+B): SELECT, INSERT, UPDATE, DELETE, CTE e DDL."),
+                                                )
+                                        })
+                                        .when(active_tab == GridConfigTab::SqlCodeCompletion, |content| {
+                                            content
+                                                .child(pref_group_header("Preenchimento de Código (Autocomplete)", cx))
+                                                .child(
+                                                    pref_check_row(
+                                                        "grid-comp-ac",
+                                                        state.sql_autocomplete,
+                                                        "Habilitar sugestões automáticas de tabelas e colunas",
+                                                        cx,
+                                                    )
+                                                    .on_click(cx.listener(|this, _, _, cx| {
+                                                        this.preferences.sql_autocomplete = !this.preferences.sql_autocomplete;
                                                         cx.notify();
                                                     })),
                                                 )
                                                 .child(
                                                     pref_check_row(
-                                                        "tb-show-pagination",
-                                                        state.tb_show_pagination,
-                                                        "Exibir botões de navegação (Primeira, Anterior, Próxima, Última, Recuperar tudo)",
+                                                        "grid-comp-qual",
+                                                        state.sql_qualify_schema,
+                                                        "Qualificar nomes de tabelas com o schema automaticamente",
                                                         cx,
                                                     )
                                                     .on_click(cx.listener(|this, _, _, cx| {
-                                                        this.preferences.tb_show_pagination = !this.preferences.tb_show_pagination;
+                                                        this.preferences.sql_qualify_schema = !this.preferences.sql_qualify_schema;
                                                         cx.notify();
                                                     })),
                                                 )
                                                 .child(
                                                     pref_check_row(
-                                                        "tb-show-export",
-                                                        state.tb_show_export,
-                                                        "Exibir botão Exportar dados",
+                                                        "grid-comp-single",
+                                                        state.sql_auto_insert_single_proposal,
+                                                        "Inserir automaticamente quando houver apenas uma sugestão",
                                                         cx,
                                                     )
                                                     .on_click(cx.listener(|this, _, _, cx| {
-                                                        this.preferences.tb_show_export = !this.preferences.tb_show_export;
+                                                        this.preferences.sql_auto_insert_single_proposal = !this.preferences.sql_auto_insert_single_proposal;
+                                                        cx.notify();
+                                                    })),
+                                                )
+                                        })
+                                        .when(active_tab == GridConfigTab::SqlScripts, |content| {
+                                            content
+                                                .child(pref_group_header("Gerenciamento de Scripts SQL", cx))
+                                                .child(
+                                                    pref_check_row(
+                                                        "grid-scripts-del",
+                                                        state.sql_scripts_confirm_delete,
+                                                        "Confirmar antes de excluir arquivos de script SQL",
+                                                        cx,
+                                                    )
+                                                    .on_click(cx.listener(|this, _, _, cx| {
+                                                        this.preferences.sql_scripts_confirm_delete = !this.preferences.sql_scripts_confirm_delete;
                                                         cx.notify();
                                                     })),
                                                 )
                                                 .child(
                                                     pref_check_row(
-                                                        "tb-show-limit",
-                                                        state.tb_show_limit,
-                                                        "Exibir seletor de limite de linhas",
+                                                        "grid-scripts-save-close",
+                                                        state.sql_auto_save_on_close,
+                                                        "Salvar scripts automaticamente ao fechar",
                                                         cx,
                                                     )
                                                     .on_click(cx.listener(|this, _, _, cx| {
-                                                        this.preferences.tb_show_limit = !this.preferences.tb_show_limit;
+                                                        this.preferences.sql_auto_save_on_close = !this.preferences.sql_auto_save_on_close;
+                                                        cx.notify();
+                                                    })),
+                                                )
+                                        })
+                                        .when(active_tab == GridConfigTab::SqlTerminal, |content| {
+                                            content
+                                                .child(pref_group_header("Terminal SQL / Console de Saída", cx))
+                                                .child(
+                                                    pref_check_row(
+                                                        "grid-term-out",
+                                                        state.sql_terminal_show_output,
+                                                        "Exibir saída detalhada de comandos e mensagens do servidor",
+                                                        cx,
+                                                    )
+                                                    .on_click(cx.listener(|this, _, _, cx| {
+                                                        this.preferences.sql_terminal_show_output = !this.preferences.sql_terminal_show_output;
                                                         cx.notify();
                                                     })),
                                                 )
