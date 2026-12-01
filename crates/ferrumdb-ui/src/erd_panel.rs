@@ -344,6 +344,7 @@ pub fn render_erd_panel(
     zoom_pct: u16,
     erd_positions: &HashMap<String, (f32, f32)>,
     erd_selected_col: Option<(&str, &str)>,
+    erd_fk_source: Option<(&str, &str)>,
     scroll_handle: &ScrollHandle,
     cx: &mut Context<FerrumDbApp>,
 ) -> impl IntoElement + use<> {
@@ -816,6 +817,33 @@ pub fn render_erd_panel(
                                         )
                                     },
                                 )
+                                .when_some(erd_selected_col, |el, (st, sc)| {
+                                    let el = el.child(
+                                        Button::new("erd-mark-fk-src")
+                                            .ghost()
+                                            .small()
+                                            .label(format!("Origem FK: {st}.{sc}"))
+                                            .tooltip("Marcar coluna selecionada como origem da FK")
+                                            .on_click(cx.listener(|this, _, _, cx| {
+                                                this.mark_erd_fk_source(cx);
+                                            })),
+                                    );
+                                    if let Some((ft, fc)) = erd_fk_source {
+                                        el.child(
+                                            Button::new("erd-create-fk")
+                                                .ghost()
+                                                .small()
+                                                .icon(IconName::Plus)
+                                                .label(format!("Criar FK {ft}.{fc} → {st}.{sc}"))
+                                                .tooltip("Executar ALTER TABLE ADD CONSTRAINT FOREIGN KEY")
+                                                .on_click(cx.listener(|this, _, _, cx| {
+                                                    this.create_erd_fk_relation(cx);
+                                                })),
+                                        )
+                                    } else {
+                                        el
+                                    }
+                                })
                                 .child(
                                     Button::new("erd-reset-layout")
                                         .ghost()

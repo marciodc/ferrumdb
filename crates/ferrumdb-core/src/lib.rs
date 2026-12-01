@@ -60,4 +60,7 @@ pub use transfer::{
     execute_data_transfer, preview_transfer_sql,
 };
 pub use value::{ColumnMeta, DataType, DbValue, ExecutionStats, ResultSet};
-pub use workspace::{SavedTab, SavedTableTab, WorkspaceSnapshot, WorkspaceStore};
+pub use workspace::{
+    DashboardWidgetConfig, SavedTab, SavedTableTab, WorkbenchLayoutPreset, WorkspaceSnapshot,
+    WorkspaceStore,
+};

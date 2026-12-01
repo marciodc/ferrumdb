@@ -3959,6 +3959,181 @@ impl FerrumDbApp {
             total_size_bytes,
             top_table_sizes,
         });
+
+        let mut widget_results = Vec::with_capacity(self.dashboard_widgets.len());
+        for w in &self.dashboard_widgets {
+            let res = self
+                .rt
+                .block_on(self.session.query(&w.sql, Some(20)))
+                .map_err(|e| e.to_string());
+            widget_results.push((w.id.clone(), w.title.clone(), res));
+        }
+        self.dashboard_widget_results = widget_results;
+    }
+
+    pub fn add_dashboard_widget(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let title = self
+            .dashboard_widget_title_input
+            .read(cx)
+            .value()
+            .trim()
+            .to_string();
+        let sql = self
+            .dashboard_widget_sql_input
+            .read(cx)
+            .value()
+            .trim()
+            .to_string();
+        if title.is_empty() || sql.is_empty() {
+            self.status_message = "Informe título e SQL do widget.".to_string();
+            cx.notify();
+            return;
+        }
+        let id = format!("w-{}", ferrumdb_core::Uuid::new_v4());
+        self.dashboard_widgets
+            .push(ferrumdb_core::DashboardWidgetConfig { id, title, sql });
+        self.dashboard_widget_title_input
+            .update(cx, |inp, cx| inp.set_value("", window, cx));
+        self.dashboard_widget_sql_input
+            .update(cx, |inp, cx| inp.set_value("", window, cx));
+        self.load_dashboard_metrics();
+        self.persist_workspace(cx);
+        self.status_message = "Widget adicionado ao Dashboard.".to_string();
+        cx.notify();
+    }
+
+    pub fn remove_dashboard_widget(&mut self, id: String, cx: &mut Context<Self>) {
+        self.dashboard_widgets.retain(|w| w.id != id);
+        self.dashboard_widget_results.retain(|(wid, _, _)| *wid != id);
+        self.persist_workspace(cx);
+        cx.notify();
+    }
+
+    pub fn set_dashboard_refresh(&mut self, secs: u64, cx: &mut Context<Self>) {
+        self.dashboard_refresh_secs = secs;
+        self.persist_workspace(cx);
+        if secs > 0 {
+            let expected_secs = secs;
+            cx.spawn(async move |this, cx| {
+                loop {
+                    cx.background_executor()
+                        .timer(std::time::Duration::from_secs(expected_secs))
+                        .await;
+                    let should_continue = this
+                        .update(cx, |app, cx| {
+                            if app.dashboard_refresh_secs != expected_secs {
+                                return false;
+                            }
+                            if app.bottom_view == crate::app::BottomViewMode::Dashboard {
+                                app.load_dashboard_metrics();
+                                cx.notify();
+                            }
+                            true
+                        })
+                        .unwrap_or(false);
+                    if !should_continue {
+                        break;
+                    }
+                }
+            })
+            .detach();
+        }
+        self.status_message = if secs == 0 {
+            "Atualização periódica do Dashboard desativada.".to_string()
+        } else {
+            format!("Dashboard atualizado automaticamente a cada {secs}s.")
+        };
+        cx.notify();
+    }
+
+    pub fn mark_erd_fk_source(&mut self, cx: &mut Context<Self>) {
+        if let Some((tbl, col)) = self.erd_selected_col.clone() {
+            self.erd_fk_source = Some((tbl.clone(), col.clone()));
+            self.status_message = format!(
+                "Origem FK definida: {tbl}.{col}. Selecione a coluna referenciada e clique em 'Criar FK'."
+            );
+            cx.notify();
+        }
+    }
+
+    pub fn create_erd_fk_relation(&mut self, cx: &mut Context<Self>) {
+        if self.active_connection().is_some_and(|c| c.read_only) {
+            self.status_message = "Conexão em modo somente leitura: criação de FK bloqueada.".to_string();
+            cx.notify();
+            return;
+        }
+        let driver = self
+            .active_connection()
+            .map(|c| c.driver.clone())
+            .unwrap_or(ferrumdb_core::DriverKind::Sqlite);
+        if driver == ferrumdb_core::DriverKind::Sqlite {
+            self.status_message =
+                "SQLite não suporta ALTER TABLE ADD CONSTRAINT FOREIGN KEY diretamente; recrie a tabela.".to_string();
+            cx.notify();
+            return;
+        }
+        let (Some((src_tbl, src_col)), Some((dst_tbl, dst_col))) =
+            (self.erd_fk_source.clone(), self.erd_selected_col.clone())
+        else {
+            self.status_message = "Selecione origem e destino da FK no diagrama.".to_string();
+            cx.notify();
+            return;
+        };
+        if src_tbl == dst_tbl && src_col == dst_col {
+            self.status_message = "Origem e destino da FK não podem ser a mesma coluna.".to_string();
+            cx.notify();
+            return;
+        }
+        let fk_name = format!("fk_{src_tbl}_{src_col}");
+        let sql = format!(
+            "ALTER TABLE \"{src_tbl}\" ADD CONSTRAINT \"{fk_name}\" FOREIGN KEY (\"{src_col}\") REFERENCES \"{dst_tbl}\" (\"{dst_col}\");"
+        );
+        match self.rt.block_on(self.session.execute(&sql)) {
+            Ok(_) => {
+                self.erd_fk_source = None;
+                self.load_erd_diagram();
+                self.status_message = format!(
+                    "Relação FK criada: {src_tbl}.{src_col} → {dst_tbl}.{dst_col}"
+                );
+            }
+            Err(err) => {
+                self.status_message = format!("Erro ao criar FK: {err}");
+            }
+        }
+        cx.notify();
+    }
+
+    pub fn apply_layout_preset(
+        &mut self,
+        preset: ferrumdb_core::WorkbenchLayoutPreset,
+        cx: &mut Context<Self>,
+    ) {
+        self.layout_preset = preset;
+        match preset {
+            ferrumdb_core::WorkbenchLayoutPreset::Standard => {
+                self.sql_editor_open = true;
+                self.sql_results_visible = true;
+                self.bottom_view = crate::app::BottomViewMode::Data;
+            }
+            ferrumdb_core::WorkbenchLayoutPreset::SqlFocus => {
+                self.sql_editor_open = true;
+                self.sql_results_visible = true;
+                self.bottom_view = crate::app::BottomViewMode::Output;
+            }
+            ferrumdb_core::WorkbenchLayoutPreset::DataFocus => {
+                self.sql_editor_open = false;
+                self.sql_results_visible = true;
+                self.bottom_view = crate::app::BottomViewMode::Data;
+            }
+            ferrumdb_core::WorkbenchLayoutPreset::Observability => {
+                self.sql_editor_open = false;
+                self.sql_results_visible = true;
+                self.bottom_view = crate::app::BottomViewMode::Dashboard;
+                self.load_dashboard_metrics();
+            }
+        }
+        self.persist_workspace(cx);
+        cx.notify();
     }
 
     pub fn refresh_dashboard_action(&mut self, cx: &mut Context<Self>) {

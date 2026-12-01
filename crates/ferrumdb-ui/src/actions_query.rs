@@ -1737,6 +1737,8 @@ impl FerrumDbApp {
                 _ => None,
             })
             .collect();
+        let mut project_erd_diagrams = self.project_erd_diagrams.clone();
+        project_erd_diagrams.insert(self.active_project.clone(), self.erd_positions.clone());
         let snap = WorkspaceSnapshot {
             tabs,
             open_tables,
@@ -1744,6 +1746,13 @@ impl FerrumDbApp {
             projects: self.projects.clone(),
             active_project: Some(self.active_project.clone()),
             erd_positions: self.erd_positions.clone(),
+            project_erd_diagrams,
+            dashboard_widgets: self.dashboard_widgets.clone(),
+            dashboard_refresh_secs: self.dashboard_refresh_secs,
+            layout_preset: self.layout_preset,
+            sidebar_open: None,
+            sql_editor_open: Some(self.sql_editor_open),
+            sql_results_visible: Some(self.sql_results_visible),
         };
         let scripts_root = ferrumdb_core::default_scripts_dir();
         for tab in &snap.tabs {

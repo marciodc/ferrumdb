@@ -25,6 +25,8 @@ use gpui_kit::*;
 pub fn render_results_panel(
     bottom_view: BottomViewMode,
     data_display_mode: DataDisplayMode,
+    analyze_group_col: usize,
+    analyze_metric_col: Option<usize>,
     value_panel_open: bool,
     value_panel_format: &str,
     value_panel_wrap: bool,
@@ -56,10 +58,15 @@ pub fn render_results_panel(
     erd_zoom_pct: u16,
     erd_positions: &std::collections::HashMap<String, (f32, f32)>,
     erd_selected_col: Option<(&str, &str)>,
+    erd_fk_source: Option<(&str, &str)>,
     erd_scroll_handle: &ScrollHandle,
     structure_scroll_handle: &ScrollHandle,
     aux_scroll_handle: &ScrollHandle,
     dashboard_metrics: Option<&DashboardMetrics>,
+    dashboard_widget_results: &[(String, String, Result<ResultSet, String>)],
+    dashboard_refresh_secs: u64,
+    dashboard_widget_title_input: &Entity<InputState>,
+    dashboard_widget_sql_input: &Entity<InputState>,
     compare_baseline_label: Option<&str>,
     compare_target_label: Option<&str>,
     compare_diffs: &[TableDiff],
@@ -88,6 +95,7 @@ pub fn render_results_panel(
     let hover_bg = theme.accent;
     let muted = theme.muted_foreground;
     let ring_color = theme.ring;
+    let primary = theme.primary;
     let mono_font = theme.mono_font_family.clone();
 
     let mut visible_tabs: Vec<(&'static str, BottomViewMode)> = vec![
@@ -606,6 +614,17 @@ pub fn render_results_panel(
                     this.data_display_mode = DataDisplayMode::Text;
                     cx.notify();
                 })),
+        )
+        .child(
+            Button::new("mode-analyze")
+                .ghost()
+                .small()
+                .icon(IconName::Sparkles)
+                .tooltip("Análise: Agrupamento, Agregações e Gráfico")
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.data_display_mode = DataDisplayMode::Analyze;
+                    cx.notify();
+                })),
         );
 
     let data_surface = match data_display_mode {
@@ -757,6 +776,179 @@ pub fn render_results_panel(
                     .child(ascii),
             )
             .into_any_element()
+        }
+        DataDisplayMode::Analyze => {
+            let cols = &result_snapshot.columns;
+            let rows = &result_snapshot.rows;
+            let g_idx = if cols.is_empty() {
+                0
+            } else {
+                analyze_group_col.min(cols.len() - 1)
+            };
+            let m_idx = analyze_metric_col.filter(|&i| i < cols.len());
+            let mut groups: std::collections::BTreeMap<String, (usize, usize, f64, f64, f64)> =
+                std::collections::BTreeMap::new();
+            for row in rows {
+                let key = row
+                    .get(g_idx)
+                    .map(|v| v.display_string())
+                    .unwrap_or_else(|| "NULL".to_string());
+                let entry = groups
+                    .entry(key)
+                    .or_insert((0, 0, 0.0, f64::INFINITY, f64::NEG_INFINITY));
+                entry.0 += 1;
+                if let Some(mi) = m_idx
+                    && let Some(val) = row.get(mi)
+                {
+                    let num_opt = match val {
+                        ferrumdb_core::DbValue::Int(i) => Some(*i as f64),
+                        ferrumdb_core::DbValue::Float(f) => Some(*f),
+                        ferrumdb_core::DbValue::Decimal(s) | ferrumdb_core::DbValue::Text(s) => {
+                            s.trim().parse::<f64>().ok()
+                        }
+                        _ => None,
+                    };
+                    if let Some(n) = num_opt {
+                        entry.1 += 1;
+                        entry.2 += n;
+                        if n < entry.3 {
+                            entry.3 = n;
+                        }
+                        if n > entry.4 {
+                            entry.4 = n;
+                        }
+                    }
+                }
+            }
+            let mut ranked: Vec<(String, usize, usize, f64, f64, f64)> = groups
+                .into_iter()
+                .map(|(k, (c, nc, sum, min, max))| (k, c, nc, sum, min, max))
+                .collect();
+            ranked.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+            let total_groups = ranked.len();
+            let top_groups: Vec<_> = ranked.into_iter().take(40).collect();
+            let max_count = top_groups.iter().map(|g| g.1).max().unwrap_or(1).max(1);
+            let total_rows = rows.len().max(1);
+
+            div()
+                .flex()
+                .flex_col()
+                .flex_1()
+                .overflow_hidden()
+                .child(
+                    div()
+                        .flex()
+                        .flex_wrap()
+                        .items_center()
+                        .gap_2()
+                        .px_2()
+                        .py_1()
+                        .bg(sidebar_bg)
+                        .border_b_1()
+                        .border_color(border_color)
+                        .child(div().text_xs().font_semibold().child("Agrupar por:"))
+                        .children(cols.iter().enumerate().take(8).map(|(i, col)| {
+                            let active = i == g_idx;
+                            Button::new(("analyze-grp", i))
+                                .ghost()
+                                .small()
+                                .selected(active)
+                                .label(col.name.clone())
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.analyze_group_col = i;
+                                    cx.notify();
+                                }))
+                        }))
+                        .child(div().text_xs().font_semibold().ml_2().child("Métrica:"))
+                        .child(
+                            Button::new("analyze-metric-count")
+                                .ghost()
+                                .small()
+                                .selected(m_idx.is_none())
+                                .label("Contagem")
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.analyze_metric_col = None;
+                                    cx.notify();
+                                })),
+                        )
+                        .children(cols.iter().enumerate().take(8).map(|(i, col)| {
+                            let active = m_idx == Some(i);
+                            Button::new(("analyze-met", i))
+                                .ghost()
+                                .small()
+                                .selected(active)
+                                .label(col.name.clone())
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.analyze_metric_col = Some(i);
+                                    cx.notify();
+                                }))
+                        })),
+                )
+                .child(scroll_both(
+                    "analyze-view-scroll",
+                    aux_scroll_handle,
+                    div()
+                        .p_2()
+                        .flex()
+                        .flex_col()
+                        .gap_1()
+                        .child(
+                            div()
+                                .text_xs()
+                                .text_color(muted)
+                                .pb_1()
+                                .child(format!(
+                                    "{} linha(s) • {} grupo(s) distinto(s)",
+                                    rows.len(),
+                                    total_groups
+                                )),
+                        )
+                        .children(top_groups.into_iter().enumerate().map(
+                            |(idx, (key, count, num_count, sum, min, max))| {
+                                let ratio = (count as f32) / (max_count as f32);
+                                let bar_w = px((ratio * 180.0).max(6.0));
+                                let pct = (count as f64) * 100.0 / (total_rows as f64);
+                                let stats_text = if m_idx.is_some() && num_count > 0 {
+                                    let avg = sum / (num_count as f64);
+                                    format!(
+                                        "{count} ({pct:.1}%) • SUM={sum:.2} • AVG={avg:.2} • MIN={min:.2} • MAX={max:.2}"
+                                    )
+                                } else {
+                                    format!("{count} ({pct:.1}%)")
+                                };
+                                let key_filter = key.clone();
+                                div()
+                                    .id(("analyze-row", idx))
+                                    .flex()
+                                    .items_center()
+                                    .gap_3()
+                                    .px_2()
+                                    .py_1()
+                                    .rounded_sm()
+                                    .cursor_pointer()
+                                    .hover(|s| s.bg(hover_bg))
+                                    .on_click(cx.listener(move |this, _, window, cx| {
+                                        let val = key_filter.clone();
+                                        this.result_filter.update(cx, |inp, cx| {
+                                            inp.set_value(val, window, cx);
+                                        });
+                                        this.data_display_mode = DataDisplayMode::Grid;
+                                        cx.notify();
+                                    }))
+                                    .text_xs()
+                                    .child(
+                                        div()
+                                            .w_48()
+                                            .font_family(mono_font.clone())
+                                            .truncate()
+                                            .child(key),
+                                    )
+                                    .child(div().h_3().w(bar_w).rounded_sm().bg(primary))
+                                    .child(div().text_color(muted).child(stats_text))
+                            },
+                        )),
+                ))
+                .into_any_element()
         }
     };
 
@@ -1216,6 +1408,7 @@ pub fn render_results_panel(
                 erd_zoom_pct,
                 erd_positions,
                 erd_selected_col,
+                erd_fk_source,
                 erd_scroll_handle,
                 cx,
             ))
@@ -1223,7 +1416,15 @@ pub fn render_results_panel(
         BottomViewMode::Dashboard => div()
             .flex_1()
             .overflow_hidden()
-            .child(render_dashboard_panel(dashboard_metrics, aux_scroll_handle, cx))
+            .child(render_dashboard_panel(
+                dashboard_metrics,
+                dashboard_widget_results,
+                dashboard_refresh_secs,
+                dashboard_widget_title_input,
+                dashboard_widget_sql_input,
+                aux_scroll_handle,
+                cx,
+            ))
             .into_any_element(),
         BottomViewMode::Compare => div()
             .flex_1()

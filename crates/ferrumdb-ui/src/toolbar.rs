@@ -432,6 +432,51 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                             }),
                     )
                     .separator()
+                    .item({
+                        let wl1 = app_win.clone();
+                        PopupMenuItem::new("Layout: Padrão").on_click(move |_, _, cx| {
+                            wl1.update(cx, |app, cx| {
+                                app.apply_layout_preset(
+                                    ferrumdb_core::WorkbenchLayoutPreset::Standard,
+                                    cx,
+                                )
+                            });
+                        })
+                    })
+                    .item({
+                        let wl2 = app_win.clone();
+                        PopupMenuItem::new("Layout: Foco SQL").on_click(move |_, _, cx| {
+                            wl2.update(cx, |app, cx| {
+                                app.apply_layout_preset(
+                                    ferrumdb_core::WorkbenchLayoutPreset::SqlFocus,
+                                    cx,
+                                )
+                            });
+                        })
+                    })
+                    .item({
+                        let wl3 = app_win.clone();
+                        PopupMenuItem::new("Layout: Foco Dados").on_click(move |_, _, cx| {
+                            wl3.update(cx, |app, cx| {
+                                app.apply_layout_preset(
+                                    ferrumdb_core::WorkbenchLayoutPreset::DataFocus,
+                                    cx,
+                                )
+                            });
+                        })
+                    })
+                    .item({
+                        let wl4 = app_win.clone();
+                        PopupMenuItem::new("Layout: Observabilidade").on_click(move |_, _, cx| {
+                            wl4.update(cx, |app, cx| {
+                                app.apply_layout_preset(
+                                    ferrumdb_core::WorkbenchLayoutPreset::Observability,
+                                    cx,
+                                )
+                            });
+                        })
+                    })
+                    .separator()
                     .item(
                         PopupMenuItem::new("Alternar Tema Claro/Escuro")
                             .icon(IconName::SunMoon)

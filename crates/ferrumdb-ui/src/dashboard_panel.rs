@@ -1,9 +1,12 @@
 use crate::app::FerrumDbApp;
 use crate::navigator::format_table_size;
+use ferrumdb_core::ResultSet;
 use gpui_kit::assets::IconName;
+use gpui_kit::base::Selectable as _;
 use gpui_kit::component::ActiveTheme as _;
-use gpui_kit::component::StyledExt as _;
-use gpui_kit::component::button::Button;
+use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::input::{Input, InputState};
+use gpui_kit::component::{Sizable as _, StyledExt as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
@@ -26,9 +29,14 @@ pub struct DashboardMetrics {
     pub top_table_sizes: Vec<(String, u64)>,
 }
 
-/// Renders the DBeaver-style Database Dashboard with KPI cards and table distribution.
+/// Renders the DBeaver-style Database Dashboard with KPI cards, configurable widgets, and table distribution.
+#[allow(clippy::too_many_arguments)]
 pub fn render_dashboard_panel(
     metrics: Option<&DashboardMetrics>,
+    widget_results: &[(String, String, Result<ResultSet, String>)],
+    refresh_secs: u64,
+    widget_title_input: &Entity<InputState>,
+    widget_sql_input: &Entity<InputState>,
     scroll_handle: &ScrollHandle,
     cx: &mut Context<FerrumDbApp>,
 ) -> impl IntoElement + use<> {
@@ -120,9 +128,108 @@ pub fn render_dashboard_panel(
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.copy_dashboard_summary(cx);
                                 })),
-                        ),
+                        )
+                        .children([(0u64, "Off"), (5, "5s"), (15, "15s"), (60, "60s")].into_iter().map(
+                            |(secs, label)| {
+                                Button::new(("dash-refresh", secs))
+                                    .ghost()
+                                    .small()
+                                    .selected(refresh_secs == secs)
+                                    .label(label)
+                                    .tooltip("Intervalo de atualização automática")
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        this.set_dashboard_refresh(secs, cx);
+                                    }))
+                            },
+                        )),
                 ),
         )
+        .child(
+            div()
+                .flex()
+                .flex_wrap()
+                .items_center()
+                .gap_2()
+                .p_2()
+                .rounded_md()
+                .border_1()
+                .border_color(border_color)
+                .bg(bg_card)
+                .child(div().text_xs().font_semibold().child("Novo Widget SQL:"))
+                .child(div().w(px(160.)).child(Input::new(widget_title_input).small()))
+                .child(div().flex_1().min_w(px(220.)).child(Input::new(widget_sql_input).small()))
+                .child(
+                    Button::new("add-dashboard-widget")
+                        .ghost()
+                        .small()
+                        .icon(IconName::Plus)
+                        .label("Adicionar")
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            this.add_dashboard_widget(window, cx);
+                        })),
+                ),
+        )
+        .when(!widget_results.is_empty(), |el| {
+            el.child(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .gap_3()
+                    .children(widget_results.iter().enumerate().map(|(idx, (id, title, res))| {
+                        let id_rm = id.clone();
+                        let body_text = match res {
+                            Ok(rs) if rs.rows.is_empty() => "(sem linhas)".to_string(),
+                            Ok(rs) if rs.rows.len() == 1 && rs.columns.len() == 1 => {
+                                rs.rows[0][0].display_string()
+                            }
+                            Ok(rs) => {
+                                let lines: Vec<String> = rs
+                                    .rows
+                                    .iter()
+                                    .take(5)
+                                    .map(|r| {
+                                        r.iter()
+                                            .map(|v| v.display_string())
+                                            .collect::<Vec<_>>()
+                                            .join(" | ")
+                                    })
+                                    .collect();
+                                lines.join("\n")
+                            }
+                            Err(e) => format!("Erro: {e}"),
+                        };
+                        div()
+                            .min_w(px(220.))
+                            .flex_1()
+                            .p_3()
+                            .rounded_md()
+                            .border_1()
+                            .border_color(border_color)
+                            .bg(bg_card)
+                            .flex()
+                            .flex_col()
+                            .gap_1()
+                            .child(
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .justify_between()
+                                    .child(div().text_xs().text_color(muted).child(title.clone()))
+                                    .child(
+                                        Button::new(("rm-widget", idx))
+                                            .ghost()
+                                            .small()
+                                            .icon(IconName::X)
+                                            .tooltip("Remover widget")
+                                            .on_click(cx.listener(move |this, _, _, cx| {
+                                                this.remove_dashboard_widget(id_rm.clone(), cx);
+                                            })),
+                                    ),
+                            )
+                            .child(div().text_sm().font_semibold().child(body_text))
+                    })),
+            )
+        })
         .child(
             div()
                 .flex()

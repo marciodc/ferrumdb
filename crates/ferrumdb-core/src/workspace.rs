@@ -24,6 +24,24 @@ pub struct SavedTableTab {
     pub schema_name: Option<String>,
 }
 
+/// Custom SQL widget configured on the Database Dashboard.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DashboardWidgetConfig {
+    pub id: String,
+    pub title: String,
+    pub sql: String,
+}
+
+/// Named workbench layout presets (without reproducing Eclipse perspectives).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum WorkbenchLayoutPreset {
+    #[default]
+    Standard,
+    SqlFocus,
+    DataFocus,
+    Observability,
+}
+
 /// Serializable workbench session state (open tabs, active index, and projects).
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct WorkspaceSnapshot {
@@ -37,6 +55,20 @@ pub struct WorkspaceSnapshot {
     pub active_project: Option<String>,
     #[serde(default)]
     pub erd_positions: HashMap<String, (f32, f32)>,
+    #[serde(default)]
+    pub project_erd_diagrams: HashMap<String, HashMap<String, (f32, f32)>>,
+    #[serde(default)]
+    pub dashboard_widgets: Vec<DashboardWidgetConfig>,
+    #[serde(default)]
+    pub dashboard_refresh_secs: u64,
+    #[serde(default)]
+    pub layout_preset: WorkbenchLayoutPreset,
+    #[serde(default)]
+    pub sidebar_open: Option<bool>,
+    #[serde(default)]
+    pub sql_editor_open: Option<bool>,
+    #[serde(default)]
+    pub sql_results_visible: Option<bool>,
 }
 
 /// Persists open SQL tabs to disk so work survives restarts.
@@ -115,6 +147,20 @@ mod tests {
             projects: vec!["General".into(), "RW3".into()],
             active_project: Some("RW3".into()),
             erd_positions: HashMap::from([("users".to_string(), (120.0, 48.0))]),
+            project_erd_diagrams: HashMap::from([(
+                "RW3".to_string(),
+                HashMap::from([("orders".to_string(), (200.0, 80.0))]),
+            )]),
+            dashboard_widgets: vec![DashboardWidgetConfig {
+                id: "w1".to_string(),
+                title: "Total Users".to_string(),
+                sql: "SELECT COUNT(*) FROM users;".to_string(),
+            }],
+            dashboard_refresh_secs: 15,
+            layout_preset: WorkbenchLayoutPreset::Observability,
+            sidebar_open: Some(true),
+            sql_editor_open: Some(true),
+            sql_results_visible: Some(true),
         };
         store.save(&snap).unwrap();
 

@@ -95,6 +95,7 @@ pub enum DataDisplayMode {
     Grid,
     Record,
     Text,
+    Analyze,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -157,6 +158,8 @@ pub struct FerrumDbApp {
     pub(crate) grid_order_by: Option<(String, bool)>,
     pub(crate) bottom_view: BottomViewMode,
     pub(crate) data_display_mode: DataDisplayMode,
+    pub(crate) analyze_group_col: usize,
+    pub(crate) analyze_metric_col: Option<usize>,
     pub(crate) value_panel_open: bool,
     pub(crate) value_panel_format: &'static str,
     pub(crate) value_panel_wrap: bool,
@@ -171,9 +174,17 @@ pub struct FerrumDbApp {
     pub(crate) erd_focus_table: Option<String>,
     pub(crate) erd_zoom_pct: u16,
     pub(crate) erd_positions: HashMap<String, (f32, f32)>,
+    pub(crate) project_erd_diagrams: HashMap<String, HashMap<String, (f32, f32)>>,
     pub(crate) erd_drag: Option<(String, f32, f32, f32, f32)>,
     pub(crate) erd_selected_col: Option<(String, String)>,
+    pub(crate) erd_fk_source: Option<(String, String)>,
     pub(crate) dashboard_metrics: Option<DashboardMetrics>,
+    pub(crate) dashboard_widgets: Vec<ferrumdb_core::DashboardWidgetConfig>,
+    pub(crate) dashboard_widget_results: Vec<(String, String, Result<ResultSet, String>)>,
+    pub(crate) dashboard_refresh_secs: u64,
+    pub(crate) dashboard_widget_title_input: Entity<InputState>,
+    pub(crate) dashboard_widget_sql_input: Entity<InputState>,
+    pub(crate) layout_preset: ferrumdb_core::WorkbenchLayoutPreset,
     pub(crate) compare_baseline: Option<(String, Vec<TableSchemaSnapshot>)>,
     pub(crate) compare_diffs: Vec<TableDiff>,
     pub(crate) compare_steps: Vec<ferrumdb_core::DiffSqlStep>,
@@ -374,6 +385,10 @@ impl FerrumDbApp {
             cx.new(|cx| InputState::new(window, cx).placeholder("Editar célula (ou NULL)..."));
         let task_name_input =
             cx.new(|cx| InputState::new(window, cx).placeholder("Nome da tarefa..."));
+        let dashboard_widget_title_input =
+            cx.new(|cx| InputState::new(window, cx).placeholder("Título do widget..."));
+        let dashboard_widget_sql_input =
+            cx.new(|cx| InputState::new(window, cx).placeholder("SELECT COUNT(*) FROM ..."));
         let task_store = ferrumdb_core::TaskStore::new(
             ferrumdb_core::default_config_dir().join("tasks.json"),
         );
@@ -516,6 +531,8 @@ impl FerrumDbApp {
             grid_order_by: None,
             bottom_view: BottomViewMode::Data,
             data_display_mode: DataDisplayMode::Grid,
+            analyze_group_col: 0,
+            analyze_metric_col: None,
             value_panel_open: false,
             value_panel_format: "Auto",
             value_panel_wrap: true,
@@ -529,10 +546,22 @@ impl FerrumDbApp {
             erd_nodes: Vec::new(),
             erd_focus_table: None,
             erd_zoom_pct: 100,
-            erd_positions: saved_ws.erd_positions,
+            erd_positions: saved_ws
+                .project_erd_diagrams
+                .get(&active_project)
+                .cloned()
+                .unwrap_or(saved_ws.erd_positions),
+            project_erd_diagrams: saved_ws.project_erd_diagrams,
             erd_drag: None,
             erd_selected_col: None,
+            erd_fk_source: None,
             dashboard_metrics: None,
+            dashboard_widgets: saved_ws.dashboard_widgets,
+            dashboard_widget_results: Vec::new(),
+            dashboard_refresh_secs: saved_ws.dashboard_refresh_secs,
+            dashboard_widget_title_input,
+            dashboard_widget_sql_input,
+            layout_preset: saved_ws.layout_preset,
             compare_baseline: None,
             compare_diffs: Vec::new(),
             compare_steps: Vec::new(),
@@ -559,8 +588,8 @@ impl FerrumDbApp {
             snippets,
             snippets_filter,
             snippets_open: false,
-            sql_editor_open: false,
-            sql_results_visible: false,
+            sql_editor_open: saved_ws.sql_editor_open.unwrap_or(false),
+            sql_results_visible: saved_ws.sql_results_visible.unwrap_or(false),
             default_sql_command: SqlOpenMode::RecentScript,
             sidebar_tab: SidebarTab::Projects,
             nav_tables_expanded: false,
@@ -816,6 +845,8 @@ impl Render for FerrumDbApp {
         let results_pane = render_results_panel(
             self.bottom_view,
             self.data_display_mode,
+            self.analyze_group_col,
+            self.analyze_metric_col,
             self.value_panel_open,
             self.value_panel_format,
             self.value_panel_wrap,
@@ -849,10 +880,17 @@ impl Render for FerrumDbApp {
             self.erd_selected_col
                 .as_ref()
                 .map(|(t, c)| (t.as_str(), c.as_str())),
+            self.erd_fk_source
+                .as_ref()
+                .map(|(t, c)| (t.as_str(), c.as_str())),
             &self.erd_scroll_handle,
             &self.structure_scroll_handle,
             &self.aux_scroll_handle,
             self.dashboard_metrics.as_ref(),
+            &self.dashboard_widget_results,
+            self.dashboard_refresh_secs,
+            &self.dashboard_widget_title_input,
+            &self.dashboard_widget_sql_input,
             self.compare_baseline
                 .as_ref()
                 .map(|(label, _)| label.as_str()),
