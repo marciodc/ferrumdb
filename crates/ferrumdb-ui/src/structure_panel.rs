@@ -400,6 +400,7 @@ pub fn render_structure_panel(
                 "prop-cols-scroll",
                 scroll_handle,
                 div()
+                    .min_h_full()
                     .flex()
                     .flex_col()
                     .child(header)
@@ -547,6 +548,7 @@ pub fn render_structure_panel(
                 "prop-constraints-scroll",
                 scroll_handle,
                 div()
+                    .min_h_full()
                     .flex()
                     .flex_col()
                     .child(header)
@@ -699,6 +701,7 @@ pub fn render_structure_panel(
                     "prop-fks-scroll",
                     scroll_handle,
                     div()
+                        .min_h_full()
                         .flex()
                         .flex_col()
                         .child(header)
@@ -858,6 +861,7 @@ pub fn render_structure_panel(
                     "prop-idxs-scroll",
                     scroll_handle,
                     div()
+                        .min_h_full()
                         .flex()
                         .flex_col()
                         .child(header)
@@ -968,6 +972,7 @@ pub fn render_structure_panel(
                 "prop-trgs-scroll",
                 scroll_handle,
                 div()
+                    .min_h_full()
                     .flex()
                     .flex_col()
                     .child(header)
