@@ -457,8 +457,8 @@ impl FerrumDbApp {
             cx.new(|cx| InputState::new(window, cx).placeholder("Tipo (ex: TEXT, INTEGER)"));
         let alter_col_default_input =
             cx.new(|cx| InputState::new(window, cx).placeholder("Opcional (ex: 0, 'ativo', now())"));
-        let value_modal_editor = cx.new(|cx| EditorState::new(window, cx));
-        let value_panel_editor = cx.new(|cx| EditorState::new(window, cx));
+        let value_modal_editor = cx.new(|cx| EditorState::new(window, cx).language("plaintext"));
+        let value_panel_editor = cx.new(|cx| EditorState::new(window, cx).language("plaintext"));
         let create_table_name =
             cx.new(|cx| InputState::new(window, cx).placeholder("nome_da_tabela"));
         let max_rows_focus = max_rows_input.read(cx).focus_handle(cx);

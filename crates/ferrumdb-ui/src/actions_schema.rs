@@ -1302,7 +1302,15 @@ impl FerrumDbApp {
         self.value_modal_raw_text = content.clone();
         self.value_modal_view_mode = crate::value_modal::ValueModalViewMode::Text;
         self.value_modal_open = true;
+        let init_lang = if content.trim_start().starts_with('{') || content.trim_start().starts_with('[') {
+            "json"
+        } else if content.trim_start().starts_with('<') {
+            "html"
+        } else {
+            "plaintext"
+        };
         self.value_modal_editor.update(cx, |ed, cx| {
+            ed.set_highlighter(init_lang, cx);
             ed.set_value(content, window, cx);
         });
         cx.notify();
@@ -1360,7 +1368,18 @@ impl FerrumDbApp {
                 }
             }
         };
+        let lang = match mode {
+            crate::value_modal::ValueModalViewMode::Json => "json",
+            crate::value_modal::ValueModalViewMode::Xml => "xml",
+            crate::value_modal::ValueModalViewMode::Text
+                if self.value_modal_raw_text.trim_start().starts_with('<') =>
+            {
+                "html"
+            }
+            _ => "plaintext",
+        };
         self.value_modal_editor.update(cx, |ed, cx| {
+            ed.set_highlighter(lang, cx);
             ed.set_value(display, window, cx);
         });
         cx.notify();
@@ -1501,20 +1520,34 @@ impl FerrumDbApp {
         if self.value_panel_synced == Some(key) {
             return;
         }
-        let text = {
+        let (text, lang) = {
             let rs = self.result_table.read(cx).delegate().result();
             let Some(val) = rs.rows.get(row_ix).and_then(|r| r.get(col_ix)) else {
                 return;
             };
             let raw = val.display_string();
+            let trimmed = raw.trim_start();
             let is_json = matches!(val, ferrumdb_core::DbValue::Json(_))
-                || (raw.trim_start().starts_with('{') || raw.trim_start().starts_with('['));
+                || (trimmed.starts_with('{') || trimmed.starts_with('['));
+            let is_markup = trimmed.starts_with('<') && trimmed.contains('>');
             let eff_fmt = if self.value_panel_format == "Auto" {
-                if is_json { "JSON" } else { "Text" }
+                if is_json {
+                    "JSON"
+                } else if is_markup {
+                    "HTML"
+                } else {
+                    "Text"
+                }
             } else {
                 self.value_panel_format
             };
-            match eff_fmt {
+            let lang = match eff_fmt {
+                "JSON" => "json",
+                "HTML" => "html",
+                "XML" => "xml",
+                _ => "plaintext",
+            };
+            let formatted = match eff_fmt {
                 "JSON" => serde_json::from_str::<serde_json::Value>(raw.trim())
                     .ok()
                     .and_then(|v| serde_json::to_string_pretty(&v).ok())
@@ -1532,10 +1565,12 @@ impl FerrumDbApp {
                         raw
                     }
                 }
-            }
+            };
+            (formatted, lang)
         };
         self.value_panel_synced = Some(key);
         self.value_panel_editor.update(cx, |ed, cx| {
+            ed.set_highlighter(lang, cx);
             ed.set_value(text, window, cx);
         });
     }
