@@ -78,6 +78,7 @@ pub fn render_results_panel(
     selected_session_row: Option<usize>,
     supports_sessions: bool,
     is_read_only: bool,
+    active_ssh_tunnels: &[(String, String)],
     saved_tasks: &[ferrumdb_core::SavedTask],
     task_logs: &[ferrumdb_core::TaskRunLog],
     selected_task_id: Option<ferrumdb_core::Uuid>,
@@ -1534,6 +1535,37 @@ pub fn render_results_panel(
                                     this.refresh_sessions(cx);
                                 })),
                         ),
+                )
+                .child(
+                    div()
+                        .px_2()
+                        .py_1()
+                        .bg(sidebar_bg)
+                        .border_b_1()
+                        .border_color(border_color)
+                        .flex()
+                        .flex_wrap()
+                        .items_center()
+                        .gap_2()
+                        .text_xs()
+                        .child(
+                            div()
+                                .font_semibold()
+                                .child(format!("Túneis SSH ativos ({}):", active_ssh_tunnels.len())),
+                        )
+                        .when(active_ssh_tunnels.is_empty(), |el| {
+                            el.child(div().text_color(muted).child("Nenhum túnel ativo."))
+                        })
+                        .children(active_ssh_tunnels.iter().map(|(cname, target)| {
+                            div()
+                                .px_1p5()
+                                .py_0p5()
+                                .rounded_sm()
+                                .border_1()
+                                .border_color(border_color)
+                                .font_family(mono_font.clone())
+                                .child(format!("{cname} ({target})"))
+                        })),
                 )
                 .child(scroll_both(
                     "sessions-scroll",

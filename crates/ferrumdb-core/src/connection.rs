@@ -368,6 +368,8 @@ pub struct ConnectionConfig {
     pub script_error_policy: ScriptErrorPolicy,
     #[serde(default)]
     pub project: Option<String>,
+    #[serde(default)]
+    pub max_rows_override: Option<usize>,
     pub properties: HashMap<String, String>,
 }
 
@@ -482,6 +484,7 @@ impl ConnectionConfig {
             query_timeout_secs: None,
             script_error_policy: ScriptErrorPolicy::StopOnError,
             project: None,
+            max_rows_override: None,
             properties: HashMap::new(),
         }
     }
@@ -536,6 +539,7 @@ impl ConnectionConfig {
             query_timeout_secs: None,
             script_error_policy: ScriptErrorPolicy::StopOnError,
             project: None,
+            max_rows_override: None,
             properties: HashMap::new(),
         }
     }
@@ -585,6 +589,7 @@ impl ConnectionConfig {
             query_timeout_secs: None,
             script_error_policy: ScriptErrorPolicy::StopOnError,
             project: None,
+            max_rows_override: None,
             properties: HashMap::new(),
         }
     }

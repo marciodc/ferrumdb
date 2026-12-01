@@ -258,6 +258,7 @@ pub struct FerrumDbApp {
     pub(crate) param_inputs: Vec<(String, Entity<InputState>)>,
     pub(crate) param_last_values: HashMap<String, String>,
     pub(crate) query_running: bool,
+    pub(crate) background_loading_label: Option<String>,
     pub(crate) query_cancel_tx: Option<tokio::sync::oneshot::Sender<()>>,
     pub(crate) active_query_cursor:
         Option<Arc<tokio::sync::Mutex<Box<dyn ferrumdb_core::QueryCursor>>>>,
@@ -635,6 +636,7 @@ impl FerrumDbApp {
             param_inputs: Vec::new(),
             param_last_values: HashMap::new(),
             query_running: false,
+            background_loading_label: None,
             query_cancel_tx: None,
             active_query_cursor: None,
             create_table_open: false,
@@ -836,6 +838,20 @@ impl Render for FerrumDbApp {
             .active_connection()
             .map(|c| (c.driver.capabilities().supports_sessions_view, c.read_only))
             .unwrap_or((false, false));
+        let active_ssh_tunnels: Vec<(String, String)> = self
+            .ssh_tunnels
+            .keys()
+            .filter_map(|cid| {
+                self.connections.iter().find(|c| c.id == *cid).and_then(|c| {
+                    c.ssh_tunnel.as_ref().map(|ssh| {
+                        (
+                            c.name.clone(),
+                            format!("{}@{}:{}", ssh.username, ssh.host, ssh.port),
+                        )
+                    })
+                })
+            })
+            .collect();
         let other_connections: Vec<(ConnectionId, String)> = self
             .connections
             .iter()
@@ -904,6 +920,7 @@ impl Render for FerrumDbApp {
             self.selected_session_row,
             sessions_supports_view,
             sessions_read_only,
+            &active_ssh_tunnels,
             &self.saved_tasks,
             &self.task_logs,
             self.selected_task_id,
@@ -1576,6 +1593,14 @@ impl Render for FerrumDbApp {
                             .flex()
                             .items_center()
                             .gap_2()
+                            .when_some(self.background_loading_label.as_ref(), |el, label| {
+                                el.child(
+                                    div()
+                                        .text_color(rgb(0x2563eb))
+                                        .child(format!("⟳ {label}")),
+                                )
+                                .child("|")
+                            })
                             .when(self.query_running, |el| {
                                 el.child(
                                     div()
