@@ -369,10 +369,21 @@ fn build_columns(
         if pinned_cols.contains(&col.name) {
             c = c.fixed_left();
         }
+        let default_w = {
+            let hdr_w = col.name.chars().count() as f32 * 8.0 + 72.0;
+            let sample_w = result
+                .rows
+                .iter()
+                .take(30)
+                .filter_map(|r| r.get(idx))
+                .map(|v| v.display_string().chars().count() as f32 * 7.6 + 28.0)
+                .fold(0.0f32, f32::max);
+            hdr_w.max(sample_w).clamp(150.0, 280.0)
+        };
         if let Some(&w) = col_widths.get(&col.name) {
             c = c.width(px(w * scale));
-        } else if zoom_pct != 100 {
-            c = c.width(px(140.0 * scale));
+        } else {
+            c = c.width(px(default_w * scale));
         }
         cols.push(c);
         vis.push(Some(idx));
