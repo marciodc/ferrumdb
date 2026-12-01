@@ -127,6 +127,23 @@ impl FerrumDbApp {
         self.preferences.sql_max_result_tabs = 20;
         self.preferences.transfer_batch_size = 1000;
         self.preferences.transfer_use_transaction = true;
+        self.preferences.preferred_ip_addr = "Auto".to_string();
+        self.preferences.ui_high_contrast = false;
+        self.preferences.ui_font_size = 13;
+        self.preferences.notify_task_completion = true;
+        self.preferences.ws_auto_save = true;
+        self.preferences.ws_reopen_tabs = true;
+        self.preferences.client_app_name = "FerrumDB".to_string();
+        self.preferences.client_send_os_user = true;
+        self.preferences.default_conn_type = "Desenvolvimento".to_string();
+        self.preferences.prod_block_ddl_default = false;
+        self.preferences.ssh_keepalive_secs = 30;
+        self.preferences.meta_cache_enabled = true;
+        self.preferences.qm_log_selects = true;
+        self.preferences.qm_log_transactions = true;
+        self.preferences.erd_show_types = true;
+        self.preferences.erd_show_grid = true;
+        self.preferences.erd_orthogonal_lines = false;
         self.preferences.save_error = None;
         cx.notify();
     }
@@ -216,6 +233,23 @@ impl FerrumDbApp {
             "sql_max_result_tabs": self.preferences.sql_max_result_tabs,
             "transfer_batch_size": self.preferences.transfer_batch_size,
             "transfer_use_transaction": self.preferences.transfer_use_transaction,
+            "preferred_ip_addr": self.preferences.preferred_ip_addr,
+            "ui_high_contrast": self.preferences.ui_high_contrast,
+            "ui_font_size": self.preferences.ui_font_size,
+            "notify_task_completion": self.preferences.notify_task_completion,
+            "ws_auto_save": self.preferences.ws_auto_save,
+            "ws_reopen_tabs": self.preferences.ws_reopen_tabs,
+            "client_app_name": self.preferences.client_app_name,
+            "client_send_os_user": self.preferences.client_send_os_user,
+            "default_conn_type": self.preferences.default_conn_type,
+            "prod_block_ddl_default": self.preferences.prod_block_ddl_default,
+            "ssh_keepalive_secs": self.preferences.ssh_keepalive_secs,
+            "meta_cache_enabled": self.preferences.meta_cache_enabled,
+            "qm_log_selects": self.preferences.qm_log_selects,
+            "qm_log_transactions": self.preferences.qm_log_transactions,
+            "erd_show_types": self.preferences.erd_show_types,
+            "erd_show_grid": self.preferences.erd_show_grid,
+            "erd_orthogonal_lines": self.preferences.erd_orthogonal_lines,
             "shortcuts": serde_json::Value::Object(shortcuts),
         });
         let prefs_path = ferrumdb_core::default_config_dir().join("preferences.json");

@@ -12,14 +12,24 @@ use gpui_kit::*;
 pub enum PreferencesSection {
     #[default]
     General,
+    Accessibility,
+    Confirmations,
+    ErrorLogs,
+    Workspace,
     Safety,
     Shortcuts,
     Connections,
+    ClientIdentification,
+    ConnectionTypes,
     Drivers,
     Network,
+    ErrorsTimeouts,
+    Metadata,
     Navigator,
     SqlEditor,
+    ErdEditor,
     QueryManager,
+    DataTransfer,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -106,6 +116,23 @@ struct PreferenceValues {
     sql_max_result_tabs: usize,
     transfer_batch_size: usize,
     transfer_use_transaction: bool,
+    preferred_ip_addr: String,
+    ui_high_contrast: bool,
+    ui_font_size: usize,
+    notify_task_completion: bool,
+    ws_auto_save: bool,
+    ws_reopen_tabs: bool,
+    client_app_name: String,
+    client_send_os_user: bool,
+    default_conn_type: String,
+    prod_block_ddl_default: bool,
+    ssh_keepalive_secs: usize,
+    meta_cache_enabled: bool,
+    qm_log_selects: bool,
+    qm_log_transactions: bool,
+    erd_show_types: bool,
+    erd_show_grid: bool,
+    erd_orthogonal_lines: bool,
 }
 
 impl PreferenceValues {
@@ -176,6 +203,23 @@ impl PreferenceValues {
             sql_max_result_tabs: 20,
             transfer_batch_size: 1000,
             transfer_use_transaction: true,
+            preferred_ip_addr: "Auto".to_string(),
+            ui_high_contrast: false,
+            ui_font_size: 13,
+            notify_task_completion: true,
+            ws_auto_save: true,
+            ws_reopen_tabs: true,
+            client_app_name: "FerrumDB".to_string(),
+            client_send_os_user: true,
+            default_conn_type: "Desenvolvimento".to_string(),
+            prod_block_ddl_default: false,
+            ssh_keepalive_secs: 30,
+            meta_cache_enabled: true,
+            qm_log_selects: true,
+            qm_log_transactions: true,
+            erd_show_types: true,
+            erd_show_grid: true,
+            erd_orthogonal_lines: false,
         }
     }
 
@@ -274,6 +318,23 @@ impl PreferenceValues {
             sql_max_result_tabs: number("sql_max_result_tabs", defaults.sql_max_result_tabs, 1, 100),
             transfer_batch_size: number("transfer_batch_size", defaults.transfer_batch_size, 50, 50000),
             transfer_use_transaction: flag("transfer_use_transaction", defaults.transfer_use_transaction),
+            preferred_ip_addr: text("preferred_ip_addr", &defaults.preferred_ip_addr),
+            ui_high_contrast: flag("ui_high_contrast", defaults.ui_high_contrast),
+            ui_font_size: number("ui_font_size", defaults.ui_font_size, 11, 18),
+            notify_task_completion: flag("notify_task_completion", defaults.notify_task_completion),
+            ws_auto_save: flag("ws_auto_save", defaults.ws_auto_save),
+            ws_reopen_tabs: flag("ws_reopen_tabs", defaults.ws_reopen_tabs),
+            client_app_name: text("client_app_name", &defaults.client_app_name),
+            client_send_os_user: flag("client_send_os_user", defaults.client_send_os_user),
+            default_conn_type: text("default_conn_type", &defaults.default_conn_type),
+            prod_block_ddl_default: flag("prod_block_ddl_default", defaults.prod_block_ddl_default),
+            ssh_keepalive_secs: number("ssh_keepalive_secs", defaults.ssh_keepalive_secs, 0, 300),
+            meta_cache_enabled: flag("meta_cache_enabled", defaults.meta_cache_enabled),
+            qm_log_selects: flag("qm_log_selects", defaults.qm_log_selects),
+            qm_log_transactions: flag("qm_log_transactions", defaults.qm_log_transactions),
+            erd_show_types: flag("erd_show_types", defaults.erd_show_types),
+            erd_show_grid: flag("erd_show_grid", defaults.erd_show_grid),
+            erd_orthogonal_lines: flag("erd_orthogonal_lines", defaults.erd_orthogonal_lines),
         })
     }
 }
@@ -344,6 +405,23 @@ struct PreferenceSnapshot {
     sql_max_result_tabs: usize,
     transfer_batch_size: usize,
     transfer_use_transaction: bool,
+    preferred_ip_addr: String,
+    ui_high_contrast: bool,
+    ui_font_size: usize,
+    notify_task_completion: bool,
+    ws_auto_save: bool,
+    ws_reopen_tabs: bool,
+    client_app_name: String,
+    client_send_os_user: bool,
+    default_conn_type: String,
+    prod_block_ddl_default: bool,
+    ssh_keepalive_secs: usize,
+    meta_cache_enabled: bool,
+    qm_log_selects: bool,
+    qm_log_transactions: bool,
+    erd_show_types: bool,
+    erd_show_grid: bool,
+    erd_orthogonal_lines: bool,
 }
 
 /// Global Workbench preferences modal state (`Editar -> Preferências...`) and Grid settings state.
@@ -419,6 +497,23 @@ pub struct PreferencesState {
     pub sql_max_result_tabs: usize,
     pub transfer_batch_size: usize,
     pub transfer_use_transaction: bool,
+    pub preferred_ip_addr: String,
+    pub ui_high_contrast: bool,
+    pub ui_font_size: usize,
+    pub notify_task_completion: bool,
+    pub ws_auto_save: bool,
+    pub ws_reopen_tabs: bool,
+    pub client_app_name: String,
+    pub client_send_os_user: bool,
+    pub default_conn_type: String,
+    pub prod_block_ddl_default: bool,
+    pub ssh_keepalive_secs: usize,
+    pub meta_cache_enabled: bool,
+    pub qm_log_selects: bool,
+    pub qm_log_transactions: bool,
+    pub erd_show_types: bool,
+    pub erd_show_grid: bool,
+    pub erd_orthogonal_lines: bool,
     pub shortcut_inputs: Vec<(String, &'static str, Entity<InputState>)>,
     snapshot: Option<PreferenceSnapshot>,
 }
@@ -542,6 +637,23 @@ impl PreferencesState {
             sql_max_result_tabs: values.sql_max_result_tabs,
             transfer_batch_size: values.transfer_batch_size,
             transfer_use_transaction: values.transfer_use_transaction,
+            preferred_ip_addr: values.preferred_ip_addr,
+            ui_high_contrast: values.ui_high_contrast,
+            ui_font_size: values.ui_font_size,
+            notify_task_completion: values.notify_task_completion,
+            ws_auto_save: values.ws_auto_save,
+            ws_reopen_tabs: values.ws_reopen_tabs,
+            client_app_name: values.client_app_name,
+            client_send_os_user: values.client_send_os_user,
+            default_conn_type: values.default_conn_type,
+            prod_block_ddl_default: values.prod_block_ddl_default,
+            ssh_keepalive_secs: values.ssh_keepalive_secs,
+            meta_cache_enabled: values.meta_cache_enabled,
+            qm_log_selects: values.qm_log_selects,
+            qm_log_transactions: values.qm_log_transactions,
+            erd_show_types: values.erd_show_types,
+            erd_show_grid: values.erd_show_grid,
+            erd_orthogonal_lines: values.erd_orthogonal_lines,
             shortcut_inputs,
             snapshot: None,
         }
@@ -619,6 +731,23 @@ impl PreferencesState {
             sql_max_result_tabs: self.sql_max_result_tabs,
             transfer_batch_size: self.transfer_batch_size,
             transfer_use_transaction: self.transfer_use_transaction,
+            preferred_ip_addr: self.preferred_ip_addr.clone(),
+            ui_high_contrast: self.ui_high_contrast,
+            ui_font_size: self.ui_font_size,
+            notify_task_completion: self.notify_task_completion,
+            ws_auto_save: self.ws_auto_save,
+            ws_reopen_tabs: self.ws_reopen_tabs,
+            client_app_name: self.client_app_name.clone(),
+            client_send_os_user: self.client_send_os_user,
+            default_conn_type: self.default_conn_type.clone(),
+            prod_block_ddl_default: self.prod_block_ddl_default,
+            ssh_keepalive_secs: self.ssh_keepalive_secs,
+            meta_cache_enabled: self.meta_cache_enabled,
+            qm_log_selects: self.qm_log_selects,
+            qm_log_transactions: self.qm_log_transactions,
+            erd_show_types: self.erd_show_types,
+            erd_show_grid: self.erd_show_grid,
+            erd_orthogonal_lines: self.erd_orthogonal_lines,
         });
         self.open = true;
     }
@@ -702,6 +831,23 @@ impl PreferencesState {
             self.sql_max_result_tabs = saved.sql_max_result_tabs;
             self.transfer_batch_size = saved.transfer_batch_size;
             self.transfer_use_transaction = saved.transfer_use_transaction;
+            self.preferred_ip_addr = saved.preferred_ip_addr;
+            self.ui_high_contrast = saved.ui_high_contrast;
+            self.ui_font_size = saved.ui_font_size;
+            self.notify_task_completion = saved.notify_task_completion;
+            self.ws_auto_save = saved.ws_auto_save;
+            self.ws_reopen_tabs = saved.ws_reopen_tabs;
+            self.client_app_name = saved.client_app_name;
+            self.client_send_os_user = saved.client_send_os_user;
+            self.default_conn_type = saved.default_conn_type;
+            self.prod_block_ddl_default = saved.prod_block_ddl_default;
+            self.ssh_keepalive_secs = saved.ssh_keepalive_secs;
+            self.meta_cache_enabled = saved.meta_cache_enabled;
+            self.qm_log_selects = saved.qm_log_selects;
+            self.qm_log_transactions = saved.qm_log_transactions;
+            self.erd_show_types = saved.erd_show_types;
+            self.erd_show_grid = saved.erd_show_grid;
+            self.erd_orthogonal_lines = saved.erd_orthogonal_lines;
         }
         self.open = false;
     }
@@ -798,15 +944,25 @@ pub fn render_preferences_modal(
 
     let search_q = state.search_input.read(cx).value().trim().to_ascii_lowercase();
     let categories: &[(&str, &str, PreferencesSection, bool, &str)] = &[
-        ("prefs-general", "Geral", PreferencesSection::General, false, "geral idioma workspace historico ip ssl tls rede avancado"),
+        ("prefs-general", "Geral", PreferencesSection::General, false, "geral idioma historico ip ssl tls rede avancado"),
+        ("prefs-access", "Acessibilidade", PreferencesSection::Accessibility, false, "acessibilidade contraste fonte teclado"),
+        ("prefs-confirm", "Confirmações", PreferencesSection::Confirmations, false, "confirmacoes fechar aba drop truncate producao"),
+        ("prefs-errlogs", "Logs e Notificações", PreferencesSection::ErrorLogs, false, "logs erros notificacoes debug"),
+        ("prefs-workspace", "Área de Trabalho", PreferencesSection::Workspace, false, "workspace area trabalho auto save abas"),
         ("prefs-safety", "Segurança", PreferencesSection::Safety, false, "segurança producao confirmar drop truncate"),
         ("prefs-shortcuts", "Atalhos", PreferencesSection::Shortcuts, false, "atalhos teclado ctrl alt"),
         ("prefs-connections", "Conexões e Transações", PreferencesSection::Connections, true, "conexoes transacoes auto-commit isolamento timeout reconexao csv"),
+        ("prefs-client-id", "Identificação do Cliente", PreferencesSection::ClientIdentification, true, "cliente aplicacao usuario os"),
+        ("prefs-conn-types", "Tipos de Conexão", PreferencesSection::ConnectionTypes, true, "tipos conexao desenvolvimento teste producao"),
         ("prefs-drivers", "Drivers", PreferencesSection::Drivers, true, "drivers postgres mysql sqlite capacidades"),
-        ("prefs-network", "Perfis de Rede", PreferencesSection::Network, true, "rede ssl tls ssh proxy ip"),
+        ("prefs-network", "Perfis de Rede", PreferencesSection::Network, true, "rede ssl tls ssh proxy ip keepalive"),
+        ("prefs-err-timeout", "Erros e Timeouts", PreferencesSection::ErrorsTimeouts, true, "erros timeouts conexao cancelamento reconexao"),
+        ("prefs-metadata", "Metadados", PreferencesSection::Metadata, true, "metadados cache schema"),
         ("prefs-navigator", "Navegador", PreferencesSection::Navigator, true, "navegador arvore tamanho ordenacao schema"),
         ("prefs-editor", "Editor SQL", PreferencesSection::SqlEditor, true, "editor sql fonte autocomplete formatar"),
-        ("prefs-qm", "Gerenciador de Consulta", PreferencesSection::QueryManager, true, "gerenciador consulta historico log diagnostico"),
+        ("prefs-erd", "Editor de Diagrama", PreferencesSection::ErdEditor, true, "diagrama erd entidades tipos grade linhas"),
+        ("prefs-qm", "Gerenciador de Consulta", PreferencesSection::QueryManager, true, "gerenciador consulta historico log diagnostico select"),
+        ("prefs-transfer", "Transferência de Dados", PreferencesSection::DataTransfer, true, "transferencia dados batch lote transacao csv"),
     ];
     let matches_filter = |label: &str, target: PreferencesSection, keywords: &str| {
         search_q.is_empty()
@@ -871,15 +1027,25 @@ pub fn render_preferences_modal(
     }
 
     let section_title = match section {
-        PreferencesSection::General => "Geral — Área de Trabalho e Configurações Avançadas",
+        PreferencesSection::General => "Geral — Configurações Avançadas",
+        PreferencesSection::Accessibility => "Geral — Acessibilidade",
+        PreferencesSection::Confirmations => "Geral — Confirmações",
+        PreferencesSection::ErrorLogs => "Geral — Logs de Erros e Notificações",
+        PreferencesSection::Workspace => "Geral — Área de Trabalho (Workspace)",
         PreferencesSection::Safety => "Segurança",
         PreferencesSection::Shortcuts => "Atalhos de Teclado",
         PreferencesSection::Connections => "Banco de Dados — Conexões e Transações",
+        PreferencesSection::ClientIdentification => "Banco de Dados — Identificação do Cliente",
+        PreferencesSection::ConnectionTypes => "Banco de Dados — Tipos de Conexão",
         PreferencesSection::Drivers => "Banco de Dados — Drivers e Capacidades",
         PreferencesSection::Network => "Banco de Dados — Perfis de Rede & SSL/SSH",
+        PreferencesSection::ErrorsTimeouts => "Banco de Dados — Erros e Timeouts",
+        PreferencesSection::Metadata => "Banco de Dados — Metadados",
         PreferencesSection::Navigator => "Banco de Dados — Navegador",
         PreferencesSection::SqlEditor => "Banco de Dados — Editor SQL",
-        PreferencesSection::QueryManager => "Banco de Dados — Gerenciador de Consulta & Logs",
+        PreferencesSection::ErdEditor => "Banco de Dados — Editor de Diagrama (ERD)",
+        PreferencesSection::QueryManager => "Banco de Dados — Gerenciador de Consulta",
+        PreferencesSection::DataTransfer => "Banco de Dados — Transferência de Dados",
     };
 
     div()
@@ -1082,6 +1248,27 @@ pub fn render_preferences_modal(
                                                                     let active = state.preferred_ip_stack == opt;
                                                                     let b = Button::new(("pref-ip-stack", ix)).xsmall().label(opt).on_click(cx.listener(move |this, _, _, cx| {
                                                                         this.preferences.preferred_ip_stack = opt.to_string();
+                                                                        cx.notify();
+                                                                    }));
+                                                                    if active { b.primary() } else { b.outline() }
+                                                                })),
+                                                        ),
+                                                )
+                                                .child(
+                                                    div()
+                                                        .flex()
+                                                        .items_center()
+                                                        .justify_between()
+                                                        .child(div().text_xs().child("Endereços IP preferidos"))
+                                                        .child(
+                                                            div()
+                                                                .flex()
+                                                                .items_center()
+                                                                .gap_1()
+                                                                .children(["Auto", "IPv4", "IPv6"].into_iter().enumerate().map(|(ix, opt)| {
+                                                                    let active = state.preferred_ip_addr == opt;
+                                                                    let b = Button::new(("pref-ip-addr", ix)).xsmall().label(opt).on_click(cx.listener(move |this, _, _, cx| {
+                                                                        this.preferences.preferred_ip_addr = opt.to_string();
                                                                         cx.notify();
                                                                     }));
                                                                     if active { b.primary() } else { b.outline() }
@@ -1397,9 +1584,463 @@ pub fn render_preferences_modal(
                                                     })),
                                                 )
                                         })
+                                        .when(section == PreferencesSection::Accessibility, |content| {
+                                            content
+                                                .child(pref_group_header("Acessibilidade e Legibilidade", cx))
+                                                .child(
+                                                    pref_check_row(
+                                                        "pref-acc-contrast",
+                                                        state.ui_high_contrast,
+                                                        "Ativar modo de alto contraste na interface",
+                                                        cx,
+                                                    )
+                                                    .on_click(cx.listener(|this, _, _, cx| {
+                                                        this.preferences.ui_high_contrast = !this.preferences.ui_high_contrast;
+                                                        cx.notify();
+                                                    })),
+                                                )
+                                                .child(
+                                                    div()
+                                                        .flex()
+                                                        .items_center()
+                                                        .justify_between()
+                                                        .child(div().text_xs().child("Tamanho base da fonte da interface"))
+                                                        .child(
+                                                            div()
+                                                                .flex()
+                                                                .items_center()
+                                                                .gap_1()
+                                                                .child(
+                                                                    Button::new("pref-uifont-dec")
+                                                                        .outline()
+                                                                        .xsmall()
+                                                                        .label("-")
+                                                                        .on_click(cx.listener(|this, _, _, cx| {
+                                                                            this.preferences.ui_font_size =
+                                                                                this.preferences.ui_font_size.saturating_sub(1).max(11);
+                                                                            cx.notify();
+                                                                        })),
+                                                                )
+                                                                .child(div().w(px(50.)).text_center().text_xs().child(format!("{} px", state.ui_font_size)))
+                                                                .child(
+                                                                    Button::new("pref-uifont-inc")
+                                                                        .outline()
+                                                                        .xsmall()
+                                                                        .label("+")
+                                                                        .on_click(cx.listener(|this, _, _, cx| {
+                                                                            this.preferences.ui_font_size =
+                                                                                (this.preferences.ui_font_size + 1).min(18);
+                                                                            cx.notify();
+                                                                        })),
+                                                                ),
+                                                        ),
+                                                )
+                                        })
+                                        .when(section == PreferencesSection::Confirmations, |content| {
+                                            content
+                                                .child(pref_group_header("Confirmações de Interface e Dados", cx))
+                                                .child(
+                                                    pref_check_row(
+                                                        "pref-conf-close-tab",
+                                                        state.confirm_close_dirty_tab,
+                                                        "Confirmar ao fechar abas com alterações não salvas",
+                                                        cx,
+                                                    )
+                                                    .on_click(cx.listener(|this, _, _, cx| {
+                                                        this.preferences.confirm_close_dirty_tab = !this.preferences.confirm_close_dirty_tab;
+                                                        cx.notify();
+                                                    })),
+                                                )
+                                                .child(
+                                                    pref_check_row(
+                                                        "pref-conf-ddl",
+                                                        state.confirm_destructive_ddl,
+                                                        "Confirmar operações destrutivas (DROP / TRUNCATE)",
+                                                        cx,
+                                                    )
+                                                    .on_click(cx.listener(|this, _, _, cx| {
+                                                        this.preferences.confirm_destructive_ddl = !this.preferences.confirm_destructive_ddl;
+                                                        cx.notify();
+                                                    })),
+                                                )
+                                                .child(
+                                                    pref_check_row(
+                                                        "pref-conf-save-grid",
+                                                        state.confirm_before_save,
+                                                        "Confirmar e revisar SQL antes de salvar alterações no grid",
+                                                        cx,
+                                                    )
+                                                    .on_click(cx.listener(|this, _, _, cx| {
+                                                        this.preferences.confirm_before_save = !this.preferences.confirm_before_save;
+                                                        cx.notify();
+                                                    })),
+                                                )
+                                        })
+                                        .when(section == PreferencesSection::ErrorLogs, |content| {
+                                            content
+                                                .child(pref_group_header("Logs de Erros e Notificações", cx))
+                                                .child(
+                                                    pref_check_row(
+                                                        "pref-err-notify-task",
+                                                        state.notify_task_completion,
+                                                        "Exibir notificação ao concluir tarefas em segundo plano",
+                                                        cx,
+                                                    )
+                                                    .on_click(cx.listener(|this, _, _, cx| {
+                                                        this.preferences.notify_task_completion = !this.preferences.notify_task_completion;
+                                                        cx.notify();
+                                                    })),
+                                                )
+                                                .child(
+                                                    pref_check_row(
+                                                        "pref-err-dialog",
+                                                        state.show_errors_in_dialog,
+                                                        "Exibir erros de execução em diálogo detalhado",
+                                                        cx,
+                                                    )
+                                                    .on_click(cx.listener(|this, _, _, cx| {
+                                                        this.preferences.show_errors_in_dialog = !this.preferences.show_errors_in_dialog;
+                                                        cx.notify();
+                                                    })),
+                                                )
+                                        })
+                                        .when(section == PreferencesSection::Workspace, |content| {
+                                            content
+                                                .child(pref_group_header("Área de Trabalho (Workspace)", cx))
+                                                .child(
+                                                    pref_check_row(
+                                                        "pref-ws-autosave",
+                                                        state.ws_auto_save,
+                                                        "Salvar estado do workspace automaticamente",
+                                                        cx,
+                                                    )
+                                                    .on_click(cx.listener(|this, _, _, cx| {
+                                                        this.preferences.ws_auto_save = !this.preferences.ws_auto_save;
+                                                        cx.notify();
+                                                    })),
+                                                )
+                                                .child(
+                                                    pref_check_row(
+                                                        "pref-ws-reopen",
+                                                        state.ws_reopen_tabs,
+                                                        "Reabrir abas de scripts e tabelas ao iniciar",
+                                                        cx,
+                                                    )
+                                                    .on_click(cx.listener(|this, _, _, cx| {
+                                                        this.preferences.ws_reopen_tabs = !this.preferences.ws_reopen_tabs;
+                                                        cx.notify();
+                                                    })),
+                                                )
+                                        })
+                                        .when(section == PreferencesSection::ClientIdentification, |content| {
+                                            content
+                                                .child(pref_group_header("Identificação do Cliente no Servidor", cx))
+                                                .child(
+                                                    div()
+                                                        .flex()
+                                                        .items_center()
+                                                        .justify_between()
+                                                        .child(div().text_xs().child("Nome da aplicação (application_name)"))
+                                                        .child(
+                                                            div()
+                                                                .flex()
+                                                                .items_center()
+                                                                .gap_1()
+                                                                .children(["FerrumDB", "FerrumDB Studio", "Custom"].into_iter().enumerate().map(|(ix, name)| {
+                                                                    let active = state.client_app_name == name;
+                                                                    let b = Button::new(("pref-client-app", ix)).xsmall().label(name).on_click(cx.listener(move |this, _, _, cx| {
+                                                                        this.preferences.client_app_name = name.to_string();
+                                                                        cx.notify();
+                                                                    }));
+                                                                    if active { b.primary() } else { b.outline() }
+                                                                })),
+                                                        ),
+                                                )
+                                                .child(
+                                                    pref_check_row(
+                                                        "pref-client-os-user",
+                                                        state.client_send_os_user,
+                                                        "Enviar usuário do sistema operacional nos metadados do cliente",
+                                                        cx,
+                                                    )
+                                                    .on_click(cx.listener(|this, _, _, cx| {
+                                                        this.preferences.client_send_os_user = !this.preferences.client_send_os_user;
+                                                        cx.notify();
+                                                    })),
+                                                )
+                                        })
+                                        .when(section == PreferencesSection::ConnectionTypes, |content| {
+                                            content
+                                                .child(pref_group_header("Tipos de Conexão Padrão", cx))
+                                                .child(
+                                                    div()
+                                                        .flex()
+                                                        .items_center()
+                                                        .justify_between()
+                                                        .child(div().text_xs().child("Tipo padrão para novas conexões"))
+                                                        .child(
+                                                            div()
+                                                                .flex()
+                                                                .items_center()
+                                                                .gap_1()
+                                                                .children(["Desenvolvimento", "Teste", "Produção"].into_iter().enumerate().map(|(ix, tp)| {
+                                                                    let active = state.default_conn_type == tp;
+                                                                    let b = Button::new(("pref-conn-type", ix)).xsmall().label(tp).on_click(cx.listener(move |this, _, _, cx| {
+                                                                        this.preferences.default_conn_type = tp.to_string();
+                                                                        cx.notify();
+                                                                    }));
+                                                                    if active { b.primary() } else { b.outline() }
+                                                                })),
+                                                        ),
+                                                )
+                                                .child(
+                                                    pref_check_row(
+                                                        "pref-type-prod-ddl",
+                                                        state.prod_block_ddl_default,
+                                                        "Bloquear DDL por padrão em conexões marcadas como Produção",
+                                                        cx,
+                                                    )
+                                                    .on_click(cx.listener(|this, _, _, cx| {
+                                                        this.preferences.prod_block_ddl_default = !this.preferences.prod_block_ddl_default;
+                                                        cx.notify();
+                                                    })),
+                                                )
+                                        })
+                                        .when(section == PreferencesSection::ErrorsTimeouts, |content| {
+                                            content
+                                                .child(pref_group_header("Erros e Timeouts Globais", cx))
+                                                .child(
+                                                    div()
+                                                        .flex()
+                                                        .items_center()
+                                                        .justify_between()
+                                                        .child(div().text_xs().child("Timeout de conexão (s)"))
+                                                        .child(
+                                                            div()
+                                                                .flex()
+                                                                .items_center()
+                                                                .gap_1()
+                                                                .child(
+                                                                    Button::new("pref-et-conn-dec")
+                                                                        .outline()
+                                                                        .xsmall()
+                                                                        .label("-")
+                                                                        .on_click(cx.listener(|this, _, _, cx| {
+                                                                            this.preferences.connect_timeout_secs =
+                                                                                this.preferences.connect_timeout_secs.saturating_sub(5).max(5);
+                                                                            cx.notify();
+                                                                        })),
+                                                                )
+                                                                .child(div().w_12().text_center().text_xs().child(format!("{}s", state.connect_timeout_secs)))
+                                                                .child(
+                                                                    Button::new("pref-et-conn-inc")
+                                                                        .outline()
+                                                                        .xsmall()
+                                                                        .label("+")
+                                                                        .on_click(cx.listener(|this, _, _, cx| {
+                                                                            this.preferences.connect_timeout_secs =
+                                                                                (this.preferences.connect_timeout_secs + 5).min(300);
+                                                                            cx.notify();
+                                                                        })),
+                                                                ),
+                                                        ),
+                                                )
+                                                .child(
+                                                    div()
+                                                        .flex()
+                                                        .items_center()
+                                                        .justify_between()
+                                                        .child(div().text_xs().child("Timeout de cancelamento de consulta (s)"))
+                                                        .child(
+                                                            div()
+                                                                .flex()
+                                                                .items_center()
+                                                                .gap_1()
+                                                                .child(
+                                                                    Button::new("pref-et-q-dec")
+                                                                        .outline()
+                                                                        .xsmall()
+                                                                        .label("-")
+                                                                        .on_click(cx.listener(|this, _, _, cx| {
+                                                                            this.preferences.cancel_timeout_secs =
+                                                                                this.preferences.cancel_timeout_secs.saturating_sub(5).max(5);
+                                                                            cx.notify();
+                                                                        })),
+                                                                )
+                                                                .child(div().w_12().text_center().text_xs().child(format!("{}s", state.cancel_timeout_secs)))
+                                                                .child(
+                                                                    Button::new("pref-et-q-inc")
+                                                                        .outline()
+                                                                        .xsmall()
+                                                                        .label("+")
+                                                                        .on_click(cx.listener(|this, _, _, cx| {
+                                                                            this.preferences.cancel_timeout_secs =
+                                                                                (this.preferences.cancel_timeout_secs + 5).min(600);
+                                                                            cx.notify();
+                                                                        })),
+                                                                ),
+                                                        ),
+                                                )
+                                                .child(
+                                                    pref_check_row(
+                                                        "pref-et-reconn",
+                                                        state.auto_reconnect,
+                                                        "Tentar reconexão automática em queda de conexão",
+                                                        cx,
+                                                    )
+                                                    .on_click(cx.listener(|this, _, _, cx| {
+                                                        this.preferences.auto_reconnect = !this.preferences.auto_reconnect;
+                                                        cx.notify();
+                                                    })),
+                                                )
+                                        })
+                                        .when(section == PreferencesSection::Metadata, |content| {
+                                            content
+                                                .child(pref_group_header("Leitura e Cache de Metadados", cx))
+                                                .child(
+                                                    pref_check_row(
+                                                        "pref-meta-cache",
+                                                        state.meta_cache_enabled,
+                                                        "Manter cache local de estrutura de tabelas e colunas",
+                                                        cx,
+                                                    )
+                                                    .on_click(cx.listener(|this, _, _, cx| {
+                                                        this.preferences.meta_cache_enabled = !this.preferences.meta_cache_enabled;
+                                                        cx.notify();
+                                                    })),
+                                                )
+                                                .child(
+                                                    pref_check_row(
+                                                        "pref-meta-expand",
+                                                        state.nav_auto_expand_schema,
+                                                        "Carregar e expandir schema padrão ao conectar",
+                                                        cx,
+                                                    )
+                                                    .on_click(cx.listener(|this, _, _, cx| {
+                                                        this.preferences.nav_auto_expand_schema = !this.preferences.nav_auto_expand_schema;
+                                                        cx.notify();
+                                                    })),
+                                                )
+                                        })
+                                        .when(section == PreferencesSection::ErdEditor, |content| {
+                                            content
+                                                .child(pref_group_header("Editor de Diagrama ER", cx))
+                                                .child(
+                                                    pref_check_row(
+                                                        "pref-erd-types",
+                                                        state.erd_show_types,
+                                                        "Exibir tipos de dados nas colunas das entidades",
+                                                        cx,
+                                                    )
+                                                    .on_click(cx.listener(|this, _, _, cx| {
+                                                        this.preferences.erd_show_types = !this.preferences.erd_show_types;
+                                                        cx.notify();
+                                                    })),
+                                                )
+                                                .child(
+                                                    pref_check_row(
+                                                        "pref-erd-grid",
+                                                        state.erd_show_grid,
+                                                        "Exibir grade de fundo no canvas do diagrama",
+                                                        cx,
+                                                    )
+                                                    .on_click(cx.listener(|this, _, _, cx| {
+                                                        this.preferences.erd_show_grid = !this.preferences.erd_show_grid;
+                                                        cx.notify();
+                                                    })),
+                                                )
+                                                .child(
+                                                    pref_check_row(
+                                                        "pref-erd-ortho",
+                                                        state.erd_orthogonal_lines,
+                                                        "Usar roteamento ortogonal para relacionamentos (FK)",
+                                                        cx,
+                                                    )
+                                                    .on_click(cx.listener(|this, _, _, cx| {
+                                                        this.preferences.erd_orthogonal_lines = !this.preferences.erd_orthogonal_lines;
+                                                        cx.notify();
+                                                    })),
+                                                )
+                                        })
+                                        .when(section == PreferencesSection::DataTransfer, |content| {
+                                            content
+                                                .child(pref_group_header("Transferência de Dados", cx))
+                                                .child(
+                                                    div()
+                                                        .flex()
+                                                        .items_center()
+                                                        .justify_between()
+                                                        .child(div().text_xs().child("Tamanho do lote de inserção (batch)"))
+                                                        .child(
+                                                            div()
+                                                                .flex()
+                                                                .items_center()
+                                                                .gap_1()
+                                                                .child(
+                                                                    Button::new("pref-tr-dec")
+                                                                        .outline()
+                                                                        .xsmall()
+                                                                        .label("-")
+                                                                        .on_click(cx.listener(|this, _, _, cx| {
+                                                                            this.preferences.transfer_batch_size =
+                                                                                this.preferences.transfer_batch_size.saturating_sub(250).max(50);
+                                                                            cx.notify();
+                                                                        })),
+                                                                )
+                                                                .child(div().w_12().text_center().text_xs().child(format!("{}", state.transfer_batch_size)))
+                                                                .child(
+                                                                    Button::new("pref-tr-inc")
+                                                                        .outline()
+                                                                        .xsmall()
+                                                                        .label("+")
+                                                                        .on_click(cx.listener(|this, _, _, cx| {
+                                                                            this.preferences.transfer_batch_size =
+                                                                                (this.preferences.transfer_batch_size + 250).min(50000);
+                                                                            cx.notify();
+                                                                        })),
+                                                                ),
+                                                        ),
+                                                )
+                                                .child(
+                                                    pref_check_row(
+                                                        "pref-tr-tx",
+                                                        state.transfer_use_transaction,
+                                                        "Executar transferência em transação única",
+                                                        cx,
+                                                    )
+                                                    .on_click(cx.listener(|this, _, _, cx| {
+                                                        this.preferences.transfer_use_transaction = !this.preferences.transfer_use_transaction;
+                                                        cx.notify();
+                                                    })),
+                                                )
+                                        })
                                         .when(section == PreferencesSection::QueryManager, |content| {
                                             content
                                                 .child(pref_group_header("Gerenciador de Consulta e Diagnósticos", cx))
+                                                .child(
+                                                    pref_check_row(
+                                                        "pref-qm-selects",
+                                                        state.qm_log_selects,
+                                                        "Registrar consultas SELECT no Gerenciador de Consulta",
+                                                        cx,
+                                                    )
+                                                    .on_click(cx.listener(|this, _, _, cx| {
+                                                        this.preferences.qm_log_selects = !this.preferences.qm_log_selects;
+                                                        cx.notify();
+                                                    })),
+                                                )
+                                                .child(
+                                                    pref_check_row(
+                                                        "pref-qm-tx",
+                                                        state.qm_log_transactions,
+                                                        "Registrar eventos de transação (BEGIN / COMMIT / ROLLBACK)",
+                                                        cx,
+                                                    )
+                                                    .on_click(cx.listener(|this, _, _, cx| {
+                                                        this.preferences.qm_log_transactions = !this.preferences.qm_log_transactions;
+                                                        cx.notify();
+                                                    })),
+                                                )
                                                 .child(
                                                     div()
                                                         .flex()
