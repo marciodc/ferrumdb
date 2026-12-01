@@ -1890,6 +1890,7 @@ impl FerrumDbApp {
             }
         }
         self.refresh_grid_data(cx);
+        self.value_panel_synced = None;
         self.status_message = format!(
             "Alterações salvas no banco ({} instrução(ões), {} linha(s) afetada(s)).",
             stmts.len(),
@@ -1917,6 +1918,7 @@ impl FerrumDbApp {
         self.pending_grid_sql.clear();
         self.pending_new_row = None;
         self.refresh_grid_data(cx);
+        self.value_panel_synced = None;
         self.status_message = "Alterações pendentes do grid descartadas.".to_string();
         cx.notify();
     }
