@@ -59,6 +59,7 @@ fn main() {
 
             let options = WindowOptions {
                 window_min_size: Some(size(px(800.), px(560.))),
+                window_background: WindowBackgroundAppearance::Transparent,
                 ..TitleBar::window_options()
             };
 
