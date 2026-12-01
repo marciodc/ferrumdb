@@ -7,7 +7,7 @@ use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::component::Sizable as _;
 use gpui_kit::component::StyledExt as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::input::{Input, InputState};
+use gpui_kit::component::input::{Editor, EditorState, Input, InputState};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
@@ -67,7 +67,7 @@ pub struct StructureModalState {
     pub trg_insert: bool,
     pub trg_update: bool,
     pub trg_delete: bool,
-    pub trg_body_input: Entity<InputState>,
+    pub trg_body_input: Entity<EditorState>,
 }
 
 impl StructureModalState {
@@ -93,7 +93,7 @@ impl StructureModalState {
             trg_insert: true,
             trg_update: false,
             trg_delete: false,
-            trg_body_input: cx.new(|cx| InputState::new(window, cx).placeholder("EXECUTE FUNCTION minha_funcao()")),
+            trg_body_input: cx.new(|cx| EditorState::new(window, cx).language("sql")),
         }
     }
 }
@@ -872,10 +872,19 @@ pub fn render_structure_modal(
             .child(
                 div()
                     .flex()
-                    .items_center()
-                    .gap_3()
-                    .child(div().w(px(80.)).text_xs().text_color(muted).child("Ação / Corpo:"))
-                    .child(div().flex_1().child(Input::new(&state.trg_body_input).small())),
+                    .flex_col()
+                    .gap_1()
+                    .child(div().text_xs().text_color(muted).child("Ação / Corpo:"))
+                    .child(
+                        div()
+                            .w_full()
+                            .h(px(160.))
+                            .rounded_sm()
+                            .border_1()
+                            .border_color(border_color)
+                            .overflow_hidden()
+                            .child(Editor::new(&state.trg_body_input)),
+                    ),
             )
             .into_any_element(),
     };
@@ -977,26 +986,43 @@ pub fn render_structure_modal(
                             .border_color(border_color)
                             .flex()
                             .items_center()
-                            .justify_end()
-                            .gap_2()
+                            .justify_between()
                             .child(
-                                Button::new("structure-modal-cancel")
+                                Button::new("structure-modal-open-editor")
                                     .outline()
                                     .small()
-                                    .label("Cancelar")
-                                    .on_click(cx.listener(|this, _, _, cx| {
-                                        this.close_structure_modal(cx);
+                                    .icon(IconName::Code)
+                                    .disabled(!can_submit)
+                                    .label("Abrir no Editor")
+                                    .tooltip("Gerar SQL e abrir em nova aba do editor")
+                                    .on_click(cx.listener(|this, _, window, cx| {
+                                        this.open_structure_modal_in_editor(window, cx);
                                     })),
                             )
                             .child(
-                                Button::new("structure-modal-ok")
-                                    .primary()
-                                    .small()
-                                    .disabled(!can_submit)
-                                    .label("OK")
-                                    .on_click(cx.listener(|this, _, _, cx| {
-                                        this.submit_structure_modal(cx);
-                                    })),
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .gap_2()
+                                    .child(
+                                        Button::new("structure-modal-cancel")
+                                            .outline()
+                                            .small()
+                                            .label("Cancelar")
+                                            .on_click(cx.listener(|this, _, _, cx| {
+                                                this.close_structure_modal(cx);
+                                            })),
+                                    )
+                                    .child(
+                                        Button::new("structure-modal-ok")
+                                            .primary()
+                                            .small()
+                                            .disabled(!can_submit)
+                                            .label("OK")
+                                            .on_click(cx.listener(|this, _, _, cx| {
+                                                this.submit_structure_modal(cx);
+                                            })),
+                                    ),
                             ),
                     ),
             )

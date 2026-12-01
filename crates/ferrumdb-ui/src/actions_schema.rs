@@ -2880,20 +2880,16 @@ impl FerrumDbApp {
         cx.notify();
     }
 
-    pub fn submit_structure_modal(&mut self, cx: &mut Context<Self>) {
-        if !self.guard_writable(cx) {
-            return;
-        }
-        let Some(kind) = self.structure_modal.kind else {
-            return;
-        };
-        let Some(table_name) = self
+    fn build_structure_modal_sql(&self, cx: &App) -> Result<(String, String), String> {
+        let kind = self
+            .structure_modal
+            .kind
+            .ok_or_else(|| "Nenhum modal ativo.".to_string())?;
+        let table_name = self
             .selected_structure
             .as_ref()
             .map(|s| s.table_name.clone())
-        else {
-            return;
-        };
+            .ok_or_else(|| "Nenhuma tabela selecionada.".to_string())?;
         let driver = self
             .active_connection()
             .map(|c| c.driver.clone())
@@ -2919,9 +2915,7 @@ impl FerrumDbApp {
                     .trim()
                     .to_string();
                 if name.is_empty() {
-                    self.structure_modal.error = Some("Informe o nome da constraint.".to_string());
-                    cx.notify();
-                    return;
+                    return Err("Informe o nome da constraint.".to_string());
                 }
                 crate::structure_modals::build_add_constraint_sql(
                     &driver, schema, &table_name, &name, ck, &cols, &expr,
@@ -2950,11 +2944,14 @@ impl FerrumDbApp {
                     .value()
                     .trim()
                     .to_string();
-                if name.is_empty() || local_col.is_empty() || ref_table.is_empty() || ref_col.is_empty() {
-                    self.structure_modal.error =
-                        Some("Preencha nome, coluna local, tabela e coluna referenciada.".to_string());
-                    cx.notify();
-                    return;
+                if name.is_empty()
+                    || local_col.is_empty()
+                    || ref_table.is_empty()
+                    || ref_col.is_empty()
+                {
+                    return Err(
+                        "Preencha nome, coluna local, tabela e coluna referenciada.".to_string()
+                    );
                 }
                 crate::structure_modals::build_add_fk_sql(
                     &driver,
@@ -2979,10 +2976,9 @@ impl FerrumDbApp {
                 let cols: Vec<String> = self.structure_modal.idx_selected_cols.clone();
                 let col_refs: Vec<&str> = cols.iter().map(String::as_str).collect();
                 if name.is_empty() || col_refs.is_empty() {
-                    self.structure_modal.error =
-                        Some("Informe o nome do índice e selecione ao menos uma coluna.".to_string());
-                    cx.notify();
-                    return;
+                    return Err(
+                        "Informe o nome do índice e selecione ao menos uma coluna.".to_string()
+                    );
                 }
                 build_create_index_sql(
                     &driver,
@@ -3019,10 +3015,9 @@ impl FerrumDbApp {
                     events.push("DELETE");
                 }
                 if name.is_empty() || events.is_empty() || body.is_empty() {
-                    self.structure_modal.error =
-                        Some("Informe nome, ao menos um evento e o corpo/função.".to_string());
-                    cx.notify();
-                    return;
+                    return Err(
+                        "Informe nome, ao menos um evento e o corpo/função.".to_string()
+                    );
                 }
                 crate::structure_modals::build_create_trigger_sql(
                     &driver,
@@ -3033,6 +3028,42 @@ impl FerrumDbApp {
                     &events,
                     &body,
                 )
+            }
+        };
+        Ok((table_name, sql))
+    }
+
+    pub fn open_structure_modal_in_editor(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let sql = match self.build_structure_modal_sql(cx) {
+            Ok((_, sql)) => sql,
+            Err(msg) => {
+                self.structure_modal.error = Some(msg);
+                cx.notify();
+                return;
+            }
+        };
+        self.structure_modal.kind = None;
+        self.structure_modal.error = None;
+        self.new_tab(window, cx);
+        self.load_sql_into_active_tab(sql, window, cx);
+        self.status_message = "SQL aberto no Editor.".to_string();
+        cx.notify();
+    }
+
+    pub fn submit_structure_modal(&mut self, cx: &mut Context<Self>) {
+        if !self.guard_writable(cx) {
+            return;
+        }
+        let (table_name, sql) = match self.build_structure_modal_sql(cx) {
+            Ok(res) => res,
+            Err(msg) => {
+                self.structure_modal.error = Some(msg);
+                cx.notify();
+                return;
             }
         };
 
