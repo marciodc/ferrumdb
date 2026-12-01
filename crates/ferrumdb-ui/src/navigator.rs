@@ -2670,6 +2670,7 @@ pub fn render_navigator(
         let tree_ctx_app = app_entity.clone();
         div()
             .flex_1()
+            .min_h_0()
             .flex()
             .flex_col()
             .overflow_hidden()

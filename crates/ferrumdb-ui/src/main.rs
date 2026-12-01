@@ -46,12 +46,12 @@ fn main() {
             if Theme::global(cx).font_family == ".SystemUIFont" {
                 let installed = cx.text_system().all_font_names();
                 for candidate in [
-                    "Noto Sans",
                     "Ubuntu",
                     "Inter",
                     "Cantarell",
-                    "DejaVu Sans",
                     "Liberation Sans",
+                    "DejaVu Sans",
+                    "Noto Sans",
                 ] {
                     if installed.iter().any(|f| f == candidate) {
                         Theme::global_mut(cx).font_family = candidate.into();
