@@ -93,7 +93,6 @@ pub fn render_results_panel(
     let border_color = theme.border;
     let bg = theme.background;
     let sidebar_bg = theme.sidebar;
-    let secondary_bg = theme.secondary;
     let hover_bg = theme.accent;
     let fg = theme.foreground;
     let muted = theme.muted_foreground;
@@ -136,21 +135,48 @@ pub fn render_results_panel(
         .enumerate()
         .map(|(idx, (label, mode))| {
             let active = bottom_view == mode;
+            let tab_icon = match mode {
+                BottomViewMode::Structure => IconName::Table,
+                BottomViewMode::Data => IconName::List,
+                BottomViewMode::Erd | BottomViewMode::Compare => IconName::GitBranch,
+                BottomViewMode::Output | BottomViewMode::Stats => IconName::Terminal,
+                BottomViewMode::TxLog => IconName::FileText,
+                BottomViewMode::Dashboard => IconName::Sparkles,
+                BottomViewMode::Sessions => IconName::Database,
+                BottomViewMode::Tasks => IconName::Clock,
+            };
             div()
                 .id(("bottom-mode", idx))
+                .relative()
+                .flex()
+                .items_center()
+                .gap_1p5()
                 .px_3()
                 .py_1()
                 .text_xs()
                 .border_r_1()
                 .border_color(border_color)
                 .cursor_pointer()
-                .bg(if active { bg } else { secondary_bg })
+                .bg(if active { bg } else { sidebar_bg })
                 .when(active, |el| {
-                    el.font_bold().text_color(fg).border_b_2().border_color(primary)
+                    el.font_semibold().text_color(fg).child(
+                        div()
+                            .absolute()
+                            .top_0()
+                            .left_0()
+                            .right_0()
+                            .h(px(2.))
+                            .bg(rgb(0x2563eb)),
+                    )
                 })
                 .when(!active, |el| el.text_color(muted))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.set_bottom_view(mode, cx);
+                }))
+                .child(gpui_kit::component::Icon::new(tab_icon).size_3p5().text_color(if active {
+                    rgb(0x2563eb).into()
+                } else {
+                    muted
                 }))
                 .child(label)
         })

@@ -121,8 +121,7 @@ pub fn render_tabs_bar(
     let theme = cx.theme();
     let border_color = theme.border;
     let active_bg = theme.background;
-    let inactive_bg = theme.secondary;
-    let primary = theme.primary;
+    let inactive_bg = theme.sidebar;
     let fg = theme.foreground;
     let muted = theme.muted_foreground;
     let hover_bg = theme.accent;
@@ -147,6 +146,7 @@ pub fn render_tabs_bar(
 
         div()
             .id(("sql-tab", idx))
+            .relative()
             .flex()
             .items_center()
             .gap_1p5()
@@ -155,7 +155,15 @@ pub fn render_tabs_bar(
             .border_r_1()
             .border_color(border_color)
             .when(is_active, |el| {
-                el.border_b_2().border_color(primary).font_bold().text_color(fg)
+                el.font_semibold().text_color(fg).child(
+                    div()
+                        .absolute()
+                        .top_0()
+                        .left_0()
+                        .right_0()
+                        .h(px(2.))
+                        .bg(rgb(0x2563eb)),
+                )
             })
             .when(!is_active, |el| el.text_color(muted))
             .cursor_pointer()
