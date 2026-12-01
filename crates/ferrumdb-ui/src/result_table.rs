@@ -1115,19 +1115,17 @@ impl TableDelegate for QueryResultDelegate {
         let Some(col_ix) = self.real_col_ix(col_ix) else {
             let theme = cx.theme();
             let muted = theme.muted_foreground;
-            let sidebar_bg = theme.sidebar;
             let app_weak = self.app.clone();
             let app_ctx = self.app.clone();
             let row_num = row_ix + 1;
             return div()
                 .id(("grid-row-num", row_ix))
-                .h_full()
+                .size_full()
                 .flex()
                 .items_center()
                 .justify_center()
                 .text_xs()
                 .text_color(muted)
-                .when(!self.all_selected, |el| el.bg(sidebar_bg))
                 .cursor_pointer()
                 .on_click(move |_, _, cx| {
                     let _ = app_weak.update(cx, |app, cx| {
