@@ -1810,9 +1810,11 @@ dependencies = [
  "async-trait",
  "ferrumdb-core",
  "mysql_async",
+ "native-tls",
  "rusqlite",
  "serde_json",
  "tokio",
+ "tokio-native-tls",
  "tokio-postgres",
 ]
 
