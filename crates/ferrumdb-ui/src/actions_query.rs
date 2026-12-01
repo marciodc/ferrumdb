@@ -2212,6 +2212,204 @@ impl FerrumDbApp {
         cx.notify();
     }
 
+    pub fn open_transfer_modal(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let (default_query, default_target, cols) = if let Some(st) = self.selected_structure.as_ref()
+        {
+            let q = format!("SELECT * FROM {}", self.qualified_table_ident(&st.table_name));
+            let mappings = st
+                .columns
+                .iter()
+                .map(|c| ferrumdb_core::TransferColumnMapping {
+                    source_name: c.name.clone(),
+                    target_name: c.name.clone(),
+                    target_type: c.type_name.clone(),
+                    include: true,
+                    is_key: c.is_primary_key,
+                })
+                .collect();
+            (q, format!("{}_copy", st.table_name), mappings)
+        } else {
+            let rs = self.result_table.read(cx).delegate().result();
+            let mappings = rs
+                .columns
+                .iter()
+                .map(|c| ferrumdb_core::TransferColumnMapping {
+                    source_name: c.name.clone(),
+                    target_name: c.name.clone(),
+                    target_type: c.native_type.clone(),
+                    include: true,
+                    is_key: false,
+                })
+                .collect();
+            let tab_sql = self
+                .tabs
+                .get(self.active_tab)
+                .and_then(|t| t.editor.as_ref())
+                .map(|ed| ed.read(cx).value().to_string())
+                .unwrap_or_default();
+            (tab_sql, "transferred_table".to_string(), mappings)
+        };
+
+        self.transfer_modal.source_query_input.update(cx, |inp, cx| {
+            inp.set_value(default_query, window, cx);
+        });
+        self.transfer_modal.target_table_input.update(cx, |inp, cx| {
+            inp.set_value(default_target, window, cx);
+        });
+        self.transfer_modal.columns = cols;
+        if self.transfer_modal.target_connection_id.is_none() {
+            self.transfer_modal.target_connection_id = self
+                .connections
+                .iter()
+                .find(|c| c.id != self.active_connection_id)
+                .or_else(|| self.connections.first())
+                .map(|c| c.id);
+        }
+        self.transfer_modal.preview_sql = None;
+        self.transfer_modal.error = None;
+        self.transfer_modal.report = None;
+        self.transfer_modal.open = true;
+        cx.notify();
+    }
+
+    pub fn close_transfer_modal(&mut self, cx: &mut Context<Self>) {
+        self.transfer_modal.open = false;
+        cx.notify();
+    }
+
+    fn build_transfer_plan(&self, cx: &App) -> Result<(ferrumdb_core::ConnectionConfig, ferrumdb_core::DataTransferPlan), String> {
+        let Some(target_id) = self.transfer_modal.target_connection_id else {
+            return Err("Selecione uma conexão de destino.".to_string());
+        };
+        let Some(target_cfg) = self.connections.iter().find(|c| c.id == target_id).cloned() else {
+            return Err("Conexão de destino não encontrada.".to_string());
+        };
+        if target_cfg.read_only
+            || target_cfg.block_dml
+            || (self.transfer_modal.mode == ferrumdb_core::TransferMode::CreateAndInsert
+                && target_cfg.block_ddl)
+        {
+            return Err("Conexão de destino bloqueia gravação/DDL.".to_string());
+        }
+        let source_query = self
+            .transfer_modal
+            .source_query_input
+            .read(cx)
+            .value()
+            .trim()
+            .trim_end_matches(';')
+            .trim()
+            .to_string();
+        if source_query.is_empty() {
+            return Err("Informe a consulta ou tabela de origem.".to_string());
+        }
+        let target_table = self
+            .transfer_modal
+            .target_table_input
+            .read(cx)
+            .value()
+            .trim()
+            .to_string();
+
+        let plan = ferrumdb_core::DataTransferPlan {
+            source_query,
+            target_table,
+            target_schema: None,
+            target_driver: target_cfg.driver.clone(),
+            mode: self.transfer_modal.mode,
+            batch_size: 500,
+            use_transaction: self.transfer_modal.use_transaction,
+            stop_on_error: true,
+            columns: self.transfer_modal.columns.clone(),
+        };
+        Ok((target_cfg, plan))
+    }
+
+    pub fn preview_transfer_modal(&mut self, cx: &mut Context<Self>) {
+        match self.build_transfer_plan(cx) {
+            Ok((_, plan)) => match ferrumdb_core::preview_transfer_sql(&plan) {
+                Ok(stmts) => {
+                    self.transfer_modal.preview_sql = Some(stmts.join("\n\n"));
+                    self.transfer_modal.error = None;
+                }
+                Err(err) => {
+                    self.transfer_modal.error = Some(err.to_string());
+                }
+            },
+            Err(err) => {
+                self.transfer_modal.error = Some(err);
+            }
+        }
+        cx.notify();
+    }
+
+    pub fn execute_transfer_modal(&mut self, cx: &mut Context<Self>) {
+        let (target_cfg, plan) = match self.build_transfer_plan(cx) {
+            Ok(pair) => pair,
+            Err(err) => {
+                self.transfer_modal.error = Some(err);
+                cx.notify();
+                return;
+            }
+        };
+
+        let target_session = if target_cfg.id == self.active_connection_id {
+            self.session.clone()
+        } else {
+            let (eff_cfg, _guard) = match ferrumdb_core::open_ssh_tunnel_if_needed(&target_cfg) {
+                Ok(pair) => pair,
+                Err(err) => {
+                    self.transfer_modal.error = Some(err);
+                    cx.notify();
+                    return;
+                }
+            };
+            let reg = &self.registry;
+            match self.rt.block_on(async {
+                let ds = reg.connect(eff_cfg).await?;
+                ds.open_session().await
+            }) {
+                Ok(s) => s,
+                Err(err) => {
+                    self.transfer_modal.error = Some(format!("Falha ao conectar no destino: {err}"));
+                    cx.notify();
+                    return;
+                }
+            }
+        };
+
+        let source_session = self.session.clone();
+        let cancel = std::sync::atomic::AtomicBool::new(false);
+        let res = self.rt.block_on(async move {
+            ferrumdb_core::execute_data_transfer(
+                source_session.as_ref(),
+                target_session.as_ref(),
+                &plan,
+                &cancel,
+                |_| {},
+            )
+            .await
+        });
+
+        match res {
+            Ok(report) => {
+                self.transfer_modal.error = None;
+                self.status_message = format!(
+                    "Transferência concluída: {} de {} linha(s) em {} ms.",
+                    report.transferred_rows, report.total_rows, report.elapsed_ms
+                );
+                self.transfer_modal.report = Some(report);
+                if target_cfg.id == self.active_connection_id {
+                    self.refresh_tables();
+                }
+            }
+            Err(err) => {
+                self.transfer_modal.error = Some(format!("Erro na transferência: {err}"));
+            }
+        }
+        cx.notify();
+    }
+
     pub fn open_sql_file(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let rx = cx.prompt_for_paths(PathPromptOptions {
             files: true,

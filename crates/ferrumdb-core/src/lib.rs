@@ -14,6 +14,7 @@ pub mod import;
 pub mod schema;
 pub mod snippets;
 pub mod store;
+pub mod transfer;
 pub mod value;
 pub mod workspace;
 
@@ -47,6 +48,10 @@ pub use snippets::{ProjectBookmark, SnippetId, SnippetStore, SqlSnippet};
 pub use store::{
     ConnectionStore, default_cache_dir, default_config_dir, default_data_dir, default_scripts_dir,
     sanitize_script_filename, write_restricted_file,
+};
+pub use transfer::{
+    DataTransferPlan, DataTransferReport, TransferColumnMapping, TransferMode,
+    execute_data_transfer, preview_transfer_sql,
 };
 pub use value::{ColumnMeta, DataType, DbValue, ExecutionStats, ResultSet};
 pub use workspace::{SavedTab, SavedTableTab, WorkspaceSnapshot, WorkspaceStore};

@@ -79,6 +79,7 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                     let a4 = app_file.clone();
                     let a5 = app_file.clone();
                     let a6 = app_file.clone();
+                    let a_transfer = app_file.clone();
                     let a7 = app_file.clone();
                     menu.item(
                         PopupMenuItem::new("Nova Conexão...")
@@ -129,6 +130,13 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                             .icon(IconName::FileSpreadsheet)
                             .on_click(move |_, window, cx| {
                                 a5.update(cx, |app, cx| app.import_csv_file(window, cx));
+                            }),
+                    )
+                    .item(
+                        PopupMenuItem::new("Transferir Dados (Banco → Banco)...")
+                            .icon(IconName::Database)
+                            .on_click(move |_, window, cx| {
+                                a_transfer.update(cx, |app, cx| app.open_transfer_modal(window, cx));
                             }),
                     )
                 }),

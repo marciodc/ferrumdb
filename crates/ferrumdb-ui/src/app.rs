@@ -10,6 +10,7 @@ use crate::erd_panel::ErdTableNode;
 use crate::export_modal::{ExportModalState, render_export_modal};
 use crate::history_panel::render_history_panel;
 use crate::import_modal::{ImportModalState, render_import_modal};
+use crate::transfer_modal::{TransferModalState, render_transfer_modal};
 use crate::navigator::render_navigator;
 use crate::param_dialog::render_param_dialog;
 use crate::preferences_modal::{PreferencesState, render_preferences_modal};
@@ -248,6 +249,7 @@ pub struct FerrumDbApp {
     pub(crate) alter_col_default_input: Entity<InputState>,
     pub(crate) export_modal: ExportModalState,
     pub(crate) import_modal: ImportModalState,
+    pub(crate) transfer_modal: TransferModalState,
     pub(crate) stop_on_error: bool,
     pub(crate) editor_side_panel: EditorSidePanel,
     pub(crate) editor_var_inputs: Vec<(String, Entity<InputState>)>,
@@ -427,6 +429,7 @@ impl FerrumDbApp {
 
         let export_modal = ExportModalState::new(window, cx);
         let import_modal = ImportModalState::new(window, cx);
+        let transfer_modal = TransferModalState::new(window, cx);
         let bookmarks_path = default_bookmarks_path();
         let bookmarks: Vec<ProjectBookmark> = std::fs::read_to_string(&bookmarks_path)
             .ok()
@@ -584,6 +587,7 @@ impl FerrumDbApp {
             alter_col_default_input,
             export_modal,
             import_modal,
+            transfer_modal,
             stop_on_error: true,
             editor_side_panel: EditorSidePanel::None,
             editor_var_inputs: Vec::new(),
@@ -1017,6 +1021,22 @@ impl Render for FerrumDbApp {
         };
         let import_modal_el = if self.import_modal.open {
             Some(render_import_modal(&self.import_modal, cx))
+        } else {
+            None
+        };
+        let transfer_modal_el = if self.transfer_modal.open {
+            let conn_choices: Vec<_> = self
+                .connections
+                .iter()
+                .map(|c| {
+                    (
+                        c.id,
+                        c.name.clone(),
+                        c.driver.display_name().to_string(),
+                    )
+                })
+                .collect();
+            Some(render_transfer_modal(&self.transfer_modal, &conn_choices, cx))
         } else {
             None
         };
@@ -1502,6 +1522,7 @@ impl Render for FerrumDbApp {
             .when_some(structure_modal_el, |el, modal| el.child(modal))
             .when_some(export_modal_el, |el, modal| el.child(modal))
             .when_some(import_modal_el, |el, modal| el.child(modal))
+            .when_some(transfer_modal_el, |el, modal| el.child(modal))
             .when_some(grid_confirm_modal_el, |el, modal| el.child(modal))
             .when_some(grid_error_modal_el, |el, modal| el.child(modal))
             .when_some(bookmark_rename_modal, |el, modal| el.child(modal))

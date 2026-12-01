@@ -27,6 +27,7 @@ mod structure_modals;
 mod structure_panel;
 mod tabs;
 mod toolbar;
+mod transfer_modal;
 mod value_inspector;
 mod value_modal;
 

@@ -678,4 +678,99 @@ mod tests {
         assert!(exported_str.starts_with("id,name,score\n1,user_1,1.5\n"));
         assert!(exported_str.contains("5,user_5,\n"));
     }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn sqlite_to_sqlite_data_transfer_create_truncate_and_upsert() {
+        use std::sync::atomic::AtomicBool;
+
+        let registry = {
+            let mut reg = ferrumdb_core::DriverRegistry::new();
+            crate::register_builtin_drivers(&mut reg);
+            reg
+        };
+        let src_ds = registry
+            .connect(ConnectionConfig::sqlite_in_memory("src-db"))
+            .await
+            .unwrap();
+        let dst_ds = registry
+            .connect(ConnectionConfig::sqlite_in_memory("dst-db"))
+            .await
+            .unwrap();
+        let src = src_ds.open_session().await.unwrap();
+        let dst = dst_ds.open_session().await.unwrap();
+
+        src.execute("CREATE TABLE items (id INTEGER PRIMARY KEY, label TEXT)")
+            .await
+            .unwrap();
+        src.execute("INSERT INTO items VALUES (1, 'one'), (2, 'two'), (3, 'three')")
+            .await
+            .unwrap();
+
+        let mut plan = ferrumdb_core::DataTransferPlan {
+            source_query: "SELECT id, label FROM items ORDER BY id".to_string(),
+            target_table: "dst_items".to_string(),
+            target_schema: None,
+            target_driver: DriverKind::Sqlite,
+            mode: ferrumdb_core::TransferMode::CreateAndInsert,
+            batch_size: 2,
+            use_transaction: true,
+            stop_on_error: true,
+            columns: vec![
+                ferrumdb_core::TransferColumnMapping {
+                    source_name: "id".to_string(),
+                    target_name: "id".to_string(),
+                    target_type: "INTEGER".to_string(),
+                    include: true,
+                    is_key: true,
+                },
+                ferrumdb_core::TransferColumnMapping {
+                    source_name: "label".to_string(),
+                    target_name: "label".to_string(),
+                    target_type: "TEXT".to_string(),
+                    include: true,
+                    is_key: false,
+                },
+            ],
+        };
+
+        let cancel = AtomicBool::new(false);
+        let rep1 = ferrumdb_core::execute_data_transfer(
+            src.as_ref(),
+            dst.as_ref(),
+            &plan,
+            &cancel,
+            |_| {},
+        )
+        .await
+        .unwrap();
+        assert_eq!(rep1.transferred_rows, 3);
+        assert_eq!(rep1.error_rows, 0);
+
+        // Update source and test UpsertMerge
+        src.execute("UPDATE items SET label = 'TWO_UPDATED' WHERE id = 2")
+            .await
+            .unwrap();
+        src.execute("INSERT INTO items VALUES (4, 'four')")
+            .await
+            .unwrap();
+        plan.mode = ferrumdb_core::TransferMode::UpsertMerge;
+        let rep2 = ferrumdb_core::execute_data_transfer(
+            src.as_ref(),
+            dst.as_ref(),
+            &plan,
+            &cancel,
+            |_| {},
+        )
+        .await
+        .unwrap();
+        assert_eq!(rep2.transferred_rows, 4);
+
+        let rs = dst
+            .query("SELECT id, label FROM dst_items ORDER BY id", None)
+            .await
+            .unwrap();
+        assert_eq!(rs.row_count(), 4);
+        assert_eq!(rs.rows[1][1], DbValue::Text("TWO_UPDATED".to_string()));
+        assert_eq!(rs.rows[3][1], DbValue::Text("four".to_string()));
+    }
 }
