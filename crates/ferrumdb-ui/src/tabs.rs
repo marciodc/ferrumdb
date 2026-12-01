@@ -188,6 +188,14 @@ pub fn render_tabs_bar(
                                 a_right.update(cx, |app, cx| app.close_tabs_to_right(idx, window, cx));
                             }),
                     )
+                    .item({
+                        let a_reopen = menu_app.clone();
+                        PopupMenuItem::new("Reabrir Aba Fechada")
+                            .icon(IconName::Undo2)
+                            .on_click(move |_, window, cx| {
+                                a_reopen.update(cx, |app, cx| app.reopen_last_closed_tab(window, cx));
+                            })
+                    })
                     .item(
                         PopupMenuItem::new("Fechar à Esquerda")
                             .icon(IconName::ChevronLeft)

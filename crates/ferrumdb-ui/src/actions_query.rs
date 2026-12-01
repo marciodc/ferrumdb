@@ -278,6 +278,15 @@ impl FerrumDbApp {
             cx.notify();
             return;
         }
+        if let Some(ed) = self.tabs[idx].editor.as_ref() {
+            let title = self.tabs[idx].title.clone();
+            let sql = ed.read(cx).value().to_string();
+            let project = self.tabs[idx].project.clone();
+            self.closed_tabs_history.push((title, sql, project));
+            if self.closed_tabs_history.len() > 20 {
+                self.closed_tabs_history.remove(0);
+            }
+        }
         self.tabs.remove(idx);
         if self.tabs.is_empty() {
             self.active_tab = 0;
@@ -1637,6 +1646,26 @@ impl FerrumDbApp {
             self.load_erd_diagram(cx);
         }
         self.persist_workspace(cx);
+        cx.notify();
+    }
+
+    pub fn reopen_last_closed_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some((title, sql, project)) = self.closed_tabs_history.pop() else {
+            self.status_message = "Nenhuma aba fechada recentemente para reabrir.".to_string();
+            cx.notify();
+            return;
+        };
+        self.new_tab(window, cx);
+        let idx = self.active_tab;
+        if let Some(tab) = self.tabs.get_mut(idx) {
+            tab.title = title.clone();
+            tab.project = project;
+            if let Some(ed) = tab.editor.as_ref() {
+                ed.update(cx, |editor, cx| editor.set_value(sql, window, cx));
+            }
+        }
+        self.persist_workspace(cx);
+        self.status_message = format!("Aba '{title}' reaberta.");
         cx.notify();
     }
 

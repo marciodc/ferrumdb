@@ -182,6 +182,38 @@ impl FerrumDbApp {
         cx.notify();
     }
 
+    pub fn open_dbeaver_migration_modal(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.open_preferences_modal(window, cx);
+        self.preferences.section = crate::preferences_modal::PreferencesSection::Migration;
+        cx.notify();
+    }
+
+    pub fn export_workspace_backup_json(&mut self, cx: &mut Context<Self>) {
+        let backup_dir = ferrumdb_core::default_config_dir();
+        let ws = self.workspace_store.load().unwrap_or_default();
+        let tasks = self.task_store.load().unwrap_or_default();
+        let backup = serde_json::json!({
+            "workspace": ws,
+            "tasks": tasks,
+            "snippets": self.snippets,
+        });
+        let backup_path = backup_dir.join("ferrumdb_backup.json");
+        match ferrumdb_core::write_restricted_file(
+            &backup_path,
+            serde_json::to_string_pretty(&backup)
+                .unwrap_or_default()
+                .as_bytes(),
+        ) {
+            Ok(()) => {
+                self.status_message = format!("Backup salvo em {}", backup_path.display());
+            }
+            Err(err) => {
+                self.status_message = format!("Erro ao exportar backup: {err}");
+            }
+        }
+        cx.notify();
+    }
+
     pub fn preview_dbeaver_migration_action(&mut self, cx: &mut Context<Self>) {
         self.preferences.dbeaver_error = None;
         self.preferences.dbeaver_report = None;

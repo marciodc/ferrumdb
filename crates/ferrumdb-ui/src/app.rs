@@ -144,6 +144,7 @@ pub struct FerrumDbApp {
     pub(crate) expanded_table_meta:
         HashMap<String, (Vec<ferrumdb_core::IndexInfo>, Vec<ferrumdb_core::ForeignKeyInfo>)>,
     pub(crate) tabs: Vec<QueryTab>,
+    pub(crate) closed_tabs_history: Vec<(String, String, Option<String>)>,
     pub(crate) active_tab: usize,
     pub(crate) next_tab_number: usize,
     pub(crate) result_table: Entity<TableState<QueryResultDelegate>>,
@@ -518,6 +519,7 @@ impl FerrumDbApp {
             expanded_columns: HashMap::new(),
             expanded_table_meta: HashMap::new(),
             tabs,
+            closed_tabs_history: Vec::new(),
             active_tab,
             next_tab_number,
             result_table,

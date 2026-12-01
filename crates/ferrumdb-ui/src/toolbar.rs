@@ -124,6 +124,14 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                                 a7.update(cx, |app, cx| app.close_tab(app.active_tab, window, cx));
                             }),
                     )
+                    .item({
+                        let a_reopen = app_file.clone();
+                        PopupMenuItem::new("Reabrir Aba Fechada")
+                            .icon(IconName::Undo2)
+                            .on_click(move |_, window, cx| {
+                                a_reopen.update(cx, |app, cx| app.reopen_last_closed_tab(window, cx));
+                            })
+                    })
                     .separator()
                     .item(
                         PopupMenuItem::new("Importar CSV...")
@@ -139,6 +147,23 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                                 a_transfer.update(cx, |app, cx| app.open_transfer_modal(window, cx));
                             }),
                     )
+                    .separator()
+                    .item({
+                        let a_mig = app_file.clone();
+                        PopupMenuItem::new("Importar Workspace DBeaver...")
+                            .icon(IconName::FolderOpen)
+                            .on_click(move |_, window, cx| {
+                                a_mig.update(cx, |app, cx| app.open_dbeaver_migration_modal(window, cx));
+                            })
+                    })
+                    .item({
+                        let a_bkp = app_file.clone();
+                        PopupMenuItem::new("Exportar Backup do Workspace (JSON)")
+                            .icon(IconName::Save)
+                            .on_click(move |_, _, cx| {
+                                a_bkp.update(cx, |app, cx| app.export_workspace_backup_json(cx));
+                            })
+                    })
                 }),
         )
         .child(
@@ -276,6 +301,30 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                                     s3.update(cx, |app, cx| app.format_active_sql(window, cx));
                                 }),
                         )
+                        .separator()
+                        .item({
+                            let s4 = app_sql.clone();
+                            PopupMenuItem::new("Explicar Plano (EXPLAIN)")
+                                .icon(IconName::Search)
+                                .on_click(move |_, _, cx| {
+                                    s4.update(cx, |app, cx| app.explain_active_sql(cx));
+                                })
+                        })
+                        .item({
+                            let s5 = app_sql.clone();
+                            PopupMenuItem::new("Salvar SQL como Tarefa...")
+                                .icon(IconName::List)
+                                .on_click(move |_, window, cx| {
+                                    s5.update(cx, |app, cx| {
+                                        app.open_workbench_view(
+                                            "Tarefas",
+                                            BottomViewMode::Tasks,
+                                            window,
+                                            cx,
+                                        )
+                                    });
+                                })
+                        })
                 }),
         )
         .child(
