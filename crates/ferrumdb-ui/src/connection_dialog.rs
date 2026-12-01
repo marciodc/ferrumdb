@@ -27,7 +27,7 @@ pub enum ConnectionModalTab {
     ConnectionTypes,
 }
 
-/// State for the "New Connection" modal dialog supporting SQLite, PostgreSQL, and MySQL.
+/// State for the "New Connection" modal dialog for the registered drivers.
 pub struct ConnectionFormState {
     pub visible: bool,
     pub active_tab: ConnectionModalTab,
@@ -175,7 +175,6 @@ pub fn render_connection_modal(
     let danger_color = theme.danger;
     let is_sqlite = form.driver == DriverKind::Sqlite;
     let is_pg = form.driver == DriverKind::PostgreSql;
-    let is_mysql = form.driver == DriverKind::MySql;
     let is_read_only = form.read_only;
     let block_ddl = form.block_ddl;
     let block_dml = form.block_dml;
@@ -356,9 +355,16 @@ pub fn render_connection_modal(
                             )
                             .child(
                                 Button::new("driver-mysql")
-                                    .label(if is_mysql { "• MySQL" } else { "MySQL" })
+                                    .label(if form.driver == DriverKind::MySql { "• MySQL" } else { "MySQL" })
                                     .on_click(cx.listener(|this, _, _, cx| {
                                         this.set_form_driver(DriverKind::MySql, cx);
+                                    })),
+                            )
+                            .child(
+                                Button::new("driver-mariadb")
+                                    .label(if form.driver == DriverKind::MariaDb { "• MariaDB" } else { "MariaDB" })
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.set_form_driver(DriverKind::MariaDb, cx);
                                     })),
                             ),
                     )

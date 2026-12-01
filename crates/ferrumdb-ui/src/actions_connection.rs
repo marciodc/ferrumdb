@@ -126,27 +126,42 @@ impl FerrumDbApp {
         self.preferences.max_rows_input.update(cx, |inp, cx| {
             inp.set_value(cur, window, cx);
         });
-        self.preferences.open = true;
+        self.preferences.begin_edit();
         cx.notify();
     }
 
     pub fn close_preferences_modal(&mut self, cx: &mut Context<Self>) {
-        self.preferences.open = false;
+        self.preferences.cancel_edit();
+        cx.notify();
+    }
+
+    pub fn restore_preferences_defaults(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.preferences.max_rows_input.update(cx, |input, cx| {
+            input.set_value("1000".to_string(), window, cx);
+        });
+        self.preferences.editor_font_size = 13;
+        self.preferences.grid_font_size = 12;
+        self.preferences.default_auto_commit = true;
+        self.preferences.confirm_prod_sql = true;
+        self.preferences.confirm_prod_data = true;
+        self.preferences.save_error = None;
         cx.notify();
     }
 
     pub fn save_preferences_modal(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let raw_max = self.preferences.max_rows_input.read(cx).value().trim().to_string();
-        if let Ok(n) = raw_max.parse::<usize>()
-            && n >= 1
-        {
-            self.max_rows = n;
-            self.max_rows_input.update(cx, |inp, cx| {
-                inp.set_value(n.to_string(), window, cx);
-            });
+        let Ok(max_rows) = raw_max.parse::<usize>() else {
+            self.preferences.save_error = Some("Informe um limite de linhas válido.".to_string());
+            cx.notify();
+            return;
+        };
+        if !(1..=1_000_000).contains(&max_rows) {
+            self.preferences.save_error = Some("O limite de linhas deve estar entre 1 e 1.000.000.".to_string());
+            cx.notify();
+            return;
         }
         let prefs_json = serde_json::json!({
-            "max_rows": self.max_rows,
+            "max_rows": max_rows,
             "editor_font_size": self.preferences.editor_font_size,
             "grid_font_size": self.preferences.grid_font_size,
             "default_auto_commit": self.preferences.default_auto_commit,
@@ -154,13 +169,22 @@ impl FerrumDbApp {
             "confirm_prod_data": self.preferences.confirm_prod_data,
         });
         let prefs_path = ferrumdb_core::default_config_dir().join("preferences.json");
-        if let Some(parent) = prefs_path.parent() {
-            let _ = std::fs::create_dir_all(parent);
+        let result = (|| -> std::io::Result<()> {
+            if let Some(parent) = prefs_path.parent() {
+                std::fs::create_dir_all(parent)?;
+            }
+            std::fs::write(&prefs_path, prefs_json.to_string())
+        })();
+        if let Err(err) = result {
+            self.preferences.save_error = Some(format!("Não foi possível salvar as preferências: {err}"));
+            cx.notify();
+            return;
         }
-        if let Ok(text) = serde_json::to_string_pretty(&prefs_json) {
-            let _ = std::fs::write(&prefs_path, text);
-        }
-        self.preferences.open = false;
+        self.max_rows = max_rows;
+        self.max_rows_input.update(cx, |inp, cx| {
+            inp.set_value(max_rows.to_string(), window, cx);
+        });
+        self.preferences.finish_edit();
         self.status_message = format!("Preferências salvas (max_rows = {}).", self.max_rows);
         cx.notify();
     }

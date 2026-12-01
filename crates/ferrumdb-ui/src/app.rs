@@ -443,6 +443,10 @@ impl FerrumDbApp {
         let tab_rename_input =
             cx.new(|cx| InputState::new(window, cx).placeholder("Nome do script"));
         let preferences = PreferencesState::new(1000, window, cx);
+        let loaded_max_rows = preferences.loaded_max_rows(cx);
+        max_rows_input.update(cx, |input, cx| {
+            input.set_value(loaded_max_rows.to_string(), window, cx);
+        });
         let mut app = Self {
             rt,
             registry,
@@ -473,7 +477,7 @@ impl FerrumDbApp {
             active_result_tab: 0,
             sql_output_log: Vec::new(),
             sql_stats: None,
-            max_rows: 1000,
+            max_rows: loaded_max_rows,
             max_rows_input,
             grid_offset: 0,
             grid_total_rows: None,
