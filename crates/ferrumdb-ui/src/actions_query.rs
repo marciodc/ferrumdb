@@ -8,7 +8,7 @@ use ferrumdb_core::{
     encode_export_bytes, export_ascii_table, export_csv, export_csv_with_options, export_json,
     export_markdown, export_sql_inserts, infer_csv_columns, parse_csv_with_delimiter,
 };
-use ferrumdb_sql::{StatementKind, explain_prefix_for_driver, format_sql, parse_script};
+use ferrumdb_sql::{StatementKind, explain_prefix_for_driver, parse_script};
 use gpui_kit::component::input::EditorState;
 use gpui_kit::component::{ActiveTheme as _, Theme, ThemeMode};
 use gpui_kit::*;
@@ -17,6 +17,7 @@ use std::rc::Rc;
 struct AsyncQueryProgress {
     rows_so_far: usize,
     elapsed_ms: u64,
+    status_label: Option<String>,
     partial: Option<ResultSet>,
 }
 
@@ -578,10 +579,11 @@ impl FerrumDbApp {
             .block_on(self.session.query(&explain_sql, Some(500)))
         {
             Ok(rs) => {
-                let rows = rs.row_count();
-                let ms = rs.stats.elapsed_ms;
+                let structured = ferrumdb_sql::structure_explain_result(&rs);
+                let rows = structured.row_count();
+                let ms = structured.stats.elapsed_ms;
                 self.result_table.update(cx, |table, cx| {
-                    table.delegate_mut().set_result(rs);
+                    table.delegate_mut().set_result(structured);
                     table.refresh(cx);
                 });
                 self.sql_results_visible = true;
@@ -604,8 +606,12 @@ impl FerrumDbApp {
         else {
             return;
         };
+        let driver = self
+            .active_connection()
+            .map(|c| c.driver.clone())
+            .unwrap_or(DriverKind::PostgreSql);
         let raw = ed.read(cx).value().to_string();
-        let formatted = format_sql(&raw);
+        let formatted = ferrumdb_sql::format_sql_for_driver(&raw, &driver);
         ed.update(cx, |editor, cx| {
             editor.set_value(formatted, window, cx);
         });
@@ -1263,7 +1269,20 @@ impl FerrumDbApp {
                 let mut first_error: Option<String> = None;
                 let mut next_cursor = None;
 
-                for stmt in parsed {
+                let total_stmts = parsed.len();
+                for (stmt_idx, stmt) in parsed.into_iter().enumerate() {
+                    if total_stmts > 1 {
+                        let _ = progress_tx.send(AsyncQueryProgress {
+                            rows_so_far: 0,
+                            elapsed_ms: total_ms,
+                            status_label: Some(format!(
+                                "Executando instrução {}/{}...",
+                                stmt_idx + 1,
+                                total_stmts
+                            )),
+                            partial: None,
+                        });
+                    }
                     if stmt.kind == StatementKind::Ddl {
                         ran_ddl = true;
                     }
@@ -1292,6 +1311,7 @@ impl FerrumDbApp {
                                                 let _ = progress_tx.send(AsyncQueryProgress {
                                                     rows_so_far: rows.len(),
                                                     elapsed_ms,
+                                                    status_label: None,
                                                     partial: Some(ResultSet {
                                                         columns: columns.clone(),
                                                         rows: rows.clone(),
@@ -1461,10 +1481,12 @@ impl FerrumDbApp {
                         if let Some(prog) = maybe_prog {
                             let _ = this.update(cx, |app, cx| {
                                 if app.query_running {
-                                    app.status_message = format!(
-                                        "Executando... {} linha(s) ({} ms)",
-                                        prog.rows_so_far, prog.elapsed_ms
-                                    );
+                                    app.status_message = prog.status_label.unwrap_or_else(|| {
+                                        format!(
+                                            "Executando... {} linha(s) ({} ms)",
+                                            prog.rows_so_far, prog.elapsed_ms
+                                        )
+                                    });
                                     if let Some(partial_rs) = prog.partial {
                                         app.sql_results_visible = true;
                                         app.bottom_view = crate::app::BottomViewMode::Data;
