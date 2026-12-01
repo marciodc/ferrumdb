@@ -159,6 +159,7 @@ pub struct FerrumDbApp {
     pub(crate) erd_zoom_pct: u16,
     pub(crate) erd_positions: HashMap<String, (f32, f32)>,
     pub(crate) erd_drag: Option<(String, f32, f32, f32, f32)>,
+    pub(crate) erd_selected_col: Option<(String, String)>,
     pub(crate) dashboard_metrics: Option<DashboardMetrics>,
     pub(crate) compare_baseline: Option<(String, Vec<TableSchemaSnapshot>)>,
     pub(crate) compare_diffs: Vec<TableDiff>,
@@ -478,6 +479,7 @@ impl FerrumDbApp {
             erd_zoom_pct: 100,
             erd_positions: saved_ws.erd_positions,
             erd_drag: None,
+            erd_selected_col: None,
             dashboard_metrics: None,
             compare_baseline: None,
             compare_diffs: Vec::new(),
@@ -754,6 +756,9 @@ impl Render for FerrumDbApp {
             self.selected_structure.as_ref().map(|s| s.table_name.as_str()),
             self.erd_zoom_pct,
             &self.erd_positions,
+            self.erd_selected_col
+                .as_ref()
+                .map(|(t, c)| (t.as_str(), c.as_str())),
             &self.erd_scroll_handle,
             &self.structure_scroll_handle,
             &self.aux_scroll_handle,

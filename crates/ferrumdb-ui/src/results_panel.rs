@@ -51,6 +51,7 @@ pub fn render_results_panel(
     selected_table_name: Option<&str>,
     erd_zoom_pct: u16,
     erd_positions: &std::collections::HashMap<String, (f32, f32)>,
+    erd_selected_col: Option<(&str, &str)>,
     erd_scroll_handle: &ScrollHandle,
     structure_scroll_handle: &ScrollHandle,
     aux_scroll_handle: &ScrollHandle,
@@ -986,6 +987,7 @@ pub fn render_results_panel(
                 selected_table_name,
                 erd_zoom_pct,
                 erd_positions,
+                erd_selected_col,
                 erd_scroll_handle,
                 cx,
             ))
