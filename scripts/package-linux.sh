@@ -63,6 +63,13 @@ if [[ ! -x "$UI_BIN" || ! -x "$CLI_BIN" ]]; then
   exit 1
 fi
 
+ICON_SVG="$ROOT_DIR/assets/icons/ferrumdb.svg"
+ICON_PNG="$ROOT_DIR/assets/icons/ferrumdb.png"
+if [[ ! -f "$ICON_SVG" || ! -f "$ICON_PNG" ]]; then
+  echo "Erro: ícones não encontrados em assets/icons/." >&2
+  exit 1
+fi
+
 mkdir -p "$OUT_DIR"
 WORK_DIR="$(mktemp -d)"
 trap 'rm -rf "$WORK_DIR"' EXIT
@@ -71,29 +78,44 @@ DESKTOP_FILE_CONTENT="[Desktop Entry]
 Name=FerrumDB
 Comment=Cliente SQL e gerenciador de banco de dados em Rust
 Exec=/usr/bin/ferrumdb-ui
-Icon=utilities-terminal
+Icon=ferrumdb
 Terminal=false
 Type=Application
 Categories=Development;Database;
 StartupNotify=true
+StartupWMClass=ferrumdb-ui
 "
 
 # 1. Tarball portátil (.tar.gz)
 if want_target "tar"; then
   echo "==> Gerando pacote portátil (.tar.gz)..."
   TAR_STAGE="$WORK_DIR/${PKG_NAME}-${VERSION}-linux-${ARCH_PKG}"
-  mkdir -p "$TAR_STAGE/bin" "$TAR_STAGE/share/applications"
+  mkdir -p "$TAR_STAGE/bin" "$TAR_STAGE/share/applications" \
+    "$TAR_STAGE/share/icons/hicolor/scalable/apps" \
+    "$TAR_STAGE/share/icons/hicolor/256x256/apps"
   cp "$UI_BIN" "$CLI_BIN" "$TAR_STAGE/bin/"
+  cp "$ICON_SVG" "$TAR_STAGE/share/icons/hicolor/scalable/apps/${PKG_NAME}.svg"
+  cp "$ICON_PNG" "$TAR_STAGE/share/icons/hicolor/256x256/apps/${PKG_NAME}.png"
   printf '%s' "$DESKTOP_FILE_CONTENT" > "$TAR_STAGE/share/applications/${PKG_NAME}.desktop"
   sed -i 's|Exec=/usr/bin/ferrumdb-ui|Exec=ferrumdb-ui|' "$TAR_STAGE/share/applications/${PKG_NAME}.desktop"
   cat > "$TAR_STAGE/install.sh" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
 PREFIX="${1:-$HOME/.local}"
-mkdir -p "$PREFIX/bin" "$PREFIX/share/applications"
+mkdir -p "$PREFIX/bin" "$PREFIX/share/applications" \
+  "$PREFIX/share/icons/hicolor/scalable/apps" \
+  "$PREFIX/share/icons/hicolor/256x256/apps"
 cp bin/ferrumdb-ui bin/ferrumdb-cli "$PREFIX/bin/"
 chmod 755 "$PREFIX/bin/ferrumdb-ui" "$PREFIX/bin/ferrumdb-cli"
+cp share/icons/hicolor/scalable/apps/ferrumdb.svg "$PREFIX/share/icons/hicolor/scalable/apps/ferrumdb.svg"
+cp share/icons/hicolor/256x256/apps/ferrumdb.png "$PREFIX/share/icons/hicolor/256x256/apps/ferrumdb.png"
 sed "s|Exec=ferrumdb-ui|Exec=$PREFIX/bin/ferrumdb-ui|" share/applications/ferrumdb.desktop > "$PREFIX/share/applications/ferrumdb.desktop"
+if command -v gtk-update-icon-cache >/dev/null 2>&1; then
+  gtk-update-icon-cache -f -t "$PREFIX/share/icons/hicolor" >/dev/null 2>&1 || true
+fi
+if command -v update-desktop-database >/dev/null 2>&1; then
+  update-desktop-database "$PREFIX/share/applications" >/dev/null 2>&1 || true
+fi
 echo "FerrumDB instalado em $PREFIX/bin"
 EOF
   chmod +x "$TAR_STAGE/install.sh"
@@ -107,9 +129,13 @@ if want_target "deb"; then
   if command -v dpkg-deb >/dev/null 2>&1; then
     echo "==> Gerando pacote .deb (Debian/Ubuntu)..."
     DEB_STAGE="$WORK_DIR/deb"
-    mkdir -p "$DEB_STAGE/DEBIAN" "$DEB_STAGE/usr/bin" "$DEB_STAGE/usr/share/applications"
+    mkdir -p "$DEB_STAGE/DEBIAN" "$DEB_STAGE/usr/bin" "$DEB_STAGE/usr/share/applications" \
+      "$DEB_STAGE/usr/share/icons/hicolor/scalable/apps" \
+      "$DEB_STAGE/usr/share/icons/hicolor/256x256/apps"
     cp "$UI_BIN" "$CLI_BIN" "$DEB_STAGE/usr/bin/"
     chmod 755 "$DEB_STAGE/usr/bin/ferrumdb-ui" "$DEB_STAGE/usr/bin/ferrumdb-cli"
+    cp "$ICON_SVG" "$DEB_STAGE/usr/share/icons/hicolor/scalable/apps/${PKG_NAME}.svg"
+    cp "$ICON_PNG" "$DEB_STAGE/usr/share/icons/hicolor/256x256/apps/${PKG_NAME}.png"
     printf '%s' "$DESKTOP_FILE_CONTENT" > "$DEB_STAGE/usr/share/applications/${PKG_NAME}.desktop"
     cat > "$DEB_STAGE/DEBIAN/control" <<EOF
 Package: ${PKG_NAME}
@@ -136,6 +162,8 @@ if want_target "rpm"; then
     RPM_TOP="$WORK_DIR/rpmbuild"
     mkdir -p "$RPM_TOP"/{BUILD,RPMS,SOURCES,SPECS,SRPMS}
     cp "$UI_BIN" "$CLI_BIN" "$RPM_TOP/SOURCES/"
+    cp "$ICON_SVG" "$RPM_TOP/SOURCES/${PKG_NAME}.svg"
+    cp "$ICON_PNG" "$RPM_TOP/SOURCES/${PKG_NAME}.png"
     printf '%s' "$DESKTOP_FILE_CONTENT" > "$RPM_TOP/SOURCES/${PKG_NAME}.desktop"
     cat > "$RPM_TOP/SPECS/${PKG_NAME}.spec" <<EOF
 Name:           ${PKG_NAME}
@@ -149,15 +177,21 @@ BuildArch:      ${RPM_ARCH}
 Cliente SQL multi-banco (PostgreSQL, MySQL/MariaDB, SQLite) escrito em Rust com GPUI.
 
 %install
-mkdir -p %{buildroot}/usr/bin %{buildroot}/usr/share/applications
+mkdir -p %{buildroot}/usr/bin %{buildroot}/usr/share/applications \
+  %{buildroot}/usr/share/icons/hicolor/scalable/apps \
+  %{buildroot}/usr/share/icons/hicolor/256x256/apps
 install -m 755 %{_sourcedir}/ferrumdb-ui %{buildroot}/usr/bin/ferrumdb-ui
 install -m 755 %{_sourcedir}/ferrumdb-cli %{buildroot}/usr/bin/ferrumdb-cli
 install -m 644 %{_sourcedir}/${PKG_NAME}.desktop %{buildroot}/usr/share/applications/${PKG_NAME}.desktop
+install -m 644 %{_sourcedir}/${PKG_NAME}.svg %{buildroot}/usr/share/icons/hicolor/scalable/apps/${PKG_NAME}.svg
+install -m 644 %{_sourcedir}/${PKG_NAME}.png %{buildroot}/usr/share/icons/hicolor/256x256/apps/${PKG_NAME}.png
 
 %files
 /usr/bin/ferrumdb-ui
 /usr/bin/ferrumdb-cli
 /usr/share/applications/${PKG_NAME}.desktop
+/usr/share/icons/hicolor/scalable/apps/${PKG_NAME}.svg
+/usr/share/icons/hicolor/256x256/apps/${PKG_NAME}.png
 EOF
     rpmbuild --define "_topdir $RPM_TOP" -bb "$RPM_TOP/SPECS/${PKG_NAME}.spec" >/dev/null 2>&1
     find "$RPM_TOP/RPMS" -name '*.rpm' -exec cp {} "$OUT_DIR/" \;
@@ -173,6 +207,8 @@ if want_target "arch"; then
   ARCH_STAGE="$OUT_DIR/arch-${VERSION}"
   mkdir -p "$ARCH_STAGE"
   cp "$UI_BIN" "$CLI_BIN" "$ARCH_STAGE/"
+  cp "$ICON_SVG" "$ARCH_STAGE/${PKG_NAME}.svg"
+  cp "$ICON_PNG" "$ARCH_STAGE/${PKG_NAME}.png"
   printf '%s' "$DESKTOP_FILE_CONTENT" > "$ARCH_STAGE/${PKG_NAME}.desktop"
   cat > "$ARCH_STAGE/PKGBUILD" <<EOF
 pkgname=${PKG_NAME}-bin
@@ -182,13 +218,15 @@ pkgdesc="Cliente SQL e gerenciador de bancos de dados em Rust (GPUI)"
 arch=('${ARCH_PKG}')
 license=('Apache-2.0')
 depends=('glibc' 'gcc-libs' 'fontconfig' 'wayland' 'libxkbcommon')
-source=('ferrumdb-ui' 'ferrumdb-cli' '${PKG_NAME}.desktop')
-sha256sums=('SKIP' 'SKIP' 'SKIP')
+source=('ferrumdb-ui' 'ferrumdb-cli' '${PKG_NAME}.desktop' '${PKG_NAME}.svg' '${PKG_NAME}.png')
+sha256sums=('SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP')
 
 package() {
   install -Dm755 "\$srcdir/ferrumdb-ui" "\$pkgdir/usr/bin/ferrumdb-ui"
   install -Dm755 "\$srcdir/ferrumdb-cli" "\$pkgdir/usr/bin/ferrumdb-cli"
   install -Dm644 "\$srcdir/${PKG_NAME}.desktop" "\$pkgdir/usr/share/applications/${PKG_NAME}.desktop"
+  install -Dm644 "\$srcdir/${PKG_NAME}.svg" "\$pkgdir/usr/share/icons/hicolor/scalable/apps/${PKG_NAME}.svg"
+  install -Dm644 "\$srcdir/${PKG_NAME}.png" "\$pkgdir/usr/share/icons/hicolor/256x256/apps/${PKG_NAME}.png"
 }
 EOF
   if command -v makepkg >/dev/null 2>&1 && [[ "$(id -u)" -ne 0 ]]; then

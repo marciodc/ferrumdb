@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <defs>
+    <linearGradient id="bg-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0f172a"/>
+      <stop offset="100%" stop-color="#1e293b"/>
+    </linearGradient>
+    <linearGradient id="rust-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fb923c"/>
+      <stop offset="55%" stop-color="#f97316"/>
+      <stop offset="100%" stop-color="#c2410c"/>
+    </linearGradient>
+    <linearGradient id="top-grad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#fdba74"/>
+      <stop offset="100%" stop-color="#f97316"/>
+    </linearGradient>
+    <linearGradient id="accent-grad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="100%" stop-color="#0284c7"/>
+    </linearGradient>
+  </defs>
+
+  <!-- App badge background -->
+  <rect x="12" y="12" width="232" height="232" rx="52" fill="url(#bg-grad)" stroke="#334155" stroke-width="4"/>
+
+  <!-- Database cylinder body -->
+  <path d="M58 82 V174 C58 191.673 89.34 206 128 206 C166.66 206 198 191.673 198 174 V82 Z" fill="url(#rust-grad)"/>
+
+  <!-- Middle and bottom tier grooves -->
+  <path d="M58 114 C58 131.673 89.34 146 128 146 C166.66 146 198 131.673 198 114" fill="none" stroke="#0f172a" stroke-width="7" stroke-opacity="0.45"/>
+  <path d="M58 146 C58 163.673 89.34 178 128 178 C166.66 178 198 163.673 198 146" fill="none" stroke="#0f172a" stroke-width="7" stroke-opacity="0.45"/>
+
+  <!-- Top ellipse -->
+  <ellipse cx="128" cy="82" rx="70" ry="26" fill="url(#top-grad)" stroke="#ffedd5" stroke-width="3" stroke-opacity="0.65"/>
+
+  <!-- Subtle inner highlight ring -->
+  <ellipse cx="128" cy="82" rx="46" ry="15" fill="none" stroke="#0f172a" stroke-width="4" stroke-opacity="0.28"/>
+
+  <!-- Cyan data indicator bars on cylinder tiers -->
+  <circle cx="84" cy="133" r="5" fill="url(#accent-grad)"/>
+  <circle cx="84" cy="165" r="5" fill="url(#accent-grad)"/>
+  <rect x="96" y="130" width="28" height="6" rx="3" fill="#f8fafc" fill-opacity="0.85"/>
+  <rect x="96" y="162" width="20" height="6" rx="3" fill="#f8fafc" fill-opacity="0.85"/>
+</svg>
