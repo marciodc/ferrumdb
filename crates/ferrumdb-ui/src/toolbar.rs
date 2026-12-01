@@ -4,7 +4,7 @@ use gpui_kit::base::Disableable as _;
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::component::Sizable as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _, DropdownButton};
-use gpui_kit::component::menu::{PopupMenu, PopupMenuItem};
+use gpui_kit::component::menu::{DropdownMenu as _, PopupMenu, PopupMenuItem};
 use gpui_kit::*;
 
 /// Adds the 4 DBeaver-style SQL editor open items to a popup menu.
@@ -68,10 +68,10 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
         .border_color(border_color)
         .bg(bg_bar)
         .child(
-            DropdownButton::new("menu-arquivo")
+            Button::new("menu-arquivo-btn")
                 .ghost()
                 .small()
-                .button(Button::new("menu-arquivo-btn").ghost().small().label("Arquivo"))
+                .label("Arquivo")
                 .dropdown_menu(move |menu, _, _| {
                     let a1 = app_file.clone();
                     let a2 = app_file.clone();
@@ -134,10 +134,10 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                 }),
         )
         .child(
-            DropdownButton::new("menu-editar")
+            Button::new("menu-editar-btn")
                 .ghost()
                 .small()
-                .button(Button::new("menu-editar-btn").ghost().small().label("Editar"))
+                .label("Editar")
                 .dropdown_menu(move |menu, _, _| {
                     let e1 = app_edit.clone();
                     let e2 = app_edit.clone();
@@ -198,10 +198,10 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                 }),
         )
         .child(
-            DropdownButton::new("menu-navegar")
+            Button::new("menu-navegar-btn")
                 .ghost()
                 .small()
-                .button(Button::new("menu-navegar-btn").ghost().small().label("Navegar"))
+                .label("Navegar")
                 .dropdown_menu(move |menu, _, _| {
                     let n1 = app_nav.clone();
                     let n2 = app_nav.clone();
@@ -237,15 +237,10 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                 }),
         )
         .child(
-            DropdownButton::new("menu-sql-editor")
+            Button::new("menu-sql-editor-btn")
                 .ghost()
                 .small()
-                .button(
-                    Button::new("menu-sql-editor-btn")
-                        .ghost()
-                        .small()
-                        .label("SQL Editor"),
-                )
+                .label("SQL Editor")
                 .dropdown_menu(move |menu, _, _| {
                     let s1 = app_sql.clone();
                     let s2 = app_sql.clone();
@@ -276,15 +271,10 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                 }),
         )
         .child(
-            DropdownButton::new("menu-banco")
+            Button::new("menu-banco-btn")
                 .ghost()
                 .small()
-                .button(
-                    Button::new("menu-banco-btn")
-                        .ghost()
-                        .small()
-                        .label("Banco de Dados"),
-                )
+                .label("Banco de Dados")
                 .dropdown_menu(move |menu, _, _| {
                     let d1 = app_db.clone();
                     let d2 = app_db.clone();
@@ -402,10 +392,10 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                 }),
         )
         .child(
-            DropdownButton::new("menu-janela")
+            Button::new("menu-janela-btn")
                 .ghost()
                 .small()
-                .button(Button::new("menu-janela-btn").ghost().small().label("Janela"))
+                .label("Janela")
                 .dropdown_menu(move |menu, _, _| {
                     let w1 = app_win.clone();
                     let w2 = app_win.clone();
@@ -452,10 +442,10 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                 }),
         )
         .child(
-            DropdownButton::new("menu-ajuda")
+            Button::new("menu-ajuda-btn")
                 .ghost()
                 .small()
-                .button(Button::new("menu-ajuda-btn").ghost().small().label("Ajuda"))
+                .label("Ajuda")
                 .dropdown_menu(move |menu, _, _| {
                     let h1 = app_help.clone();
                     let h2 = app_help.clone();
