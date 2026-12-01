@@ -1274,6 +1274,7 @@ impl TableDelegate for QueryResultDelegate {
         };
         let app_weak = self.app.clone();
 
+        let is_bool_cell = bool_toggle.is_some();
         let cell_content: AnyElement = match bool_toggle {
             Some(cur_bool) => {
                 let next_val = match cur_bool {
@@ -1306,9 +1307,10 @@ impl TableDelegate for QueryResultDelegate {
 
         div()
             .id(("grid-cell", row_ix * 1024 + col_ix))
-            .h_full()
+            .size_full()
             .flex()
             .items_center()
+            .when(is_bool_cell, |el| el.justify_center())
             .px_2()
             .text_sm()
             .when(is_inserted, |el| el.bg(rgba(0x22c55e22)))
