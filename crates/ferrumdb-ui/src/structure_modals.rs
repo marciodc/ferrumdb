@@ -883,7 +883,7 @@ pub fn render_structure_modal(
                             .border_1()
                             .border_color(border_color)
                             .overflow_hidden()
-                            .child(Editor::new(&state.trg_body_input)),
+                            .child(Editor::new(&state.trg_body_input).h(relative(1.))),
                     ),
             )
             .into_any_element(),

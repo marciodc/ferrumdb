@@ -944,7 +944,7 @@ pub fn render_results_panel(
                         .size_full()
                         .overflow_hidden()
                         .p_1()
-                        .child(div().size_full().child(Editor::new(value_panel_editor)))
+                        .child(div().size_full().child(Editor::new(value_panel_editor).h(relative(1.))))
                         .into_any_element(),
                     None => div()
                         .flex_1()
