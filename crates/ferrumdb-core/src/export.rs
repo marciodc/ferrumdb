@@ -9,27 +9,33 @@ use std::sync::atomic::{AtomicBool, Ordering};
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ExportFormat {
     Csv,
+    Tsv,
     Json,
     Sql,
     Markdown,
+    Html,
     Ascii,
 }
 
 impl ExportFormat {
     pub const ALL: &'static [ExportFormat] = &[
         ExportFormat::Csv,
+        ExportFormat::Tsv,
         ExportFormat::Json,
         ExportFormat::Sql,
         ExportFormat::Markdown,
+        ExportFormat::Html,
         ExportFormat::Ascii,
     ];
 
     pub fn label(&self) -> &'static str {
         match self {
             ExportFormat::Csv => "CSV",
+            ExportFormat::Tsv => "TSV (Excel)",
             ExportFormat::Json => "JSON",
             ExportFormat::Sql => "SQL INSERT",
             ExportFormat::Markdown => "Markdown",
+            ExportFormat::Html => "HTML",
             ExportFormat::Ascii => "Tabela ASCII",
         }
     }
@@ -37,9 +43,11 @@ impl ExportFormat {
     pub fn extension(&self) -> &'static str {
         match self {
             ExportFormat::Csv => "csv",
+            ExportFormat::Tsv => "tsv",
             ExportFormat::Json => "json",
             ExportFormat::Sql => "sql",
             ExportFormat::Markdown => "md",
+            ExportFormat::Html => "html",
             ExportFormat::Ascii => "txt",
         }
     }
@@ -383,6 +391,27 @@ pub async fn export_cursor_to_writer<W: Write>(
                 write_encoded(writer, &hdr)?;
             }
         }
+        ExportFormat::Tsv => {
+            if csv_opts.include_header && !columns.is_empty() {
+                let hdr = columns
+                    .iter()
+                    .map(|c| c.name.replace(['\t', '\n', '\r'], " "))
+                    .collect::<Vec<_>>()
+                    .join("\t");
+                write_encoded(writer, &format!("{hdr}\n"))?;
+            }
+        }
+        ExportFormat::Html => {
+            let mut hdr = String::from("<table><thead><tr>");
+            for col in &columns {
+                hdr.push_str(&format!(
+                    "<th>{}</th>",
+                    col.name.replace('&', "&amp;").replace('<', "&lt;")
+                ));
+            }
+            hdr.push_str("</tr></thead><tbody>\n");
+            write_encoded(writer, &hdr)?;
+        }
         ExportFormat::Sql | ExportFormat::Ascii => {}
     }
 
@@ -448,6 +477,30 @@ pub async fn export_cursor_to_writer<W: Write>(
                         ));
                     }
                 }
+                ExportFormat::Tsv => {
+                    for (idx, cell) in row.iter().enumerate() {
+                        if idx > 0 {
+                            chunk.push('\t');
+                        }
+                        let text = match cell {
+                            DbValue::Null => csv_opts.null_representation.clone(),
+                            other => other.display_string().replace(['\t', '\n', '\r'], " "),
+                        };
+                        chunk.push_str(&text);
+                    }
+                    chunk.push('\n');
+                }
+                ExportFormat::Html => {
+                    chunk.push_str("<tr>");
+                    for cell in row {
+                        let escaped = cell
+                            .display_string()
+                            .replace('&', "&amp;")
+                            .replace('<', "&lt;");
+                        chunk.push_str(&format!("<td>{escaped}</td>"));
+                    }
+                    chunk.push_str("</tr>\n");
+                }
                 ExportFormat::Markdown | ExportFormat::Ascii => {
                     let escape_cell = |text: &str| text.replace('|', "\\|").replace('\n', " ");
                     chunk.push('|');
@@ -470,6 +523,8 @@ pub async fn export_cursor_to_writer<W: Write>(
 
     if format == ExportFormat::Json {
         write_encoded(writer, "\n]\n")?;
+    } else if format == ExportFormat::Html {
+        write_encoded(writer, "</tbody></table>\n")?;
     }
     writer
         .flush()

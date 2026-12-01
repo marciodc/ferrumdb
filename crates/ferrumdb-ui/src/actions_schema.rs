@@ -1326,6 +1326,15 @@ impl FerrumDbApp {
                     }
                 }
             }
+            crate::value_modal::ValueModalViewMode::JsonTree => {
+                match crate::value_modal::format_json_tree(&self.value_modal_raw_text) {
+                    Ok(tree) => tree,
+                    Err(_) => {
+                        self.status_message = "Valor atual não é JSON válido.".to_string();
+                        self.value_modal_raw_text.clone()
+                    }
+                }
+            }
             crate::value_modal::ValueModalViewMode::Xml => {
                 crate::value_modal::format_xml_pretty(&self.value_modal_raw_text)
             }

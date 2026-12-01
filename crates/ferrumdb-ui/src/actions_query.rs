@@ -1873,6 +1873,44 @@ impl FerrumDbApp {
             ExportFormat::Sql => Ok(export_sql_inserts(&self.export_modal.table_name, result)),
             ExportFormat::Markdown => Ok(export_markdown(result)),
             ExportFormat::Ascii => Ok(export_ascii_table(result)),
+            ExportFormat::Tsv => Ok({
+                let mut out = result
+                    .columns
+                    .iter()
+                    .map(|c| c.name.replace(['\t', '\n', '\r'], " "))
+                    .collect::<Vec<_>>()
+                    .join("\t");
+                out.push('\n');
+                for row in &result.rows {
+                    let line = row
+                        .iter()
+                        .map(|v| v.display_string().replace(['\t', '\n', '\r'], " "))
+                        .collect::<Vec<_>>()
+                        .join("\t");
+                    out.push_str(&line);
+                    out.push('\n');
+                }
+                out
+            }),
+            ExportFormat::Html => Ok({
+                let mut out = String::from("<table><thead><tr>");
+                for c in &result.columns {
+                    out.push_str(&format!("<th>{}</th>", c.name.replace('&', "&amp;").replace('<', "&lt;")));
+                }
+                out.push_str("</tr></thead><tbody>\n");
+                for row in &result.rows {
+                    out.push_str("<tr>");
+                    for cell in row {
+                        out.push_str(&format!(
+                            "<td>{}</td>",
+                            cell.display_string().replace('&', "&amp;").replace('<', "&lt;")
+                        ));
+                    }
+                    out.push_str("</tr>\n");
+                }
+                out.push_str("</tbody></table>\n");
+                out
+            }),
         }
     }
 

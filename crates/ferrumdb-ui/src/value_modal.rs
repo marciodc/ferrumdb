@@ -34,11 +34,66 @@ pub fn format_hex_dump(bytes: &[u8]) -> String {
     out
 }
 
+pub fn format_json_tree(raw: &str) -> Result<String, String> {
+    fn walk(val: &serde_json::Value, prefix: &str, out: &mut String) {
+        match val {
+            serde_json::Value::Object(map) => {
+                let len = map.len();
+                for (i, (k, v)) in map.iter().enumerate() {
+                    let is_last = i + 1 == len;
+                    let branch = if is_last { "└─ " } else { "├─ " };
+                    let child_prefix = format!("{prefix}{}", if is_last { "   " } else { "│  " });
+                    match v {
+                        serde_json::Value::Object(m) => {
+                            out.push_str(&format!("{prefix}{branch}{k}: {{{} campos}}\n", m.len()));
+                            walk(v, &child_prefix, out);
+                        }
+                        serde_json::Value::Array(a) => {
+                            out.push_str(&format!("{prefix}{branch}{k}: [{} itens]\n", a.len()));
+                            walk(v, &child_prefix, out);
+                        }
+                        other => {
+                            out.push_str(&format!("{prefix}{branch}{k}: {other}\n"));
+                        }
+                    }
+                }
+            }
+            serde_json::Value::Array(arr) => {
+                let len = arr.len();
+                for (i, v) in arr.iter().enumerate() {
+                    let is_last = i + 1 == len;
+                    let branch = if is_last { "└─ " } else { "├─ " };
+                    let child_prefix = format!("{prefix}{}", if is_last { "   " } else { "│  " });
+                    match v {
+                        serde_json::Value::Object(m) => {
+                            out.push_str(&format!("{prefix}{branch}[{i}]: {{{} campos}}\n", m.len()));
+                            walk(v, &child_prefix, out);
+                        }
+                        serde_json::Value::Array(a) => {
+                            out.push_str(&format!("{prefix}{branch}[{i}]: [{} itens]\n", a.len()));
+                            walk(v, &child_prefix, out);
+                        }
+                        other => {
+                            out.push_str(&format!("{prefix}{branch}[{i}]: {other}\n"));
+                        }
+                    }
+                }
+            }
+            other => out.push_str(&format!("{prefix}{other}\n")),
+        }
+    }
+    let val: serde_json::Value = serde_json::from_str(raw).map_err(|e| e.to_string())?;
+    let mut out = String::new();
+    walk(&val, "", &mut out);
+    Ok(out)
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum ValueModalViewMode {
     #[default]
     Text,
     Json,
+    JsonTree,
     Xml,
     Hex,
     DateTime,
@@ -48,6 +103,7 @@ impl ValueModalViewMode {
     pub const ALL: &'static [ValueModalViewMode] = &[
         ValueModalViewMode::Text,
         ValueModalViewMode::Json,
+        ValueModalViewMode::JsonTree,
         ValueModalViewMode::Xml,
         ValueModalViewMode::Hex,
         ValueModalViewMode::DateTime,
@@ -57,6 +113,7 @@ impl ValueModalViewMode {
         match self {
             ValueModalViewMode::Text => "Texto",
             ValueModalViewMode::Json => "JSON",
+            ValueModalViewMode::JsonTree => "Árvore JSON",
             ValueModalViewMode::Xml => "XML",
             ValueModalViewMode::Hex => "Hex/Binário",
             ValueModalViewMode::DateTime => "Data/Hora",
