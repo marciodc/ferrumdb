@@ -112,6 +112,21 @@ impl FerrumDbApp {
         self.preferences.tb_show_pagination = true;
         self.preferences.tb_show_export = true;
         self.preferences.tb_show_limit = true;
+        self.preferences.grid_show_row_numbers = true;
+        self.preferences.grid_show_null_badge = true;
+        self.preferences.grid_zebra_stripes = true;
+        self.preferences.grid_auto_resize_cols = true;
+        self.preferences.text_max_col_width = 80;
+        self.preferences.text_show_null_as_empty = false;
+        self.preferences.binary_format = "Hex".to_string();
+        self.preferences.binary_max_preview_bytes = 4096;
+        self.preferences.format_null_label = "[NULL]".to_string();
+        self.preferences.sql_auto_save_on_close = true;
+        self.preferences.sql_replace_active_result_tab = true;
+        self.preferences.sql_open_output_on_msg = true;
+        self.preferences.sql_max_result_tabs = 20;
+        self.preferences.transfer_batch_size = 1000;
+        self.preferences.transfer_use_transaction = true;
         self.preferences.save_error = None;
         cx.notify();
     }
@@ -186,6 +201,21 @@ impl FerrumDbApp {
             "tb_show_pagination": self.preferences.tb_show_pagination,
             "tb_show_export": self.preferences.tb_show_export,
             "tb_show_limit": self.preferences.tb_show_limit,
+            "grid_show_row_numbers": self.preferences.grid_show_row_numbers,
+            "grid_show_null_badge": self.preferences.grid_show_null_badge,
+            "grid_zebra_stripes": self.preferences.grid_zebra_stripes,
+            "grid_auto_resize_cols": self.preferences.grid_auto_resize_cols,
+            "text_max_col_width": self.preferences.text_max_col_width,
+            "text_show_null_as_empty": self.preferences.text_show_null_as_empty,
+            "binary_format": self.preferences.binary_format,
+            "binary_max_preview_bytes": self.preferences.binary_max_preview_bytes,
+            "format_null_label": self.preferences.format_null_label,
+            "sql_auto_save_on_close": self.preferences.sql_auto_save_on_close,
+            "sql_replace_active_result_tab": self.preferences.sql_replace_active_result_tab,
+            "sql_open_output_on_msg": self.preferences.sql_open_output_on_msg,
+            "sql_max_result_tabs": self.preferences.sql_max_result_tabs,
+            "transfer_batch_size": self.preferences.transfer_batch_size,
+            "transfer_use_transaction": self.preferences.transfer_use_transaction,
             "shortcuts": serde_json::Value::Object(shortcuts),
         });
         let prefs_path = ferrumdb_core::default_config_dir().join("preferences.json");

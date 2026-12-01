@@ -27,6 +27,16 @@ pub enum GridConfigTab {
     #[default]
     DataEditor,
     ToolbarCustomization,
+    PresentationGrid,
+    PresentationText,
+    BinaryEditor,
+    DataFormats,
+    SqlEditor,
+    SqlFormatting,
+    SqlProcessing,
+    ErrorsTimeouts,
+    Metadata,
+    DataTransfer,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -81,6 +91,21 @@ struct PreferenceValues {
     tb_show_pagination: bool,
     tb_show_export: bool,
     tb_show_limit: bool,
+    grid_show_row_numbers: bool,
+    grid_show_null_badge: bool,
+    grid_zebra_stripes: bool,
+    grid_auto_resize_cols: bool,
+    text_max_col_width: usize,
+    text_show_null_as_empty: bool,
+    binary_format: String,
+    binary_max_preview_bytes: usize,
+    format_null_label: String,
+    sql_auto_save_on_close: bool,
+    sql_replace_active_result_tab: bool,
+    sql_open_output_on_msg: bool,
+    sql_max_result_tabs: usize,
+    transfer_batch_size: usize,
+    transfer_use_transaction: bool,
 }
 
 impl PreferenceValues {
@@ -136,6 +161,21 @@ impl PreferenceValues {
             tb_show_pagination: true,
             tb_show_export: true,
             tb_show_limit: true,
+            grid_show_row_numbers: true,
+            grid_show_null_badge: true,
+            grid_zebra_stripes: true,
+            grid_auto_resize_cols: true,
+            text_max_col_width: 80,
+            text_show_null_as_empty: false,
+            binary_format: "Hex".to_string(),
+            binary_max_preview_bytes: 4096,
+            format_null_label: "[NULL]".to_string(),
+            sql_auto_save_on_close: true,
+            sql_replace_active_result_tab: true,
+            sql_open_output_on_msg: true,
+            sql_max_result_tabs: 20,
+            transfer_batch_size: 1000,
+            transfer_use_transaction: true,
         }
     }
 
@@ -219,6 +259,21 @@ impl PreferenceValues {
             tb_show_pagination: flag("tb_show_pagination", defaults.tb_show_pagination),
             tb_show_export: flag("tb_show_export", defaults.tb_show_export),
             tb_show_limit: flag("tb_show_limit", defaults.tb_show_limit),
+            grid_show_row_numbers: flag("grid_show_row_numbers", defaults.grid_show_row_numbers),
+            grid_show_null_badge: flag("grid_show_null_badge", defaults.grid_show_null_badge),
+            grid_zebra_stripes: flag("grid_zebra_stripes", defaults.grid_zebra_stripes),
+            grid_auto_resize_cols: flag("grid_auto_resize_cols", defaults.grid_auto_resize_cols),
+            text_max_col_width: number("text_max_col_width", defaults.text_max_col_width, 20, 500),
+            text_show_null_as_empty: flag("text_show_null_as_empty", defaults.text_show_null_as_empty),
+            binary_format: text("binary_format", &defaults.binary_format),
+            binary_max_preview_bytes: number("binary_max_preview_bytes", defaults.binary_max_preview_bytes, 256, 65536),
+            format_null_label: text("format_null_label", &defaults.format_null_label),
+            sql_auto_save_on_close: flag("sql_auto_save_on_close", defaults.sql_auto_save_on_close),
+            sql_replace_active_result_tab: flag("sql_replace_active_result_tab", defaults.sql_replace_active_result_tab),
+            sql_open_output_on_msg: flag("sql_open_output_on_msg", defaults.sql_open_output_on_msg),
+            sql_max_result_tabs: number("sql_max_result_tabs", defaults.sql_max_result_tabs, 1, 100),
+            transfer_batch_size: number("transfer_batch_size", defaults.transfer_batch_size, 50, 50000),
+            transfer_use_transaction: flag("transfer_use_transaction", defaults.transfer_use_transaction),
         })
     }
 }
@@ -274,6 +329,21 @@ struct PreferenceSnapshot {
     tb_show_pagination: bool,
     tb_show_export: bool,
     tb_show_limit: bool,
+    grid_show_row_numbers: bool,
+    grid_show_null_badge: bool,
+    grid_zebra_stripes: bool,
+    grid_auto_resize_cols: bool,
+    text_max_col_width: usize,
+    text_show_null_as_empty: bool,
+    binary_format: String,
+    binary_max_preview_bytes: usize,
+    format_null_label: String,
+    sql_auto_save_on_close: bool,
+    sql_replace_active_result_tab: bool,
+    sql_open_output_on_msg: bool,
+    sql_max_result_tabs: usize,
+    transfer_batch_size: usize,
+    transfer_use_transaction: bool,
 }
 
 /// Global Workbench preferences modal state (`Editar -> Preferências...`) and Grid settings state.
@@ -334,6 +404,21 @@ pub struct PreferencesState {
     pub tb_show_pagination: bool,
     pub tb_show_export: bool,
     pub tb_show_limit: bool,
+    pub grid_show_row_numbers: bool,
+    pub grid_show_null_badge: bool,
+    pub grid_zebra_stripes: bool,
+    pub grid_auto_resize_cols: bool,
+    pub text_max_col_width: usize,
+    pub text_show_null_as_empty: bool,
+    pub binary_format: String,
+    pub binary_max_preview_bytes: usize,
+    pub format_null_label: String,
+    pub sql_auto_save_on_close: bool,
+    pub sql_replace_active_result_tab: bool,
+    pub sql_open_output_on_msg: bool,
+    pub sql_max_result_tabs: usize,
+    pub transfer_batch_size: usize,
+    pub transfer_use_transaction: bool,
     pub shortcut_inputs: Vec<(String, &'static str, Entity<InputState>)>,
     snapshot: Option<PreferenceSnapshot>,
 }
@@ -442,6 +527,21 @@ impl PreferencesState {
             tb_show_pagination: values.tb_show_pagination,
             tb_show_export: values.tb_show_export,
             tb_show_limit: values.tb_show_limit,
+            grid_show_row_numbers: values.grid_show_row_numbers,
+            grid_show_null_badge: values.grid_show_null_badge,
+            grid_zebra_stripes: values.grid_zebra_stripes,
+            grid_auto_resize_cols: values.grid_auto_resize_cols,
+            text_max_col_width: values.text_max_col_width,
+            text_show_null_as_empty: values.text_show_null_as_empty,
+            binary_format: values.binary_format,
+            binary_max_preview_bytes: values.binary_max_preview_bytes,
+            format_null_label: values.format_null_label,
+            sql_auto_save_on_close: values.sql_auto_save_on_close,
+            sql_replace_active_result_tab: values.sql_replace_active_result_tab,
+            sql_open_output_on_msg: values.sql_open_output_on_msg,
+            sql_max_result_tabs: values.sql_max_result_tabs,
+            transfer_batch_size: values.transfer_batch_size,
+            transfer_use_transaction: values.transfer_use_transaction,
             shortcut_inputs,
             snapshot: None,
         }
@@ -504,6 +604,21 @@ impl PreferencesState {
             tb_show_pagination: self.tb_show_pagination,
             tb_show_export: self.tb_show_export,
             tb_show_limit: self.tb_show_limit,
+            grid_show_row_numbers: self.grid_show_row_numbers,
+            grid_show_null_badge: self.grid_show_null_badge,
+            grid_zebra_stripes: self.grid_zebra_stripes,
+            grid_auto_resize_cols: self.grid_auto_resize_cols,
+            text_max_col_width: self.text_max_col_width,
+            text_show_null_as_empty: self.text_show_null_as_empty,
+            binary_format: self.binary_format.clone(),
+            binary_max_preview_bytes: self.binary_max_preview_bytes,
+            format_null_label: self.format_null_label.clone(),
+            sql_auto_save_on_close: self.sql_auto_save_on_close,
+            sql_replace_active_result_tab: self.sql_replace_active_result_tab,
+            sql_open_output_on_msg: self.sql_open_output_on_msg,
+            sql_max_result_tabs: self.sql_max_result_tabs,
+            transfer_batch_size: self.transfer_batch_size,
+            transfer_use_transaction: self.transfer_use_transaction,
         });
         self.open = true;
     }
@@ -572,6 +687,21 @@ impl PreferencesState {
             self.tb_show_pagination = saved.tb_show_pagination;
             self.tb_show_export = saved.tb_show_export;
             self.tb_show_limit = saved.tb_show_limit;
+            self.grid_show_row_numbers = saved.grid_show_row_numbers;
+            self.grid_show_null_badge = saved.grid_show_null_badge;
+            self.grid_zebra_stripes = saved.grid_zebra_stripes;
+            self.grid_auto_resize_cols = saved.grid_auto_resize_cols;
+            self.text_max_col_width = saved.text_max_col_width;
+            self.text_show_null_as_empty = saved.text_show_null_as_empty;
+            self.binary_format = saved.binary_format;
+            self.binary_max_preview_bytes = saved.binary_max_preview_bytes;
+            self.format_null_label = saved.format_null_label;
+            self.sql_auto_save_on_close = saved.sql_auto_save_on_close;
+            self.sql_replace_active_result_tab = saved.sql_replace_active_result_tab;
+            self.sql_open_output_on_msg = saved.sql_open_output_on_msg;
+            self.sql_max_result_tabs = saved.sql_max_result_tabs;
+            self.transfer_batch_size = saved.transfer_batch_size;
+            self.transfer_use_transaction = saved.transfer_use_transaction;
         }
         self.open = false;
     }
@@ -610,6 +740,7 @@ fn pref_check_row(
     let bg = theme.background;
     div()
         .id(id)
+        .min_w_0()
         .flex()
         .items_center()
         .gap_2()
@@ -636,7 +767,7 @@ fn pref_check_row(
                     )
                 }),
         )
-        .child(div().text_xs().child(label))
+        .child(div().flex_1().min_w_0().text_xs().child(label))
 }
 
 fn pref_group_header(title: &'static str, cx: &App) -> Div {
@@ -1480,7 +1611,7 @@ pub fn render_grid_config_modal(
     let primary = theme.primary;
     let active_tab = state.grid_tab;
 
-    let tab_item = |id: &'static str, label: &'static str, tab: GridConfigTab| {
+    let tab_item = |id: &'static str, label: &'static str, tab: GridConfigTab, indent: u8| {
         let active = active_tab == tab;
         div()
             .id(id)
@@ -1489,6 +1620,9 @@ pub fn render_grid_config_modal(
             .items_center()
             .px_2p5()
             .py_1()
+            .when(indent == 1, |el| el.pl_5())
+            .when(indent == 2, |el| el.pl(px(30.)))
+            .when(indent == 3, |el| el.pl(px(42.)))
             .text_xs()
             .rounded_sm()
             .cursor_pointer()
@@ -1505,9 +1639,32 @@ pub fn render_grid_config_modal(
             .child(label)
     };
 
+    let group_lbl = |label: &'static str, indent: u8| {
+        div()
+            .px_2p5()
+            .pt_1p5()
+            .pb_0p5()
+            .when(indent == 1, |el| el.pl_5())
+            .when(indent == 2, |el| el.pl(px(30.)))
+            .text_xs()
+            .font_semibold()
+            .text_color(muted)
+            .child(label)
+    };
+
     let page_title = match active_tab {
-        GridConfigTab::DataEditor => "Editor de Dados",
         GridConfigTab::ToolbarCustomization => "Customização da Barra de Ferramentas",
+        GridConfigTab::DataEditor => "Editores — Editor de Dados",
+        GridConfigTab::PresentationGrid => "Editor de Dados — Apresentação: Grade",
+        GridConfigTab::PresentationText => "Editor de Dados — Apresentação: Texto Puro",
+        GridConfigTab::BinaryEditor => "Editor de Dados — Editor de Binários",
+        GridConfigTab::DataFormats => "Editor de Dados — Formatos de Dados",
+        GridConfigTab::SqlEditor => "Editores — Editor SQL",
+        GridConfigTab::SqlFormatting => "Editor SQL — Formatação SQL",
+        GridConfigTab::SqlProcessing => "Editor SQL — Processamento de SQL",
+        GridConfigTab::ErrorsTimeouts => "Erros e Timeouts",
+        GridConfigTab::Metadata => "Metadados",
+        GridConfigTab::DataTransfer => "Transferência de Dados",
     };
 
     div()
@@ -1524,8 +1681,8 @@ pub fn render_grid_config_modal(
         .child(
             div()
                 .id("grid-cfg-card")
-                .w(px(860.))
-                .h(px(620.))
+                .w(px(960.))
+                .h(px(640.))
                 .bg(bg)
                 .border_1()
                 .border_color(border_color)
@@ -1571,7 +1728,7 @@ pub fn render_grid_config_modal(
                         .overflow_hidden()
                         .child(
                             div()
-                                .w(px(225.))
+                                .w(px(240.))
                                 .h_full()
                                 .flex_shrink_0()
                                 .bg(sidebar_bg)
@@ -1580,16 +1737,81 @@ pub fn render_grid_config_modal(
                                 .p_2()
                                 .flex()
                                 .flex_col()
-                                .gap_1()
-                                .child(tab_item(
-                                    "grid-cfg-tab-editor",
-                                    "Editor de Dados",
-                                    GridConfigTab::DataEditor,
-                                ))
+                                .gap_0p5()
+                                .overflow_y_scrollbar()
                                 .child(tab_item(
                                     "grid-cfg-tab-toolbar",
-                                    "Customização da barra",
+                                    "Customização da barra de ferramentas",
                                     GridConfigTab::ToolbarCustomization,
+                                    0,
+                                ))
+                                .child(group_lbl("Editores", 0))
+                                .child(tab_item(
+                                    "grid-cfg-tab-editor",
+                                    "Editor de dados",
+                                    GridConfigTab::DataEditor,
+                                    1,
+                                ))
+                                .child(group_lbl("Apresentação", 2))
+                                .child(tab_item(
+                                    "grid-cfg-tab-pres-grid",
+                                    "Grade",
+                                    GridConfigTab::PresentationGrid,
+                                    3,
+                                ))
+                                .child(tab_item(
+                                    "grid-cfg-tab-pres-text",
+                                    "Texto puro",
+                                    GridConfigTab::PresentationText,
+                                    3,
+                                ))
+                                .child(tab_item(
+                                    "grid-cfg-tab-bin",
+                                    "Editor de binários",
+                                    GridConfigTab::BinaryEditor,
+                                    2,
+                                ))
+                                .child(tab_item(
+                                    "grid-cfg-tab-formats",
+                                    "Formatos de dados",
+                                    GridConfigTab::DataFormats,
+                                    2,
+                                ))
+                                .child(tab_item(
+                                    "grid-cfg-tab-sql",
+                                    "Editor SQL",
+                                    GridConfigTab::SqlEditor,
+                                    1,
+                                ))
+                                .child(tab_item(
+                                    "grid-cfg-tab-sql-fmt",
+                                    "Formatação SQL",
+                                    GridConfigTab::SqlFormatting,
+                                    2,
+                                ))
+                                .child(tab_item(
+                                    "grid-cfg-tab-sql-proc",
+                                    "Processamento de SQL",
+                                    GridConfigTab::SqlProcessing,
+                                    2,
+                                ))
+                                .child(tab_item(
+                                    "grid-cfg-tab-err",
+                                    "Erros e timeouts",
+                                    GridConfigTab::ErrorsTimeouts,
+                                    0,
+                                ))
+                                .child(tab_item(
+                                    "grid-cfg-tab-meta",
+                                    "Metadados",
+                                    GridConfigTab::Metadata,
+                                    0,
+                                ))
+                                .child(tab_item(
+                                    "grid-cfg-tab-transfer",
+                                    "Transferência de dados",
+                                    GridConfigTab::DataTransfer,
+                                    0,
                                 )),
                         )
                         .child(
@@ -1755,7 +1977,7 @@ pub fn render_grid_config_modal(
                                                                             .items_center()
                                                                             .justify_between()
                                                                             .gap_2()
-                                                                            .child(div().text_xs().child("Tamanho do histórico de desfazer (0 = desativado)"))
+                                                                            .child(div().flex_1().min_w_0().text_xs().child("Tamanho do histórico de desfazer (0 = desativado)"))
                                                                             .child(
                                                                                 div()
                                                                                     .flex()
@@ -2073,6 +2295,522 @@ pub fn render_grid_config_modal(
                                                     )
                                                     .on_click(cx.listener(|this, _, _, cx| {
                                                         this.preferences.tb_show_limit = !this.preferences.tb_show_limit;
+                                                        cx.notify();
+                                                    })),
+                                                )
+                                        })
+                                        .when(active_tab == GridConfigTab::PresentationGrid, |content| {
+                                            content
+                                                .child(pref_group_header("Apresentação: Grade", cx))
+                                                .child(
+                                                    pref_check_row(
+                                                        "grid-pres-rownum",
+                                                        state.grid_show_row_numbers,
+                                                        "Exibir números de linha na grade",
+                                                        cx,
+                                                    )
+                                                    .on_click(cx.listener(|this, _, _, cx| {
+                                                        this.preferences.grid_show_row_numbers = !this.preferences.grid_show_row_numbers;
+                                                        cx.notify();
+                                                    })),
+                                                )
+                                                .child(
+                                                    pref_check_row(
+                                                        "grid-pres-null",
+                                                        state.grid_show_null_badge,
+                                                        "Destacar valores NULL",
+                                                        cx,
+                                                    )
+                                                    .on_click(cx.listener(|this, _, _, cx| {
+                                                        this.preferences.grid_show_null_badge = !this.preferences.grid_show_null_badge;
+                                                        cx.notify();
+                                                    })),
+                                                )
+                                                .child(
+                                                    pref_check_row(
+                                                        "grid-pres-zebra",
+                                                        state.grid_zebra_stripes,
+                                                        "Alternar cor das linhas (zebra)",
+                                                        cx,
+                                                    )
+                                                    .on_click(cx.listener(|this, _, _, cx| {
+                                                        this.preferences.grid_zebra_stripes = !this.preferences.grid_zebra_stripes;
+                                                        cx.notify();
+                                                    })),
+                                                )
+                                                .child(
+                                                    pref_check_row(
+                                                        "grid-pres-autoresize",
+                                                        state.grid_auto_resize_cols,
+                                                        "Ajustar largura das colunas automaticamente",
+                                                        cx,
+                                                    )
+                                                    .on_click(cx.listener(|this, _, _, cx| {
+                                                        this.preferences.grid_auto_resize_cols = !this.preferences.grid_auto_resize_cols;
+                                                        cx.notify();
+                                                    })),
+                                                )
+                                        })
+                                        .when(active_tab == GridConfigTab::PresentationText, |content| {
+                                            content
+                                                .child(pref_group_header("Apresentação: Texto Puro", cx))
+                                                .child(
+                                                    div()
+                                                        .flex()
+                                                        .items_center()
+                                                        .justify_between()
+                                                        .child(div().text_xs().child("Largura máxima de coluna no modo texto"))
+                                                        .child(
+                                                            div()
+                                                                .flex()
+                                                                .items_center()
+                                                                .gap_1()
+                                                                .child(
+                                                                    Button::new("grid-txt-w-dec")
+                                                                        .outline()
+                                                                        .xsmall()
+                                                                        .label("-")
+                                                                        .on_click(cx.listener(|this, _, _, cx| {
+                                                                            this.preferences.text_max_col_width =
+                                                                                this.preferences.text_max_col_width.saturating_sub(10).max(20);
+                                                                            cx.notify();
+                                                                        })),
+                                                                )
+                                                                .child(div().w_12().text_center().text_xs().child(format!("{}", state.text_max_col_width)))
+                                                                .child(
+                                                                    Button::new("grid-txt-w-inc")
+                                                                        .outline()
+                                                                        .xsmall()
+                                                                        .label("+")
+                                                                        .on_click(cx.listener(|this, _, _, cx| {
+                                                                            this.preferences.text_max_col_width =
+                                                                                (this.preferences.text_max_col_width + 10).min(500);
+                                                                            cx.notify();
+                                                                        })),
+                                                                ),
+                                                        ),
+                                                )
+                                                .child(
+                                                    pref_check_row(
+                                                        "grid-txt-null-empty",
+                                                        state.text_show_null_as_empty,
+                                                        "Exibir NULL como texto vazio",
+                                                        cx,
+                                                    )
+                                                    .on_click(cx.listener(|this, _, _, cx| {
+                                                        this.preferences.text_show_null_as_empty = !this.preferences.text_show_null_as_empty;
+                                                        cx.notify();
+                                                    })),
+                                                )
+                                        })
+                                        .when(active_tab == GridConfigTab::BinaryEditor, |content| {
+                                            content
+                                                .child(pref_group_header("Editor de Binários (BLOB / BYTEA)", cx))
+                                                .child(
+                                                    div()
+                                                        .flex()
+                                                        .items_center()
+                                                        .justify_between()
+                                                        .child(div().text_xs().child("Formato de visualização padrão"))
+                                                        .child(
+                                                            div()
+                                                                .flex()
+                                                                .items_center()
+                                                                .gap_1()
+                                                                .children(["Hex", "Base64", "Texto"].into_iter().enumerate().map(|(ix, fmt)| {
+                                                                    let active = state.binary_format == fmt;
+                                                                    let b = Button::new(("grid-bin-fmt", ix)).xsmall().label(fmt).on_click(cx.listener(move |this, _, _, cx| {
+                                                                        this.preferences.binary_format = fmt.to_string();
+                                                                        cx.notify();
+                                                                    }));
+                                                                    if active { b.primary() } else { b.outline() }
+                                                                })),
+                                                        ),
+                                                )
+                                                .child(
+                                                    div()
+                                                        .flex()
+                                                        .items_center()
+                                                        .justify_between()
+                                                        .child(div().text_xs().child("Limite de bytes no preview"))
+                                                        .child(
+                                                            div()
+                                                                .flex()
+                                                                .items_center()
+                                                                .gap_1()
+                                                                .child(
+                                                                    Button::new("grid-bin-dec")
+                                                                        .outline()
+                                                                        .xsmall()
+                                                                        .label("-")
+                                                                        .on_click(cx.listener(|this, _, _, cx| {
+                                                                            this.preferences.binary_max_preview_bytes =
+                                                                                this.preferences.binary_max_preview_bytes.saturating_sub(1024).max(256);
+                                                                            cx.notify();
+                                                                        })),
+                                                                )
+                                                                .child(div().w(px(56.)).text_center().text_xs().child(format!("{} B", state.binary_max_preview_bytes)))
+                                                                .child(
+                                                                    Button::new("grid-bin-inc")
+                                                                        .outline()
+                                                                        .xsmall()
+                                                                        .label("+")
+                                                                        .on_click(cx.listener(|this, _, _, cx| {
+                                                                            this.preferences.binary_max_preview_bytes =
+                                                                                (this.preferences.binary_max_preview_bytes + 1024).min(65536);
+                                                                            cx.notify();
+                                                                        })),
+                                                                ),
+                                                        ),
+                                                )
+                                        })
+                                        .when(active_tab == GridConfigTab::DataFormats, |content| {
+                                            content
+                                                .child(pref_group_header("Formatos de Dados e Exportação", cx))
+                                                .child(
+                                                    div()
+                                                        .flex()
+                                                        .items_center()
+                                                        .justify_between()
+                                                        .child(div().text_xs().child("Rótulo para valores NULL"))
+                                                        .child(
+                                                            div()
+                                                                .flex()
+                                                                .items_center()
+                                                                .gap_1()
+                                                                .children(["[NULL]", "NULL", "(null)"].into_iter().enumerate().map(|(ix, lbl)| {
+                                                                    let active = state.format_null_label == lbl;
+                                                                    let b = Button::new(("grid-null-lbl", ix)).xsmall().label(lbl).on_click(cx.listener(move |this, _, _, cx| {
+                                                                        this.preferences.format_null_label = lbl.to_string();
+                                                                        cx.notify();
+                                                                    }));
+                                                                    if active { b.primary() } else { b.outline() }
+                                                                })),
+                                                        ),
+                                                )
+                                                .child(
+                                                    div()
+                                                        .flex()
+                                                        .items_center()
+                                                        .justify_between()
+                                                        .child(div().text_xs().child("Delimitador padrão de CSV"))
+                                                        .child(
+                                                            pref_toggle_btn("grid-fmt-csv", state.csv_delimiter_comma, "Vírgula (,)", "Ponto e vírgula (;)")
+                                                                .on_click(cx.listener(|this, _, _, cx| {
+                                                                    this.preferences.csv_delimiter_comma = !this.preferences.csv_delimiter_comma;
+                                                                    cx.notify();
+                                                                })),
+                                                        ),
+                                                )
+                                        })
+                                        .when(active_tab == GridConfigTab::SqlEditor, |content| {
+                                            content
+                                                .child(pref_group_header("Salvamento Automático e Visão de Resultados", cx))
+                                                .child(
+                                                    pref_check_row(
+                                                        "grid-sql-save-close",
+                                                        state.sql_auto_save_on_close,
+                                                        "Salvar automaticamente ao fechar",
+                                                        cx,
+                                                    )
+                                                    .on_click(cx.listener(|this, _, _, cx| {
+                                                        this.preferences.sql_auto_save_on_close = !this.preferences.sql_auto_save_on_close;
+                                                        cx.notify();
+                                                    })),
+                                                )
+                                                .child(
+                                                    pref_check_row(
+                                                        "grid-sql-replace-tab",
+                                                        state.sql_replace_active_result_tab,
+                                                        "Substituir aba de resultados ativa ao executar uma única consulta",
+                                                        cx,
+                                                    )
+                                                    .on_click(cx.listener(|this, _, _, cx| {
+                                                        this.preferences.sql_replace_active_result_tab = !this.preferences.sql_replace_active_result_tab;
+                                                        cx.notify();
+                                                    })),
+                                                )
+                                                .child(
+                                                    pref_check_row(
+                                                        "grid-sql-open-out",
+                                                        state.sql_open_output_on_msg,
+                                                        "Abrir o visualizador de saída para novas mensagens",
+                                                        cx,
+                                                    )
+                                                    .on_click(cx.listener(|this, _, _, cx| {
+                                                        this.preferences.sql_open_output_on_msg = !this.preferences.sql_open_output_on_msg;
+                                                        cx.notify();
+                                                    })),
+                                                )
+                                                .child(
+                                                    div()
+                                                        .flex()
+                                                        .items_center()
+                                                        .justify_between()
+                                                        .child(div().text_xs().child("Número máximo de abas de resultados"))
+                                                        .child(
+                                                            div()
+                                                                .flex()
+                                                                .items_center()
+                                                                .gap_1()
+                                                                .child(
+                                                                    Button::new("grid-sql-maxtabs-dec")
+                                                                        .outline()
+                                                                        .xsmall()
+                                                                        .label("-")
+                                                                        .on_click(cx.listener(|this, _, _, cx| {
+                                                                            this.preferences.sql_max_result_tabs =
+                                                                                this.preferences.sql_max_result_tabs.saturating_sub(5).max(1);
+                                                                            cx.notify();
+                                                                        })),
+                                                                )
+                                                                .child(div().w_10().text_center().text_xs().child(format!("{}", state.sql_max_result_tabs)))
+                                                                .child(
+                                                                    Button::new("grid-sql-maxtabs-inc")
+                                                                        .outline()
+                                                                        .xsmall()
+                                                                        .label("+")
+                                                                        .on_click(cx.listener(|this, _, _, cx| {
+                                                                            this.preferences.sql_max_result_tabs =
+                                                                                (this.preferences.sql_max_result_tabs + 5).min(100);
+                                                                            cx.notify();
+                                                                        })),
+                                                                ),
+                                                        ),
+                                                )
+                                        })
+                                        .when(active_tab == GridConfigTab::SqlFormatting, |content| {
+                                            content
+                                                .child(pref_group_header("Formatação e Preenchimento SQL", cx))
+                                                .child(
+                                                    pref_check_row(
+                                                        "grid-sql-upper",
+                                                        state.sql_uppercase_keywords,
+                                                        "Converter palavras-chave SQL para maiúsculas ao formatar",
+                                                        cx,
+                                                    )
+                                                    .on_click(cx.listener(|this, _, _, cx| {
+                                                        this.preferences.sql_uppercase_keywords = !this.preferences.sql_uppercase_keywords;
+                                                        cx.notify();
+                                                    })),
+                                                )
+                                                .child(
+                                                    pref_check_row(
+                                                        "grid-sql-ac",
+                                                        state.sql_autocomplete,
+                                                        "Habilitar autocomplete de tabelas e colunas",
+                                                        cx,
+                                                    )
+                                                    .on_click(cx.listener(|this, _, _, cx| {
+                                                        this.preferences.sql_autocomplete = !this.preferences.sql_autocomplete;
+                                                        cx.notify();
+                                                    })),
+                                                )
+                                        })
+                                        .when(active_tab == GridConfigTab::SqlProcessing, |content| {
+                                            content
+                                                .child(pref_group_header("Processamento de SQL", cx))
+                                                .child(
+                                                    pref_check_row(
+                                                        "grid-proc-stop-err",
+                                                        state.script_stop_on_error,
+                                                        "Interromper execução de script no primeiro erro",
+                                                        cx,
+                                                    )
+                                                    .on_click(cx.listener(|this, _, _, cx| {
+                                                        this.preferences.script_stop_on_error = !this.preferences.script_stop_on_error;
+                                                        cx.notify();
+                                                    })),
+                                                )
+                                                .child(
+                                                    pref_check_row(
+                                                        "grid-proc-keep-open",
+                                                        state.keep_statement_open,
+                                                        "Manter cursores abertos após execução",
+                                                        cx,
+                                                    )
+                                                    .on_click(cx.listener(|this, _, _, cx| {
+                                                        this.preferences.keep_statement_open = !this.preferences.keep_statement_open;
+                                                        cx.notify();
+                                                    })),
+                                                )
+                                        })
+                                        .when(active_tab == GridConfigTab::ErrorsTimeouts, |content| {
+                                            content
+                                                .child(pref_group_header("Erros e Timeouts", cx))
+                                                .child(
+                                                    div()
+                                                        .flex()
+                                                        .items_center()
+                                                        .justify_between()
+                                                        .child(div().text_xs().child("Timeout de conexão (s)"))
+                                                        .child(
+                                                            div()
+                                                                .flex()
+                                                                .items_center()
+                                                                .gap_1()
+                                                                .child(
+                                                                    Button::new("grid-err-conn-dec")
+                                                                        .outline()
+                                                                        .xsmall()
+                                                                        .label("-")
+                                                                        .on_click(cx.listener(|this, _, _, cx| {
+                                                                            this.preferences.connect_timeout_secs =
+                                                                                this.preferences.connect_timeout_secs.saturating_sub(5).max(5);
+                                                                            cx.notify();
+                                                                        })),
+                                                                )
+                                                                .child(div().w_12().text_center().text_xs().child(format!("{}s", state.connect_timeout_secs)))
+                                                                .child(
+                                                                    Button::new("grid-err-conn-inc")
+                                                                        .outline()
+                                                                        .xsmall()
+                                                                        .label("+")
+                                                                        .on_click(cx.listener(|this, _, _, cx| {
+                                                                            this.preferences.connect_timeout_secs =
+                                                                                (this.preferences.connect_timeout_secs + 5).min(300);
+                                                                            cx.notify();
+                                                                        })),
+                                                                ),
+                                                        ),
+                                                )
+                                                .child(
+                                                    div()
+                                                        .flex()
+                                                        .items_center()
+                                                        .justify_between()
+                                                        .child(div().text_xs().child("Timeout de cancelamento de consulta (s)"))
+                                                        .child(
+                                                            div()
+                                                                .flex()
+                                                                .items_center()
+                                                                .gap_1()
+                                                                .child(
+                                                                    Button::new("grid-err-q-dec")
+                                                                        .outline()
+                                                                        .xsmall()
+                                                                        .label("-")
+                                                                        .on_click(cx.listener(|this, _, _, cx| {
+                                                                            this.preferences.cancel_timeout_secs =
+                                                                                this.preferences.cancel_timeout_secs.saturating_sub(5).max(5);
+                                                                            cx.notify();
+                                                                        })),
+                                                                )
+                                                                .child(div().w_12().text_center().text_xs().child(format!("{}s", state.cancel_timeout_secs)))
+                                                                .child(
+                                                                    Button::new("grid-err-q-inc")
+                                                                        .outline()
+                                                                        .xsmall()
+                                                                        .label("+")
+                                                                        .on_click(cx.listener(|this, _, _, cx| {
+                                                                            this.preferences.cancel_timeout_secs =
+                                                                                (this.preferences.cancel_timeout_secs + 5).min(600);
+                                                                            cx.notify();
+                                                                        })),
+                                                                ),
+                                                        ),
+                                                )
+                                                .child(
+                                                    pref_check_row(
+                                                        "grid-err-reconn",
+                                                        state.auto_reconnect,
+                                                        "Tentar reconexão automática em falha",
+                                                        cx,
+                                                    )
+                                                    .on_click(cx.listener(|this, _, _, cx| {
+                                                        this.preferences.auto_reconnect = !this.preferences.auto_reconnect;
+                                                        cx.notify();
+                                                    })),
+                                                )
+                                        })
+                                        .when(active_tab == GridConfigTab::Metadata, |content| {
+                                            content
+                                                .child(pref_group_header("Metadados e Navegador", cx))
+                                                .child(
+                                                    pref_check_row(
+                                                        "grid-meta-sizes",
+                                                        state.nav_show_table_sizes,
+                                                        "Exibir tamanho estimado das tabelas",
+                                                        cx,
+                                                    )
+                                                    .on_click(cx.listener(|this, _, _, cx| {
+                                                        this.preferences.nav_show_table_sizes = !this.preferences.nav_show_table_sizes;
+                                                        cx.notify();
+                                                    })),
+                                                )
+                                                .child(
+                                                    pref_check_row(
+                                                        "grid-meta-alpha",
+                                                        state.nav_sort_alphabetical,
+                                                        "Ordenar objetos alfabeticamente",
+                                                        cx,
+                                                    )
+                                                    .on_click(cx.listener(|this, _, _, cx| {
+                                                        this.preferences.nav_sort_alphabetical = !this.preferences.nav_sort_alphabetical;
+                                                        cx.notify();
+                                                    })),
+                                                )
+                                                .child(
+                                                    pref_check_row(
+                                                        "grid-meta-expand",
+                                                        state.nav_auto_expand_schema,
+                                                        "Expandir schema padrão ao conectar",
+                                                        cx,
+                                                    )
+                                                    .on_click(cx.listener(|this, _, _, cx| {
+                                                        this.preferences.nav_auto_expand_schema = !this.preferences.nav_auto_expand_schema;
+                                                        cx.notify();
+                                                    })),
+                                                )
+                                        })
+                                        .when(active_tab == GridConfigTab::DataTransfer, |content| {
+                                            content
+                                                .child(pref_group_header("Transferência de Dados", cx))
+                                                .child(
+                                                    div()
+                                                        .flex()
+                                                        .items_center()
+                                                        .justify_between()
+                                                        .child(div().text_xs().child("Tamanho do lote de inserção (batch)"))
+                                                        .child(
+                                                            div()
+                                                                .flex()
+                                                                .items_center()
+                                                                .gap_1()
+                                                                .child(
+                                                                    Button::new("grid-tr-dec")
+                                                                        .outline()
+                                                                        .xsmall()
+                                                                        .label("-")
+                                                                        .on_click(cx.listener(|this, _, _, cx| {
+                                                                            this.preferences.transfer_batch_size =
+                                                                                this.preferences.transfer_batch_size.saturating_sub(250).max(50);
+                                                                            cx.notify();
+                                                                        })),
+                                                                )
+                                                                .child(div().w_12().text_center().text_xs().child(format!("{}", state.transfer_batch_size)))
+                                                                .child(
+                                                                    Button::new("grid-tr-inc")
+                                                                        .outline()
+                                                                        .xsmall()
+                                                                        .label("+")
+                                                                        .on_click(cx.listener(|this, _, _, cx| {
+                                                                            this.preferences.transfer_batch_size =
+                                                                                (this.preferences.transfer_batch_size + 250).min(50000);
+                                                                            cx.notify();
+                                                                        })),
+                                                                ),
+                                                        ),
+                                                )
+                                                .child(
+                                                    pref_check_row(
+                                                        "grid-tr-tx",
+                                                        state.transfer_use_transaction,
+                                                        "Executar transferência em transação única",
+                                                        cx,
+                                                    )
+                                                    .on_click(cx.listener(|this, _, _, cx| {
+                                                        this.preferences.transfer_use_transaction = !this.preferences.transfer_use_transaction;
                                                         cx.notify();
                                                     })),
                                                 )
