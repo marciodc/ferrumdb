@@ -1036,11 +1036,13 @@ impl Render for FerrumDbApp {
             }
         };
 
+        let font_family = cx.theme().font_family.clone();
         div()
             .relative()
             .flex()
             .flex_col()
             .size_full()
+            .font_family(font_family)
             .bg(bg)
             .text_color(fg)
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {

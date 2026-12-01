@@ -30,7 +30,7 @@ mod value_inspector;
 mod value_modal;
 
 use app::FerrumDbApp;
-use gpui_kit::component::{Root, TitleBar};
+use gpui_kit::component::{Root, Theme, TitleBar};
 use gpui_kit::*;
 
 fn main() {
@@ -38,6 +38,22 @@ fn main() {
         .with_assets(gpui_kit::assets::AllAssets)
         .run(|cx| {
             gpui_kit::init(cx);
+            if Theme::global(cx).font_family == ".SystemUIFont" {
+                let installed = cx.text_system().all_font_names();
+                for candidate in [
+                    "Noto Sans",
+                    "Ubuntu",
+                    "Inter",
+                    "Cantarell",
+                    "DejaVu Sans",
+                    "Liberation Sans",
+                ] {
+                    if installed.iter().any(|f| f == candidate) {
+                        Theme::global_mut(cx).font_family = candidate.into();
+                        break;
+                    }
+                }
+            }
 
             let options = WindowOptions {
                 window_min_size: Some(size(px(800.), px(560.))),
