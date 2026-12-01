@@ -108,6 +108,13 @@ impl FerrumDbApp {
                         table.delegate_mut().set_result(snap.result);
                         table.refresh(cx);
                     });
+                    if self.bottom_view == BottomViewMode::Erd {
+                        self.erd_focus_table = Some(table_name);
+                        self.erd_selected_col = None;
+                        if self.erd_nodes.is_empty() {
+                            self.load_erd_diagram();
+                        }
+                    }
                     cx.notify();
                 } else {
                     self.pending_grid_sql.clear();

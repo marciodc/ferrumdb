@@ -581,9 +581,6 @@ pub fn render_erd_panel(
             let Some(&(dx, dy, dw, dh)) = node_rects.get(fk.referenced_table.as_str()) else {
                 continue;
             };
-            if node.name == fk.referenced_table {
-                continue;
-            }
             let fk_col = fk.columns.first().map(String::as_str).unwrap_or("");
             let pk_col = fk
                 .referenced_columns
@@ -599,6 +596,29 @@ pub fn render_erd_panel(
                 .copied()
                 .unwrap_or(dy + (dh * 0.5).min(48.0 * scale));
 
+            let highlighted = erd_selected_col.is_some_and(|(st, sc)| {
+                (st == node.name && sc == fk_col)
+                    || (st == fk.referenced_table && sc == pk_col)
+            });
+
+            if node.name == fk.referenced_table {
+                let loop_x = sx + sw + 22.0 * scale;
+                let stub_x = sx + sw + 10.0 * scale;
+                edges.push(ErdEdgeGeom {
+                    points: vec![
+                        (sx + sw, src_y),
+                        (stub_x, src_y),
+                        (loop_x, (src_y + dst_y) * 0.5),
+                        (stub_x, dst_y),
+                        (sx + sw, dst_y),
+                    ],
+                    fk_port: (sx + sw, src_y),
+                    pk_port: (sx + sw, dst_y),
+                    highlighted,
+                });
+                continue;
+            }
+
             let stub = 16.0 * scale;
             let (src_x, src_stub_x, dst_x, dst_stub_x) = if dx >= sx + sw - 4.0 {
                 (sx + sw, sx + sw + stub, dx, dx - stub)
@@ -609,11 +629,6 @@ pub fn render_erd_panel(
                 let right_lane = (sx + sw).max(dx + dw) + stub;
                 (sx + sw, right_lane, dx + dw, right_lane)
             };
-
-            let highlighted = erd_selected_col.is_some_and(|(st, sc)| {
-                (st == node.name && sc == fk_col)
-                    || (st == fk.referenced_table && sc == pk_col)
-            });
 
             edges.push(ErdEdgeGeom {
                 points: vec![

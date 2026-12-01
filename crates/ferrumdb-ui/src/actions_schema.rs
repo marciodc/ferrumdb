@@ -1874,13 +1874,11 @@ impl FerrumDbApp {
     pub fn set_bottom_view(&mut self, mode: BottomViewMode, cx: &mut Context<Self>) {
         self.bottom_view = mode;
         if mode == BottomViewMode::Erd {
-            self.erd_focus_table = if self.tabs.get(self.active_tab).is_some_and(|t| !t.is_script()) {
-                self.selected_structure
-                    .as_ref()
-                    .map(|s| s.table_name.clone())
-            } else {
-                None
+            self.erd_focus_table = match self.tabs.get(self.active_tab).map(|t| &t.kind) {
+                Some(crate::tabs::TabKind::Table { table_name, .. }) => Some(table_name.clone()),
+                _ => None,
             };
+            self.erd_selected_col = None;
             self.load_erd_diagram();
         } else if mode == BottomViewMode::Dashboard {
             self.load_dashboard_metrics();
