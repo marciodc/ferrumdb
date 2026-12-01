@@ -1086,6 +1086,19 @@ impl TableDelegate for QueryResultDelegate {
             .into_any_element()
     }
 
+    fn render_tr(
+        &mut self,
+        row_ix: usize,
+        _window: &mut Window,
+        _cx: &mut Context<TableState<Self>>,
+    ) -> Stateful<Div> {
+        let mut tr = div().id(("grid-tr", row_ix));
+        if self.all_selected {
+            tr = tr.bg(rgba(0x3b82f628));
+        }
+        tr
+    }
+
     fn render_td(
         &mut self,
         row_ix: usize,
@@ -1108,11 +1121,7 @@ impl TableDelegate for QueryResultDelegate {
                 .justify_center()
                 .text_xs()
                 .text_color(muted)
-                .bg(if self.all_selected {
-                    rgba(0x3b82f628)
-                } else {
-                    sidebar_bg.into()
-                })
+                .when(!self.all_selected, |el| el.bg(sidebar_bg))
                 .cursor_pointer()
                 .on_click(move |_, _, cx| {
                     let _ = app_weak.update(cx, |app, cx| {
@@ -1286,9 +1295,6 @@ impl TableDelegate for QueryResultDelegate {
             .items_center()
             .px_2()
             .text_sm()
-            .when(self.all_selected && !is_edited && !is_inserted, |el| {
-                el.bg(rgba(0x3b82f628))
-            })
             .when(is_inserted, |el| el.bg(rgba(0x22c55e22)))
             .when(!is_inserted && is_edited, |el| {
                 el.bg(rgba(0xf59e0b2a)).font_semibold()
