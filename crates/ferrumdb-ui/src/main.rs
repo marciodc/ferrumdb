@@ -31,7 +31,7 @@ mod value_modal;
 
 use app::FerrumDbApp;
 use gpui_kit::component::scroll::ScrollbarMode;
-use gpui_kit::component::{Root, Theme};
+use gpui_kit::component::{Root, Theme, TitleBar};
 use gpui_kit::*;
 
 fn main() {
@@ -59,12 +59,7 @@ fn main() {
 
             let options = WindowOptions {
                 window_min_size: Some(size(px(800.), px(560.))),
-                titlebar: Some(TitlebarOptions {
-                    title: Some("FerrumDB".into()),
-                    ..Default::default()
-                }),
-                window_decorations: Some(WindowDecorations::Server),
-                ..Default::default()
+                ..TitleBar::window_options()
             };
 
             gpui_kit::open_window(options, cx, |window, cx| {
