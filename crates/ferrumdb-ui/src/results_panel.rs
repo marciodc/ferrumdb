@@ -131,11 +131,10 @@ pub fn render_results_panel(
         .flex()
         .items_center()
         .gap_0p5()
-        .child(div().w(px(58.)).child(Input::new(max_rows_input).small()))
+        .child(div().w(px(64.)).child(Input::new(max_rows_input)))
         .child(
             Button::new("row-limit-menu")
                 .ghost()
-                .small()
                 .icon(IconName::ChevronDown)
                 .tooltip("Escolher limite de linhas")
                 .dropdown_menu(move |menu, _, _| {
@@ -286,7 +285,7 @@ pub fn render_results_panel(
                 })),
         );
 
-    let v_sep = || div().w(px(1.)).h(px(16.)).bg(border_color).mx_1();
+    let v_sep = || div().w(px(1.)).h(px(20.)).bg(border_color).mx_1();
     let export_app = cx.entity().clone();
 
     let filter_history_list = if filter_history_open && !filter_history.is_empty() {
@@ -327,12 +326,13 @@ pub fn render_results_panel(
     };
 
     let data_toolbar = div()
+        .min_h(px(38.))
         .flex()
         .items_center()
         .justify_between()
         .gap_2()
         .px_2()
-        .py_0p5()
+        .py_1()
         .bg(sidebar_bg)
         .border_t_1()
         .border_color(border_color)
@@ -340,11 +340,10 @@ pub fn render_results_panel(
             div()
                 .flex()
                 .items_center()
-                .gap_0p5()
+                .gap_1()
                 .child(
                     Button::new("refresh-grid-data")
                         .ghost()
-                        .small()
                         .icon(IconName::RefreshCw)
                         .label("Refresh")
                         .tooltip("Atualizar dados da tabela")
@@ -356,7 +355,6 @@ pub fn render_results_panel(
                 .child(
                     Button::new("save-grid-changes")
                         .ghost()
-                        .small()
                         .icon(IconName::Check)
                         .label(if pending_changes > 0 {
                             format!("Salvar ({pending_changes})")
@@ -372,7 +370,6 @@ pub fn render_results_panel(
                 .child(
                     Button::new("cancel-grid-changes")
                         .ghost()
-                        .small()
                         .icon(IconName::X)
                         .label("Cancelar")
                         .disabled(pending_changes == 0)
@@ -384,7 +381,6 @@ pub fn render_results_panel(
                 .child(
                     Button::new("preview-grid-sql")
                         .ghost()
-                        .small()
                         .icon(IconName::Code)
                         .disabled(pending_changes == 0)
                         .tooltip("Visualizar SQL das alterações pendentes")
@@ -396,7 +392,6 @@ pub fn render_results_panel(
                 .child(
                     Button::new("edit-grid-cell")
                         .ghost()
-                        .small()
                         .icon(IconName::Pencil)
                         .tooltip("Editar célula selecionada no grid (Duplo clique ou F2)")
                         .on_click(cx.listener(|this, _, window, cx| {
@@ -406,7 +401,6 @@ pub fn render_results_panel(
                 .child(
                     Button::new("add-grid-row")
                         .ghost()
-                        .small()
                         .icon(IconName::Plus)
                         .tooltip("Incluir nova linha no grid")
                         .on_click(cx.listener(|this, _, window, cx| {
@@ -416,7 +410,6 @@ pub fn render_results_panel(
                 .child(
                     Button::new("dup-grid-row")
                         .ghost()
-                        .small()
                         .icon(IconName::Copy)
                         .tooltip("Duplicar linha selecionada no grid")
                         .on_click(cx.listener(|this, _, window, cx| {
@@ -426,7 +419,6 @@ pub fn render_results_panel(
                 .child(
                     Button::new("del-grid-row")
                         .ghost()
-                        .small()
                         .icon(IconName::Trash)
                         .tooltip("Excluir linha selecionada no grid")
                         .on_click(cx.listener(|this, _, _, cx| {
@@ -437,7 +429,6 @@ pub fn render_results_panel(
                 .child(
                     Button::new("page-first")
                         .ghost()
-                        .small()
                         .icon(IconName::ChevronsLeft)
                         .disabled(grid_offset == 0)
                         .tooltip("Primeira página")
@@ -448,7 +439,6 @@ pub fn render_results_panel(
                 .child(
                     Button::new("page-prev")
                         .ghost()
-                        .small()
                         .icon(IconName::ChevronLeft)
                         .disabled(grid_offset == 0)
                         .tooltip("Página anterior")
@@ -459,7 +449,6 @@ pub fn render_results_panel(
                 .child(
                     Button::new("page-next")
                         .ghost()
-                        .small()
                         .icon(IconName::ChevronRight)
                         .disabled(active_table.is_none() || shown_rows < max_rows)
                         .tooltip("Próxima página")
@@ -470,7 +459,6 @@ pub fn render_results_panel(
                 .child(
                     Button::new("fetch-all-rows")
                         .ghost()
-                        .small()
                         .icon(IconName::ChevronsRight)
                         .disabled(active_table.is_none())
                         .tooltip("Recuperar todos os dados")
@@ -482,7 +470,6 @@ pub fn render_results_panel(
                 .child(
                     Button::new("goto-row-btn")
                         .ghost()
-                        .small()
                         .label("Ir Linha")
                         .tooltip("Ir para linha")
                         .on_click(cx.listener(|this, _, window, cx| {
@@ -492,7 +479,6 @@ pub fn render_results_panel(
                 .child(
                     Button::new("goto-col-btn")
                         .ghost()
-                        .small()
                         .label("Ir Col")
                         .tooltip("Ir para coluna")
                         .on_click(cx.listener(|this, _, window, cx| {
@@ -502,7 +488,6 @@ pub fn render_results_panel(
                 .child(
                     Button::new("grid-zoom-out")
                         .ghost()
-                        .small()
                         .label("A-")
                         .tooltip("Reduzir grade")
                         .on_click(cx.listener(|this, _, _, cx| {
@@ -512,7 +497,6 @@ pub fn render_results_panel(
                 .child(
                     Button::new("grid-zoom-in")
                         .ghost()
-                        .small()
                         .label("A+")
                         .tooltip("Ampliar grade")
                         .on_click(cx.listener(|this, _, _, cx| {
@@ -523,11 +507,9 @@ pub fn render_results_panel(
                 .child(
                     DropdownButton::new("export-data-dropdown")
                         .ghost()
-                        .small()
                         .button(
                             Button::new("export-data-btn")
                                 .ghost()
-                                .small()
                                 .icon(IconName::Download)
                                 .label("Exportar dados")
                                 .tooltip("Abrir assistente de exportação de dados")
@@ -542,13 +524,12 @@ pub fn render_results_panel(
                 .child(v_sep())
                 .child(limit_selector)
                 .child(v_sep())
-                .child(div().text_xs().text_color(muted).child(rows_badge))
+                .child(div().text_sm().text_color(muted).child(rows_badge))
                 .when_some(grid_order_by.cloned(), |el, (col, asc)| {
                     let badge = format!("{} {col}", if asc { "▲" } else { "▼" });
                     el.child(v_sep()).child(
                         Button::new("grid-sort-badge")
                             .ghost()
-                            .small()
                             .label(badge)
                             .tooltip("Alternar ordenação (ASC → DESC → Padrão)")
                             .on_click(cx.listener(|this, _, _, cx| {
