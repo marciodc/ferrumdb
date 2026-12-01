@@ -257,6 +257,11 @@ impl FerrumDbApp {
         if idx >= self.tabs.len() {
             return;
         }
+        if self.tabs[idx].pinned {
+            self.status_message = "Aba fixada: desafixe antes de fechar.".to_string();
+            cx.notify();
+            return;
+        }
         self.tabs.remove(idx);
         if self.tabs.is_empty() {
             self.active_tab = 0;
@@ -276,6 +281,189 @@ impl FerrumDbApp {
         self.persist_workspace(cx);
         let new_active = self.active_tab;
         self.select_tab(new_active, window, cx);
+    }
+
+    pub fn toggle_pin_tab(&mut self, idx: usize, cx: &mut Context<Self>) {
+        if let Some(tab) = self.tabs.get_mut(idx) {
+            tab.pinned = !tab.pinned;
+            self.status_message = if tab.pinned {
+                format!("Aba '{}' fixada.", tab.title)
+            } else {
+                format!("Aba '{}' desafixada.", tab.title)
+            };
+            cx.notify();
+        }
+    }
+
+    pub fn start_rename_tab(&mut self, idx: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(tab) = self.tabs.get(idx) else {
+            return;
+        };
+        let title = tab.title.clone();
+        self.tab_rename_target = Some(idx);
+        self.tab_rename_input.update(cx, |inp, cx| {
+            inp.set_value(title, window, cx);
+        });
+        cx.notify();
+    }
+
+    pub fn close_rename_tab(&mut self, cx: &mut Context<Self>) {
+        self.tab_rename_target = None;
+        cx.notify();
+    }
+
+    pub fn submit_rename_tab(&mut self, cx: &mut Context<Self>) {
+        let Some(idx) = self.tab_rename_target.take() else {
+            return;
+        };
+        let new_title = self.tab_rename_input.read(cx).value().trim().to_string();
+        if !new_title.is_empty()
+            && let Some(tab) = self.tabs.get_mut(idx)
+        {
+            tab.title = new_title.clone();
+            self.persist_workspace(cx);
+            self.status_message = format!("Script renomeado para '{new_title}'.");
+        }
+        cx.notify();
+    }
+
+    pub fn count_active_sql_rows(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(ed) = self
+            .tabs
+            .get(self.active_tab)
+            .and_then(|t| t.editor.as_ref())
+        else {
+            return;
+        };
+        let stmt = statement_at_cursor(ed.read(cx))
+            .trim()
+            .trim_end_matches(';')
+            .trim()
+            .to_string();
+        if stmt.is_empty() {
+            return;
+        }
+        let count_sql = format!("SELECT COUNT(*) AS total_linhas FROM ({stmt}) AS _ferrum_cnt;");
+        self.execute_sql_text(count_sql, window, cx);
+    }
+
+    pub fn run_sql_script_separate_tabs(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(ed) = self
+            .tabs
+            .get(self.active_tab)
+            .and_then(|t| t.editor.as_ref())
+        else {
+            return;
+        };
+        let full = active_sql_or_selection(ed.read(cx));
+        let stmts: Vec<String> = sql_statement_spans(&full)
+            .into_iter()
+            .map(|(_, _, s)| s)
+            .collect();
+        if stmts.is_empty() {
+            return;
+        }
+        for sql in stmts {
+            self.new_tab(window, cx);
+            self.load_sql_into_active_tab(sql.clone(), window, cx);
+        }
+        self.run_sql(window, cx);
+        self.status_message = "Instruções abertas em abas separadas.".to_string();
+        cx.notify();
+    }
+
+    fn transform_active_sql(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        f: impl FnOnce(&str) -> String,
+        ok_msg: &str,
+    ) {
+        let Some(ed) = self
+            .tabs
+            .get(self.active_tab)
+            .and_then(|t| t.editor.as_ref())
+            .cloned()
+        else {
+            return;
+        };
+        let selected = ed.read(cx).selected_text().to_string();
+        if !selected.is_empty() {
+            let transformed = f(&selected);
+            let full = ed.read(cx).value().to_string();
+            let updated = full.replacen(&selected, &transformed, 1);
+            ed.update(cx, |state, cx| {
+                state.set_value(updated, window, cx);
+            });
+        } else {
+            let full = ed.read(cx).value().to_string();
+            let updated = f(&full);
+            ed.update(cx, |state, cx| {
+                state.set_value(updated, window, cx);
+            });
+        }
+        self.status_message = ok_msg.to_string();
+        cx.notify();
+    }
+
+    pub fn morph_sql_delimited_list(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.transform_active_sql(
+            window,
+            cx,
+            morph_delimited_list_sql,
+            "Texto convertido em lista SQL delimitada.",
+        );
+    }
+
+    pub fn trim_sql_whitespace(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.transform_active_sql(
+            window,
+            cx,
+            trim_sql_lines,
+            "Espaços extras removidos.",
+        );
+    }
+
+    pub fn toggle_block_comment_active_sql(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.transform_active_sql(
+            window,
+            cx,
+            toggle_block_comments,
+            "Comentário de bloco /* ... */ alternado.",
+        );
+    }
+
+    pub fn toggle_editor_word_wrap(&mut self, cx: &mut Context<Self>) {
+        self.sql_word_wrap = !self.sql_word_wrap;
+        self.status_message = if self.sql_word_wrap {
+            "Quebra de linha no editor ativada.".to_string()
+        } else {
+            "Quebra de linha no editor desativada.".to_string()
+        };
+        cx.notify();
+    }
+
+    pub fn search_sql_on_web(&mut self, cx: &mut Context<Self>) {
+        let Some(ed) = self
+            .tabs
+            .get(self.active_tab)
+            .and_then(|t| t.editor.as_ref())
+        else {
+            return;
+        };
+        let query = active_sql_or_selection(ed.read(cx));
+        let snippet: String = query.split_whitespace().take(12).collect::<Vec<_>>().join("+");
+        if snippet.is_empty() {
+            return;
+        }
+        let url = format!("https://www.google.com/search?q={snippet}");
+        let _ = std::process::Command::new("xdg-open").arg(&url).spawn();
+        self.status_message = "Pesquisa aberta no navegador.".to_string();
+        cx.notify();
     }
 
     pub fn bind_active_script_to_current_connection(&mut self, cx: &mut Context<Self>) {
@@ -2285,6 +2473,38 @@ pub fn byte_offset_to_line_col(text: &str, offset: usize) -> (u32, u32) {
         .map(|s| s.chars().count() as u32)
         .unwrap_or(0);
     (line, col)
+}
+
+pub fn morph_delimited_list_sql(input: &str) -> String {
+    let items: Vec<String> = input
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .map(|item| format!("'{}'", item.replace('\'', "''")))
+        .collect();
+    if items.is_empty() {
+        input.to_string()
+    } else {
+        format!("({})", items.join(", "))
+    }
+}
+
+pub fn trim_sql_lines(input: &str) -> String {
+    let lines: Vec<String> = input.lines().map(|l| l.trim().to_string()).collect();
+    let mut out = lines.join("\n");
+    if input.ends_with('\n') {
+        out.push('\n');
+    }
+    out
+}
+
+pub fn toggle_block_comments(input: &str) -> String {
+    let trimmed = input.trim();
+    if trimmed.starts_with("/*") && trimmed.ends_with("*/") && trimmed.len() >= 4 {
+        trimmed[2..trimmed.len() - 2].trim().to_string()
+    } else {
+        format!("/*\n{trimmed}\n*/")
+    }
 }
 
 pub fn toggle_sql_comments(sql: &str) -> String {

@@ -4,7 +4,7 @@ use ferrumdb_core::{ConnectionId, ResultSet};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::Sizable as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::input::EditorState;
+use gpui_kit::component::input::{EditorState, Input, InputState};
 use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenuItem};
 use gpui_kit::component::{ActiveTheme as _, Icon, StyledExt as _};
 use gpui_kit::prelude::FluentBuilder as _;
@@ -43,6 +43,7 @@ pub enum TabKind {
 pub struct QueryTab {
     pub title: String,
     pub kind: TabKind,
+    pub pinned: bool,
     pub project: Option<String>,
     pub connection_id: Option<ConnectionId>,
     pub schema_name: Option<String>,
@@ -60,6 +61,7 @@ impl QueryTab {
         Self {
             title: title.into(),
             kind: TabKind::Script,
+            pinned: false,
             project,
             connection_id: None,
             schema_name: None,
@@ -73,6 +75,7 @@ impl QueryTab {
         Self {
             title: table_name.clone(),
             kind: TabKind::Table { table_name, query },
+            pinned: false,
             project: None,
             connection_id: None,
             schema_name: None,
@@ -86,6 +89,7 @@ impl QueryTab {
         Self {
             title: title.into(),
             kind: TabKind::View { mode },
+            pinned: false,
             project: None,
             connection_id: None,
             schema_name: None,
@@ -126,6 +130,7 @@ pub fn render_tabs_bar(
     let tab_buttons = tabs.iter().enumerate().map(|(idx, tab)| {
         let is_active = idx == active_ix;
         let is_script = tab.is_script();
+        let is_pinned = tab.pinned;
         let title = tab.title.clone();
         let icon = match &tab.kind {
             TabKind::Script => IconName::FileText,
@@ -199,8 +204,32 @@ pub fn render_tabs_bar(
                     );
                 if is_script {
                     let a_bind = menu_app.clone();
+                    let a_ren = menu_app.clone();
+                    let a_pin = menu_app.clone();
                     m = m
                         .separator()
+                        .item(
+                            PopupMenuItem::new(if is_pinned {
+                                "Desafixar Aba"
+                            } else {
+                                "Fixar Aba"
+                            })
+                            .icon(IconName::Bookmark)
+                            .on_click(move |_, _, cx| {
+                                a_pin.update(cx, |app, cx| {
+                                    app.toggle_pin_tab(idx, cx);
+                                });
+                            }),
+                        )
+                        .item(
+                            PopupMenuItem::new("Renomear Script...")
+                                .icon(IconName::Pencil)
+                                .on_click(move |_, window, cx| {
+                                    a_ren.update(cx, |app, cx| {
+                                        app.start_rename_tab(idx, window, cx);
+                                    });
+                                }),
+                        )
                         .item(
                             PopupMenuItem::new("Duplicar Aba")
                                 .icon(IconName::Copy)
@@ -221,12 +250,28 @@ pub fn render_tabs_bar(
                                     });
                                 }),
                         );
+                } else {
+                    let a_pin = menu_app.clone();
+                    m = m.separator().item(
+                        PopupMenuItem::new(if is_pinned {
+                            "Desafixar Aba"
+                        } else {
+                            "Fixar Aba"
+                        })
+                        .icon(IconName::Bookmark)
+                        .on_click(move |_, _, cx| {
+                            a_pin.update(cx, |app, cx| {
+                                app.toggle_pin_tab(idx, cx);
+                            });
+                        }),
+                    );
                 }
                 m
             })
+            .when(is_pinned, |el| el.child(div().text_xs().child("📌")))
             .child(Icon::new(icon).size_3p5().text_color(muted))
             .child(div().text_sm().child(title))
-            .when(show_close, |el| {
+            .when(show_close && !is_pinned, |el| {
                 el.child(
                     div()
                         .id(("close-tab", idx))
@@ -261,5 +306,66 @@ pub fn render_tabs_bar(
                         this.new_tab(window, cx);
                     })),
             ),
+        )
+}
+
+pub fn render_tab_rename_modal(
+    name_input: &Entity<InputState>,
+    cx: &mut Context<FerrumDbApp>,
+) -> impl IntoElement + use<> {
+    let theme = cx.theme();
+    let bg = theme.background;
+    let border_color = theme.border;
+    div()
+        .id("tab-rename-backdrop")
+        .absolute()
+        .inset_0()
+        .bg(rgba(0x00000066))
+        .flex()
+        .items_center()
+        .justify_center()
+        .on_click(cx.listener(|this, _, _, cx| {
+            this.close_rename_tab(cx);
+        }))
+        .child(
+            div()
+                .id("tab-rename-card")
+                .w(px(360.))
+                .bg(bg)
+                .border_1()
+                .border_color(border_color)
+                .rounded_md()
+                .shadow_lg()
+                .p_4()
+                .flex()
+                .flex_col()
+                .gap_3()
+                .on_click(|_, _, cx| cx.stop_propagation())
+                .child(div().text_sm().font_semibold().child("Renomear Script SQL"))
+                .child(Input::new(name_input).small())
+                .child(
+                    div()
+                        .flex()
+                        .justify_end()
+                        .gap_2()
+                        .child(
+                            Button::new("tab-rename-cancel")
+                                .outline()
+                                .small()
+                                .label("Cancelar")
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.close_rename_tab(cx);
+                                })),
+                        )
+                        .child(
+                            Button::new("tab-rename-save")
+                                .primary()
+                                .small()
+                                .label("Renomear")
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.submit_rename_tab(cx);
+                                })),
+                        ),
+                ),
         )
 }

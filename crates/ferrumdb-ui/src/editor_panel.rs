@@ -387,6 +387,15 @@ pub fn render_editor_panel(
                                                     s4.update(cx, |app, cx| app.run_sql_in_new_tab(window, cx));
                                                 }),
                                         )
+                                        .item({
+                                            let s_sep = e_exec.clone();
+                                            PopupMenuItem::new("Executar instruções em abas separadas")
+                                                .on_click(move |_, window, cx| {
+                                                    s_sep.update(cx, |app, cx| {
+                                                        app.run_sql_script_separate_tabs(window, cx);
+                                                    });
+                                                })
+                                        })
                                         .item(
                                             PopupMenuItem::new("Executar a partir do cursor")
                                                 .icon(IconName::FastForward)
@@ -394,6 +403,16 @@ pub fn render_editor_panel(
                                                     s5.update(cx, |app, cx| app.run_sql_from_cursor(window, cx));
                                                 }),
                                         )
+                                        .item({
+                                            let s_cnt = e_exec.clone();
+                                            PopupMenuItem::new("Selecionar número de linhas (COUNT)")
+                                                .icon(IconName::Hash)
+                                                .on_click(move |_, window, cx| {
+                                                    s_cnt.update(cx, |app, cx| {
+                                                        app.count_active_sql_rows(window, cx);
+                                                    });
+                                                })
+                                        })
                                         .separator()
                                         .item(
                                             PopupMenuItem::new("Consulta seguinte")
@@ -504,6 +523,17 @@ pub fn render_editor_panel(
                                                     });
                                                 }),
                                         )
+                                        .item({
+                                            let m_blk = e_fmt.clone();
+                                            PopupMenuItem::new("Alternar comentário de bloco /* ... */")
+                                                .on_click(move |_, window, cx| {
+                                                    m_blk.update(cx, |app, cx| {
+                                                        app.toggle_block_comment_active_sql(
+                                                            window, cx,
+                                                        );
+                                                    });
+                                                })
+                                        })
                                         .item(
                                             PopupMenuItem::new("Alternar Maiúsculas/Minúsculas (Ctrl+Shift+U)")
                                                 .on_click(move |_, window, cx| {
@@ -512,6 +542,44 @@ pub fn render_editor_panel(
                                                     });
                                                 }),
                                         )
+                                        .separator()
+                                        .item({
+                                            let m_list = e_fmt.clone();
+                                            PopupMenuItem::new("Transformar em lista delimitada")
+                                                .on_click(move |_, window, cx| {
+                                                    m_list.update(cx, |app, cx| {
+                                                        app.morph_sql_delimited_list(window, cx);
+                                                    });
+                                                })
+                                        })
+                                        .item({
+                                            let m_trim = e_fmt.clone();
+                                            PopupMenuItem::new("Remover espaços extras")
+                                                .on_click(move |_, window, cx| {
+                                                    m_trim.update(cx, |app, cx| {
+                                                        app.trim_sql_whitespace(window, cx);
+                                                    });
+                                                })
+                                        })
+                                        .item({
+                                            let m_wrap = e_fmt.clone();
+                                            PopupMenuItem::new("Alternar quebra de linha")
+                                                .on_click(move |_, _, cx| {
+                                                    m_wrap.update(cx, |app, cx| {
+                                                        app.toggle_editor_word_wrap(cx);
+                                                    });
+                                                })
+                                        })
+                                        .item({
+                                            let m_web = e_fmt.clone();
+                                            PopupMenuItem::new("Pesquisar na web")
+                                                .icon(IconName::Search)
+                                                .on_click(move |_, _, cx| {
+                                                    m_web.update(cx, |app, cx| {
+                                                        app.search_sql_on_web(cx);
+                                                    });
+                                                })
+                                        })
                                     },
                                 )
                                 .submenu_with_icon(
