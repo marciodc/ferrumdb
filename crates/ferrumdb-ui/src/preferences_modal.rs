@@ -71,6 +71,10 @@ pub struct GridToolbarVisibility {
     pub last_row: bool,
     pub fetch_next_page: bool,
     pub fetch_all: bool,
+    pub goto_row: bool,
+    pub goto_col: bool,
+    pub zoom_out: bool,
+    pub zoom_in: bool,
     pub export_data: bool,
     pub limit_selector: bool,
 }
@@ -173,6 +177,10 @@ struct PreferenceValues {
     tb_last_row: bool,
     tb_fetch_next_page: bool,
     tb_fetch_all: bool,
+    tb_goto_row: bool,
+    tb_goto_col: bool,
+    tb_zoom_out: bool,
+    tb_zoom_in: bool,
     tb_sql_show_output: bool,
     tb_sql_show_log: bool,
     tb_sql_show_vars: bool,
@@ -285,6 +293,10 @@ impl PreferenceValues {
             tb_last_row: true,
             tb_fetch_next_page: true,
             tb_fetch_all: true,
+            tb_goto_row: true,
+            tb_goto_col: true,
+            tb_zoom_out: true,
+            tb_zoom_in: true,
             tb_sql_show_output: true,
             tb_sql_show_log: true,
             tb_sql_show_vars: true,
@@ -425,6 +437,10 @@ impl PreferenceValues {
             tb_last_row: flag("tb_last_row", defaults.tb_last_row),
             tb_fetch_next_page: flag("tb_fetch_next_page", defaults.tb_fetch_next_page),
             tb_fetch_all: flag("tb_fetch_all", defaults.tb_fetch_all),
+            tb_goto_row: flag("tb_goto_row", defaults.tb_goto_row),
+            tb_goto_col: flag("tb_goto_col", defaults.tb_goto_col),
+            tb_zoom_out: flag("tb_zoom_out", defaults.tb_zoom_out),
+            tb_zoom_in: flag("tb_zoom_in", defaults.tb_zoom_in),
             tb_sql_show_output: flag("tb_sql_show_output", defaults.tb_sql_show_output),
             tb_sql_show_log: flag("tb_sql_show_log", defaults.tb_sql_show_log),
             tb_sql_show_vars: flag("tb_sql_show_vars", defaults.tb_sql_show_vars),
@@ -537,6 +553,10 @@ struct PreferenceSnapshot {
     tb_last_row: bool,
     tb_fetch_next_page: bool,
     tb_fetch_all: bool,
+    tb_goto_row: bool,
+    tb_goto_col: bool,
+    tb_zoom_out: bool,
+    tb_zoom_in: bool,
     tb_sql_show_output: bool,
     tb_sql_show_log: bool,
     tb_sql_show_vars: bool,
@@ -654,6 +674,10 @@ pub struct PreferencesState {
     pub tb_last_row: bool,
     pub tb_fetch_next_page: bool,
     pub tb_fetch_all: bool,
+    pub tb_goto_row: bool,
+    pub tb_goto_col: bool,
+    pub tb_zoom_out: bool,
+    pub tb_zoom_in: bool,
     pub tb_sql_show_output: bool,
     pub tb_sql_show_log: bool,
     pub tb_sql_show_vars: bool,
@@ -819,6 +843,10 @@ impl PreferencesState {
             tb_last_row: values.tb_last_row,
             tb_fetch_next_page: values.tb_fetch_next_page,
             tb_fetch_all: values.tb_fetch_all,
+            tb_goto_row: values.tb_goto_row,
+            tb_goto_col: values.tb_goto_col,
+            tb_zoom_out: values.tb_zoom_out,
+            tb_zoom_in: values.tb_zoom_in,
             tb_sql_show_output: values.tb_sql_show_output,
             tb_sql_show_log: values.tb_sql_show_log,
             tb_sql_show_vars: values.tb_sql_show_vars,
@@ -938,6 +966,10 @@ impl PreferencesState {
             tb_last_row: self.tb_last_row,
             tb_fetch_next_page: self.tb_fetch_next_page,
             tb_fetch_all: self.tb_fetch_all,
+            tb_goto_row: self.tb_goto_row,
+            tb_goto_col: self.tb_goto_col,
+            tb_zoom_out: self.tb_zoom_out,
+            tb_zoom_in: self.tb_zoom_in,
             tb_sql_show_output: self.tb_sql_show_output,
             tb_sql_show_log: self.tb_sql_show_log,
             tb_sql_show_vars: self.tb_sql_show_vars,
@@ -1063,6 +1095,10 @@ impl PreferencesState {
             self.tb_last_row = saved.tb_last_row;
             self.tb_fetch_next_page = saved.tb_fetch_next_page;
             self.tb_fetch_all = saved.tb_fetch_all;
+            self.tb_goto_row = saved.tb_goto_row;
+            self.tb_goto_col = saved.tb_goto_col;
+            self.tb_zoom_out = saved.tb_zoom_out;
+            self.tb_zoom_in = saved.tb_zoom_in;
             self.tb_sql_show_output = saved.tb_sql_show_output;
             self.tb_sql_show_log = saved.tb_sql_show_log;
             self.tb_sql_show_vars = saved.tb_sql_show_vars;
@@ -1094,6 +1130,10 @@ impl PreferencesState {
             last_row: self.tb_last_row,
             fetch_next_page: self.tb_fetch_next_page,
             fetch_all: self.tb_fetch_all,
+            goto_row: self.tb_goto_row,
+            goto_col: self.tb_goto_col,
+            zoom_out: self.tb_zoom_out,
+            zoom_in: self.tb_zoom_in,
             export_data: self.tb_show_export,
             limit_selector: self.tb_show_limit,
         }
@@ -3282,6 +3322,34 @@ pub fn render_grid_config_modal(
                                                                     pref_check_row("tb-fetch-all", state.tb_fetch_all, "Recuperar todos os dados", cx)
                                                                         .on_click(cx.listener(|this, _, _, cx| {
                                                                             this.preferences.tb_fetch_all = !this.preferences.tb_fetch_all;
+                                                                            cx.notify();
+                                                                        })),
+                                                                )
+                                                                .child(
+                                                                    pref_check_row("tb-goto-row", state.tb_goto_row, "Ir para linha (Ir Linha)", cx)
+                                                                        .on_click(cx.listener(|this, _, _, cx| {
+                                                                            this.preferences.tb_goto_row = !this.preferences.tb_goto_row;
+                                                                            cx.notify();
+                                                                        })),
+                                                                )
+                                                                .child(
+                                                                    pref_check_row("tb-goto-col", state.tb_goto_col, "Ir para coluna (Ir Col)", cx)
+                                                                        .on_click(cx.listener(|this, _, _, cx| {
+                                                                            this.preferences.tb_goto_col = !this.preferences.tb_goto_col;
+                                                                            cx.notify();
+                                                                        })),
+                                                                )
+                                                                .child(
+                                                                    pref_check_row("tb-zoom-out", state.tb_zoom_out, "Reduzir fonte da grade (A-)", cx)
+                                                                        .on_click(cx.listener(|this, _, _, cx| {
+                                                                            this.preferences.tb_zoom_out = !this.preferences.tb_zoom_out;
+                                                                            cx.notify();
+                                                                        })),
+                                                                )
+                                                                .child(
+                                                                    pref_check_row("tb-zoom-in", state.tb_zoom_in, "Ampliar fonte da grade (A+)", cx)
+                                                                        .on_click(cx.listener(|this, _, _, cx| {
+                                                                            this.preferences.tb_zoom_in = !this.preferences.tb_zoom_in;
                                                                             cx.notify();
                                                                         })),
                                                                 )

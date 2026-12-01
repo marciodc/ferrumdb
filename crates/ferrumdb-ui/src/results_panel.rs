@@ -600,43 +600,53 @@ pub fn render_results_panel(
                             )
                         })
                 })
-                .child(v_sep())
-                .child(
-                    Button::new("goto-row-btn")
-                        .ghost()
-                        .label("Ir Linha")
-                        .tooltip("Ir para linha")
-                        .on_click(cx.listener(|this, _, window, cx| {
-                            this.open_goto_grid_modal(false, window, cx);
-                        })),
-                )
-                .child(
-                    Button::new("goto-col-btn")
-                        .ghost()
-                        .label("Ir Col")
-                        .tooltip("Ir para coluna")
-                        .on_click(cx.listener(|this, _, window, cx| {
-                            this.open_goto_grid_modal(true, window, cx);
-                        })),
-                )
-                .child(
-                    Button::new("grid-zoom-out")
-                        .ghost()
-                        .label("A-")
-                        .tooltip("Reduzir grade")
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.grid_zoom_out(cx);
-                        })),
-                )
-                .child(
-                    Button::new("grid-zoom-in")
-                        .ghost()
-                        .label("A+")
-                        .tooltip("Ampliar grade")
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.grid_zoom_in(cx);
-                        })),
-                )
+                .when(tv.goto_row || tv.goto_col || tv.zoom_out || tv.zoom_in, |el| {
+                    el.child(v_sep())
+                        .when(tv.goto_row, |el| {
+                            el.child(
+                                Button::new("goto-row-btn")
+                                    .ghost()
+                                    .label("Ir Linha")
+                                    .tooltip("Ir para linha")
+                                    .on_click(cx.listener(|this, _, window, cx| {
+                                        this.open_goto_grid_modal(false, window, cx);
+                                    })),
+                            )
+                        })
+                        .when(tv.goto_col, |el| {
+                            el.child(
+                                Button::new("goto-col-btn")
+                                    .ghost()
+                                    .label("Ir Col")
+                                    .tooltip("Ir para coluna")
+                                    .on_click(cx.listener(|this, _, window, cx| {
+                                        this.open_goto_grid_modal(true, window, cx);
+                                    })),
+                            )
+                        })
+                        .when(tv.zoom_out, |el| {
+                            el.child(
+                                Button::new("grid-zoom-out")
+                                    .ghost()
+                                    .label("A-")
+                                    .tooltip("Reduzir grade")
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.grid_zoom_out(cx);
+                                    })),
+                            )
+                        })
+                        .when(tv.zoom_in, |el| {
+                            el.child(
+                                Button::new("grid-zoom-in")
+                                    .ghost()
+                                    .label("A+")
+                                    .tooltip("Ampliar grade")
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.grid_zoom_in(cx);
+                                    })),
+                            )
+                        })
+                })
                 .when(tv.export_data, |el| {
                     el.child(v_sep()).child(
                         DropdownButton::new("export-data-dropdown")

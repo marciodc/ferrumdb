@@ -158,6 +158,10 @@ impl FerrumDbApp {
         self.preferences.tb_last_row = true;
         self.preferences.tb_fetch_next_page = true;
         self.preferences.tb_fetch_all = true;
+        self.preferences.tb_goto_row = true;
+        self.preferences.tb_goto_col = true;
+        self.preferences.tb_zoom_out = true;
+        self.preferences.tb_zoom_in = true;
         self.preferences.tb_sql_show_output = true;
         self.preferences.tb_sql_show_log = true;
         self.preferences.tb_sql_show_vars = true;
@@ -289,6 +293,10 @@ impl FerrumDbApp {
             "tb_last_row": self.preferences.tb_last_row,
             "tb_fetch_next_page": self.preferences.tb_fetch_next_page,
             "tb_fetch_all": self.preferences.tb_fetch_all,
+            "tb_goto_row": self.preferences.tb_goto_row,
+            "tb_goto_col": self.preferences.tb_goto_col,
+            "tb_zoom_out": self.preferences.tb_zoom_out,
+            "tb_zoom_in": self.preferences.tb_zoom_in,
             "tb_sql_show_output": self.preferences.tb_sql_show_output,
             "tb_sql_show_log": self.preferences.tb_sql_show_log,
             "tb_sql_show_vars": self.preferences.tb_sql_show_vars,
