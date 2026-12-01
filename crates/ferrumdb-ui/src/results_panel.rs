@@ -160,7 +160,8 @@ pub fn render_results_panel(
     let active_table = selected_structure.map(|s| s.table_name.as_str());
     let selected_cell = {
         let tbl = result_table.read(cx);
-        tbl.selected_cell()
+        tbl.delegate()
+            .selected_cell()
             .and_then(|(r, c)| tbl.delegate().real_col_ix(c).map(|real_c| (r, real_c)))
     };
     let table_read = result_table.read(cx).delegate();
