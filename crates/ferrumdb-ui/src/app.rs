@@ -223,6 +223,7 @@ pub struct FerrumDbApp {
     pub(crate) nav_expanded_connections: HashSet<ConnectionId>,
     pub(crate) nav_tree_collapsed: HashSet<String>,
     pub(crate) nav_selected_key: Option<String>,
+    pub(crate) last_nav_click: Option<(String, std::time::Instant)>,
     pub(crate) nav_scroll_handle: ScrollHandle,
     pub(crate) projects_scroll_handle: ScrollHandle,
     pub(crate) erd_scroll_handle: ScrollHandle,
@@ -602,6 +603,7 @@ impl FerrumDbApp {
             nav_expanded_connections: HashSet::new(),
             nav_tree_collapsed: HashSet::new(),
             nav_selected_key: None,
+            last_nav_click: None,
             nav_scroll_handle: ScrollHandle::default(),
             projects_scroll_handle: ScrollHandle::default(),
             erd_scroll_handle: ScrollHandle::default(),
@@ -706,6 +708,23 @@ impl FerrumDbApp {
             }
         }
         app
+    }
+
+    pub(crate) fn is_nav_double_click(&mut self, key: &str, event: &ClickEvent) -> bool {
+        if event.click_count() >= 2 {
+            self.last_nav_click = None;
+            return true;
+        }
+        let now = std::time::Instant::now();
+        if let Some((prev_key, prev_at)) = &self.last_nav_click
+            && prev_key == key
+            && now.duration_since(*prev_at).as_millis() <= 450
+        {
+            self.last_nav_click = None;
+            return true;
+        }
+        self.last_nav_click = Some((key.to_string(), now));
+        false
     }
 }
 
