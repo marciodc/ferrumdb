@@ -1163,7 +1163,13 @@ pub fn render_navigator(
                                 .flex()
                                 .items_center()
                                 .gap_1()
-                                .when(is_act, |el| el.font_bold().bg(active_bg))
+                                .when(is_act, |el| {
+                                    el.font_bold()
+                                        .bg(active_bg)
+                                        .border_l_2()
+                                        .border_color(theme.primary)
+                                        .text_color(theme.primary)
+                                })
                                 .child(div().text_color(muted).child(if is_act && nav_tree_collapsed.contains(&format!("c:schema-open:{conn_id:?}:{}", sch.name)) { "▾" } else { "▸" }))
                                 .child(Icon::new(IconName::FileText).size_3p5().text_color(muted))
                                 .child(div().when(is_act, |el| el.font_bold()).child(sch.name.clone()))
@@ -1278,7 +1284,9 @@ pub fn render_navigator(
                                         .child(
                                             div()
                                                 .truncate()
-                                                .when(is_active, |el| el.font_bold())
+                                                .when(is_active, |el| {
+                                                    el.font_bold().text_color(theme.primary)
+                                                })
                                                 .child(conn_title),
                                         )
                                         .when(!conn_subtitle.is_empty(), |el| {
@@ -1985,6 +1993,7 @@ pub fn render_navigator(
                                             .gap_1()
                                             .text_sm()
                                             .font_bold()
+                                            .text_color(theme.primary)
                                             .py_0p5()
                                             .cursor_pointer()
                                             .on_click(cx.listener(move |this, _, _, cx| {
@@ -2697,6 +2706,7 @@ pub fn render_navigator(
             .child(
                 div()
                     .flex_1()
+                    .min_w_0()
                     .min_h_0()
                     .relative()
                     .overflow_hidden()
@@ -2704,15 +2714,13 @@ pub fn render_navigator(
                         div()
                             .id("projects-tree-scroll")
                             .size_full()
-                            .flex()
                             .track_scroll(projects_scroll_handle)
                             .overflow_scroll()
                             .p_1()
                             .child(
                                 div()
-                                    .flex_none()
-                                    .size_auto()
-                                    .min_size_full()
+                                    .min_w_full()
+                                    .flex_shrink_0()
                                     .whitespace_nowrap()
                                     .flex()
                                     .flex_col()
@@ -2864,6 +2872,7 @@ pub fn render_navigator(
             .child(
                 div()
                     .flex_1()
+                    .min_w_0()
                     .min_h_0()
                     .relative()
                     .overflow_hidden()
@@ -2871,15 +2880,13 @@ pub fn render_navigator(
                         div()
                             .id("navigator-tree-scroll")
                             .size_full()
-                            .flex()
                             .track_scroll(nav_scroll_handle)
                             .overflow_scroll()
                             .px_1()
                             .child(
                                 div()
-                                    .flex_none()
-                                    .size_auto()
-                                    .min_size_full()
+                                    .min_w_full()
+                                    .flex_shrink_0()
                                     .whitespace_nowrap()
                                     .flex()
                                     .flex_col()
