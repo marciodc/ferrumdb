@@ -39,23 +39,74 @@ pub enum ValueModalViewMode {
     #[default]
     Text,
     Json,
+    Xml,
     Hex,
+    DateTime,
 }
 
 impl ValueModalViewMode {
     pub const ALL: &'static [ValueModalViewMode] = &[
         ValueModalViewMode::Text,
         ValueModalViewMode::Json,
+        ValueModalViewMode::Xml,
         ValueModalViewMode::Hex,
+        ValueModalViewMode::DateTime,
     ];
 
     pub fn label(&self) -> &'static str {
         match self {
             ValueModalViewMode::Text => "Texto",
             ValueModalViewMode::Json => "JSON",
+            ValueModalViewMode::Xml => "XML",
             ValueModalViewMode::Hex => "Hex/Binário",
+            ValueModalViewMode::DateTime => "Data/Hora",
         }
     }
+}
+
+pub fn format_xml_pretty(raw: &str) -> String {
+    let trimmed = raw.trim();
+    if !trimmed.starts_with('<') {
+        return raw.to_string();
+    }
+    let mut out = String::new();
+    let mut indent = 0usize;
+    let mut i = 0;
+    let bytes = trimmed.as_bytes();
+    while i < bytes.len() {
+        if bytes[i] == b'<' {
+            let end = trimmed[i..].find('>').map(|e| i + e).unwrap_or(trimmed.len() - 1);
+            let tag = &trimmed[i..=end];
+            let is_closing = tag.starts_with("</");
+            let is_self_closing = tag.ends_with("/>") || tag.starts_with("<?") || tag.starts_with("<!");
+            if is_closing {
+                indent = indent.saturating_sub(1);
+            }
+            if !out.is_empty() && !out.ends_with('\n') {
+                out.push('\n');
+            }
+            out.push_str(&"  ".repeat(indent));
+            out.push_str(tag);
+            out.push('\n');
+            if !is_closing && !is_self_closing {
+                indent += 1;
+            }
+            i = end + 1;
+        } else {
+            let next_tag = trimmed[i..].find('<').map(|p| i + p).unwrap_or(trimmed.len());
+            let text = trimmed[i..next_tag].trim();
+            if !text.is_empty() {
+                if !out.is_empty() && !out.ends_with('\n') {
+                    out.push('\n');
+                }
+                out.push_str(&"  ".repeat(indent));
+                out.push_str(text);
+                out.push('\n');
+            }
+            i = next_tag;
+        }
+    }
+    out.trim_end().to_string()
 }
 
 /// Renders a DBeaver-style modal viewer/editor for JSON, long text, or hex cell values.
@@ -172,6 +223,17 @@ pub fn render_value_modal(
                                         .label("Copiar")
                                         .on_click(cx.listener(|this, _, _, cx| {
                                             this.copy_value_modal(cx);
+                                        })),
+                                )
+                                .child(
+                                    Button::new("value-modal-load-file")
+                                        .ghost()
+                                        .small()
+                                        .icon(IconName::Upload)
+                                        .disabled(!can_apply)
+                                        .label("Carregar arquivo...")
+                                        .on_click(cx.listener(|this, _, window, cx| {
+                                            this.load_value_modal_from_file(window, cx);
                                         })),
                                 )
                                 .child(

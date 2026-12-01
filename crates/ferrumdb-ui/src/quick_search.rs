@@ -1,5 +1,5 @@
 use crate::app::{FerrumDbApp, NavObjectKind};
-use ferrumdb_core::{ConnectionConfig, ConnectionId, TableInfo};
+use ferrumdb_core::{ConnectionConfig, ConnectionId, SqlSnippet, TableInfo};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Input, InputState};
@@ -8,14 +8,40 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use std::collections::HashMap;
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum QuickCommand {
+    NewSqlTab,
+    OpenPreferences,
+    OpenTransfer,
+    OpenCompare,
+    ExportData,
+    ImportCsv,
+    ToggleTheme,
+}
+
+impl QuickCommand {
+    pub const ALL: &'static [(QuickCommand, &'static str)] = &[
+        (QuickCommand::NewSqlTab, "Nova Aba SQL"),
+        (QuickCommand::OpenPreferences, "Preferências"),
+        (QuickCommand::OpenTransfer, "Transferir Dados (Banco → Banco)"),
+        (QuickCommand::OpenCompare, "Comparar Esquemas (Diff)"),
+        (QuickCommand::ExportData, "Exportar Dados..."),
+        (QuickCommand::ImportCsv, "Importar CSV..."),
+        (QuickCommand::ToggleTheme, "Alternar Tema Claro/Escuro"),
+    ];
+}
+
 #[derive(Clone)]
 pub enum QuickSearchTarget {
     Table(String),
     Connection(ConnectionId),
     NavObject(String),
+    Snippet(String),
+    Command(QuickCommand),
+    DataSearch(String),
 }
 
-/// Renders the DBeaver-style Quick Search modal for tables, views, objects, and connections.
+/// Renders the DBeaver-style Quick Search modal for tables, views, objects, connections, scripts, commands, and data search.
 pub fn render_quick_search_modal(
     input: &Entity<InputState>,
     query: &str,
@@ -23,6 +49,7 @@ pub fn render_quick_search_modal(
     tables: &[TableInfo],
     nav_objects: &HashMap<NavObjectKind, Vec<String>>,
     connections: &[ConnectionConfig],
+    snippets: &[SqlSnippet],
     cx: &mut Context<FerrumDbApp>,
 ) -> impl IntoElement + use<> {
     let theme = cx.theme();
@@ -81,6 +108,37 @@ pub fn render_quick_search_modal(
                 QuickSearchTarget::Connection(conn.id),
             ));
         }
+    }
+
+    for snip in snippets {
+        if needle.is_empty() || snip.title.to_lowercase().contains(&needle) {
+            matches.push((
+                IconName::FileCode,
+                "Snippet/Script",
+                snip.title.clone(),
+                QuickSearchTarget::Snippet(snip.sql.clone()),
+            ));
+        }
+    }
+
+    for (cmd, label) in QuickCommand::ALL {
+        if needle.is_empty() || label.to_lowercase().contains(&needle) {
+            matches.push((
+                IconName::Terminal,
+                "Comando",
+                (*label).to_string(),
+                QuickSearchTarget::Command(*cmd),
+            ));
+        }
+    }
+
+    if !needle.is_empty() {
+        matches.push((
+            IconName::Search,
+            "Busca em Dados",
+            format!("Buscar '{}' nas tabelas do banco...", query.trim()),
+            QuickSearchTarget::DataSearch(query.trim().to_string()),
+        ));
     }
 
     matches.truncate(40);

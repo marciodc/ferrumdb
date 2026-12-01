@@ -1305,8 +1305,19 @@ impl FerrumDbApp {
                     }
                 }
             }
+            crate::value_modal::ValueModalViewMode::Xml => {
+                crate::value_modal::format_xml_pretty(&self.value_modal_raw_text)
+            }
             crate::value_modal::ValueModalViewMode::Hex => {
                 crate::value_modal::format_hex_dump(self.value_modal_raw_text.as_bytes())
+            }
+            crate::value_modal::ValueModalViewMode::DateTime => {
+                let raw = self.value_modal_raw_text.trim();
+                if let Some((date_part, time_part)) = raw.split_once(' ').or_else(|| raw.split_once('T')) {
+                    format!("Valor bruto: {raw}\nData: {date_part}\nHora/TZ: {time_part}")
+                } else {
+                    format!("Valor bruto: {raw}")
+                }
             }
         };
         self.value_modal_editor.update(cx, |ed, cx| {
@@ -1324,6 +1335,45 @@ impl FerrumDbApp {
         });
         self.set_selected_cell_null(cx);
         self.close_value_modal(cx);
+    }
+
+    pub fn load_value_modal_from_file(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let rx = cx.prompt_for_paths(PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: false,
+            prompt: Some("Carregar valor de arquivo".into()),
+        });
+        cx.spawn_in(window, async move |this, cx| {
+            if let Ok(Ok(Some(paths))) = rx.await
+                && let Some(path) = paths.into_iter().next()
+            {
+                let loaded = std::fs::read(&path).map(|bytes| match String::from_utf8(bytes) {
+                    Ok(s) => s,
+                    Err(e) => crate::value_modal::format_hex_dump(e.as_bytes()),
+                });
+                let _ = this.update_in(cx, |app, window, cx| {
+                    match loaded {
+                        Ok(text) => {
+                            app.value_modal_raw_text = text.clone();
+                            app.value_modal_view_mode =
+                                crate::value_modal::ValueModalViewMode::Text;
+                            app.value_modal_editor.update(cx, |ed, cx| {
+                                ed.set_value(text, window, cx);
+                            });
+                            app.status_message =
+                                format!("Arquivo carregado: {}", path.display());
+                        }
+                        Err(err) => {
+                            app.status_message =
+                                format!("Erro ao carregar arquivo: {err}");
+                        }
+                    }
+                    cx.notify();
+                });
+            }
+        })
+        .detach();
     }
 
     pub fn save_value_modal_to_file(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -4924,5 +4974,15 @@ mod grid_safety_tests {
         assert!(validate_dml_rows_affected("INSERT INTO t (a) VALUES (1);", 1).is_ok());
         assert!(validate_dml_rows_affected("UPDATE t SET a = 1 WHERE id = 1;", 0).is_err());
         assert!(validate_dml_rows_affected("DELETE FROM t WHERE id = 1;", 2).is_err());
+    }
+
+    #[test]
+    fn formats_hex_dump_and_pretty_xml() {
+        let hex = crate::value_modal::format_hex_dump(b"ABC");
+        assert!(hex.contains("00000000: 41 42 43"));
+        assert!(hex.contains("ABC"));
+
+        let xml = crate::value_modal::format_xml_pretty("<root><item id=\"1\">ok</item></root>");
+        assert!(xml.contains("<root>\n  <item id=\"1\">\n    ok\n  </item>\n</root>"));
     }
 }

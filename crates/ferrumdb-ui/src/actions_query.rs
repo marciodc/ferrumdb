@@ -2629,7 +2629,130 @@ impl FerrumDbApp {
             QuickSearchTarget::NavObject(name) => {
                 self.copy_text_to_clipboard(name.clone(), "Nome do objeto copiado", cx);
             }
+            QuickSearchTarget::Snippet(sql) => {
+                self.new_tab(window, cx);
+                self.load_sql_into_active_tab(sql.clone(), window, cx);
+                self.status_message = "Snippet carregado em nova aba.".to_string();
+            }
+            QuickSearchTarget::Command(cmd) => {
+                use crate::quick_search::QuickCommand;
+                match cmd {
+                    QuickCommand::NewSqlTab => self.new_tab(window, cx),
+                    QuickCommand::OpenPreferences => self.open_preferences_modal(window, cx),
+                    QuickCommand::OpenTransfer => self.open_transfer_modal(window, cx),
+                    QuickCommand::OpenCompare => {
+                        self.bottom_view = crate::app::BottomViewMode::Compare;
+                        self.sql_results_visible = true;
+                    }
+                    QuickCommand::ExportData => {
+                        self.open_export_modal(ferrumdb_core::ExportFormat::Csv, cx);
+                    }
+                    QuickCommand::ImportCsv => self.import_csv_file(window, cx),
+                    QuickCommand::ToggleTheme => self.toggle_theme(cx),
+                }
+            }
+            QuickSearchTarget::DataSearch(needle) => {
+                self.search_data_across_tables(needle.clone(), window, cx);
+            }
         }
+        cx.notify();
+    }
+
+    pub fn search_data_across_tables(
+        &mut self,
+        needle: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let trimmed = needle.trim();
+        if trimmed.is_empty() {
+            return;
+        }
+        let escaped = trimmed.replace('\'', "''");
+        let schema = self.active_schema.clone();
+        let tables: Vec<_> = self.tables.iter().filter(|t| !t.is_view).cloned().collect();
+        let mut matches: Vec<Vec<ferrumdb_core::DbValue>> = Vec::new();
+        let mut scanned = 0usize;
+
+        for tbl in tables.iter().take(25) {
+            scanned += 1;
+            let Ok(cols) = self
+                .rt
+                .block_on(self.session.list_columns(schema.as_deref(), &tbl.name))
+            else {
+                continue;
+            };
+            if cols.is_empty() {
+                continue;
+            }
+            let predicates: Vec<String> = cols
+                .iter()
+                .map(|c| {
+                    format!(
+                        "CAST(\"{}\" AS TEXT) LIKE '%{escaped}%'",
+                        c.name.replace('"', "\"\"")
+                    )
+                })
+                .collect();
+            let qtbl = self.qualified_table_ident(&tbl.name);
+            let sql = format!(
+                "SELECT * FROM {qtbl} WHERE {} LIMIT 20;",
+                predicates.join(" OR ")
+            );
+            if let Ok(rs) = self.rt.block_on(self.session.query(&sql, Some(20)))
+                && !rs.rows.is_empty()
+            {
+                let preview = rs.rows[0]
+                    .iter()
+                    .take(3)
+                    .map(ferrumdb_core::DbValue::display_string)
+                    .collect::<Vec<_>>()
+                    .join(" | ");
+                matches.push(vec![
+                    ferrumdb_core::DbValue::Text(tbl.name.clone()),
+                    ferrumdb_core::DbValue::Int(rs.row_count() as i64),
+                    ferrumdb_core::DbValue::Text(preview),
+                ]);
+            }
+        }
+
+        let summary_rs = ferrumdb_core::ResultSet {
+            columns: vec![
+                ferrumdb_core::ColumnMeta {
+                    name: "tabela".to_string(),
+                    data_type: ferrumdb_core::DataType::Text,
+                    native_type: "TEXT".to_string(),
+                    nullable: false,
+                },
+                ferrumdb_core::ColumnMeta {
+                    name: "correspondencias".to_string(),
+                    data_type: ferrumdb_core::DataType::Integer,
+                    native_type: "INTEGER".to_string(),
+                    nullable: false,
+                },
+                ferrumdb_core::ColumnMeta {
+                    name: "amostra".to_string(),
+                    data_type: ferrumdb_core::DataType::Text,
+                    native_type: "TEXT".to_string(),
+                    nullable: true,
+                },
+            ],
+            rows: matches.clone(),
+            stats: ferrumdb_core::ExecutionStats::default(),
+            truncated: false,
+        };
+        let found_tables = matches.len();
+        self.selected_structure = None;
+        self.sql_results_visible = true;
+        self.bottom_view = crate::app::BottomViewMode::Data;
+        self.result_table.update(cx, |table, cx| {
+            table.delegate_mut().set_result(summary_rs);
+            table.refresh(cx);
+        });
+        let _ = window;
+        self.status_message = format!(
+            "Busca por '{trimmed}': {found_tables} tabela(s) com correspondência ({scanned} verificadas)."
+        );
         cx.notify();
     }
 

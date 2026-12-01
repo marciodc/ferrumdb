@@ -1005,6 +1005,7 @@ impl Render for FerrumDbApp {
                 &self.tables,
                 &self.nav_objects,
                 &self.connections,
+                &self.snippets,
                 cx,
             ))
         } else {
