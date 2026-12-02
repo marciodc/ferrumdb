@@ -280,6 +280,12 @@ impl FerrumDbApp {
         self.pending_grid_sql.clear();
         self.pending_new_row = None;
         self.grid_sql_filter_active = false;
+        self.result_filter.update(cx, |input, cx| {
+            input.set_value(String::new(), window, cx);
+        });
+        self.result_table.update(cx, |table, _cx| {
+            table.delegate_mut().set_filter("");
+        });
         self.grid_offset = 0;
         self.grid_order_by = None;
         self.bottom_view = BottomViewMode::Data;
@@ -551,6 +557,12 @@ impl FerrumDbApp {
         });
         let was_sql_filter = self.grid_sql_filter_active;
         self.grid_sql_filter_active = false;
+        self.result_filter.update(cx, |input, cx| {
+            input.set_value(String::new(), window, cx);
+        });
+        self.result_table.update(cx, |table, _cx| {
+            table.delegate_mut().set_filter("");
+        });
         self.grid_offset = 0;
         if was_sql_filter && self.selected_structure.is_some() {
             self.refresh_grid_data(cx);
