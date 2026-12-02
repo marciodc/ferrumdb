@@ -4,6 +4,7 @@ use ferrumdb_core::{
     SslMode,
 };
 use gpui_kit::assets::IconName;
+use gpui_kit::base::Disableable as _;
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::component::Sizable as _;
 use gpui_kit::component::StyledExt as _;
@@ -30,6 +31,12 @@ pub enum ConnectionModalTab {
 /// State for the "New Connection" modal dialog for the registered drivers.
 pub struct ConnectionFormState {
     pub visible: bool,
+    pub wizard_step: u8,
+    pub driver_category: &'static str,
+    pub driver_sort_by_title: bool,
+    pub driver_search_input: Entity<InputState>,
+    pub connect_by_url: bool,
+    pub show_all_databases: bool,
     pub active_tab: ConnectionModalTab,
     pub editing_id: Option<ConnectionId>,
     pub project: String,
@@ -85,6 +92,13 @@ impl ConnectionFormState {
     pub fn new(window: &mut Window, cx: &mut Context<FerrumDbApp>) -> Self {
         Self {
             visible: false,
+            wizard_step: 0,
+            driver_category: "Todos",
+            driver_sort_by_title: false,
+            driver_search_input: cx
+                .new(|cx| InputState::new(window, cx).placeholder("Digite parte do banco de dados...")),
+            connect_by_url: false,
+            show_all_databases: false,
             active_tab: ConnectionModalTab::Main,
             editing_id: None,
             project: "General".to_string(),
@@ -236,6 +250,298 @@ fn render_network_profiles_bar(
         })
 }
 
+fn driver_badge_color(driver: &DriverKind) -> Rgba {
+    match driver {
+        DriverKind::PostgreSql => rgb(0x2563eb),
+        DriverKind::MySql => rgb(0x0284c7),
+        DriverKind::MariaDb => rgb(0xb45309),
+        DriverKind::Sqlite => rgb(0x0ea5e9),
+        DriverKind::SqlServer => rgb(0xdc2626),
+        DriverKind::ClickHouse => rgb(0xca8a04),
+        DriverKind::DuckDb => rgb(0xd97706),
+        DriverKind::Odbc => rgb(0x475569),
+        DriverKind::Custom(_) => rgb(0x64748b),
+    }
+}
+
+fn driver_short_code(driver: &DriverKind) -> &'static str {
+    match driver {
+        DriverKind::PostgreSql => "PG",
+        DriverKind::MySql => "MY",
+        DriverKind::MariaDb => "MA",
+        DriverKind::Sqlite => "SQ",
+        DriverKind::SqlServer => "MS",
+        DriverKind::ClickHouse => "CH",
+        DriverKind::DuckDb => "DK",
+        DriverKind::Odbc => "OD",
+        DriverKind::Custom(_) => "DB",
+    }
+}
+
+fn driver_matches_category(driver: &DriverKind, cat: &str, connectable: bool) -> bool {
+    match cat {
+        "Todos" => true,
+        "Popular" => connectable,
+        "SQL" => true,
+        "NoSQL" => false,
+        "Analítico" => matches!(driver, DriverKind::ClickHouse | DriverKind::DuckDb),
+        "Arquivos" => matches!(driver, DriverKind::Sqlite | DriverKind::DuckDb),
+        "Incorporado" => matches!(driver, DriverKind::Sqlite | DriverKind::DuckDb),
+        "Em breve" => !connectable,
+        _ => true,
+    }
+}
+
+fn render_driver_wizard_step(
+    form: &ConnectionFormState,
+    projects: &[String],
+    cx: &mut Context<FerrumDbApp>,
+) -> Div {
+    let theme = cx.theme();
+    let border_color = theme.border;
+    let sidebar_bg = theme.sidebar;
+    let hover_bg = theme.accent;
+    let fg = theme.foreground;
+    let muted = theme.muted_foreground;
+    let search_q = form
+        .driver_search_input
+        .read(cx)
+        .value()
+        .trim()
+        .to_ascii_lowercase();
+    let active_cat = form.driver_category;
+    let sort_by_title = form.driver_sort_by_title;
+
+    let mut entries: Vec<(DriverKind, bool)> = vec![
+        (DriverKind::PostgreSql, true),
+        (DriverKind::MySql, true),
+        (DriverKind::MariaDb, true),
+        (DriverKind::Sqlite, true),
+    ];
+    for planned in DriverKind::PLANNED {
+        entries.push((planned.clone(), false));
+    }
+    entries.retain(|(d, conn)| {
+        driver_matches_category(d, active_cat, *conn)
+            && (search_q.is_empty() || d.display_name().to_ascii_lowercase().contains(&search_q))
+    });
+    if sort_by_title {
+        entries.sort_by(|(a, _), (b, _)| a.display_name().cmp(b.display_name()));
+    }
+
+    let categories = [
+        "Todos",
+        "Popular",
+        "SQL",
+        "NoSQL",
+        "Analítico",
+        "Arquivos",
+        "Incorporado",
+        "Em breve",
+    ];
+
+    div()
+        .flex_1()
+        .flex()
+        .flex_col()
+        .overflow_hidden()
+        .p_4()
+        .gap_3()
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .gap_0p5()
+                .child(div().text_sm().font_semibold().child("Selecione seu banco de dados"))
+                .child(
+                    div()
+                        .text_xs()
+                        .text_color(muted)
+                        .child("Criar uma nova conexão de banco de dados. Selecione seu banco de dados na lista abaixo."),
+                ),
+        )
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .justify_between()
+                .gap_3()
+                .child(div().flex_1().child(Input::new(&form.driver_search_input).small()))
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap_1p5()
+                        .text_xs()
+                        .child(div().text_color(muted).child("Ordenar por:"))
+                        .child({
+                            let b = Button::new("conn-sort-title").xsmall().label("Título").on_click(
+                                cx.listener(|this, _, _, cx| {
+                                    this.set_form_driver_sort(true, cx);
+                                }),
+                            );
+                            if sort_by_title { b.primary() } else { b.outline() }
+                        })
+                        .child({
+                            let b = Button::new("conn-sort-score").xsmall().label("Pontuação").on_click(
+                                cx.listener(|this, _, _, cx| {
+                                    this.set_form_driver_sort(false, cx);
+                                }),
+                            );
+                            if !sort_by_title { b.primary() } else { b.outline() }
+                        }),
+                ),
+        )
+        .child(
+            div()
+                .flex_1()
+                .flex()
+                .gap_3()
+                .overflow_hidden()
+                .child(
+                    div()
+                        .w(px(165.))
+                        .h_full()
+                        .bg(sidebar_bg)
+                        .border_1()
+                        .border_color(border_color)
+                        .rounded_sm()
+                        .p_1p5()
+                        .flex()
+                        .flex_col()
+                        .gap_0p5()
+                        .children(categories.into_iter().enumerate().map(|(ix, cat)| {
+                            let active = active_cat == cat;
+                            div()
+                                .id(("conn-cat", ix))
+                                .px_2()
+                                .py_1()
+                                .rounded_sm()
+                                .text_xs()
+                                .cursor_pointer()
+                                .bg(if active { Hsla::from(rgb(0x2563eb)) } else { sidebar_bg })
+                                .text_color(if active { Hsla::from(rgb(0xffffff)) } else { fg })
+                                .when(active, |el| el.font_semibold())
+                                .when(!active, |el| el.hover(move |s| s.bg(hover_bg)))
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.set_form_driver_category(cat, cx);
+                                }))
+                                .child(cat)
+                        })),
+                )
+                .child(
+                    div()
+                        .id("conn-driver-grid")
+                        .flex_1()
+                        .h_full()
+                        .border_1()
+                        .border_color(border_color)
+                        .rounded_sm()
+                        .p_3()
+                        .overflow_y_scroll()
+                        .flex()
+                        .flex_wrap()
+                        .content_start()
+                        .gap_2p5()
+                        .children(entries.into_iter().enumerate().map(|(ix, (drv, connectable))| {
+                            let selected = form.driver == drv;
+                            let badge_bg = driver_badge_color(&drv);
+                            let short = driver_short_code(&drv);
+                            let label = drv.display_name().to_string();
+                            let drv_click = drv.clone();
+                            div()
+                                .id(("conn-drv-card", ix))
+                                .w(px(108.))
+                                .h(px(92.))
+                                .p_2()
+                                .rounded_md()
+                                .border_1()
+                                .border_color(if selected {
+                                    Hsla::from(rgb(0x2563eb))
+                                } else {
+                                    border_color
+                                })
+                                .bg(if selected {
+                                    Hsla::from(rgb(0x2563eb))
+                                } else {
+                                    sidebar_bg
+                                })
+                                .text_color(if selected {
+                                    Hsla::from(rgb(0xffffff))
+                                } else if connectable {
+                                    fg
+                                } else {
+                                    muted
+                                })
+                                .cursor_pointer()
+                                .flex()
+                                .flex_col()
+                                .items_center()
+                                .justify_center()
+                                .gap_1p5()
+                                .when(connectable, |el| {
+                                    el.on_click(cx.listener(move |this, ev: &ClickEvent, _, cx| {
+                                        this.set_form_driver(drv_click.clone(), cx);
+                                        if ev.click_count() >= 2 {
+                                            this.set_form_wizard_step(1, cx);
+                                        }
+                                    }))
+                                })
+                                .child(
+                                    div()
+                                        .w(px(36.))
+                                        .h(px(36.))
+                                        .rounded_md()
+                                        .bg(badge_bg)
+                                        .text_color(rgb(0xffffff))
+                                        .flex()
+                                        .items_center()
+                                        .justify_center()
+                                        .text_xs()
+                                        .font_bold()
+                                        .child(short),
+                                )
+                                .child(
+                                    div()
+                                        .text_xs()
+                                        .text_center()
+                                        .truncate()
+                                        .w_full()
+                                        .child(if connectable {
+                                            label
+                                        } else {
+                                            format!("{label} (em breve)")
+                                        }),
+                                )
+                        })),
+                ),
+        )
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .gap_2()
+                .child(div().text_xs().text_color(muted).child("Projeto:"))
+                .child(
+                    div()
+                        .flex()
+                        .flex_wrap()
+                        .gap_1()
+                        .children(projects.iter().enumerate().map(|(ix, proj)| {
+                            let active = form.project == *proj;
+                            let p_name = proj.clone();
+                            let b = Button::new(("conn-wiz-proj", ix))
+                                .xsmall()
+                                .label(proj.clone())
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.set_form_project(p_name.clone(), cx);
+                                }));
+                            if active { b.primary() } else { b.outline() }
+                        })),
+                ),
+        )
+}
+
 /// Renders the "New Connection" form as a centered modal overlay with backdrop.
 pub fn render_connection_modal(
     form: &ConnectionFormState,
@@ -254,6 +560,28 @@ pub fn render_connection_modal(
     let danger_color = theme.danger;
     let is_sqlite = form.driver == DriverKind::Sqlite;
     let is_pg = form.driver == DriverKind::PostgreSql;
+    let show_wizard_step1 = form.wizard_step == 0 && form.editing_id.is_none();
+    let host_preview = {
+        let h = form.host_input.read(cx).value().trim().to_string();
+        if h.is_empty() {
+            "localhost".to_string()
+        } else {
+            h
+        }
+    };
+    let modal_title = if form.editing_id.is_some() {
+        format!("Configuração da conexão - {}", form.driver.display_name())
+    } else if show_wizard_step1 {
+        "Conectar a um banco de dados".to_string()
+    } else if is_sqlite {
+        format!("Conectar a um banco de dados - {}", form.driver.display_name())
+    } else {
+        format!(
+            "Conectar a um banco de dados - {}@{}",
+            form.driver.display_name(),
+            host_preview
+        )
+    };
     let is_read_only = form.read_only;
     let block_ddl = form.block_ddl;
     let block_dml = form.block_dml;
@@ -268,20 +596,32 @@ pub fn render_connection_modal(
     let active_tab = form.active_tab;
     let test_status = form.test_status.clone();
 
-    let sidebar_item = |id: &'static str, tab: ConnectionModalTab, label: &'static str, indent: bool| {
-        let active = active_tab == tab;
+    let render_tab_btn = |id: &'static str, tab: ConnectionModalTab, label: &'static str, cx: &mut Context<FerrumDbApp>| {
+        let active = active_tab == tab
+            || (tab == ConnectionModalTab::General
+                && matches!(
+                    active_tab,
+                    ConnectionModalTab::Initialization
+                        | ConnectionModalTab::Metadata
+                        | ConnectionModalTab::ErrorsTimeouts
+                        | ConnectionModalTab::ConnectionTypes
+                ));
         div()
             .id(id)
-            .px_2p5()
-            .py_1()
-            .when(indent, |el| el.pl_5())
-            .rounded_sm()
+            .px_3()
+            .py_1p5()
             .text_xs()
             .cursor_pointer()
-            .bg(if active { Hsla::from(rgb(0x2563eb)) } else { sidebar_bg })
-            .text_color(if active { Hsla::from(rgb(0xffffff)) } else { fg })
+            .border_b_2()
+            .border_color(if active {
+                Hsla::from(rgb(0x2563eb))
+            } else {
+                gpui_kit::transparent_black()
+            })
+            .bg(if active { bg } else { sidebar_bg })
+            .text_color(if active { fg } else { muted })
             .when(active, |el| el.font_semibold())
-            .when(!active, |el| el.hover(move |s| s.bg(hover_bg)))
+            .hover(move |s| s.bg(hover_bg))
             .on_click(cx.listener(move |this, _, _, cx| {
                 this.set_form_tab(tab, cx);
             }))
@@ -303,8 +643,8 @@ pub fn render_connection_modal(
         .child(
             div()
                 .id("connection-modal-card")
-                .w(px(740.))
-                .h(px(540.))
+                .w(px(780.))
+                .h(px(580.))
                 .flex()
                 .flex_col()
                 .rounded_lg()
@@ -332,24 +672,7 @@ pub fn render_connection_modal(
                                 .flex()
                                 .items_center()
                                 .gap_2()
-                                .child(div().text_sm().font_semibold().child(
-                                    if form.editing_id.is_some() {
-                                        "Configuração da conexão"
-                                    } else {
-                                        "Nova Conexão"
-                                    },
-                                ))
-                                .child(
-                                    div()
-                                        .px_2()
-                                        .py_0p5()
-                                        .rounded_sm()
-                                        .bg(rgb(0x0284c7))
-                                        .text_color(rgb(0xffffff))
-                                        .text_xs()
-                                        .font_semibold()
-                                        .child(form.driver.display_name().to_string()),
-                                ),
+                                .child(div().text_sm().font_semibold().child(modal_title)),
                         )
                         .child(
                             div()
@@ -366,41 +689,85 @@ pub fn render_connection_modal(
                                 .child("×"),
                         ),
                 )
-                .child(
+                .child(if show_wizard_step1 {
+                    render_driver_wizard_step(form, projects, cx).into_any_element()
+                } else {
+                    let drv_name = form.driver.display_name().to_string();
+                    let drv_color = driver_badge_color(&form.driver);
+                    let is_adv_subtab = matches!(
+                        active_tab,
+                        ConnectionModalTab::General
+                            | ConnectionModalTab::Initialization
+                            | ConnectionModalTab::Metadata
+                            | ConnectionModalTab::ErrorsTimeouts
+                            | ConnectionModalTab::ConnectionTypes
+                    );
                     div()
                         .flex_1()
                         .flex()
+                        .flex_col()
                         .overflow_hidden()
                         .child(
                             div()
-                                .w(px(195.))
-                                .h_full()
-                                .p_2()
-                                .bg(sidebar_bg)
-                                .border_r_1()
-                                .border_color(border_color)
                                 .flex()
-                                .flex_col()
-                                .gap_0p5()
+                                .items_center()
+                                .justify_between()
+                                .px_4()
+                                .py_2p5()
+                                .border_b_1()
+                                .border_color(border_color)
                                 .child(
                                     div()
-                                        .px_1p5()
-                                        .py_1()
-                                        .text_xs()
-                                        .font_semibold()
-                                        .text_color(muted)
-                                        .child("▾ Configurações de conexão"),
+                                        .flex()
+                                        .flex_col()
+                                        .gap_0p5()
+                                        .child(div().text_sm().font_bold().child(drv_name.clone()))
+                                        .child(
+                                            div()
+                                                .text_xs()
+                                                .text_color(muted)
+                                                .child(format!("Driver padrão {drv_name}")),
+                                        ),
                                 )
-                                .child(sidebar_item("conn-tab-main", ConnectionModalTab::Main, "Principal", true))
-                                .child(sidebar_item("conn-tab-props", ConnectionModalTab::DriverProperties, "Propriedades do Driver", true))
-                                .child(sidebar_item("conn-tab-init", ConnectionModalTab::Initialization, "Inicialização", true))
-                                .child(sidebar_item("conn-tab-ssl", ConnectionModalTab::Ssl, "SSL", true))
-                                .child(sidebar_item("conn-tab-ssh", ConnectionModalTab::Ssh, "SSH", true))
-                                .child(div().h(px(1.)).my_1().bg(border_color))
-                                .child(sidebar_item("conn-tab-general", ConnectionModalTab::General, "Geral", false))
-                                .child(sidebar_item("conn-tab-meta", ConnectionModalTab::Metadata, "Metadados", false))
-                                .child(sidebar_item("conn-tab-err", ConnectionModalTab::ErrorsTimeouts, "Erros e timeouts", false))
-                                .child(sidebar_item("conn-tab-types", ConnectionModalTab::ConnectionTypes, "Tipos de conexão", false)),
+                                .child(
+                                    div()
+                                        .px_3()
+                                        .py_1p5()
+                                        .rounded_md()
+                                        .bg(drv_color)
+                                        .text_color(rgb(0xffffff))
+                                        .text_xs()
+                                        .font_bold()
+                                        .child(drv_name),
+                                ),
+                        )
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .justify_between()
+                                .px_3()
+                                .bg(sidebar_bg)
+                                .border_b_1()
+                                .border_color(border_color)
+                                .child(
+                                    div()
+                                        .flex()
+                                        .items_center()
+                                        .child(render_tab_btn("conn-tab-main", ConnectionModalTab::Main, "Principal", cx))
+                                        .child(render_tab_btn("conn-tab-general", ConnectionModalTab::General, "Avançado", cx))
+                                        .child(render_tab_btn("conn-tab-props", ConnectionModalTab::DriverProperties, "Propriedades do driver", cx)),
+                                )
+                                .child(
+                                    div()
+                                        .flex()
+                                        .items_center()
+                                        .gap_1()
+                                        .when(!is_sqlite, |r| {
+                                            r.child(render_tab_btn("conn-tab-ssh", ConnectionModalTab::Ssh, if form.ssh_enabled { "✓ SSH" } else { "+ SSH" }, cx))
+                                                .child(render_tab_btn("conn-tab-ssl", ConnectionModalTab::Ssl, "SSL", cx))
+                                        }),
+                                ),
                         )
                         .child(
                             div()
@@ -412,87 +779,139 @@ pub fn render_connection_modal(
                                 .flex()
                                 .flex_col()
                                 .gap_3()
+                                .when(is_adv_subtab, |c| {
+                                    c.child(
+                                        div()
+                                            .flex()
+                                            .flex_wrap()
+                                            .gap_1()
+                                            .pb_2()
+                                            .border_b_1()
+                                            .border_color(border_color)
+                                            .children([
+                                                ("Geral", ConnectionModalTab::General),
+                                                ("Inicialização", ConnectionModalTab::Initialization),
+                                                ("Metadados", ConnectionModalTab::Metadata),
+                                                ("Erros e timeouts", ConnectionModalTab::ErrorsTimeouts),
+                                                ("Tipos de conexão", ConnectionModalTab::ConnectionTypes),
+                                            ].into_iter().enumerate().map(|(ix, (lbl, t))| {
+                                                let b = Button::new(("adv-subtab", ix)).xsmall().label(lbl).on_click(
+                                                    cx.listener(move |this, _, _, cx| {
+                                                        this.set_form_tab(t, cx);
+                                                    }),
+                                                );
+                                                if active_tab == t { b.primary() } else { b.outline() }
+                                            })),
+                                    )
+                                })
                 .when(active_tab == ConnectionModalTab::Main, |el| {
-                    el.child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap_2()
-                            .child(
-                                Button::new("driver-sqlite")
-                                    .label(if is_sqlite { "• SQLite" } else { "SQLite" })
-                                    .on_click(cx.listener(|this, _, _, cx| {
-                                        this.set_form_driver(DriverKind::Sqlite, cx);
-                                    })),
-                            )
-                            .child(
-                                Button::new("driver-postgres")
-                                    .label(if is_pg { "• PostgreSQL" } else { "PostgreSQL" })
-                                    .on_click(cx.listener(|this, _, _, cx| {
-                                        this.set_form_driver(DriverKind::PostgreSql, cx);
-                                    })),
-                            )
-                            .child(
-                                Button::new("driver-mysql")
-                                    .label(if form.driver == DriverKind::MySql { "• MySQL" } else { "MySQL" })
-                                    .on_click(cx.listener(|this, _, _, cx| {
-                                        this.set_form_driver(DriverKind::MySql, cx);
-                                    })),
-                            )
-                            .child(
-                                Button::new("driver-mariadb")
-                                    .label(if form.driver == DriverKind::MariaDb { "• MariaDB" } else { "MariaDB" })
-                                    .on_click(cx.listener(|this, _, _, cx| {
-                                        this.set_form_driver(DriverKind::MariaDb, cx);
-                                    })),
-                            ),
-                    )
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap_1p5()
-                            .text_xs()
-                            .text_color(muted)
-                            .child("Previstos (em breve):")
-                            .children(DriverKind::PLANNED.iter().map(|d| {
-                                div()
-                                    .px_1p5()
-                                    .py_0p5()
-                                    .rounded_sm()
-                                    .border_1()
-                                    .border_color(border_color)
-                                    .child(format!("{} (indisponível)", d.display_name()))
-                            })),
-                    )
-                    .when(is_sqlite, |el| {
-                        el.child(
-                            div()
-                                .flex()
-                                .items_center()
-                                .gap_2()
-                                .child(div().flex_1().child(Input::new(&form.path_input)))
-                                .child(
-                                    Button::new("browse-sqlite-file")
-                                        .icon(IconName::FolderOpen)
-                                        .tooltip("Procurar arquivo SQLite...")
-                                        .on_click(cx.listener(|this, _, window, cx| {
-                                            this.browse_sqlite_file(window, cx);
-                                        })),
-                                ),
-                        )
-                    })
-                    .when(!is_sqlite, |el| {
-                        el.when(is_pg, |pg| pg.child(Input::new(&form.url_input)))
-                            .child(Input::new(&form.host_input))
-                            .child(Input::new(&form.port_input))
-                            .child(Input::new(&form.database_input))
-                            .child(Input::new(&form.user_input))
+                    el.when(is_sqlite, |el| {
+                        el.child(div().text_xs().font_semibold().child("Arquivo SQLite"))
                             .child(
                                 div()
                                     .flex()
                                     .items_center()
                                     .gap_2()
+                                    .child(div().flex_1().child(Input::new(&form.path_input)))
+                                    .child(
+                                        Button::new("browse-sqlite-file")
+                                            .icon(IconName::FolderOpen)
+                                            .label("Procurar...")
+                                            .on_click(cx.listener(|this, _, window, cx| {
+                                                this.browse_sqlite_file(window, cx);
+                                            })),
+                                    ),
+                            )
+                            .child(
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .gap_2()
+                                    .pt_2()
+                                    .child(div().w(px(130.)).text_xs().text_color(muted).child("Nome da conexão:"))
+                                    .child(div().flex_1().child(Input::new(&form.name_input))),
+                            )
+                    })
+                    .when(!is_sqlite, |el| {
+                        el.child(div().text_xs().font_semibold().child("Servidor"))
+                            .child(
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .gap_2()
+                                    .child(div().w(px(130.)).text_xs().text_color(muted).child("Conectar usando:"))
+                                    .child({
+                                        let b = Button::new("conn-mode-host").xsmall().label("Host").on_click(
+                                            cx.listener(|this, _, _, cx| {
+                                                this.set_form_connect_by_url(false, cx);
+                                            }),
+                                        );
+                                        if !form.connect_by_url { b.primary() } else { b.outline() }
+                                    })
+                                    .child({
+                                        let b = Button::new("conn-mode-url").xsmall().label("URL").on_click(
+                                            cx.listener(|this, _, _, cx| {
+                                                this.set_form_connect_by_url(true, cx);
+                                            }),
+                                        );
+                                        if form.connect_by_url { b.primary() } else { b.outline() }
+                                    }),
+                            )
+                            .when(form.connect_by_url || is_pg, |s| {
+                                s.child(
+                                    div()
+                                        .flex()
+                                        .items_center()
+                                        .gap_2()
+                                        .child(div().w(px(130.)).text_xs().text_color(muted).child("URL:"))
+                                        .child(div().flex_1().child(Input::new(&form.url_input))),
+                                )
+                            })
+                            .child(
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .gap_2()
+                                    .child(div().w(px(130.)).text_xs().text_color(muted).child("Host:"))
+                                    .child(div().flex_1().child(Input::new(&form.host_input)))
+                                    .child(div().text_xs().text_color(muted).child("Porta:"))
+                                    .child(div().w(px(90.)).child(Input::new(&form.port_input))),
+                            )
+                            .child(
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .gap_2()
+                                    .child(div().w(px(130.)).text_xs().text_color(muted).child("Banco de dados:"))
+                                    .child(div().flex_1().child(Input::new(&form.database_input)))
+                                    .child(
+                                        Button::new("toggle-show-all-dbs")
+                                            .xsmall()
+                                            .label(if form.show_all_databases {
+                                                "☑ Exibir todos os bancos"
+                                            } else {
+                                                "☐ Exibir todos os bancos"
+                                            })
+                                            .on_click(cx.listener(|this, _, _, cx| {
+                                                this.toggle_form_show_all_databases(cx);
+                                            })),
+                                    ),
+                            )
+                            .child(div().text_xs().font_semibold().pt_2().child("Autenticação"))
+                            .child(
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .gap_2()
+                                    .child(div().w(px(130.)).text_xs().text_color(muted).child("Nome de usuário:"))
+                                    .child(div().flex_1().child(Input::new(&form.user_input))),
+                            )
+                            .child(
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .gap_2()
+                                    .child(div().w(px(130.)).text_xs().text_color(muted).child("Senha:"))
                                     .when(!form.ask_password, |el| {
                                         el.child(div().flex_1().child(Input::new(&form.password_input)))
                                     })
@@ -502,20 +921,30 @@ pub fn render_connection_modal(
                                                 .flex_1()
                                                 .text_xs()
                                                 .text_color(muted)
-                                                .child("A senha será solicitada ao conectar e não será salva em disco."),
+                                                .child("A senha será solicitada ao conectar."),
                                         )
                                     })
                                     .child(
                                         Button::new("toggle-ask-password")
-                                            .label(if form.ask_password {
-                                                "✓ Pedir ao conectar"
+                                            .xsmall()
+                                            .label(if !form.ask_password {
+                                                "☑ Salvar senha"
                                             } else {
-                                                "Pedir ao conectar"
+                                                "☐ Salvar senha"
                                             })
                                             .on_click(cx.listener(|this, _, _, cx| {
                                                 this.toggle_form_ask_password(cx);
                                             })),
                                     ),
+                            )
+                            .child(
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .gap_2()
+                                    .pt_2()
+                                    .child(div().w(px(130.)).text_xs().text_color(muted).child("Nome da conexão:"))
+                                    .child(div().flex_1().child(Input::new(&form.name_input))),
                             )
                     })
                 })
@@ -1100,8 +1529,9 @@ pub fn render_connection_modal(
                             .child(msg),
                     )
                 })
-                        ),
-                )
+                        )
+                        .into_any_element()
+                })
                 .child(
                     div()
                         .flex()
@@ -1117,30 +1547,55 @@ pub fn render_connection_modal(
                                 .flex()
                                 .items_center()
                                 .gap_2()
-                                .child(
-                                    Button::new("test-connection")
-                                        .label("Testar")
-                                        .on_click(cx.listener(|this, _, _, cx| {
-                                            this.test_connection_from_form(cx);
-                                        })),
-                                )
-                                .child(
-                                    Button::new("create-demo-connection")
-                                        .icon(IconName::Database)
-                                        .label("Banco Demo")
-                                        .tooltip("Criar conexão de exemplo em memória (SQLite)")
-                                        .on_click(cx.listener(|this, _, window, cx| {
-                                            this.create_demo_connection(window, cx);
-                                        })),
-                                ),
+                                .when(!show_wizard_step1, |l| {
+                                    l.child(
+                                        Button::new("test-connection")
+                                            .label("Testar conexão...")
+                                            .on_click(cx.listener(|this, _, _, cx| {
+                                                this.test_connection_from_form(cx);
+                                            })),
+                                    )
+                                })
+                                .when(form.editing_id.is_none(), |l| {
+                                    l.child(
+                                        Button::new("create-demo-connection")
+                                            .icon(IconName::Database)
+                                            .label("Banco Demo")
+                                            .tooltip("Criar conexão de exemplo em memória (SQLite)")
+                                            .on_click(cx.listener(|this, _, window, cx| {
+                                                this.create_demo_connection(window, cx);
+                                            })),
+                                    )
+                                }),
                         )
                         .child(
                             div()
                                 .flex()
                                 .items_center()
                                 .gap_2()
+                                .when(form.editing_id.is_none(), |r| {
+                                    r.child(
+                                        Button::new("wizard-back")
+                                            .outline()
+                                            .label("< Voltar")
+                                            .when(show_wizard_step1, |b| b.disabled(true))
+                                            .on_click(cx.listener(|this, _, _, cx| {
+                                                this.set_form_wizard_step(0, cx);
+                                            })),
+                                    )
+                                    .child(
+                                        Button::new("wizard-next")
+                                            .outline()
+                                            .label("Avançar >")
+                                            .when(!show_wizard_step1, |b| b.disabled(true))
+                                            .on_click(cx.listener(|this, _, _, cx| {
+                                                this.set_form_wizard_step(1, cx);
+                                            })),
+                                    )
+                                })
                                 .child(
                                     Button::new("cancel-connection")
+                                        .outline()
                                         .label("Cancelar")
                                         .on_click(cx.listener(|this, _, _, cx| {
                                             this.close_connection_form(cx);
@@ -1148,10 +1603,11 @@ pub fn render_connection_modal(
                                 )
                                 .child(
                                     Button::new("create-connection")
+                                        .primary()
                                         .label(if form.editing_id.is_some() {
                                             "Salvar"
                                         } else {
-                                            "Conectar"
+                                            "Concluir"
                                         })
                                         .on_click(cx.listener(|this, _, window, cx| {
                                             this.create_connection_from_form(window, cx);

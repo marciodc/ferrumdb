@@ -506,6 +506,7 @@ impl FerrumDbApp {
 
     pub fn open_connection_form_in_project(&mut self, project: String, cx: &mut Context<Self>) {
         self.connection_form.visible = true;
+        self.connection_form.wizard_step = 0;
         self.connection_form.active_tab = ConnectionModalTab::Main;
         self.connection_form.editing_id = None;
         self.connection_form.project = project;
@@ -530,6 +531,31 @@ impl FerrumDbApp {
 
     pub fn set_form_tab(&mut self, tab: ConnectionModalTab, cx: &mut Context<Self>) {
         self.connection_form.active_tab = tab;
+        cx.notify();
+    }
+
+    pub fn set_form_wizard_step(&mut self, step: u8, cx: &mut Context<Self>) {
+        self.connection_form.wizard_step = step;
+        cx.notify();
+    }
+
+    pub fn set_form_driver_category(&mut self, cat: &'static str, cx: &mut Context<Self>) {
+        self.connection_form.driver_category = cat;
+        cx.notify();
+    }
+
+    pub fn set_form_driver_sort(&mut self, by_title: bool, cx: &mut Context<Self>) {
+        self.connection_form.driver_sort_by_title = by_title;
+        cx.notify();
+    }
+
+    pub fn set_form_connect_by_url(&mut self, by_url: bool, cx: &mut Context<Self>) {
+        self.connection_form.connect_by_url = by_url;
+        cx.notify();
+    }
+
+    pub fn toggle_form_show_all_databases(&mut self, cx: &mut Context<Self>) {
+        self.connection_form.show_all_databases = !self.connection_form.show_all_databases;
         cx.notify();
     }
 
@@ -718,6 +744,7 @@ impl FerrumDbApp {
         let Some(cfg) = self.connections.iter().find(|c| c.id == id).cloned() else {
             return;
         };
+        self.connection_form.wizard_step = 1;
         self.connection_form.active_tab = ConnectionModalTab::Main;
         self.connection_form.editing_id = Some(id);
         self.connection_form.project = cfg.project_name().to_string();
