@@ -1235,6 +1235,14 @@ impl PreferencesState {
         self.open = false;
     }
 
+    pub fn shortcut_spec(&self, action_key: &str, cx: &App) -> Option<String> {
+        self.shortcut_inputs
+            .iter()
+            .find(|(k, _, _)| k == action_key)
+            .map(|(_, _, inp)| inp.read(cx).value().trim().to_string())
+            .filter(|s| !s.is_empty())
+    }
+
     pub fn grid_toolbar_visibility(&self) -> GridToolbarVisibility {
         GridToolbarVisibility {
             apply_changes: self.tb_apply_changes,
@@ -4398,6 +4406,42 @@ pub fn render_grid_config_modal(
         )
 }
 
+pub fn keystroke_matches_shortcut(keystroke: &Keystroke, spec: &str) -> bool {
+    let mut need_ctrl = false;
+    let mut need_alt = false;
+    let mut need_shift = false;
+    let mut target_key: Option<&str> = None;
+
+    for raw_part in spec.split('+') {
+        let part = raw_part.trim();
+        if part.is_empty() {
+            continue;
+        }
+        if part.eq_ignore_ascii_case("ctrl")
+            || part.eq_ignore_ascii_case("control")
+            || part.eq_ignore_ascii_case("cmd")
+            || part.eq_ignore_ascii_case("super")
+        {
+            need_ctrl = true;
+        } else if part.eq_ignore_ascii_case("alt") || part.eq_ignore_ascii_case("option") {
+            need_alt = true;
+        } else if part.eq_ignore_ascii_case("shift") {
+            need_shift = true;
+        } else {
+            target_key = Some(part);
+        }
+    }
+
+    let Some(key) = target_key else {
+        return false;
+    };
+    let has_ctrl = keystroke.modifiers.control || keystroke.modifiers.platform;
+    has_ctrl == need_ctrl
+        && keystroke.modifiers.alt == need_alt
+        && keystroke.modifiers.shift == need_shift
+        && keystroke.key.eq_ignore_ascii_case(key)
+}
+
 #[cfg(test)]
 mod tests {
     use super::PreferenceValues;
@@ -4453,5 +4497,32 @@ mod tests {
             values.network_profiles[1].summary_label(),
             "SSL: Require • Sem SSH"
         );
+    }
+
+    #[test]
+    fn matches_custom_shortcut_specs() {
+        use super::keystroke_matches_shortcut;
+        use gpui_kit::{Keystroke, Modifiers};
+
+        let ctrl_enter = Keystroke {
+            modifiers: Modifiers {
+                control: true,
+                ..Default::default()
+            },
+            key: "enter".to_string(),
+            key_char: None,
+        };
+        assert!(keystroke_matches_shortcut(&ctrl_enter, "Ctrl+Enter"));
+        assert!(!keystroke_matches_shortcut(&ctrl_enter, "Ctrl+Shift+Enter"));
+
+        let alt_x = Keystroke {
+            modifiers: Modifiers {
+                alt: true,
+                ..Default::default()
+            },
+            key: "x".to_string(),
+            key_char: None,
+        };
+        assert!(keystroke_matches_shortcut(&alt_x, "Alt+X"));
     }
 }

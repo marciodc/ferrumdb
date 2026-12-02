@@ -1315,6 +1315,10 @@ impl Render for FerrumDbApp {
             .bg(bg)
             .text_color(fg)
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
+                if this.action_confirm_modal.is_some() && event.keystroke.key == "escape" {
+                    this.cancel_action_modal(cx);
+                    return;
+                }
                 if this.bookmark_rename_target.is_some() && event.keystroke.key == "escape" {
                     this.close_bookmark_rename(cx);
                     return;
@@ -1396,6 +1400,10 @@ impl Render for FerrumDbApp {
                 }
                 if this.connection_form.visible && event.keystroke.key == "escape" {
                     this.close_connection_form(cx);
+                    return;
+                }
+                if this.action_confirm_modal.is_some() && event.keystroke.key == "escape" {
+                    this.cancel_action_modal(cx);
                     return;
                 }
                 if this.bookmark_rename_target.is_some() && event.keystroke.key == "escape" {
@@ -1520,12 +1528,31 @@ impl Render for FerrumDbApp {
                     this.open_sql_script(window, cx);
                     return;
                 }
-                if ctrl_or_cmd && event.keystroke.key == "enter" {
+                let sc_match = |key: &str, default_spec: &str| {
+                    let spec = this
+                        .preferences
+                        .shortcut_spec(key, cx)
+                        .unwrap_or_else(|| default_spec.to_string());
+                    crate::preferences_modal::keystroke_matches_shortcut(&event.keystroke, &spec)
+                };
+                if sc_match("execute_sql", "Ctrl+Enter") {
                     this.run_sql(window, cx);
-                } else if event.keystroke.modifiers.alt
-                    && event.keystroke.key.eq_ignore_ascii_case("x")
-                {
+                } else if sc_match("execute_script", "Alt+X") {
                     this.run_sql_script(window, cx);
+                } else if sc_match("format_sql", "Ctrl+Shift+F") {
+                    this.format_active_sql(window, cx);
+                } else if sc_match("quick_search", "Ctrl+K") {
+                    this.open_quick_search(window, cx);
+                } else if sc_match("snippets", "Ctrl+B") {
+                    this.toggle_snippets_panel(cx);
+                } else if sc_match("history", "Ctrl+H") {
+                    if this.tabs.get(this.active_tab).and_then(|t| t.editor.as_ref()).is_some()
+                        && !event.keystroke.modifiers.shift
+                    {
+                        this.open_sql_find(true, window, cx);
+                    } else {
+                        this.toggle_history_panel(window, cx);
+                    }
                 } else if ctrl_or_cmd && event.keystroke.key == "]" {
                     this.new_sql_script(window, cx);
                 } else if ctrl_or_cmd
@@ -1538,8 +1565,6 @@ impl Render for FerrumDbApp {
                         .is_focused(window)
                 {
                     this.toggle_select_all_grid(cx);
-                } else if ctrl_or_cmd && event.keystroke.key == "k" {
-                    this.open_quick_search(window, cx);
                 } else if ctrl_or_cmd && event.keystroke.key == "t" {
                     this.new_tab(window, cx);
                 } else if ctrl_or_cmd && event.keystroke.key == "w" {
@@ -1552,30 +1577,17 @@ impl Render for FerrumDbApp {
                     this.open_sql_file(window, cx);
                 } else if ctrl_or_cmd && event.keystroke.key == "f" && !event.keystroke.modifiers.shift {
                     this.open_sql_find(false, window, cx);
-                } else if ctrl_or_cmd && event.keystroke.key == "h" && !event.keystroke.modifiers.shift {
-                    if this.tabs.get(this.active_tab).and_then(|t| t.editor.as_ref()).is_some() {
-                        this.open_sql_find(true, window, cx);
-                    } else {
-                        this.toggle_history_panel(window, cx);
-                    }
                 } else if ctrl_or_cmd && event.keystroke.modifiers.shift && event.keystroke.key.eq_ignore_ascii_case("h") {
                     this.toggle_history_panel(window, cx);
                 } else if ctrl_or_cmd && event.keystroke.key == "/" {
                     this.toggle_comment_active_sql(window, cx);
                 } else if ctrl_or_cmd && event.keystroke.modifiers.shift && event.keystroke.key.eq_ignore_ascii_case("u") {
                     this.toggle_case_active_sql(window, cx);
-                } else if ctrl_or_cmd && event.keystroke.key == "b" {
-                    this.toggle_snippets_panel(cx);
                 } else if ctrl_or_cmd
                     && event.keystroke.modifiers.shift
                     && event.keystroke.key.eq_ignore_ascii_case("e")
                 {
                     this.explain_active_sql(cx);
-                } else if ctrl_or_cmd
-                    && event.keystroke.modifiers.shift
-                    && event.keystroke.key.eq_ignore_ascii_case("f")
-                {
-                    this.format_active_sql(window, cx);
                 } else if ctrl_or_cmd
                     && !event.keystroke.modifiers.shift
                     && event.keystroke.key.eq_ignore_ascii_case("c")
