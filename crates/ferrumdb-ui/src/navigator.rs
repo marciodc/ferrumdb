@@ -516,17 +516,25 @@ pub fn render_navigator(
                                         });
                                     })
                             })
-                            .item({
-                                let a_m2 = menu_app.clone();
-                                let t_m2 = menu_table.clone();
-                                PopupMenuItem::new("Ver Permissões (Grants)")
-                                    .icon(IconName::ShieldAlert)
-                                    .on_click(move |_, _, cx| {
-                                        a_m2.update(cx, |app, cx| {
-                                            app.inspect_table_grants(&t_m2, cx);
-                                        });
-                                    })
-                            })
+                            .when(
+                                !matches!(
+                                    menu_app.read(cx).active_connection().map(|c| &c.driver),
+                                    Some(DriverKind::Sqlite)
+                                ),
+                                |m| {
+                                    let a_m2 = menu_app.clone();
+                                    let t_m2 = menu_table.clone();
+                                    m.item(
+                                        PopupMenuItem::new("Ver Permissões (Grants)")
+                                            .icon(IconName::ShieldAlert)
+                                            .on_click(move |_, _, cx| {
+                                                a_m2.update(cx, |app, cx| {
+                                                    app.inspect_table_grants(&t_m2, cx);
+                                                });
+                                            }),
+                                    )
+                                },
+                            )
                             .separator()
                             .item({
                                 let a_ref = menu_app.clone();
@@ -3058,25 +3066,32 @@ fn add_dbeaver_node_submenus(
         "Ferramentas",
         window,
         cx,
-        move |sub, _, _| {
+        move |sub, _, cx| {
+            let supports_sessions = e_tools
+                .read(cx)
+                .active_connection()
+                .map(|c| c.driver.capabilities().supports_sessions_view)
+                .unwrap_or(true);
             let t1 = e_tools.clone();
             let t2 = e_tools.clone();
             let t3 = e_tools.clone();
             let t4 = e_tools.clone();
-            sub.item(
-                PopupMenuItem::new("Sessões & Locks")
-                    .icon(IconName::List)
-                    .on_click(move |_, window, cx| {
-                        t1.update(cx, |app, cx| {
-                            app.open_workbench_view(
-                                "Sessões & Locks",
-                                BottomViewMode::Sessions,
-                                window,
-                                cx,
-                            );
-                        });
-                    }),
-            )
+            sub.when(supports_sessions, |m| {
+                m.item(
+                    PopupMenuItem::new("Sessões & Locks")
+                        .icon(IconName::List)
+                        .on_click(move |_, window, cx| {
+                            t1.update(cx, |app, cx| {
+                                app.open_workbench_view(
+                                    "Sessões & Locks",
+                                    BottomViewMode::Sessions,
+                                    window,
+                                    cx,
+                                );
+                            });
+                        }),
+                )
+            })
             .item(
                 PopupMenuItem::new("Dashboard")
                     .icon(IconName::Table)
