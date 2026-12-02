@@ -11,5 +11,7 @@ pub use ddl::{
 };
 pub use dialect::{dialect_for_driver, explain_prefix_for_driver};
 pub use error::SqlParseError;
-pub use format::{format_sql, format_sql_for_driver, structure_explain_result};
+pub use format::{
+    format_sql, format_sql_for_driver, format_sql_with_options, structure_explain_result,
+};
 pub use parser::{ParsedStatement, StatementKind, parse_script};

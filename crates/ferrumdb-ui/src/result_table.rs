@@ -31,6 +31,7 @@ pub struct QueryResultDelegate {
     undo_limit: usize,
     all_selected: bool,
     colorize_data_types: bool,
+    zebra_stripes: bool,
     inline_editor: Entity<InputState>,
     app: WeakEntity<FerrumDbApp>,
 }
@@ -70,6 +71,7 @@ impl QueryResultDelegate {
             undo_limit: 50,
             all_selected: false,
             colorize_data_types: true,
+            zebra_stripes: true,
             inline_editor,
             app,
         }
@@ -1440,6 +1442,9 @@ impl TableDelegate for QueryResultDelegate {
             .when(!is_inserted && is_edited, |el| {
                 el.bg(rgba(0xf59e0b2a)).font_semibold()
             })
+            .when(!is_inserted && !is_edited && self.zebra_stripes && row_ix % 2 == 1, |el| {
+                el.bg(sidebar_bg.opacity(0.45))
+            })
             .when(is_null, |el| el.text_color(muted))
             .when_some(type_color, |el, color| el.text_color(color))
             .on_click(cx.listener(move |table, event: &ClickEvent, window, cx| {
@@ -1569,6 +1574,10 @@ impl QueryResultDelegate {
 
     pub fn set_colorize_data_types(&mut self, enabled: bool) {
         self.colorize_data_types = enabled;
+    }
+
+    pub fn set_zebra_stripes(&mut self, enabled: bool) {
+        self.zebra_stripes = enabled;
     }
 }
 

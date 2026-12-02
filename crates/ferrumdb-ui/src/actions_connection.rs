@@ -327,6 +327,11 @@ impl FerrumDbApp {
         self.max_rows_input.update(cx, |inp, cx| {
             inp.set_value(max_rows.to_string(), window, cx);
         });
+        let zebra = self.preferences.grid_zebra_stripes;
+        self.result_table.update(cx, |tbl, cx| {
+            tbl.delegate_mut().set_zebra_stripes(zebra);
+            tbl.refresh(cx);
+        });
         self.preferences.finish_edit();
         self.status_message = format!("Preferências salvas (max_rows = {}).", self.max_rows);
         cx.notify();

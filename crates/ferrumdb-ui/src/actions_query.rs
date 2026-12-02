@@ -826,7 +826,11 @@ impl FerrumDbApp {
             .map(|c| c.driver.clone())
             .unwrap_or(DriverKind::PostgreSql);
         let raw = ed.read(cx).value().to_string();
-        let formatted = ferrumdb_sql::format_sql_for_driver(&raw, &driver);
+        let formatted = ferrumdb_sql::format_sql_with_options(
+            &raw,
+            &driver,
+            self.preferences.sql_uppercase_keywords,
+        );
         ed.update(cx, |editor, cx| {
             editor.set_value(formatted, window, cx);
         });

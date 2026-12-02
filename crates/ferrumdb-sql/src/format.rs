@@ -9,10 +9,27 @@ pub fn format_sql(sql: &str) -> String {
 /// Formats SQL text for a specific `DriverKind` while preserving string literals,
 /// quoted identifiers, and comments.
 pub fn format_sql_for_driver(sql: &str, driver: &DriverKind) -> String {
+    format_sql_with_options(sql, driver, true)
+}
+
+/// Formats SQL text for a specific `DriverKind` with configurable keyword casing.
+pub fn format_sql_with_options(
+    sql: &str,
+    driver: &DriverKind,
+    uppercase_keywords: bool,
+) -> String {
     let tokens = tokenize_preserving_quotes(sql);
     if tokens.is_empty() {
         return String::new();
     }
+
+    let format_kw = |kw: &str| {
+        if uppercase_keywords {
+            kw.to_ascii_uppercase()
+        } else {
+            kw.to_ascii_lowercase()
+        }
+    };
 
     let mut out = String::new();
     let mut i = 0;
@@ -57,7 +74,7 @@ pub fn format_sql_for_driver(sql: &str, driver: &DriverKind) -> String {
             if !out.is_empty() && !out.ends_with('\n') {
                 out.push('\n');
             }
-            out.push_str(pair);
+            out.push_str(&format_kw(pair));
             i += 2;
             continue;
         }
@@ -79,7 +96,7 @@ pub fn format_sql_for_driver(sql: &str, driver: &DriverKind) -> String {
             if !out.is_empty() && !out.ends_with('\n') {
                 out.push('\n');
             }
-            out.push_str(&upper);
+            out.push_str(&format_kw(&upper));
         } else if tok == "," {
             out.push(',');
         } else if tok == ";" {
@@ -93,7 +110,7 @@ pub fn format_sql_for_driver(sql: &str, driver: &DriverKind) -> String {
                 out.push(' ');
             }
             if is_sql_keyword(&upper) {
-                out.push_str(&upper);
+                out.push_str(&format_kw(&upper));
             } else {
                 out.push_str(tok);
             }
@@ -320,5 +337,15 @@ mod tests {
         assert_eq!(structured.rows[0][0], DbValue::Int(1));
         assert_eq!(structured.rows[0][2], DbValue::Text("0.00..35.50".into()));
         assert_eq!(structured.rows[0][3], DbValue::Text("2550".into()));
+
+        let lower_fmt = format_sql_with_options(
+            "SELECT id FROM users WHERE id = 1 ORDER BY id DESC;",
+            &DriverKind::PostgreSql,
+            false,
+        );
+        assert_eq!(
+            lower_fmt,
+            "select id\nfrom users\nwhere id = 1\norder by id desc;"
+        );
     }
 }

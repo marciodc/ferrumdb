@@ -508,8 +508,12 @@ impl FerrumDbApp {
             cx.new(|cx| InputState::new(window, cx).placeholder("Nome do script"));
         let preferences = PreferencesState::new(100, window, cx);
         let loaded_max_rows = preferences.loaded_max_rows(cx);
+        let initial_zebra = preferences.grid_zebra_stripes;
         max_rows_input.update(cx, |input, cx| {
             input.set_value(loaded_max_rows.to_string(), window, cx);
+        });
+        result_table.update(cx, |tbl, _cx| {
+            tbl.delegate_mut().set_zebra_stripes(initial_zebra);
         });
         let mut app = Self {
             rt,
