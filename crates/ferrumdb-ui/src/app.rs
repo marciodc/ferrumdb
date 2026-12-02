@@ -787,7 +787,9 @@ impl Render for FerrumDbApp {
         let active_conn_connected =
             active_conn_id.is_some_and(|id| self.connected_connections.contains(&id));
         let active_ro = active_conn.is_some_and(|c| c.read_only);
-        let active_prod = active_conn.is_some_and(|c| c.is_production);
+        let active_prod = active_conn.is_some_and(|c| {
+            c.is_production || c.connection_type == ferrumdb_core::ConnectionType::Prod
+        });
         let active_auto_tx = active_conn.is_some_and(|c| c.auto_begin_transaction);
         let conn_short_label = active_conn
             .map(|c| c.name.clone())
@@ -1318,7 +1320,15 @@ impl Render for FerrumDbApp {
             .flex_col()
             .size_full()
             .when(show_tabs_bar, |el| el.child(tabs_bar))
-            .child(div().flex_1().overflow_hidden().child(right_workbench_body));
+            .child(
+                div()
+                    .flex_1()
+                    .overflow_hidden()
+                    .when(active_prod, |el| {
+                        el.border_1().border_color(rgba(0xdc2626aa))
+                    })
+                    .child(right_workbench_body),
+            );
 
         let breadcrumb = {
             let conn = active_conn.map(|c| c.name.as_str()).unwrap_or("General");

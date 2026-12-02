@@ -1395,7 +1395,11 @@ pub fn render_toolbar(
         .px_2()
         .py_1()
         .border_b_1()
-        .border_color(border_color)
+        .border_color(if is_production {
+            rgb(0xdc2626).into()
+        } else {
+            border_color
+        })
         .bg(bg_bar)
         .child(
             div()
