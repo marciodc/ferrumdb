@@ -452,6 +452,32 @@ impl FerrumDbApp {
                 return;
             }
         }
+        if self.preferences.confirm_close_dirty_tab
+            && !self.tabs[idx].is_script()
+            && idx == self.active_tab
+            && (!self.pending_grid_sql.is_empty() || self.pending_new_row.is_some())
+        {
+            let title = self.tabs[idx].title.clone();
+            let count = self.pending_grid_sql.len() + usize::from(self.pending_new_row.is_some());
+            let preview: String = self
+                .pending_grid_sql
+                .iter()
+                .take(6)
+                .cloned()
+                .collect::<Vec<_>>()
+                .join("\n");
+            self.action_confirm_modal = Some(ActionConfirmModalState {
+                title: "Fechar tabela com alterações pendentes?".to_string(),
+                subtitle: format!(
+                    "A aba '{title}' possui {count} alteração(ões) no grid ainda não aplicada(s)."
+                ),
+                detail: preview,
+                confirm_label: "Descartar e fechar".to_string(),
+                action: PendingConfirmAction::CloseDirtyTab { tab_idx: idx },
+            });
+            cx.notify();
+            return;
+        }
         self.close_tab_confirmed(idx, window, cx);
     }
 

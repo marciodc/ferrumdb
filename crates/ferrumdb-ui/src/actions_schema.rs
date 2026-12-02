@@ -2627,7 +2627,10 @@ impl FerrumDbApp {
 
         let needs_confirm = self.preferences.confirm_before_save
             || self.active_connection().is_some_and(|c| {
-                c.confirm_data_changes || (c.is_production && self.preferences.confirm_prod_data)
+                c.confirm_data_changes
+                    || ((c.is_production
+                        || c.connection_type == ferrumdb_core::ConnectionType::Prod)
+                        && self.preferences.confirm_prod_data)
             });
 
         if needs_confirm {
