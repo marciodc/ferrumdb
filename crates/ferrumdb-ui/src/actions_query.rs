@@ -727,6 +727,35 @@ impl FerrumDbApp {
         cx.notify();
     }
 
+    pub fn insert_sql_template_into_active_tab(
+        &mut self,
+        template: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(ed) = self
+            .tabs
+            .get(self.active_tab)
+            .and_then(|t| t.editor.as_ref())
+            .cloned()
+        else {
+            return;
+        };
+        ed.update(cx, |state, cx| {
+            let cur = state.value().to_string();
+            let next = if cur.trim().is_empty() {
+                template.to_string()
+            } else if cur.ends_with('\n') {
+                format!("{cur}\n{template}")
+            } else {
+                format!("{cur}\n\n{template}")
+            };
+            state.set_value(next, window, cx);
+        });
+        self.status_message = "Template SQL inserido no editor.".to_string();
+        cx.notify();
+    }
+
     pub fn explain_active_sql(&mut self, cx: &mut Context<Self>) {
         let Some(ed) = self
             .tabs

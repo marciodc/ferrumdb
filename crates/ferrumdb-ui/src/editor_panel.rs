@@ -349,6 +349,8 @@ pub fn render_editor_panel(
                                 let e_exec = app_entity.clone();
                                 let e_file = app_entity.clone();
                                 let e_fmt = app_entity.clone();
+                                let e_tmpl = app_entity.clone();
+                                let e_ctx = app_entity.clone();
                                 let e_pan = app_entity.clone();
                                 let e_src = app_entity.clone();
                                 let e_copy = app_entity.clone();
@@ -601,6 +603,118 @@ pub fn render_editor_panel(
                                     },
                                 )
                                 .submenu_with_icon(
+                                    Some(Icon::new(IconName::Code)),
+                                    "Templates SQL",
+                                    window,
+                                    cx,
+                                    move |sub, _, _| {
+                                        let templates: [(&'static str, &'static str); 8] = [
+                                            (
+                                                "SELECT ... WHERE ... LIMIT",
+                                                "SELECT *\nFROM tabela\nWHERE 1 = 1\nLIMIT 100;",
+                                            ),
+                                            (
+                                                "INSERT INTO ... VALUES",
+                                                "INSERT INTO tabela (col1, col2)\nVALUES ('valor1', 'valor2');",
+                                            ),
+                                            (
+                                                "UPDATE ... SET ... WHERE",
+                                                "UPDATE tabela\nSET col1 = 'valor'\nWHERE id = 1;",
+                                            ),
+                                            (
+                                                "DELETE FROM ... WHERE",
+                                                "DELETE FROM tabela\nWHERE id = 1;",
+                                            ),
+                                            (
+                                                "CREATE TABLE ...",
+                                                "CREATE TABLE nova_tabela (\n    id INTEGER PRIMARY KEY,\n    nome TEXT NOT NULL,\n    criado_em TIMESTAMP DEFAULT CURRENT_TIMESTAMP\n);",
+                                            ),
+                                            (
+                                                "INNER JOIN",
+                                                "SELECT a.*, b.*\nFROM tabela_a a\nINNER JOIN tabela_b b ON b.a_id = a.id\nLIMIT 100;",
+                                            ),
+                                            (
+                                                "GROUP BY + HAVING",
+                                                "SELECT coluna, COUNT(*) AS total\nFROM tabela\nGROUP BY coluna\nHAVING COUNT(*) > 1\nORDER BY total DESC;",
+                                            ),
+                                            (
+                                                "CTE (WITH ... AS)",
+                                                "WITH base AS (\n    SELECT *\n    FROM tabela\n)\nSELECT *\nFROM base\nLIMIT 100;",
+                                            ),
+                                        ];
+                                        let mut m = sub;
+                                        for (label, sql) in templates {
+                                            let e = e_tmpl.clone();
+                                            m = m.item(PopupMenuItem::new(label).on_click(
+                                                move |_, window, cx| {
+                                                    e.update(cx, |app, cx| {
+                                                        app.insert_sql_template_into_active_tab(
+                                                            sql, window, cx,
+                                                        );
+                                                    });
+                                                },
+                                            ));
+                                        }
+                                        m
+                                    },
+                                )
+                                .submenu_with_icon(
+                                    Some(Icon::new(IconName::Database)),
+                                    "Contexto (Conexão / Schema)",
+                                    window,
+                                    cx,
+                                    move |sub, _, cx| {
+                                        let (conns, active_conn_id, schemas, active_schema) = {
+                                            let app = e_ctx.read(cx);
+                                            (
+                                                app.connections
+                                                    .iter()
+                                                    .map(|c| (c.id, c.name.clone()))
+                                                    .collect::<Vec<_>>(),
+                                                app.active_connection_id,
+                                                app.schemas
+                                                    .iter()
+                                                    .map(|s| s.name.clone())
+                                                    .collect::<Vec<_>>(),
+                                                app.active_schema.clone(),
+                                            )
+                                        };
+                                        let mut m = sub;
+                                        for (cid, cname) in conns {
+                                            let e = e_ctx.clone();
+                                            m = m.item(
+                                                PopupMenuItem::new(format!("Conexão: {cname}"))
+                                                    .checked(cid == active_conn_id)
+                                                    .on_click(move |_, window, cx| {
+                                                        e.update(cx, |app, cx| {
+                                                            app.switch_connection(cid, window, cx);
+                                                            app.bind_active_script_to_current_connection(cx);
+                                                        });
+                                                    }),
+                                            );
+                                        }
+                                        if !schemas.is_empty() {
+                                            m = m.separator();
+                                            for sname in schemas {
+                                                let e = e_ctx.clone();
+                                                let is_cur = active_schema.as_deref() == Some(sname.as_str());
+                                                let s_clone = sname.clone();
+                                                m = m.item(
+                                                    PopupMenuItem::new(format!("Schema: {sname}"))
+                                                        .checked(is_cur)
+                                                        .on_click(move |_, _, cx| {
+                                                            let target = s_clone.clone();
+                                                            e.update(cx, |app, cx| {
+                                                                app.select_schema(target, cx);
+                                                            });
+                                                        }),
+                                                );
+                                            }
+                                        }
+                                        m
+                                    },
+                                )
+                                .submenu_with_icon(
                                     Some(Icon::new(IconName::LayoutDashboard)),
                                     "Painéis",
                                     window,
@@ -609,6 +723,9 @@ pub fn render_editor_panel(
                                         let p1 = e_pan.clone();
                                         let p2 = e_pan.clone();
                                         let p3 = e_pan.clone();
+                                        let p4 = e_pan.clone();
+                                        let p5 = e_pan.clone();
+                                        let p6 = e_pan.clone();
                                         sub.item(
                                             PopupMenuItem::new("Localizar / Substituir (Ctrl+F)")
                                                 .icon(IconName::Search)
@@ -630,6 +747,40 @@ pub fn render_editor_panel(
                                                 .icon(IconName::Bookmark)
                                                 .on_click(move |_, _, cx| {
                                                     p3.update(cx, |app, cx| app.toggle_snippets_panel(cx));
+                                                }),
+                                        )
+                                        .separator()
+                                        .item(
+                                            PopupMenuItem::new("Alternar Resultados (F7)")
+                                                .on_click(move |_, _, cx| {
+                                                    p4.update(cx, |app, cx| {
+                                                        app.sql_results_visible = !app.sql_results_visible;
+                                                        cx.notify();
+                                                    });
+                                                }),
+                                        )
+                                        .item(
+                                            PopupMenuItem::new("Alternar Estrutura (Outline)")
+                                                .on_click(move |_, window, cx| {
+                                                    p5.update(cx, |app, cx| {
+                                                        app.toggle_editor_side_panel(
+                                                            EditorSidePanel::Outline,
+                                                            window,
+                                                            cx,
+                                                        );
+                                                    });
+                                                }),
+                                        )
+                                        .item(
+                                            PopupMenuItem::new("Alternar Variáveis")
+                                                .on_click(move |_, window, cx| {
+                                                    p6.update(cx, |app, cx| {
+                                                        app.toggle_editor_side_panel(
+                                                            EditorSidePanel::Variables,
+                                                            window,
+                                                            cx,
+                                                        );
+                                                    });
                                                 }),
                                         )
                                     },
