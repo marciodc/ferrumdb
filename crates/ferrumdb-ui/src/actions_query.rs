@@ -2939,14 +2939,25 @@ impl FerrumDbApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let already_open = self.tabs.iter().any(|t| {
+            matches!(&t.kind, crate::tabs::TabKind::Table { table_name: n, .. } if n == &table_name)
+        });
         let qtbl = self.qualified_table_ident(&table_name);
         let limit = self.max_rows.max(1);
-        let preview_sql = format!("SELECT * FROM {qtbl} LIMIT {limit};");
-        self.open_table_preview(table_name, preview_sql, window, cx);
+        let filtered_sql = format!("SELECT * FROM {qtbl} WHERE {where_clause} LIMIT {limit};");
+        self.open_table_preview(table_name, filtered_sql, window, cx);
         self.result_filter.update(cx, |input, cx| {
             input.set_value(where_clause, window, cx);
         });
-        self.apply_grid_filter(window, cx);
+        self.result_table.update(cx, |table, _cx| {
+            table.delegate_mut().set_filter("");
+        });
+        if already_open {
+            self.apply_grid_filter(window, cx);
+        } else {
+            self.grid_sql_filter_active = true;
+            cx.notify();
+        }
     }
 
     pub fn save_active_sql_as_snippet(&mut self, cx: &mut Context<Self>) {
