@@ -328,8 +328,16 @@ impl FerrumDbApp {
             inp.set_value(max_rows.to_string(), window, cx);
         });
         let zebra = self.preferences.grid_zebra_stripes;
+        let show_row_nums = self.preferences.grid_show_row_numbers;
+        let show_null_badge = self.preferences.grid_show_null_badge;
+        let null_label = self.preferences.format_null_label.clone();
         self.result_table.update(cx, |tbl, cx| {
             tbl.delegate_mut().set_zebra_stripes(zebra);
+            tbl.delegate_mut().set_grid_display_prefs(
+                show_row_nums,
+                show_null_badge,
+                null_label,
+            );
             tbl.refresh(cx);
         });
         self.preferences.finish_edit();

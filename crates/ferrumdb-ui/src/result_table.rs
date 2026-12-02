@@ -32,6 +32,9 @@ pub struct QueryResultDelegate {
     all_selected: bool,
     colorize_data_types: bool,
     zebra_stripes: bool,
+    show_row_numbers: bool,
+    show_null_badge: bool,
+    null_label: String,
     inline_editor: Entity<InputState>,
     app: WeakEntity<FerrumDbApp>,
 }
@@ -50,6 +53,7 @@ impl QueryResultDelegate {
             &HashSet::new(),
             &HashSet::new(),
             &HashMap::new(),
+            true,
         );
         let original_rows = result.rows.clone();
         Self {
@@ -72,6 +76,9 @@ impl QueryResultDelegate {
             all_selected: false,
             colorize_data_types: true,
             zebra_stripes: true,
+            show_row_numbers: true,
+            show_null_badge: true,
+            null_label: "[NULL]".to_string(),
             inline_editor,
             app,
         }
@@ -109,6 +116,7 @@ impl QueryResultDelegate {
             &self.hidden_cols,
             &self.pinned_cols,
             &self.col_widths,
+            self.show_row_numbers,
         );
         self.columns = cols;
         self.visible_indices = vis;
@@ -409,11 +417,12 @@ fn build_columns(
     hidden_cols: &HashSet<String>,
     pinned_cols: &HashSet<String>,
     col_widths: &HashMap<String, f32>,
+    show_row_numbers: bool,
 ) -> (Vec<Column>, Vec<Option<usize>>) {
     let mut cols = Vec::new();
     let mut vis = Vec::new();
     let scale = (zoom_pct as f32) / 100.0;
-    if !result.columns.is_empty() {
+    if show_row_numbers && !result.columns.is_empty() {
         cols.push(Column::new("__row_num__", "").width(px(44. * scale)).fixed_left());
         vis.push(None);
     }
@@ -1419,12 +1428,23 @@ impl TableDelegate for QueryResultDelegate {
                     ))
                     .into_any_element()
             }
-            None => div()
-                .w_full()
-                .overflow_hidden()
-                .whitespace_nowrap()
-                .child(val_opt.map(format_cell_preview).unwrap_or_default())
-                .into_any_element(),
+            None => {
+                let text = if is_null {
+                    if self.show_null_badge {
+                        self.null_label.clone()
+                    } else {
+                        String::new()
+                    }
+                } else {
+                    val_opt.map(format_cell_preview).unwrap_or_default()
+                };
+                div()
+                    .w_full()
+                    .overflow_hidden()
+                    .whitespace_nowrap()
+                    .child(text)
+                    .into_any_element()
+            }
         };
 
         div()
@@ -1578,6 +1598,25 @@ impl QueryResultDelegate {
 
     pub fn set_zebra_stripes(&mut self, enabled: bool) {
         self.zebra_stripes = enabled;
+    }
+
+    pub fn set_grid_display_prefs(
+        &mut self,
+        show_row_numbers: bool,
+        show_null_badge: bool,
+        null_label: String,
+    ) {
+        let rebuild = self.show_row_numbers != show_row_numbers;
+        self.show_row_numbers = show_row_numbers;
+        self.show_null_badge = show_null_badge;
+        self.null_label = if null_label.trim().is_empty() {
+            "[NULL]".to_string()
+        } else {
+            null_label
+        };
+        if rebuild {
+            self.rebuild_columns();
+        }
     }
 }
 

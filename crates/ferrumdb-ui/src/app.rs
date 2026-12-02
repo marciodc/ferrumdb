@@ -509,11 +509,19 @@ impl FerrumDbApp {
         let preferences = PreferencesState::new(100, window, cx);
         let loaded_max_rows = preferences.loaded_max_rows(cx);
         let initial_zebra = preferences.grid_zebra_stripes;
+        let initial_row_nums = preferences.grid_show_row_numbers;
+        let initial_null_badge = preferences.grid_show_null_badge;
+        let initial_null_label = preferences.format_null_label.clone();
         max_rows_input.update(cx, |input, cx| {
             input.set_value(loaded_max_rows.to_string(), window, cx);
         });
         result_table.update(cx, |tbl, _cx| {
             tbl.delegate_mut().set_zebra_stripes(initial_zebra);
+            tbl.delegate_mut().set_grid_display_prefs(
+                initial_row_nums,
+                initial_null_badge,
+                initial_null_label,
+            );
         });
         let mut app = Self {
             rt,
