@@ -324,6 +324,7 @@ impl FerrumDbApp {
             return;
         }
         self.max_rows = max_rows;
+        self.stop_on_error = self.preferences.script_stop_on_error;
         self.history.set_capacity(self.preferences.history_retention);
         self.max_rows_input.update(cx, |inp, cx| {
             inp.set_value(max_rows.to_string(), window, cx);
@@ -511,17 +512,33 @@ impl FerrumDbApp {
         self.connection_form.editing_id = None;
         self.connection_form.project = project;
         self.connection_form.read_only = false;
-        self.connection_form.block_ddl = false;
+        let default_ct = match self.preferences.default_conn_type.as_str() {
+            "Produção" => ferrumdb_core::ConnectionType::Prod,
+            "Teste" => ferrumdb_core::ConnectionType::Test,
+            _ => ferrumdb_core::ConnectionType::Dev,
+        };
+        let is_prod_default = default_ct == ferrumdb_core::ConnectionType::Prod;
+        self.connection_form.block_ddl = is_prod_default && self.preferences.prod_block_ddl_default;
         self.connection_form.block_dml = false;
         self.connection_form.block_export = false;
-        self.connection_form.is_production = false;
-        self.connection_form.connection_type = ferrumdb_core::ConnectionType::Dev;
-        self.connection_form.confirm_sql_execution = false;
-        self.connection_form.confirm_data_changes = false;
-        self.connection_form.auto_begin_transaction = false;
-        self.connection_form.isolation_level = ferrumdb_core::IsolationLevel::DriverDefault;
+        self.connection_form.is_production = is_prod_default;
+        self.connection_form.connection_type = default_ct;
+        self.connection_form.confirm_sql_execution = is_prod_default;
+        self.connection_form.confirm_data_changes = is_prod_default;
+        self.connection_form.auto_begin_transaction = !self.preferences.default_auto_commit;
+        self.connection_form.isolation_level = match self.preferences.default_isolation.as_str() {
+            "Read Uncommitted" => ferrumdb_core::IsolationLevel::ReadUncommitted,
+            "Read Committed" => ferrumdb_core::IsolationLevel::ReadCommitted,
+            "Repeatable Read" => ferrumdb_core::IsolationLevel::RepeatableRead,
+            "Serializable" => ferrumdb_core::IsolationLevel::Serializable,
+            _ => ferrumdb_core::IsolationLevel::DriverDefault,
+        };
         self.connection_form.navigator_view = ferrumdb_core::NavigatorViewMode::Advanced;
-        self.connection_form.script_error_policy = ferrumdb_core::ScriptErrorPolicy::StopOnError;
+        self.connection_form.script_error_policy = if self.preferences.script_stop_on_error {
+            ferrumdb_core::ScriptErrorPolicy::StopOnError
+        } else {
+            ferrumdb_core::ScriptErrorPolicy::ContinueOnError
+        };
         self.connection_form.prop_entries.clear();
         self.connection_form.ask_password = false;
         self.connection_form.ssh_enabled = false;

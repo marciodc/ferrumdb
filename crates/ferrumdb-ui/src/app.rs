@@ -508,6 +508,7 @@ impl FerrumDbApp {
         let tab_rename_input =
             cx.new(|cx| InputState::new(window, cx).placeholder("Nome do script"));
         let preferences = PreferencesState::new(100, window, cx);
+        let initial_stop_on_error = preferences.script_stop_on_error;
         let initial_autocomplete = preferences.sql_autocomplete;
         if let Ok(mut cat) = completion_catalog.write() {
             cat.enabled = initial_autocomplete;
@@ -699,7 +700,7 @@ impl FerrumDbApp {
             export_modal,
             import_modal,
             transfer_modal,
-            stop_on_error: true,
+            stop_on_error: initial_stop_on_error,
             editor_side_panel: EditorSidePanel::None,
             editor_var_inputs: Vec::new(),
             tx_log: Vec::new(),
