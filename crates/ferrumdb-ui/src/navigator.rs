@@ -107,6 +107,8 @@ pub fn render_navigator(
     expanded_table_meta: &HashMap<String, (Vec<IndexInfo>, Vec<ForeignKeyInfo>)>,
     nav_only_connected: bool,
     nav_link_editor: bool,
+    nav_show_table_sizes: bool,
+    nav_sort_alphabetical: bool,
     cx: &mut Context<FerrumDbApp>,
 ) -> impl IntoElement + use<> {
     let theme = cx.theme();
@@ -131,16 +133,28 @@ pub fn render_navigator(
     let filter_lower = filter_text.trim().to_lowercase();
     let mut table_items = Vec::new();
     let mut view_items = Vec::new();
-    for (idx, tbl) in tables
+    let mut filtered_tables: Vec<(usize, &TableInfo)> = tables
         .iter()
         .enumerate()
         .filter(|(_, tbl)| {
             (filter_lower.is_empty() || tbl.name.to_lowercase().contains(&filter_lower))
                 && matches_object_filter(&tbl.name, &filter_inc, &filter_exc)
         })
-    {
+        .collect();
+    if nav_sort_alphabetical {
+        filtered_tables.sort_by(|(_, a), (_, b)| {
+            a.name
+                .to_ascii_lowercase()
+                .cmp(&b.name.to_ascii_lowercase())
+        });
+    }
+    for (idx, tbl) in filtered_tables {
         let is_view = tbl.is_view;
-        let table_size_label = tbl.size_bytes.map(format_table_size);
+        let table_size_label = if nav_show_table_sizes {
+            tbl.size_bytes.map(format_table_size)
+        } else {
+            None
+        };
         let table_name = tbl.name.clone();
         let toggle_name = table_name.clone();
         let query_for_table = match active_schema {

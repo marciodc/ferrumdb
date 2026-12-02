@@ -839,6 +839,8 @@ impl Render for FerrumDbApp {
             &self.expanded_table_meta,
             self.nav_only_connected,
             self.nav_link_editor,
+            self.preferences.nav_show_table_sizes,
+            self.preferences.nav_sort_alphabetical,
             cx,
         );
         let active_tab_is_script = self.tabs.get(self.active_tab).is_some_and(|t| t.is_script());
