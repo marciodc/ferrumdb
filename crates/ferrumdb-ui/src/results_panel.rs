@@ -2118,6 +2118,7 @@ pub(crate) fn add_grid_row_menu_items(
     let e_edit = app_entity.clone();
     let e_panels = app_entity.clone();
     let e_view = app_entity.clone();
+    let e_open_with = app_entity.clone();
     let e_export = app_entity.clone();
     let e_refresh = app_entity;
 
@@ -2474,9 +2475,35 @@ pub(crate) fn add_grid_row_menu_items(
                 }),
         )
     })
+    .submenu("Abrir com", window, cx, move |sub, _, _| {
+        let formats: [(&'static str, &'static str); 6] = [
+            ("Painel de Valor (Auto)", "Auto"),
+            ("Visualizador JSON", "JSON"),
+            ("Visualizador XML", "XML"),
+            ("Visualizador HTML", "HTML"),
+            ("Visualizador Texto", "Text"),
+            ("Visualizador Hex / Binário", "Binary"),
+        ];
+        let mut m = sub;
+        for (label, fmt) in formats {
+            let e = e_open_with.clone();
+            m = m.item(PopupMenuItem::new(label).on_click(move |_, window, cx| {
+                e.update(cx, |app, cx| app.open_selected_cell_with_format(fmt, window, cx));
+            }));
+        }
+        let e_tab = e_open_with.clone();
+        m.separator().item(
+            PopupMenuItem::new("Nova Aba SQL")
+                .icon(IconName::ExternalLink)
+                .on_click(move |_, window, cx| {
+                    e_tab.update(cx, |app, cx| app.open_selected_cell_in_new_sql_tab(window, cx));
+                }),
+        )
+    })
     .submenu("Visualizar/Formatar", window, cx, move |sub, _, _| {
         let e1 = e_view.clone();
         let e2 = e_view.clone();
+        let e3 = e_view.clone();
         sub.item(
             PopupMenuItem::new("Aumentar fonte (A+)").on_click(move |_, _, cx| {
                 e1.update(cx, |app, cx| app.grid_zoom_in(cx));
@@ -2485,6 +2512,12 @@ pub(crate) fn add_grid_row_menu_items(
         .item(
             PopupMenuItem::new("Diminuir fonte (A-)").on_click(move |_, _, cx| {
                 e2.update(cx, |app, cx| app.grid_zoom_out(cx));
+            }),
+        )
+        .separator()
+        .item(
+            PopupMenuItem::new("Alternar coloração por tipo de dado").on_click(move |_, _, cx| {
+                e3.update(cx, |app, cx| app.toggle_grid_colorize_data_types(cx));
             }),
         )
     })

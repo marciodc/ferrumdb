@@ -1093,6 +1093,59 @@ impl FerrumDbApp {
         cx.notify();
     }
 
+    pub fn toggle_grid_colorize_data_types(&mut self, cx: &mut Context<Self>) {
+        let enabled = self.result_table.update(cx, |tbl, cx| {
+            let next = !tbl.delegate().colorize_data_types();
+            tbl.delegate_mut().set_colorize_data_types(next);
+            tbl.refresh(cx);
+            next
+        });
+        self.status_message = if enabled {
+            "Coloração por tipo de dado ativada.".to_string()
+        } else {
+            "Coloração por tipo de dado desativada.".to_string()
+        };
+        cx.notify();
+    }
+
+    pub fn open_selected_cell_with_format(
+        &mut self,
+        fmt: &'static str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.value_panel_open = true;
+        self.value_panel_format = fmt;
+        self.value_panel_synced = None;
+        self.sync_value_panel_editor(window, cx);
+        self.status_message = format!("Célula aberta no visualizador ({fmt}).");
+        cx.notify();
+    }
+
+    pub fn open_selected_cell_in_new_sql_tab(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some((row_ix, col_ix)) = self.selected_data_cell(cx) else {
+            return;
+        };
+        let content = self
+            .result_table
+            .read(cx)
+            .delegate()
+            .result()
+            .rows
+            .get(row_ix)
+            .and_then(|r| r.get(col_ix))
+            .map(|v| v.display_string())
+            .unwrap_or_default();
+        self.new_tab(window, cx);
+        self.load_sql_into_active_tab(content, window, cx);
+        self.status_message = "Conteúdo da célula aberto em nova aba SQL.".to_string();
+        cx.notify();
+    }
+
     pub fn open_goto_grid_modal(
         &mut self,
         is_column: bool,

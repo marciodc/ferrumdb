@@ -1,8 +1,7 @@
 use crate::app::FerrumDbApp;
 use ferrumdb_core::{DataType, DbValue, ResultSet};
 use gpui_kit::assets::IconName;
-use gpui_kit::component::ActiveTheme as _;
-use gpui_kit::component::Icon;
+use gpui_kit::component::{ActiveTheme as _, Icon, ThemeMode};
 use gpui_kit::component::Sizable as _;
 use gpui_kit::component::StyledExt as _;
 use gpui_kit::component::input::{Input, InputState};
@@ -31,6 +30,7 @@ pub struct QueryResultDelegate {
     redo_stack: Vec<(usize, usize, DbValue, DbValue)>,
     undo_limit: usize,
     all_selected: bool,
+    colorize_data_types: bool,
     inline_editor: Entity<InputState>,
     app: WeakEntity<FerrumDbApp>,
 }
@@ -69,6 +69,7 @@ impl QueryResultDelegate {
             redo_stack: Vec::new(),
             undo_limit: 50,
             all_selected: false,
+            colorize_data_types: true,
             inline_editor,
             app,
         }
@@ -1385,6 +1386,12 @@ impl TableDelegate for QueryResultDelegate {
         let app_weak = self.app.clone();
 
         let is_bool_cell = bool_toggle.is_some();
+        let is_dark = matches!(theme.mode, ThemeMode::Dark);
+        let type_color = if self.colorize_data_types && !is_null && !is_bool_cell {
+            val_opt.and_then(|v| type_cell_text_color(v, is_dark))
+        } else {
+            None
+        };
         let cell_content: AnyElement = match bool_toggle {
             Some(cur_bool) => {
                 let next_val = match cur_bool {
@@ -1434,6 +1441,7 @@ impl TableDelegate for QueryResultDelegate {
                 el.bg(rgba(0xf59e0b2a)).font_semibold()
             })
             .when(is_null, |el| el.text_color(muted))
+            .when_some(type_color, |el, color| el.text_color(color))
             .on_click(cx.listener(move |table, event: &ClickEvent, window, cx| {
                 if table.delegate().is_all_selected() {
                     table.delegate_mut().set_all_selected(false);
@@ -1537,4 +1545,45 @@ pub(crate) fn render_bool_checkbox(
             el.child(div().text_xs().text_color(muted).child("[NULL]"))
         })
         .into_any_element()
+}
+
+pub(crate) fn type_cell_text_color(val: &DbValue, is_dark: bool) -> Option<Hsla> {
+    match val {
+        DbValue::Int(_) | DbValue::Float(_) | DbValue::Decimal(_) => {
+            Some(rgb(if is_dark { 0x60a5fa } else { 0x1d4ed8 }).into())
+        }
+        DbValue::Date(_) | DbValue::Time(_) | DbValue::Timestamp(_) => {
+            Some(rgb(if is_dark { 0x2dd4bf } else { 0x0f766e }).into())
+        }
+        DbValue::Uuid(_) => Some(rgb(if is_dark { 0xc084fc } else { 0x7e22ce }).into()),
+        DbValue::Json(_) => Some(rgb(if is_dark { 0xfbbf24 } else { 0xb45309 }).into()),
+        DbValue::Bytes(_) => Some(rgb(if is_dark { 0x94a3b8 } else { 0x64748b }).into()),
+        DbValue::Null | DbValue::Bool(_) | DbValue::Text(_) | DbValue::Array(_) | DbValue::Raw { .. } => None,
+    }
+}
+
+impl QueryResultDelegate {
+    pub fn colorize_data_types(&self) -> bool {
+        self.colorize_data_types
+    }
+
+    pub fn set_colorize_data_types(&mut self, enabled: bool) {
+        self.colorize_data_types = enabled;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::type_cell_text_color;
+    use ferrumdb_core::DbValue;
+
+    #[core::prelude::v1::test]
+    fn maps_data_types_to_distinct_colors() {
+        assert!(type_cell_text_color(&DbValue::Int(42), false).is_some());
+        assert!(type_cell_text_color(&DbValue::Timestamp("2026-01-01".into()), true).is_some());
+        assert!(type_cell_text_color(&DbValue::Uuid("abc".into()), false).is_some());
+        assert!(type_cell_text_color(&DbValue::Json(serde_json::json!({"a": 1})), true).is_some());
+        assert!(type_cell_text_color(&DbValue::Text("hello".into()), false).is_none());
+        assert!(type_cell_text_color(&DbValue::Null, false).is_none());
+    }
 }
