@@ -38,7 +38,6 @@ pub enum QuickSearchTarget {
     NavObject(String),
     Snippet(String),
     Command(QuickCommand),
-    DataSearch(String),
 }
 
 /// Renders the DBeaver-style Quick Search modal for tables, views, objects, connections, scripts, commands, and data search.
@@ -133,15 +132,6 @@ pub fn render_quick_search_modal(
                 QuickSearchTarget::Command(*cmd),
             ));
         }
-    }
-
-    if !needle.is_empty() {
-        matches.push((
-            IconName::Search,
-            "Busca em Dados",
-            format!("Buscar '{}' nas tabelas do banco...", query.trim()),
-            QuickSearchTarget::DataSearch(query.trim().to_string()),
-        ));
     }
 
     matches.truncate(40);

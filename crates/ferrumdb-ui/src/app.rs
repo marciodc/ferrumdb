@@ -1376,6 +1376,14 @@ impl Render for FerrumDbApp {
                     this.close_quick_search(cx);
                     return;
                 }
+                if this.quick_search_open && event.keystroke.key == "enter" {
+                    let needle = this.quick_search_input.read(cx).value().trim().to_string();
+                    this.close_quick_search(cx);
+                    if !needle.is_empty() {
+                        this.search_data_across_tables(needle, window, cx);
+                    }
+                    return;
+                }
                 if this.connection_form.visible && event.keystroke.key == "escape" {
                     this.close_connection_form(cx);
                     return;

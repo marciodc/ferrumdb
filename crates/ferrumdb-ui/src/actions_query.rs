@@ -2852,9 +2852,6 @@ impl FerrumDbApp {
                     QuickCommand::ToggleTheme => self.toggle_theme(cx),
                 }
             }
-            QuickSearchTarget::DataSearch(needle) => {
-                self.search_data_across_tables(needle.clone(), window, cx);
-            }
         }
         cx.notify();
     }
