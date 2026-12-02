@@ -39,6 +39,8 @@ pub enum PendingConfirmAction {
     RunSql { sql: String },
     CloseDirtyTab { tab_idx: usize },
     OverwriteExportFile,
+    TruncateTable { table_name: String },
+    DropTable { table_name: String },
 }
 
 #[derive(Debug, Clone)]
@@ -1507,6 +1509,12 @@ impl FerrumDbApp {
             }
             PendingConfirmAction::OverwriteExportFile => {
                 self.execute_export_modal_save_file(window, cx);
+            }
+            PendingConfirmAction::TruncateTable { table_name } => {
+                self.truncate_table_confirmed(&table_name, cx);
+            }
+            PendingConfirmAction::DropTable { table_name } => {
+                self.drop_table_confirmed(&table_name, cx);
             }
         }
     }

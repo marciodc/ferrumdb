@@ -478,10 +478,6 @@ impl FerrumDbApp {
                                     && app
                                         .grid_total_rows
                                         .is_none_or(|t| (rows as u64) < t);
-                                eprintln!(
-                                    "[grid-pagination] open_table_preview tbl={tbl} rows={rows} max_rows={} total={:?} has_more={has_more}",
-                                    app.max_rows, app.grid_total_rows
-                                );
                                 app.result_table.update(cx, |table, cx| {
                                     table.delegate_mut().set_row_offset(0);
                                     table.delegate_mut().set_result(rs);
@@ -2014,13 +2010,6 @@ impl FerrumDbApp {
     }
 
     pub fn grid_next_page(&mut self, cx: &mut Context<Self>) {
-        eprintln!(
-            "[grid-pagination] grid_next_page called selected_structure={} grid_offset={} max_rows={} has_cursor={}",
-            self.selected_structure.is_some(),
-            self.grid_offset,
-            self.max_rows,
-            self.active_query_cursor.is_some()
-        );
         if let Some(tbl) = self
             .selected_structure
             .as_ref()
@@ -2030,7 +2019,6 @@ impl FerrumDbApp {
             let (query, _) = self.build_grid_select_sql(&tbl, cx);
             match self.rt.block_on(self.session.query(&query, Some(self.max_rows))) {
                 Ok(rs) if rs.rows.is_empty() => {
-                    eprintln!("[grid-pagination] grid_next_page empty result at offset={}", self.grid_offset);
                     self.grid_offset = self.grid_offset.saturating_sub(self.max_rows);
                     self.result_table.update(cx, |table, _cx| {
                         table.delegate_mut().mark_no_more();
@@ -2052,10 +2040,6 @@ impl FerrumDbApp {
                         && self
                             .grid_total_rows
                             .is_none_or(|t| ((self.grid_offset + added) as u64) < t);
-                    eprintln!(
-                        "[grid-pagination] grid_next_page loaded added={added} offset={} total={:?} has_more={has_more}",
-                        self.grid_offset, self.grid_total_rows
-                    );
                     self.result_table.update(cx, |table, cx| {
                         if empty_cols {
                             table.delegate_mut().set_row_offset(row_offset);
@@ -2273,10 +2257,6 @@ impl FerrumDbApp {
                     && self
                         .grid_total_rows
                         .is_none_or(|t| ((self.grid_offset + rows) as u64) < t);
-                eprintln!(
-                    "[grid-pagination] run_internal_grid_query table={:?} rows={rows} max_rows={} offset={} total={:?} has_more={has_more}",
-                    table_label, self.max_rows, self.grid_offset, self.grid_total_rows
-                );
                 self.result_table.update(cx, |table, cx| {
                     table.delegate_mut().set_row_offset(row_offset);
                     table.delegate_mut().set_result(rs);
@@ -3394,22 +3374,50 @@ impl FerrumDbApp {
         }
     }
 
+    fn build_truncate_table_sql(&self, table_name: &str) -> String {
+        let qualified = self.qualified_table_ident(table_name);
+        let driver = self
+            .active_connection()
+            .map(|c| c.driver.clone())
+            .unwrap_or(ferrumdb_core::DriverKind::Sqlite);
+        if driver == ferrumdb_core::DriverKind::Sqlite {
+            format!("DELETE FROM {qualified};")
+        } else {
+            format!("TRUNCATE TABLE {qualified};")
+        }
+    }
+
     pub fn truncate_table(&mut self, table_name: &str, cx: &mut Context<Self>) {
         if self.active_connection().is_some_and(|c| c.read_only) {
             self.status_message = "Conexão em modo somente leitura: TRUNCATE bloqueado.".to_string();
             cx.notify();
             return;
         }
-        let qualified = self.qualified_table_ident(table_name);
-        let driver = self
-            .active_connection()
-            .map(|c| c.driver.clone())
-            .unwrap_or(ferrumdb_core::DriverKind::Sqlite);
-        let sql = if driver == ferrumdb_core::DriverKind::Sqlite {
-            format!("DELETE FROM {qualified};")
-        } else {
-            format!("TRUNCATE TABLE {qualified};")
-        };
+        let sql = self.build_truncate_table_sql(table_name);
+        let conn = self.active_connection();
+        let conn_name = conn
+            .map(|c| c.name.as_str())
+            .unwrap_or("conexão ativa");
+        let is_prod = conn.is_some_and(|c| {
+            c.is_production || c.connection_type == ferrumdb_core::ConnectionType::Prod
+        });
+        let prod_tag = if is_prod { " [PRODUÇÃO]" } else { "" };
+        self.action_confirm_modal = Some(crate::actions_query::ActionConfirmModalState {
+            title: format!("Confirmar TRUNCATE TABLE{prod_tag}"),
+            subtitle: format!(
+                "Todos os registros da tabela '{table_name}' em '{conn_name}' serão removidos permanentemente."
+            ),
+            detail: sql,
+            confirm_label: "Truncar tabela".to_string(),
+            action: crate::actions_query::PendingConfirmAction::TruncateTable {
+                table_name: table_name.to_string(),
+            },
+        });
+        cx.notify();
+    }
+
+    pub(crate) fn truncate_table_confirmed(&mut self, table_name: &str, cx: &mut Context<Self>) {
+        let sql = self.build_truncate_table_sql(table_name);
         match self.rt.block_on(self.session.execute(&sql)) {
             Ok(_) => {
                 self.status_message = format!("Tabela '{table_name}' esvaziada.");
@@ -3434,6 +3442,31 @@ impl FerrumDbApp {
             cx.notify();
             return;
         }
+        let qualified = self.qualified_table_ident(table_name);
+        let sql = format!("DROP TABLE {qualified};");
+        let conn = self.active_connection();
+        let conn_name = conn
+            .map(|c| c.name.as_str())
+            .unwrap_or("conexão ativa");
+        let is_prod = conn.is_some_and(|c| {
+            c.is_production || c.connection_type == ferrumdb_core::ConnectionType::Prod
+        });
+        let prod_tag = if is_prod { " [PRODUÇÃO]" } else { "" };
+        self.action_confirm_modal = Some(crate::actions_query::ActionConfirmModalState {
+            title: format!("Confirmar DROP TABLE{prod_tag}"),
+            subtitle: format!(
+                "A tabela '{table_name}' e todos os seus dados em '{conn_name}' serão excluídos permanentemente."
+            ),
+            detail: sql,
+            confirm_label: "Excluir tabela".to_string(),
+            action: crate::actions_query::PendingConfirmAction::DropTable {
+                table_name: table_name.to_string(),
+            },
+        });
+        cx.notify();
+    }
+
+    pub(crate) fn drop_table_confirmed(&mut self, table_name: &str, cx: &mut Context<Self>) {
         let qualified = self.qualified_table_ident(table_name);
         let sql = format!("DROP TABLE {qualified};");
         match self.rt.block_on(self.session.execute(&sql)) {
