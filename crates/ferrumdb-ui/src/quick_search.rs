@@ -149,6 +149,7 @@ pub fn render_quick_search_modal(
 
     div()
         .id("quick-search-backdrop")
+        .occlude()
         .absolute()
         .inset_0()
         .bg(rgba(0x00000066))
@@ -156,6 +157,7 @@ pub fn render_quick_search_modal(
         .items_start()
         .justify_center()
         .pt(px(72.))
+        .on_scroll_wheel(|_, _, cx| cx.stop_propagation())
         .on_click(cx.listener(|this, _, _, cx| {
             this.close_quick_search(cx);
         }))
@@ -172,6 +174,7 @@ pub fn render_quick_search_modal(
                 .flex()
                 .flex_col()
                 .overflow_hidden()
+                .on_scroll_wheel(|_, _, cx| cx.stop_propagation())
                 .on_click(|_, _, cx| cx.stop_propagation())
                 .child(
                     div()
