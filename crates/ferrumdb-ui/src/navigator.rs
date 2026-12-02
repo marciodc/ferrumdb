@@ -485,34 +485,42 @@ pub fn render_navigator(
                                     }
                                 },
                             )
-                            .item({
-                                let a_ren = menu_app.clone();
-                                let t_ren = menu_table.clone();
-                                PopupMenuItem::new("Renomear Tabela (F2)")
-                                    .icon(IconName::Pencil)
-                                    .on_click(move |_, window, cx| {
-                                        a_ren.update(cx, |app, cx| {
-                                            app.start_rename_table(&t_ren, window, cx);
-                                        });
-                                    })
-                            })
-                            .item(
-                                PopupMenuItem::new("Truncar Tabela")
-                                    .icon(IconName::Trash)
-                                    .on_click(move |_, _, cx| {
-                                        e9.update(cx, |app, cx| {
-                                            app.truncate_table(&tbl_trunc, cx);
-                                        });
-                                    }),
-                            )
-                            .item(
-                                PopupMenuItem::new("Excluir Tabela (DROP)")
-                                    .icon(IconName::Trash)
-                                    .on_click(move |_, _, cx| {
-                                        e10.update(cx, |app, cx| {
-                                            app.drop_table(&tbl_drop, cx);
-                                        });
-                                    }),
+                            .when(
+                                !menu_app
+                                    .read(cx)
+                                    .active_connection()
+                                    .is_some_and(|c| c.read_only),
+                                |m| {
+                                    let a_ren = menu_app.clone();
+                                    let t_ren = menu_table.clone();
+                                    m.item(
+                                        PopupMenuItem::new("Renomear Tabela (F2)")
+                                            .icon(IconName::Pencil)
+                                            .on_click(move |_, window, cx| {
+                                                a_ren.update(cx, |app, cx| {
+                                                    app.start_rename_table(&t_ren, window, cx);
+                                                });
+                                            }),
+                                    )
+                                    .item(
+                                        PopupMenuItem::new("Truncar Tabela")
+                                            .icon(IconName::Trash)
+                                            .on_click(move |_, _, cx| {
+                                                e9.update(cx, |app, cx| {
+                                                    app.truncate_table(&tbl_trunc, cx);
+                                                });
+                                            }),
+                                    )
+                                    .item(
+                                        PopupMenuItem::new("Excluir Tabela (DROP)")
+                                            .icon(IconName::Trash)
+                                            .on_click(move |_, _, cx| {
+                                                e10.update(cx, |app, cx| {
+                                                    app.drop_table(&tbl_drop, cx);
+                                                });
+                                            }),
+                                    )
+                                },
                             )
                             .separator()
                             .item({
