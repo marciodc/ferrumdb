@@ -30,6 +30,8 @@ pub struct QueryResultDelegate {
     redo_stack: Vec<(usize, usize, DbValue, DbValue)>,
     undo_limit: usize,
     all_selected: bool,
+    active_row: Option<usize>,
+    active_cell: Option<(usize, usize)>,
     colorize_data_types: bool,
     zebra_stripes: bool,
     show_row_numbers: bool,
@@ -79,6 +81,8 @@ impl QueryResultDelegate {
             redo_stack: Vec::new(),
             undo_limit: 50,
             all_selected: false,
+            active_row: None,
+            active_cell: None,
             colorize_data_types: true,
             zebra_stripes: true,
             show_row_numbers: true,
@@ -103,6 +107,8 @@ impl QueryResultDelegate {
         self.edited_cells.clear();
         self.inserted_rows.clear();
         self.all_selected = false;
+        self.active_row = None;
+        self.active_cell = None;
         self.loading_more = false;
         self.has_more_pages = result.truncated;
         self.result = result;
@@ -128,6 +134,11 @@ impl QueryResultDelegate {
             self.result.rows.extend(new_rows);
             self.cell_previews.extend(new_previews);
         }
+    }
+
+    pub fn set_active_selection(&mut self, row: Option<usize>, cell: Option<(usize, usize)>) {
+        self.active_row = row;
+        self.active_cell = cell;
     }
 
     pub fn set_has_more(&mut self, has_more: bool) {
@@ -1302,11 +1313,13 @@ impl TableDelegate for QueryResultDelegate {
     ) -> impl IntoElement {
         let Some(col_ix) = self.real_col_ix(col_ix) else {
             let theme = cx.theme();
+            let is_dark = matches!(theme.mode, ThemeMode::Dark);
             let muted = theme.muted_foreground;
             let border_color = theme.border;
             let app_weak = self.app.clone();
             let app_ctx = self.app.clone();
             let row_num = self.row_offset + row_ix + 1;
+            let is_active_row = self.active_row == Some(row_ix);
             return div()
                 .id(("grid-row-num", row_ix))
                 .size_full()
@@ -1317,6 +1330,25 @@ impl TableDelegate for QueryResultDelegate {
                 .justify_center()
                 .text_xs()
                 .text_color(muted)
+                .when(is_active_row, |el| {
+                    el.bg(if is_dark {
+                        rgba(0x3b82f63d)
+                    } else {
+                        rgba(0x2563eb26)
+                    })
+                    .border_l_2()
+                    .border_color(if is_dark {
+                        rgb(0x60a5fa)
+                    } else {
+                        rgb(0x2563eb)
+                    })
+                    .text_color(if is_dark {
+                        rgb(0x93c5fd)
+                    } else {
+                        rgb(0x1d4ed8)
+                    })
+                    .font_semibold()
+                })
                 .cursor_pointer()
                 .on_click(move |_, _, cx| {
                     let _ = app_weak.update(cx, |app, cx| {
@@ -1512,6 +1544,9 @@ impl TableDelegate for QueryResultDelegate {
             }
         };
 
+        let is_active_row = self.active_row == Some(row_ix);
+        let is_active_cell = self.active_cell == Some((row_ix, col_ix));
+
         div()
             .id(("grid-cell", row_ix * 1024 + col_ix))
             .size_full()
@@ -1527,8 +1562,23 @@ impl TableDelegate for QueryResultDelegate {
             .when(!is_inserted && is_edited, |el| {
                 el.bg(rgba(0xf59e0b2a)).font_semibold()
             })
-            .when(!is_inserted && !is_edited && self.zebra_stripes && row_ix % 2 == 1, |el| {
-                el.bg(sidebar_bg.opacity(0.45))
+            .when(!is_inserted && !is_edited && is_active_row, |el| {
+                el.bg(if is_dark {
+                    rgba(0x3b82f630)
+                } else {
+                    rgba(0x3b82f622)
+                })
+            })
+            .when(
+                !is_inserted && !is_edited && !is_active_row && self.zebra_stripes && row_ix % 2 == 1,
+                |el| el.bg(sidebar_bg.opacity(0.45)),
+            )
+            .when(is_active_cell, |el| {
+                el.border_1().border_color(if is_dark {
+                    rgb(0x60a5fa)
+                } else {
+                    rgb(0x2563eb)
+                })
             })
             .when(is_null, |el| el.text_color(muted))
             .when_some(type_color, |el, color| el.text_color(color))

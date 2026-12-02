@@ -30,7 +30,7 @@ use ferrumdb_core::{
 };
 use ferrumdb_drivers::register_builtin_drivers;
 use gpui_kit::component::input::{EditorState, InputState};
-use gpui_kit::component::table::TableState;
+use gpui_kit::component::table::{TableEvent, TableState};
 use gpui_kit::component::{ActiveTheme as _, TitleBar, h_resizable, resizable_panel, v_resizable};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -447,6 +447,24 @@ impl FerrumDbApp {
             .row_selectable(true)
             .row_header(false)
         });
+        cx.subscribe(&result_table, |_, table, event: &TableEvent, cx| match event {
+            TableEvent::SelectRow(row_ix) => {
+                table.update(cx, |tbl, cx| {
+                    tbl.delegate_mut().set_active_selection(Some(*row_ix), None);
+                    cx.notify();
+                });
+            }
+            TableEvent::SelectCell(row_ix, col_ix) => {
+                let real_col = table.read(cx).delegate().real_col_ix(*col_ix);
+                table.update(cx, |tbl, cx| {
+                    tbl.delegate_mut()
+                        .set_active_selection(Some(*row_ix), real_col.map(|c| (*row_ix, c)));
+                    cx.notify();
+                });
+            }
+            _ => {}
+        })
+        .detach();
 
         let connection_form = ConnectionFormState::new(window, cx);
         let table_filter =
