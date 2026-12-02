@@ -469,6 +469,10 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                     let s4 = app_sql.clone();
                     let s5 = app_sql.clone();
                     let s6 = app_sql.clone();
+                    let s_new_tab = app_sql.clone();
+                    let s_from_cur = app_sql.clone();
+                    let s_sep_tabs = app_sql.clone();
+                    let s_cancel = app_sql.clone();
                     let s_panels = app_sql.clone();
                     let s_layout = app_sql.clone();
                     let s_ctx = app_sql.clone();
@@ -482,10 +486,42 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                                 }),
                         )
                         .item(
+                            PopupMenuItem::new("Executar instrução em nova aba")
+                                .icon(IconName::Plus)
+                                .on_click(move |_, window, cx| {
+                                    s_new_tab.update(cx, |app, cx| {
+                                        app.run_sql_in_new_tab(window, cx);
+                                    });
+                                }),
+                        )
+                        .item(
                             PopupMenuItem::new("Executar script completo (Alt+X)")
                                 .icon(IconName::ChevronsRight)
                                 .on_click(move |_, window, cx| {
                                     s2.update(cx, |app, cx| app.run_sql_script(window, cx));
+                                }),
+                        )
+                        .item(
+                            PopupMenuItem::new("Executar script a partir do cursor")
+                                .on_click(move |_, window, cx| {
+                                    s_from_cur.update(cx, |app, cx| {
+                                        app.run_sql_from_cursor(window, cx);
+                                    });
+                                }),
+                        )
+                        .item(
+                            PopupMenuItem::new("Executar script em abas separadas")
+                                .on_click(move |_, window, cx| {
+                                    s_sep_tabs.update(cx, |app, cx| {
+                                        app.run_sql_script_separate_tabs(window, cx);
+                                    });
+                                }),
+                        )
+                        .item(
+                            PopupMenuItem::new("Cancelar execução")
+                                .icon(IconName::X)
+                                .on_click(move |_, _, cx| {
+                                    s_cancel.update(cx, |app, cx| app.cancel_running_query(cx));
                                 }),
                         )
                         .item(

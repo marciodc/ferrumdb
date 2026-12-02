@@ -603,15 +603,26 @@ impl TableDelegate for QueryResultDelegate {
                 let app_nav = app_weak.clone();
                 let app_edit = app_weak.clone();
                 let app_pan = app_weak.clone();
-                let sample_for_flt: Option<String> = table_entity
-                    .read(cx)
-                    .delegate()
-                    .result
-                    .rows
-                    .iter()
-                    .filter_map(|r| r.get(real_ix))
-                    .find(|v| !v.is_null())
-                    .map(format_cell_preview);
+                let (sample_for_flt, distinct_vals): (Option<String>, Vec<String>) = {
+                    let rows = &table_entity.read(cx).delegate().result.rows;
+                    let mut seen = std::collections::HashSet::new();
+                    let mut distinct = Vec::new();
+                    let mut first = None;
+                    for r in rows {
+                        if let Some(v) = r.get(real_ix)
+                            && !v.is_null()
+                        {
+                            let raw = v.display_string();
+                            if first.is_none() {
+                                first = Some(format_cell_preview(v));
+                            }
+                            if distinct.len() < 12 && seen.insert(raw.clone()) {
+                                distinct.push(raw);
+                            }
+                        }
+                    }
+                    (first, distinct)
+                };
                 let app_exp = app_weak.clone();
                 let app_sql = app_weak.clone();
                 let app_tog = app_weak.clone();
@@ -649,7 +660,7 @@ impl TableDelegate for QueryResultDelegate {
                         "Filtrar (F11)",
                         window,
                         cx,
-                        move |sub, _, _| {
+                        move |sub, sub_window, sub_cx| {
                             let ident = format!("\"{}\"", c_flt.replace('"', "\"\""));
                             let focus_app = app_flt.clone();
                             let clear_app = app_flt.clone();
@@ -727,7 +738,38 @@ impl TableDelegate for QueryResultDelegate {
                             let a_null = app_flt.clone();
                             let a_nnull = app_flt.clone();
                             let id_null = ident.clone();
-                            let id_nnull = ident;
+                            let id_nnull = ident.clone();
+                            let id_dist = ident;
+                            if !distinct_vals.is_empty() {
+                                let vals_for_sub = distinct_vals.clone();
+                                let app_dist = app_flt.clone();
+                                s = s.separator().submenu(
+                                    "Filtrar por valor...",
+                                    sub_window,
+                                    sub_cx,
+                                    move |vsub, _, _| {
+                                        let mut vm = vsub;
+                                        for raw_v in &vals_for_sub {
+                                            let esc = raw_v.replace('\'', "''");
+                                            let preview: String = raw_v.chars().take(36).collect();
+                                            let expr = format!("{id_dist} = '{esc}'");
+                                            let a = app_dist.clone();
+                                            vm = vm.item(PopupMenuItem::new(preview).on_click(
+                                                move |_, window, cx| {
+                                                    let e = expr.clone();
+                                                    let _ = a.update(cx, |app, cx| {
+                                                        app.result_filter.update(cx, |i, cx| {
+                                                            i.set_value(e, window, cx);
+                                                        });
+                                                        app.apply_grid_filter(window, cx);
+                                                    });
+                                                },
+                                            ));
+                                        }
+                                        vm
+                                    },
+                                );
+                            }
                             s.separator()
                                 .item(PopupMenuItem::new(format!("{c_flt} IS NULL")).on_click(
                                     move |_, window, cx| {
