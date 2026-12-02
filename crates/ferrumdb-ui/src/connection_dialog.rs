@@ -644,7 +644,7 @@ pub fn render_connection_modal(
             div()
                 .id("connection-modal-card")
                 .w(px(780.))
-                .h(px(580.))
+                .h(px(640.))
                 .flex()
                 .flex_col()
                 .rounded_lg()
@@ -875,7 +875,7 @@ pub fn render_connection_modal(
                                     .child(div().w(px(130.)).text_xs().text_color(muted).child("Host:"))
                                     .child(div().flex_1().child(Input::new(&form.host_input)))
                                     .child(div().text_xs().text_color(muted).child("Porta:"))
-                                    .child(div().w(px(90.)).child(Input::new(&form.port_input))),
+                                    .child(div().w(px(110.)).child(Input::new(&form.port_input))),
                             )
                             .child(
                                 div()
