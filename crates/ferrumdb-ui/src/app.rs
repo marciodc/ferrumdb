@@ -1017,6 +1017,7 @@ impl Render for FerrumDbApp {
             Some(render_connection_modal(
                 &self.connection_form,
                 &self.projects,
+                &self.preferences.network_profiles,
                 cx,
             ))
         } else {

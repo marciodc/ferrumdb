@@ -229,6 +229,12 @@ impl FerrumDbApp {
             "image_browser_renderer": self.preferences.image_browser_renderer,
             "preferred_ip_stack": self.preferences.preferred_ip_stack,
             "ssl_debug_logging": self.preferences.ssl_debug_logging,
+            "network_profiles": self
+                .preferences
+                .network_profiles
+                .iter()
+                .map(crate::preferences_modal::NetworkProfile::to_json)
+                .collect::<Vec<_>>(),
             "confirm_close_dirty_tab": self.preferences.confirm_close_dirty_tab,
             "history_retention": self.preferences.history_retention,
             "default_isolation": self.preferences.default_isolation,
@@ -1030,6 +1036,179 @@ impl FerrumDbApp {
 
     pub fn toggle_form_ssh(&mut self, cx: &mut Context<Self>) {
         self.connection_form.ssh_enabled = !self.connection_form.ssh_enabled;
+        cx.notify();
+    }
+
+    pub fn save_network_profile_from_prefs(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let name = self.preferences.np_name_input.read(cx).value().to_string();
+        let name = name.trim().to_string();
+        if name.is_empty() {
+            self.preferences.save_error = Some("Informe um nome para o perfil de rede.".to_string());
+            cx.notify();
+            return;
+        }
+        let profile = crate::preferences_modal::NetworkProfile {
+            name: name.clone(),
+            ssl_mode: self.preferences.np_ssl_mode.clone(),
+            ssl_ca_path: self.preferences.np_ssl_ca_input.read(cx).value().trim().to_string(),
+            ssl_cert_path: self.preferences.np_ssl_cert_input.read(cx).value().trim().to_string(),
+            ssl_key_path: self.preferences.np_ssl_key_input.read(cx).value().trim().to_string(),
+            ssh_enabled: self.preferences.np_ssh_enabled,
+            ssh_host: self.preferences.np_ssh_host_input.read(cx).value().trim().to_string(),
+            ssh_port: self.preferences.np_ssh_port_input.read(cx).value().trim().to_string(),
+            ssh_user: self.preferences.np_ssh_user_input.read(cx).value().trim().to_string(),
+            ssh_key_path: self.preferences.np_ssh_key_input.read(cx).value().trim().to_string(),
+            ssh_local_port: self.preferences.np_ssh_local_port_input.read(cx).value().trim().to_string(),
+        };
+        if let Some(idx) = self.preferences.np_editing_idx {
+            if let Some(slot) = self.preferences.network_profiles.get_mut(idx) {
+                *slot = profile;
+            }
+        } else if let Some(existing) = self
+            .preferences
+            .network_profiles
+            .iter_mut()
+            .find(|p| p.name.eq_ignore_ascii_case(&name))
+        {
+            *existing = profile;
+        } else {
+            self.preferences.network_profiles.push(profile);
+        }
+        self.preferences.save_error = None;
+        self.reset_network_profile_editor(window, cx);
+        self.status_message = format!("Perfil de rede '{}' salvo.", name);
+        cx.notify();
+    }
+
+    pub fn load_network_profile_into_prefs_editor(
+        &mut self,
+        idx: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(p) = self.preferences.network_profiles.get(idx).cloned() else {
+            return;
+        };
+        self.preferences.np_editing_idx = Some(idx);
+        self.preferences.np_ssl_mode = p.ssl_mode;
+        self.preferences.np_ssh_enabled = p.ssh_enabled;
+        self.preferences.np_name_input.update(cx, |inp, cx| inp.set_value(p.name, window, cx));
+        self.preferences.np_ssl_ca_input.update(cx, |inp, cx| inp.set_value(p.ssl_ca_path, window, cx));
+        self.preferences.np_ssl_cert_input.update(cx, |inp, cx| inp.set_value(p.ssl_cert_path, window, cx));
+        self.preferences.np_ssl_key_input.update(cx, |inp, cx| inp.set_value(p.ssl_key_path, window, cx));
+        self.preferences.np_ssh_host_input.update(cx, |inp, cx| inp.set_value(p.ssh_host, window, cx));
+        self.preferences.np_ssh_port_input.update(cx, |inp, cx| inp.set_value(p.ssh_port, window, cx));
+        self.preferences.np_ssh_user_input.update(cx, |inp, cx| inp.set_value(p.ssh_user, window, cx));
+        self.preferences.np_ssh_key_input.update(cx, |inp, cx| inp.set_value(p.ssh_key_path, window, cx));
+        self.preferences.np_ssh_local_port_input.update(cx, |inp, cx| inp.set_value(p.ssh_local_port, window, cx));
+        cx.notify();
+    }
+
+    pub fn delete_network_profile(&mut self, idx: usize, cx: &mut Context<Self>) {
+        if idx < self.preferences.network_profiles.len() {
+            let removed = self.preferences.network_profiles.remove(idx);
+            if self.preferences.np_editing_idx == Some(idx) {
+                self.preferences.np_editing_idx = None;
+            }
+            self.status_message = format!("Perfil de rede '{}' removido.", removed.name);
+            cx.notify();
+        }
+    }
+
+    pub fn reset_network_profile_editor(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.preferences.np_editing_idx = None;
+        self.preferences.np_ssl_mode = "Prefer".to_string();
+        self.preferences.np_ssh_enabled = false;
+        for inp in [
+            &self.preferences.np_name_input,
+            &self.preferences.np_ssl_ca_input,
+            &self.preferences.np_ssl_cert_input,
+            &self.preferences.np_ssl_key_input,
+            &self.preferences.np_ssh_host_input,
+            &self.preferences.np_ssh_port_input,
+            &self.preferences.np_ssh_user_input,
+            &self.preferences.np_ssh_key_input,
+            &self.preferences.np_ssh_local_port_input,
+        ] {
+            inp.update(cx, |st, cx| st.set_value(String::new(), window, cx));
+        }
+        cx.notify();
+    }
+
+    pub fn apply_network_profile_to_connection_form(
+        &mut self,
+        idx: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(p) = self.preferences.network_profiles.get(idx).cloned() else {
+            return;
+        };
+        let ssl_mode = match p.ssl_mode.as_str() {
+            "Disable" => SslMode::Disable,
+            "Require" => SslMode::Require,
+            "VerifyCa" => SslMode::VerifyCa,
+            "VerifyFull" => SslMode::VerifyFull,
+            _ => SslMode::Prefer,
+        };
+        self.connection_form.ssl_mode = ssl_mode;
+        self.connection_form.ssh_enabled = p.ssh_enabled;
+        self.connection_form.ssl_ca_input.update(cx, |inp, cx| inp.set_value(p.ssl_ca_path, window, cx));
+        self.connection_form.ssl_cert_input.update(cx, |inp, cx| inp.set_value(p.ssl_cert_path, window, cx));
+        self.connection_form.ssl_key_input.update(cx, |inp, cx| inp.set_value(p.ssl_key_path, window, cx));
+        self.connection_form.ssh_host_input.update(cx, |inp, cx| inp.set_value(p.ssh_host, window, cx));
+        self.connection_form.ssh_port_input.update(cx, |inp, cx| inp.set_value(p.ssh_port, window, cx));
+        self.connection_form.ssh_user_input.update(cx, |inp, cx| inp.set_value(p.ssh_user, window, cx));
+        self.connection_form.ssh_key_input.update(cx, |inp, cx| inp.set_value(p.ssh_key_path, window, cx));
+        self.connection_form.ssh_local_port_input.update(cx, |inp, cx| inp.set_value(p.ssh_local_port, window, cx));
+        self.connection_form.test_status = None;
+        self.status_message = format!("Perfil de rede '{}' aplicado à conexão.", p.name);
+        cx.notify();
+    }
+
+    pub fn save_connection_form_as_network_profile(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let conn_name = self.connection_form.name_input.read(cx).value().trim().to_string();
+        let host_name = self.connection_form.host_input.read(cx).value().trim().to_string();
+        let profile_name = if !conn_name.is_empty() {
+            conn_name
+        } else if !host_name.is_empty() {
+            format!("Perfil {}", host_name)
+        } else {
+            format!("Perfil {}", self.preferences.network_profiles.len() + 1)
+        };
+        let ssl_mode = match self.connection_form.ssl_mode {
+            SslMode::Disable => "Disable",
+            SslMode::Prefer => "Prefer",
+            SslMode::Require => "Require",
+            SslMode::VerifyCa => "VerifyCa",
+            SslMode::VerifyFull => "VerifyFull",
+        }
+        .to_string();
+        let profile = crate::preferences_modal::NetworkProfile {
+            name: profile_name.clone(),
+            ssl_mode,
+            ssl_ca_path: self.connection_form.ssl_ca_input.read(cx).value().trim().to_string(),
+            ssl_cert_path: self.connection_form.ssl_cert_input.read(cx).value().trim().to_string(),
+            ssl_key_path: self.connection_form.ssl_key_input.read(cx).value().trim().to_string(),
+            ssh_enabled: self.connection_form.ssh_enabled,
+            ssh_host: self.connection_form.ssh_host_input.read(cx).value().trim().to_string(),
+            ssh_port: self.connection_form.ssh_port_input.read(cx).value().trim().to_string(),
+            ssh_user: self.connection_form.ssh_user_input.read(cx).value().trim().to_string(),
+            ssh_key_path: self.connection_form.ssh_key_input.read(cx).value().trim().to_string(),
+            ssh_local_port: self.connection_form.ssh_local_port_input.read(cx).value().trim().to_string(),
+        };
+        if let Some(existing) = self
+            .preferences
+            .network_profiles
+            .iter_mut()
+            .find(|p| p.name.eq_ignore_ascii_case(&profile_name))
+        {
+            *existing = profile;
+        } else {
+            self.preferences.network_profiles.push(profile);
+        }
+        self.save_preferences_modal(window, cx);
+        self.status_message = format!("Perfil de rede '{}' salvo para reutilização.", profile_name);
         cx.notify();
     }
 

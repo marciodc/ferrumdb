@@ -8,6 +8,87 @@ use gpui_kit::component::{ActiveTheme as _, Icon, StyledExt as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NetworkProfile {
+    pub name: String,
+    pub ssl_mode: String,
+    pub ssl_ca_path: String,
+    pub ssl_cert_path: String,
+    pub ssl_key_path: String,
+    pub ssh_enabled: bool,
+    pub ssh_host: String,
+    pub ssh_port: String,
+    pub ssh_user: String,
+    pub ssh_key_path: String,
+    pub ssh_local_port: String,
+}
+
+impl NetworkProfile {
+    pub fn from_json(v: &serde_json::Value) -> Option<Self> {
+        let obj = v.as_object()?;
+        let name = obj.get("name")?.as_str()?.trim().to_string();
+        if name.is_empty() {
+            return None;
+        }
+        let s = |key: &str| {
+            obj.get(key)
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or_default()
+                .to_string()
+        };
+        let ssl_mode = obj
+            .get("ssl_mode")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("Prefer")
+            .to_string();
+        Some(Self {
+            name,
+            ssl_mode,
+            ssl_ca_path: s("ssl_ca_path"),
+            ssl_cert_path: s("ssl_cert_path"),
+            ssl_key_path: s("ssl_key_path"),
+            ssh_enabled: obj
+                .get("ssh_enabled")
+                .and_then(serde_json::Value::as_bool)
+                .unwrap_or(false),
+            ssh_host: s("ssh_host"),
+            ssh_port: s("ssh_port"),
+            ssh_user: s("ssh_user"),
+            ssh_key_path: s("ssh_key_path"),
+            ssh_local_port: s("ssh_local_port"),
+        })
+    }
+
+    pub fn to_json(&self) -> serde_json::Value {
+        serde_json::json!({
+            "name": self.name,
+            "ssl_mode": self.ssl_mode,
+            "ssl_ca_path": self.ssl_ca_path,
+            "ssl_cert_path": self.ssl_cert_path,
+            "ssl_key_path": self.ssl_key_path,
+            "ssh_enabled": self.ssh_enabled,
+            "ssh_host": self.ssh_host,
+            "ssh_port": self.ssh_port,
+            "ssh_user": self.ssh_user,
+            "ssh_key_path": self.ssh_key_path,
+            "ssh_local_port": self.ssh_local_port,
+        })
+    }
+
+    pub fn summary_label(&self) -> String {
+        if self.ssh_enabled && !self.ssh_host.trim().is_empty() {
+            let port = if self.ssh_port.trim().is_empty() {
+                "22"
+            } else {
+                self.ssh_port.trim()
+            };
+            format!("SSL: {} • SSH: {}:{}", self.ssl_mode, self.ssh_host.trim(), port)
+        } else {
+            format!("SSL: {} • Sem SSH", self.ssl_mode)
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum PreferencesSection {
     #[default]
@@ -113,6 +194,7 @@ struct PreferenceValues {
     image_browser_renderer: bool,
     preferred_ip_stack: String,
     ssl_debug_logging: bool,
+    network_profiles: Vec<NetworkProfile>,
     confirm_close_dirty_tab: bool,
     history_retention: usize,
     default_isolation: String,
@@ -229,6 +311,7 @@ impl PreferenceValues {
             image_browser_renderer: false,
             preferred_ip_stack: "Auto".to_string(),
             ssl_debug_logging: false,
+            network_profiles: Vec::new(),
             confirm_close_dirty_tab: true,
             history_retention: 500,
             default_isolation: "Read Committed".to_string(),
@@ -373,6 +456,15 @@ impl PreferenceValues {
             image_browser_renderer: flag("image_browser_renderer", defaults.image_browser_renderer),
             preferred_ip_stack: text("preferred_ip_stack", &defaults.preferred_ip_stack),
             ssl_debug_logging: flag("ssl_debug_logging", defaults.ssl_debug_logging),
+            network_profiles: value
+                .get("network_profiles")
+                .and_then(serde_json::Value::as_array)
+                .map(|arr| {
+                    arr.iter()
+                        .filter_map(NetworkProfile::from_json)
+                        .collect()
+                })
+                .unwrap_or_default(),
             confirm_close_dirty_tab: flag("confirm_close_dirty_tab", defaults.confirm_close_dirty_tab),
             history_retention: number("history_retention", defaults.history_retention, 50, 5000),
             default_isolation: text("default_isolation", &defaults.default_isolation),
@@ -489,6 +581,7 @@ struct PreferenceSnapshot {
     image_browser_renderer: bool,
     preferred_ip_stack: String,
     ssl_debug_logging: bool,
+    network_profiles: Vec<NetworkProfile>,
     confirm_close_dirty_tab: bool,
     history_retention: usize,
     default_isolation: String,
@@ -610,6 +703,19 @@ pub struct PreferencesState {
     pub image_browser_renderer: bool,
     pub preferred_ip_stack: String,
     pub ssl_debug_logging: bool,
+    pub network_profiles: Vec<NetworkProfile>,
+    pub np_editing_idx: Option<usize>,
+    pub np_name_input: Entity<InputState>,
+    pub np_ssl_mode: String,
+    pub np_ssl_ca_input: Entity<InputState>,
+    pub np_ssl_cert_input: Entity<InputState>,
+    pub np_ssl_key_input: Entity<InputState>,
+    pub np_ssh_enabled: bool,
+    pub np_ssh_host_input: Entity<InputState>,
+    pub np_ssh_port_input: Entity<InputState>,
+    pub np_ssh_user_input: Entity<InputState>,
+    pub np_ssh_key_input: Entity<InputState>,
+    pub np_ssh_local_port_input: Entity<InputState>,
     pub confirm_close_dirty_tab: bool,
     pub history_retention: usize,
     pub default_isolation: String,
@@ -779,6 +885,19 @@ impl PreferencesState {
             image_browser_renderer: values.image_browser_renderer,
             preferred_ip_stack: values.preferred_ip_stack,
             ssl_debug_logging: values.ssl_debug_logging,
+            network_profiles: values.network_profiles,
+            np_editing_idx: None,
+            np_name_input: cx.new(|cx| InputState::new(window, cx).placeholder("Nome do perfil (ex: Produção TLS+SSH)")),
+            np_ssl_mode: "Prefer".to_string(),
+            np_ssl_ca_input: cx.new(|cx| InputState::new(window, cx).placeholder("Caminho CA (.pem)")),
+            np_ssl_cert_input: cx.new(|cx| InputState::new(window, cx).placeholder("Certificado cliente (.crt)")),
+            np_ssl_key_input: cx.new(|cx| InputState::new(window, cx).placeholder("Chave cliente (.key)")),
+            np_ssh_enabled: false,
+            np_ssh_host_input: cx.new(|cx| InputState::new(window, cx).placeholder("SSH Host / Bastion")),
+            np_ssh_port_input: cx.new(|cx| InputState::new(window, cx).placeholder("22")),
+            np_ssh_user_input: cx.new(|cx| InputState::new(window, cx).placeholder("Usuário SSH")),
+            np_ssh_key_input: cx.new(|cx| InputState::new(window, cx).placeholder("Chave privada SSH (~/.ssh/id_ed25519)")),
+            np_ssh_local_port_input: cx.new(|cx| InputState::new(window, cx).placeholder("Porta local (opcional)")),
             confirm_close_dirty_tab: values.confirm_close_dirty_tab,
             history_retention: values.history_retention,
             default_isolation: values.default_isolation,
@@ -902,6 +1021,7 @@ impl PreferencesState {
             image_browser_renderer: self.image_browser_renderer,
             preferred_ip_stack: self.preferred_ip_stack.clone(),
             ssl_debug_logging: self.ssl_debug_logging,
+            network_profiles: self.network_profiles.clone(),
             confirm_close_dirty_tab: self.confirm_close_dirty_tab,
             history_retention: self.history_retention,
             default_isolation: self.default_isolation.clone(),
@@ -1031,6 +1151,7 @@ impl PreferencesState {
             self.image_browser_renderer = saved.image_browser_renderer;
             self.preferred_ip_stack = saved.preferred_ip_stack;
             self.ssl_debug_logging = saved.ssl_debug_logging;
+            self.network_profiles = saved.network_profiles;
             self.confirm_close_dirty_tab = saved.confirm_close_dirty_tab;
             self.history_retention = saved.history_retention;
             self.default_isolation = saved.default_isolation;
@@ -1764,11 +1885,177 @@ pub fn render_preferences_modal(
                                                         cx.notify();
                                                     })),
                                                 )
+                                                .child(pref_group_header("Perfis de Rede Reutilizáveis (SSL/TLS e SSH)", cx))
+                                                .when(state.network_profiles.is_empty(), |c| {
+                                                    c.child(
+                                                        div()
+                                                            .text_xs()
+                                                            .text_color(muted)
+                                                            .child("Nenhum perfil de rede salvo. Crie um abaixo ou salve a partir do diálogo de conexão."),
+                                                    )
+                                                })
+                                                .when(!state.network_profiles.is_empty(), |c| {
+                                                    c.child(
+                                                        div()
+                                                            .flex()
+                                                            .flex_col()
+                                                            .gap_1p5()
+                                                            .children(state.network_profiles.iter().enumerate().map(|(idx, profile)| {
+                                                                let summary = profile.summary_label();
+                                                                let editing = state.np_editing_idx == Some(idx);
+                                                                div()
+                                                                    .id(("pref-net-profile-row", idx))
+                                                                    .flex()
+                                                                    .items_center()
+                                                                    .justify_between()
+                                                                    .gap_2()
+                                                                    .px_2p5()
+                                                                    .py_1p5()
+                                                                    .rounded_sm()
+                                                                    .border_1()
+                                                                    .border_color(if editing { primary } else { border_color })
+                                                                    .bg(if editing { hover_bg } else { sidebar_bg })
+                                                                    .child(
+                                                                        div()
+                                                                            .flex()
+                                                                            .flex_col()
+                                                                            .min_w_0()
+                                                                            .child(div().text_xs().font_semibold().truncate().child(profile.name.clone()))
+                                                                            .child(div().text_xs().text_color(muted).truncate().child(summary)),
+                                                                    )
+                                                                    .child(
+                                                                        div()
+                                                                            .flex()
+                                                                            .items_center()
+                                                                            .gap_1()
+                                                                            .child(
+                                                                                Button::new(("pref-np-edit", idx))
+                                                                                    .xsmall()
+                                                                                    .outline()
+                                                                                    .label("Editar")
+                                                                                    .on_click(cx.listener(move |this, _, window, cx| {
+                                                                                        this.load_network_profile_into_prefs_editor(idx, window, cx);
+                                                                                    })),
+                                                                            )
+                                                                            .child(
+                                                                                Button::new(("pref-np-del", idx))
+                                                                                    .xsmall()
+                                                                                    .outline()
+                                                                                    .label("Excluir")
+                                                                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                                                                        this.delete_network_profile(idx, cx);
+                                                                                    })),
+                                                                            ),
+                                                                    )
+                                                            })),
+                                                    )
+                                                })
                                                 .child(
                                                     div()
-                                                        .text_xs()
-                                                        .text_color(muted)
-                                                        .child("Perfis específicos de SSL/TLS e Túnel SSH podem ser configurados por conexão em Banco de Dados → Propriedades da Conexão."),
+                                                        .flex()
+                                                        .flex_col()
+                                                        .gap_2()
+                                                        .p_2p5()
+                                                        .rounded_sm()
+                                                        .border_1()
+                                                        .border_color(border_color)
+                                                        .bg(sidebar_bg)
+                                                        .child(
+                                                            div()
+                                                                .text_xs()
+                                                                .font_semibold()
+                                                                .child(if state.np_editing_idx.is_some() {
+                                                                    "Editar Perfil de Rede"
+                                                                } else {
+                                                                    "Novo Perfil de Rede"
+                                                                }),
+                                                        )
+                                                        .child(Input::new(&state.np_name_input).small())
+                                                        .child(
+                                                            div()
+                                                                .flex()
+                                                                .items_center()
+                                                                .justify_between()
+                                                                .gap_2()
+                                                                .child(div().text_xs().text_color(muted).child("Modo SSL"))
+                                                                .child(
+                                                                    div()
+                                                                        .flex()
+                                                                        .flex_wrap()
+                                                                        .items_center()
+                                                                        .gap_1()
+                                                                        .children(
+                                                                            ["Disable", "Prefer", "Require", "VerifyCa", "VerifyFull"]
+                                                                                .into_iter()
+                                                                                .enumerate()
+                                                                                .map(|(ix, mode)| {
+                                                                                    let active = state.np_ssl_mode == mode;
+                                                                                    let b = Button::new(("pref-np-ssl", ix)).xsmall().label(mode).on_click(cx.listener(move |this, _, _, cx| {
+                                                                                        this.preferences.np_ssl_mode = mode.to_string();
+                                                                                        cx.notify();
+                                                                                    }));
+                                                                                    if active { b.primary() } else { b.outline() }
+                                                                                }),
+                                                                        ),
+                                                                ),
+                                                        )
+                                                        .child(Input::new(&state.np_ssl_ca_input).small())
+                                                        .child(Input::new(&state.np_ssl_cert_input).small())
+                                                        .child(Input::new(&state.np_ssl_key_input).small())
+                                                        .child(
+                                                            pref_check_row(
+                                                                "pref-np-ssh-toggle",
+                                                                state.np_ssh_enabled,
+                                                                "Incluir Túnel SSH neste perfil",
+                                                                cx,
+                                                            )
+                                                            .on_click(cx.listener(|this, _, _, cx| {
+                                                                this.preferences.np_ssh_enabled = !this.preferences.np_ssh_enabled;
+                                                                cx.notify();
+                                                            })),
+                                                        )
+                                                        .when(state.np_ssh_enabled, |box_el| {
+                                                            box_el
+                                                                .child(Input::new(&state.np_ssh_host_input).small())
+                                                                .child(
+                                                                    div()
+                                                                        .flex()
+                                                                        .gap_2()
+                                                                        .child(div().flex_1().child(Input::new(&state.np_ssh_port_input).small()))
+                                                                        .child(div().flex_1().child(Input::new(&state.np_ssh_local_port_input).small())),
+                                                                )
+                                                                .child(Input::new(&state.np_ssh_user_input).small())
+                                                                .child(Input::new(&state.np_ssh_key_input).small())
+                                                        })
+                                                        .child(
+                                                            div()
+                                                                .flex()
+                                                                .items_center()
+                                                                .justify_end()
+                                                                .gap_1p5()
+                                                                .child(
+                                                                    Button::new("pref-np-reset")
+                                                                        .xsmall()
+                                                                        .outline()
+                                                                        .label("Limpar")
+                                                                        .on_click(cx.listener(|this, _, window, cx| {
+                                                                            this.reset_network_profile_editor(window, cx);
+                                                                        })),
+                                                                )
+                                                                .child(
+                                                                    Button::new("pref-np-save")
+                                                                        .xsmall()
+                                                                        .primary()
+                                                                        .label(if state.np_editing_idx.is_some() {
+                                                                            "Atualizar Perfil"
+                                                                        } else {
+                                                                            "Adicionar Perfil"
+                                                                        })
+                                                                        .on_click(cx.listener(|this, _, window, cx| {
+                                                                            this.save_network_profile_from_prefs(window, cx);
+                                                                        })),
+                                                                ),
+                                                        ),
                                                 )
                                         })
                                         .when(section == PreferencesSection::Navigator, |content| {
@@ -4130,5 +4417,41 @@ mod tests {
         assert!(!values.confirm_prod_sql);
         assert_eq!(values.confirm_prod_data, defaults.confirm_prod_data);
         assert!(PreferenceValues::from_json("broken", defaults).is_none());
+    }
+
+    #[test]
+    fn loads_and_summarizes_network_profiles() {
+        let defaults = PreferenceValues::defaults(100);
+        let values = PreferenceValues::from_json(
+            r#"{
+                "network_profiles": [
+                    {
+                        "name": "Prod Bastion",
+                        "ssl_mode": "VerifyFull",
+                        "ssl_ca_path": "/etc/ssl/ca.pem",
+                        "ssh_enabled": true,
+                        "ssh_host": "bastion.prod.internal",
+                        "ssh_port": "2222",
+                        "ssh_user": "deploy"
+                    },
+                    {
+                        "name": "Homolog SSL",
+                        "ssl_mode": "Require"
+                    }
+                ]
+            }"#,
+            defaults,
+        )
+        .unwrap();
+        assert_eq!(values.network_profiles.len(), 2);
+        assert_eq!(values.network_profiles[0].name, "Prod Bastion");
+        assert_eq!(
+            values.network_profiles[0].summary_label(),
+            "SSL: VerifyFull • SSH: bastion.prod.internal:2222"
+        );
+        assert_eq!(
+            values.network_profiles[1].summary_label(),
+            "SSL: Require • Sem SSH"
+        );
     }
 }

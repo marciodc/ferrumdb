@@ -161,10 +161,86 @@ impl ConnectionFormState {
     }
 }
 
+fn render_network_profiles_bar(
+    id_prefix: &'static str,
+    profiles: Vec<crate::preferences_modal::NetworkProfile>,
+    muted: Hsla,
+    border_color: Hsla,
+    cx: &mut Context<FerrumDbApp>,
+) -> Div {
+    div()
+        .flex()
+        .flex_col()
+        .gap_1()
+        .p_2()
+        .rounded_sm()
+        .border_1()
+        .border_color(border_color)
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .justify_between()
+                .gap_2()
+                .child(
+                    div()
+                        .text_xs()
+                        .text_color(muted)
+                        .child("Perfis de Rede Reutilizáveis:"),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap_1()
+                        .child(
+                            Button::new(SharedString::from(format!("{id_prefix}-save-np")))
+                                .xsmall()
+                                .outline()
+                                .label("Salvar como Perfil")
+                                .on_click(cx.listener(|this, _, window, cx| {
+                                    this.save_connection_form_as_network_profile(window, cx);
+                                })),
+                        )
+                        .child(
+                            Button::new(SharedString::from(format!("{id_prefix}-manage-np")))
+                                .xsmall()
+                                .outline()
+                                .label("Gerenciar...")
+                                .on_click(cx.listener(|this, _, window, cx| {
+                                    this.open_preferences_section(
+                                        crate::preferences_modal::PreferencesSection::Network,
+                                        window,
+                                        cx,
+                                    );
+                                })),
+                        ),
+                ),
+        )
+        .when(!profiles.is_empty(), |box_el| {
+            box_el.child(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .gap_1()
+                    .children(profiles.into_iter().enumerate().map(|(idx, p)| {
+                        Button::new((id_prefix, idx))
+                            .xsmall()
+                            .outline()
+                            .label(p.name)
+                            .on_click(cx.listener(move |this, _, window, cx| {
+                                this.apply_network_profile_to_connection_form(idx, window, cx);
+                            }))
+                    })),
+            )
+        })
+}
+
 /// Renders the "New Connection" form as a centered modal overlay with backdrop.
 pub fn render_connection_modal(
     form: &ConnectionFormState,
     projects: &[String],
+    network_profiles: &[crate::preferences_modal::NetworkProfile],
     cx: &mut Context<FerrumDbApp>,
 ) -> impl IntoElement + use<> {
     let theme = cx.theme();
@@ -735,11 +811,19 @@ pub fn render_connection_modal(
                                 .child("SQLite é um banco local em arquivo e não utiliza SSL."),
                         )
                     } else {
+                        let profiles = network_profiles.to_vec();
                         el.child(
                             div()
                                 .flex()
                                 .flex_col()
                                 .gap_2()
+                                .child(render_network_profiles_bar(
+                                    "conn-ssl",
+                                    profiles,
+                                    muted,
+                                    cx.theme().border,
+                                    cx,
+                                ))
                                 .child(div().text_xs().text_color(muted).child("Modo SSL:"))
                                 .child(
                                     div()
@@ -811,7 +895,15 @@ pub fn render_connection_modal(
                 })
                 .when(active_tab == ConnectionModalTab::Ssh, |el| {
                     let ssh_on = form.ssh_enabled;
-                    el.child(
+                    let profiles = network_profiles.to_vec();
+                    el.child(render_network_profiles_bar(
+                        "conn-ssh",
+                        profiles,
+                        muted,
+                        cx.theme().border,
+                        cx,
+                    ))
+                    .child(
                         Button::new("toggle-ssh-tunnel")
                             .label(if ssh_on {
                                 "✓ Usar Túnel SSH"
