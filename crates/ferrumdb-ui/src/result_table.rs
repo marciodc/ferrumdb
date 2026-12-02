@@ -1487,7 +1487,21 @@ impl TableDelegate for QueryResultDelegate {
             .columns
             .get(col_ix)
             .is_some_and(|c| c.data_type == DataType::Boolean);
+        let is_numeric_col = self.result.columns.get(col_ix).is_some_and(|c| {
+            matches!(
+                c.data_type,
+                DataType::Integer | DataType::Float | DataType::Decimal
+            )
+        });
         let is_null = val_opt.is_some_and(|val| val.is_null());
+        let is_numeric = !is_null
+            && (is_numeric_col
+                || val_opt.is_some_and(|v| {
+                    matches!(
+                        v,
+                        DbValue::Int(_) | DbValue::Float(_) | DbValue::Decimal(_)
+                    )
+                }));
 
         let is_inserted = self.inserted_rows.contains(&row_ix);
         let is_edited = self.edited_cells.contains(&(row_ix, col_ix));
@@ -1554,6 +1568,7 @@ impl TableDelegate for QueryResultDelegate {
                     .w_full()
                     .overflow_hidden()
                     .whitespace_nowrap()
+                    .when(is_numeric, |el| el.text_right())
                     .child(text)
                     .into_any_element()
             }
@@ -1571,6 +1586,7 @@ impl TableDelegate for QueryResultDelegate {
             .flex()
             .items_center()
             .when(is_bool_cell, |el| el.justify_center())
+            .when(is_numeric, |el| el.justify_end().text_right())
             .px_2()
             .text_sm()
             .when(is_inserted, |el| el.bg(rgba(0x22c55e22)))
