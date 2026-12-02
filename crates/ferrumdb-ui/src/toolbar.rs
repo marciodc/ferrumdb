@@ -438,26 +438,18 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                 .dropdown_menu(move |menu, _, _| {
                     let q1 = app_search.clone();
                     let q2 = app_search.clone();
-                    let q3 = app_search.clone();
                     menu.item(
-                        PopupMenuItem::new("1 Busca em Arquivos (Ctrl+F)")
-                            .icon(IconName::FileText)
-                            .on_click(move |_, window, cx| {
-                                q1.update(cx, |app, cx| app.open_sql_find(false, window, cx));
-                            }),
-                    )
-                    .item(
-                        PopupMenuItem::new("2 Metadados no banco de dados (Ctrl+K)")
+                        PopupMenuItem::new("1 Metadados no banco de dados (Ctrl+K)")
                             .icon(IconName::Database)
                             .on_click(move |_, window, cx| {
-                                q2.update(cx, |app, cx| app.open_quick_search(window, cx));
+                                q1.update(cx, |app, cx| app.open_quick_search(window, cx));
                             }),
                     )
                     .item(
-                        PopupMenuItem::new("3 Texto no banco de dados")
+                        PopupMenuItem::new("2 Texto no banco de dados")
                             .icon(IconName::Code)
                             .on_click(move |_, window, cx| {
-                                q3.update(cx, |app, cx| {
+                                q2.update(cx, |app, cx| {
                                     app.open_quick_search(window, cx);
                                     app.status_message = "Digite o texto para buscar nas tabelas do banco.".to_string();
                                 });
@@ -2042,30 +2034,20 @@ pub fn render_toolbar(
                         .dropdown_menu(move |menu, _, _| {
                             let s1 = app_srch.clone();
                             let s2 = app_srch.clone();
-                            let s3 = app_srch.clone();
                             menu.item(
-                                PopupMenuItem::new("1 Busca em Arquivos")
-                                    .icon(IconName::FileText)
-                                    .on_click(move |_, window, cx| {
-                                        s1.update(cx, |app, cx| {
-                                            app.open_sql_find(false, window, cx);
-                                        });
-                                    }),
-                            )
-                            .item(
-                                PopupMenuItem::new("2 Metadados no banco de dados")
+                                PopupMenuItem::new("1 Metadados no banco de dados")
                                     .icon(IconName::Database)
                                     .on_click(move |_, window, cx| {
-                                        s2.update(cx, |app, cx| {
+                                        s1.update(cx, |app, cx| {
                                             app.open_quick_search(window, cx);
                                         });
                                     }),
                             )
                             .item(
-                                PopupMenuItem::new("3 Texto no banco de dados")
+                                PopupMenuItem::new("2 Texto no banco de dados")
                                     .icon(IconName::Code)
                                     .on_click(move |_, window, cx| {
-                                        s3.update(cx, |app, cx| {
+                                        s2.update(cx, |app, cx| {
                                             app.open_quick_search(window, cx);
                                             app.status_message = "Digite o texto para buscar nas tabelas do banco.".to_string();
                                         });
