@@ -54,6 +54,8 @@ pub struct WorkspaceSnapshot {
     #[serde(default)]
     pub active_project: Option<String>,
     #[serde(default)]
+    pub last_connection_id: Option<String>,
+    #[serde(default)]
     pub erd_positions: HashMap<String, (f32, f32)>,
     #[serde(default)]
     pub project_erd_diagrams: HashMap<String, HashMap<String, (f32, f32)>>,
@@ -146,6 +148,7 @@ mod tests {
             active_tab: 1,
             projects: vec!["General".into(), "RW3".into()],
             active_project: Some("RW3".into()),
+            last_connection_id: Some("conn-1".into()),
             erd_positions: HashMap::from([("users".to_string(), (120.0, 48.0))]),
             project_erd_diagrams: HashMap::from([(
                 "RW3".to_string(),

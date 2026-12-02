@@ -1988,6 +1988,7 @@ impl FerrumDbApp {
             self.connected_connections.insert(id);
             self.expanded_columns.clear();
             self.save_active_to_nav_cache();
+            self.persist_workspace(cx);
             self.status_message = demo.status_message;
             cx.notify();
             return;
@@ -2089,6 +2090,7 @@ impl FerrumDbApp {
                             }
                             app.expanded_columns.clear();
                             app.save_active_to_nav_cache();
+                            app.persist_workspace(cx);
                             let tx_note = if auto_begin {
                                 " • transação aberta"
                             } else {

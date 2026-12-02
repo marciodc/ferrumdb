@@ -355,11 +355,19 @@ impl FerrumDbApp {
             .unwrap_or("General")
             .to_string();
 
-        let first_connection_id = connections
-            .iter()
-            .find(|c| c.project_name() == active_project)
-            .or_else(|| connections.first())
-            .map(|c| c.id);
+        let saved_last_connection_id = saved_ws.last_connection_id.as_deref().and_then(|raw| {
+            connections
+                .iter()
+                .find(|c| c.id.0.to_string() == raw)
+                .map(|c| c.id)
+        });
+        let first_connection_id = saved_last_connection_id.or_else(|| {
+            connections
+                .iter()
+                .find(|c| c.project_name() == active_project)
+                .or_else(|| connections.first())
+                .map(|c| c.id)
+        });
         let active_connection_id = first_connection_id.unwrap_or_default();
 
         let completion_catalog = Arc::new(RwLock::new(CompletionCatalog {

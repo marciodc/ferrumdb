@@ -2080,6 +2080,8 @@ impl FerrumDbApp {
             active_tab: self.active_tab,
             projects: self.projects.clone(),
             active_project: Some(self.active_project.clone()),
+            last_connection_id: (self.active_connection_id != ferrumdb_core::ConnectionId::default())
+                .then(|| self.active_connection_id.0.to_string()),
             erd_positions: self.erd_positions.clone(),
             project_erd_diagrams,
             dashboard_widgets: self.dashboard_widgets.clone(),
