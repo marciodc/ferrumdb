@@ -1974,12 +1974,17 @@ impl FerrumDbApp {
                         .columns
                         .is_empty();
                     let row_offset = self.grid_offset;
+                    let has_more = added >= self.max_rows
+                        && self
+                            .grid_total_rows
+                            .is_none_or(|t| ((self.grid_offset + added) as u64) < t);
                     self.result_table.update(cx, |table, cx| {
                         if empty_cols {
                             table.delegate_mut().set_row_offset(row_offset);
                             table.delegate_mut().set_result(rs);
+                            table.delegate_mut().set_has_more(has_more);
                         } else {
-                            table.delegate_mut().append_rows(rs.rows, rs.truncated);
+                            table.delegate_mut().append_rows(rs.rows, has_more);
                         }
                         table.refresh(cx);
                     });
@@ -2186,9 +2191,14 @@ impl FerrumDbApp {
                 let rows = rs.row_count();
                 let ms = rs.stats.elapsed_ms;
                 let row_offset = self.grid_offset;
+                let has_more = rows >= self.max_rows
+                    && self
+                        .grid_total_rows
+                        .is_none_or(|t| ((self.grid_offset + rows) as u64) < t);
                 self.result_table.update(cx, |table, cx| {
                     table.delegate_mut().set_row_offset(row_offset);
                     table.delegate_mut().set_result(rs);
+                    table.delegate_mut().set_has_more(has_more);
                     table.refresh(cx);
                 });
                 let target = table_label.unwrap_or("consulta");

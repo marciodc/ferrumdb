@@ -1917,9 +1917,11 @@ impl FerrumDbApp {
                 true,
                 None,
             );
+            let has_more = first_rs.truncated || self.active_query_cursor.is_some();
             self.result_table.update(cx, |table, cx| {
                 table.delegate_mut().set_row_offset(0);
                 table.delegate_mut().set_result(first_rs);
+                table.delegate_mut().set_has_more(has_more);
                 table.refresh(cx);
             });
             self.sql_results_visible = true;

@@ -36,6 +36,7 @@ pub struct QueryResultDelegate {
     show_null_badge: bool,
     row_offset: usize,
     loading_more: bool,
+    has_more_pages: bool,
     null_label: SharedString,
     cell_previews: Vec<Vec<SharedString>>,
     inline_editor: Entity<InputState>,
@@ -84,6 +85,7 @@ impl QueryResultDelegate {
             show_null_badge: true,
             row_offset: 0,
             loading_more: false,
+            has_more_pages: false,
             null_label: SharedString::from("[NULL]"),
             cell_previews,
             inline_editor,
@@ -102,6 +104,7 @@ impl QueryResultDelegate {
         self.inserted_rows.clear();
         self.all_selected = false;
         self.loading_more = false;
+        self.has_more_pages = result.truncated;
         self.result = result;
         self.rebuild_columns();
         if !self.filter_query.is_empty() {
@@ -111,8 +114,9 @@ impl QueryResultDelegate {
         }
     }
 
-    pub fn append_rows(&mut self, new_rows: Vec<Vec<DbValue>>, truncated: bool) {
-        self.result.truncated = truncated;
+    pub fn append_rows(&mut self, new_rows: Vec<Vec<DbValue>>, has_more: bool) {
+        self.result.truncated = has_more;
+        self.has_more_pages = has_more;
         if new_rows.is_empty() {
             return;
         }
@@ -126,8 +130,13 @@ impl QueryResultDelegate {
         }
     }
 
+    pub fn set_has_more(&mut self, has_more: bool) {
+        self.has_more_pages = has_more;
+    }
+
     pub fn mark_no_more(&mut self) {
         self.result.truncated = false;
+        self.has_more_pages = false;
     }
 
     pub fn filter_query(&self) -> &str {
@@ -1538,7 +1547,7 @@ impl TableDelegate for QueryResultDelegate {
     }
 
     fn has_more(&self, _cx: &App) -> bool {
-        self.result.truncated && !self.loading_more && !self.result.rows.is_empty()
+        self.has_more_pages && !self.loading_more && !self.result.rows.is_empty()
     }
 
     fn load_more_threshold(&self) -> usize {
@@ -1546,7 +1555,7 @@ impl TableDelegate for QueryResultDelegate {
     }
 
     fn load_more(&mut self, _window: &mut Window, cx: &mut Context<TableState<Self>>) {
-        if self.loading_more || !self.result.truncated || self.result.rows.is_empty() {
+        if self.loading_more || !self.has_more_pages || self.result.rows.is_empty() {
             return;
         }
         self.loading_more = true;
