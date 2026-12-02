@@ -566,13 +566,6 @@ impl TableDelegate for QueryResultDelegate {
                 })
             })
             .unwrap_or((false, false));
-        let sample_val: Option<String> = self
-            .result
-            .rows
-            .iter()
-            .filter_map(|r| r.get(real_ix))
-            .find(|v| !v.is_null())
-            .map(|v| v.display_string());
         let is_pinned = self.pinned_cols.contains(&col_name);
         let has_hidden = !self.hidden_cols.is_empty();
         let app_weak = self.app.clone();
@@ -610,7 +603,15 @@ impl TableDelegate for QueryResultDelegate {
                 let app_nav = app_weak.clone();
                 let app_edit = app_weak.clone();
                 let app_pan = app_weak.clone();
-                let sample_for_flt = sample_val.clone();
+                let sample_for_flt: Option<String> = table_entity
+                    .read(cx)
+                    .delegate()
+                    .result
+                    .rows
+                    .iter()
+                    .filter_map(|r| r.get(real_ix))
+                    .find(|v| !v.is_null())
+                    .map(format_cell_preview);
                 let app_exp = app_weak.clone();
                 let app_sql = app_weak.clone();
                 let app_tog = app_weak.clone();
@@ -1368,13 +1369,17 @@ impl TableDelegate for QueryResultDelegate {
                     .into_any_element()
             }
             None => div()
-                .child(val_opt.map(|val| val.display_string()).unwrap_or_default())
+                .w_full()
+                .overflow_hidden()
+                .whitespace_nowrap()
+                .child(val_opt.map(format_cell_preview).unwrap_or_default())
                 .into_any_element(),
         };
 
         div()
             .id(("grid-cell", row_ix * 1024 + col_ix))
             .size_full()
+            .overflow_hidden()
             .border_r_1()
             .border_color(border_color.opacity(0.45))
             .flex()
@@ -1410,6 +1415,33 @@ impl TableDelegate for QueryResultDelegate {
             .child(cell_content)
             .into_any_element()
     }
+}
+
+/// Formats a fast, single-line, bounded preview for grid cells so large payloads
+/// do not stall horizontal scrolling.
+fn format_cell_preview(val: &DbValue) -> String {
+    const MAX_PREVIEW_CHARS: usize = 200;
+    let owned;
+    let raw: &str = match val {
+        DbValue::Text(s) => s.as_str(),
+        _ => {
+            owned = val.display_string();
+            owned.as_str()
+        }
+    };
+    let mut out = String::with_capacity(raw.len().min(MAX_PREVIEW_CHARS + 3));
+    for (count, ch) in raw.chars().enumerate() {
+        if count >= MAX_PREVIEW_CHARS {
+            out.push('…');
+            break;
+        }
+        if ch == '\n' || ch == '\r' || ch == '\t' {
+            out.push(' ');
+        } else {
+            out.push(ch);
+        }
+    }
+    out
 }
 
 /// Renders a DBeaver-style boolean checkbox (`Some(true)`, `Some(false)`, or `None` for NULL).
