@@ -907,6 +907,7 @@ impl Render for FerrumDbApp {
         let result_filter_text = self.result_filter.read(cx).value().to_string();
         if !self.grid_sql_filter_active
             && !crate::actions_schema::looks_like_sql_where(&result_filter_text)
+            && self.result_table.read(cx).delegate().filter_query() != result_filter_text
         {
             self.result_table.update(cx, |table, _cx| {
                 table.delegate_mut().set_filter(&result_filter_text);

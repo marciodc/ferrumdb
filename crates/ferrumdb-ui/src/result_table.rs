@@ -34,7 +34,8 @@ pub struct QueryResultDelegate {
     zebra_stripes: bool,
     show_row_numbers: bool,
     show_null_badge: bool,
-    null_label: String,
+    null_label: SharedString,
+    cell_previews: Vec<Vec<SharedString>>,
     inline_editor: Entity<InputState>,
     app: WeakEntity<FerrumDbApp>,
 }
@@ -56,6 +57,7 @@ impl QueryResultDelegate {
             true,
         );
         let original_rows = result.rows.clone();
+        let cell_previews = build_cell_previews(&result.rows);
         Self {
             result,
             original_rows,
@@ -78,7 +80,8 @@ impl QueryResultDelegate {
             zebra_stripes: true,
             show_row_numbers: true,
             show_null_badge: true,
-            null_label: "[NULL]".to_string(),
+            null_label: SharedString::from("[NULL]"),
+            cell_previews,
             inline_editor,
             app,
         }
@@ -98,7 +101,17 @@ impl QueryResultDelegate {
         self.rebuild_columns();
         if !self.filter_query.is_empty() {
             self.apply_filter();
+        } else {
+            self.rebuild_cell_previews();
         }
+    }
+
+    pub fn filter_query(&self) -> &str {
+        &self.filter_query
+    }
+
+    fn rebuild_cell_previews(&mut self) {
+        self.cell_previews = build_cell_previews(&self.result.rows);
     }
 
     pub fn real_col_ix(&self, visible_col_ix: usize) -> Option<usize> {
@@ -174,6 +187,9 @@ impl QueryResultDelegate {
         let orig = self.original_rows.get(row_ix)?.get(real_col_ix)?.clone();
         if let Some(cell) = self.result.rows.get_mut(row_ix).and_then(|r| r.get_mut(real_col_ix)) {
             *cell = orig.clone();
+        }
+        if let Some(preview_cell) = self.cell_previews.get_mut(row_ix).and_then(|r| r.get_mut(real_col_ix)) {
+            *preview_cell = SharedString::from(format_cell_preview(&orig));
         }
         self.edited_cells.remove(&(row_ix, real_col_ix));
         Some(orig)
@@ -293,6 +309,7 @@ impl QueryResultDelegate {
         let needle = self.filter_query.trim().to_ascii_lowercase();
         if needle.is_empty() {
             self.result.rows = self.original_rows.clone();
+            self.rebuild_cell_previews();
             return;
         }
         self.result.rows = self
@@ -304,6 +321,7 @@ impl QueryResultDelegate {
             })
             .cloned()
             .collect();
+        self.rebuild_cell_previews();
     }
 
     pub fn result(&self) -> &ResultSet {
@@ -335,6 +353,9 @@ impl QueryResultDelegate {
     }
 
     fn apply_cell_raw(&mut self, row_ix: usize, col_ix: usize, val: DbValue) {
+        if let Some(preview_cell) = self.cell_previews.get_mut(row_ix).and_then(|r| r.get_mut(col_ix)) {
+            *preview_cell = SharedString::from(format_cell_preview(&val));
+        }
         if let Some(row) = self.result.rows.get_mut(row_ix)
             && let Some(cell) = row.get_mut(col_ix)
         {
@@ -389,6 +410,7 @@ impl QueryResultDelegate {
             }
         };
         self.inserted_rows.insert(idx);
+        self.rebuild_cell_previews();
         idx
     }
 
@@ -397,6 +419,7 @@ impl QueryResultDelegate {
         self.result.rows.push(row);
         let idx = self.result.rows.len().saturating_sub(1);
         self.inserted_rows.insert(idx);
+        self.rebuild_cell_previews();
         idx
     }
 
@@ -406,6 +429,9 @@ impl QueryResultDelegate {
         }
         if row_ix < self.original_rows.len() {
             self.original_rows.remove(row_ix);
+        }
+        if row_ix < self.cell_previews.len() {
+            self.cell_previews.remove(row_ix);
         }
     }
 }
@@ -513,6 +539,7 @@ impl TableDelegate for QueryResultDelegate {
                     let vb = b.get(real_ix).unwrap_or(&DbValue::Null);
                     va.compare_for_sort(vb)
                 });
+                self.rebuild_cell_previews();
             }
             ColumnSort::Descending => {
                 self.result.rows.sort_by(|a, b| {
@@ -520,6 +547,7 @@ impl TableDelegate for QueryResultDelegate {
                     let vb = b.get(real_ix).unwrap_or(&DbValue::Null);
                     vb.compare_for_sort(va)
                 });
+                self.rebuild_cell_previews();
             }
         }
         cx.notify();
@@ -1429,14 +1457,18 @@ impl TableDelegate for QueryResultDelegate {
                     .into_any_element()
             }
             None => {
-                let text = if is_null {
+                let text: SharedString = if is_null {
                     if self.show_null_badge {
                         self.null_label.clone()
                     } else {
-                        String::new()
+                        SharedString::default()
                     }
                 } else {
-                    val_opt.map(format_cell_preview).unwrap_or_default()
+                    self.cell_previews
+                        .get(row_ix)
+                        .and_then(|r| r.get(col_ix))
+                        .cloned()
+                        .unwrap_or_default()
                 };
                 div()
                     .w_full()
@@ -1477,19 +1509,19 @@ impl TableDelegate for QueryResultDelegate {
                     cx.notify();
                 }
             }))
-            .context_menu({
-                let app_weak = self.app.clone();
-                move |menu, window, cx| {
-                    if let Some(app_entity) = app_weak.upgrade() {
-                        crate::results_panel::add_grid_row_menu_items(menu, app_entity, window, cx)
-                    } else {
-                        menu
-                    }
-                }
-            })
             .child(cell_content)
             .into_any_element()
     }
+}
+
+fn build_cell_previews(rows: &[Vec<DbValue>]) -> Vec<Vec<SharedString>> {
+    rows.iter()
+        .map(|row| {
+            row.iter()
+                .map(|val| SharedString::from(format_cell_preview(val)))
+                .collect()
+        })
+        .collect()
 }
 
 /// Formats a fast, single-line, bounded preview for grid cells so large payloads
@@ -1596,6 +1628,10 @@ impl QueryResultDelegate {
         self.colorize_data_types = enabled;
     }
 
+    pub fn zebra_stripes(&self) -> bool {
+        self.zebra_stripes
+    }
+
     pub fn set_zebra_stripes(&mut self, enabled: bool) {
         self.zebra_stripes = enabled;
     }
@@ -1610,9 +1646,9 @@ impl QueryResultDelegate {
         self.show_row_numbers = show_row_numbers;
         self.show_null_badge = show_null_badge;
         self.null_label = if null_label.trim().is_empty() {
-            "[NULL]".to_string()
+            SharedString::from("[NULL]")
         } else {
-            null_label
+            SharedString::from(null_label)
         };
         if rebuild {
             self.rebuild_columns();

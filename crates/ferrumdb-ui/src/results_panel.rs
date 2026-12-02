@@ -12,7 +12,7 @@ use gpui_kit::base::{Disableable as _, Selectable as _};
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _, DropdownButton};
 use gpui_kit::component::input::{Editor, EditorState, Input, InputState};
-use gpui_kit::component::menu::{DropdownMenu as _, PopupMenu, PopupMenuItem};
+use gpui_kit::component::menu::{ContextMenuExt as _, DropdownMenu as _, PopupMenu, PopupMenuItem};
 use gpui_kit::component::table::{DataTable, TableState};
 use gpui_kit::component::{Sizable as _, StyledExt as _};
 use gpui_kit::component::{h_resizable, resizable_panel};
@@ -767,30 +767,37 @@ pub fn render_results_panel(
         );
 
     let data_surface = match data_display_mode {
-        DataDisplayMode::Grid => div()
-            .id("results-grid-surface")
-            .flex_1()
-            .min_w_0()
-            .min_h_0()
-            .overflow_hidden()
-            .on_mouse_down(
-                MouseButton::Left,
-                cx.listener(|this, _, _, cx| {
-                    if this.result_table.read(cx).delegate().is_all_selected() {
-                        this.result_table.update(cx, |tbl, cx| {
-                            tbl.delegate_mut().set_all_selected(false);
-                            cx.notify();
-                        });
-                    }
-                }),
-            )
-            .child(
-                DataTable::new(&table_entity)
-                    .stripe(true)
-                    .bordered(false)
-                    .scrollbar_visible(true, true),
-            )
-            .into_any_element(),
+        DataDisplayMode::Grid => {
+            let zebra = table_entity.read(cx).delegate().zebra_stripes();
+            let app_entity = cx.entity().clone();
+            div()
+                .id("results-grid-surface")
+                .flex_1()
+                .min_w_0()
+                .min_h_0()
+                .overflow_hidden()
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(|this, _, _, cx| {
+                        if this.result_table.read(cx).delegate().is_all_selected() {
+                            this.result_table.update(cx, |tbl, cx| {
+                                tbl.delegate_mut().set_all_selected(false);
+                                cx.notify();
+                            });
+                        }
+                    }),
+                )
+                .context_menu(move |menu, window, cx| {
+                    add_grid_row_menu_items(menu, app_entity.clone(), window, cx)
+                })
+                .child(
+                    DataTable::new(&table_entity)
+                        .stripe(zebra)
+                        .bordered(false)
+                        .scrollbar_visible(true, true),
+                )
+                .into_any_element()
+        }
         DataDisplayMode::Record => {
             let active_row = selected_cell
                 .map(|(r, _)| r)
