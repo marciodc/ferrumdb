@@ -2532,9 +2532,10 @@ impl FerrumDbApp {
         cx: &mut Context<Self>,
     ) {
         self.import_modal.raw_csv = csv_text;
-        self.import_modal.delimiter = ',';
+        self.import_modal.delimiter = if self.preferences.csv_delimiter_comma { ',' } else { ';' };
         self.import_modal.has_header = true;
         self.import_modal.create_table = true;
+        self.import_modal.use_transaction = self.preferences.transfer_use_transaction;
         self.import_modal.table_input.update(cx, |st, cx| {
             st.set_value(table_name, window, cx);
         });
@@ -2663,7 +2664,7 @@ impl FerrumDbApp {
                 create_table: self.import_modal.create_table,
                 columns,
             },
-            batch_size: 500,
+            batch_size: self.preferences.transfer_batch_size.max(1),
             null_marker: "NULL".to_string(),
             use_transaction: self.import_modal.use_transaction,
             stop_on_error: self.import_modal.stop_on_error,
@@ -2701,6 +2702,7 @@ impl FerrumDbApp {
     }
 
     pub fn open_transfer_modal(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.transfer_modal.use_transaction = self.preferences.transfer_use_transaction;
         let (default_query, default_target, cols) = if let Some(st) = self.selected_structure.as_ref()
         {
             let q = format!("SELECT * FROM {}", self.qualified_table_ident(&st.table_name));
@@ -2805,7 +2807,7 @@ impl FerrumDbApp {
             target_schema: None,
             target_driver: target_cfg.driver.clone(),
             mode: self.transfer_modal.mode,
-            batch_size: 500,
+            batch_size: self.preferences.transfer_batch_size.max(1),
             use_transaction: self.transfer_modal.use_transaction,
             stop_on_error: true,
             columns: self.transfer_modal.columns.clone(),

@@ -2084,7 +2084,9 @@ impl FerrumDbApp {
                             app.sync_completion_catalog();
                             app.active_connection_id = id;
                             app.connected_connections.insert(id);
-                            app.nav_expanded_connections.insert(id);
+                            if app.preferences.nav_auto_expand_schema {
+                                app.nav_expanded_connections.insert(id);
+                            }
                             app.expanded_columns.clear();
                             app.save_active_to_nav_cache();
                             let tx_note = if auto_begin {
