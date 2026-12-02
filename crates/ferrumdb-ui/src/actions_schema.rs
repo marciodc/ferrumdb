@@ -1400,11 +1400,17 @@ impl FerrumDbApp {
             ),
             None => String::new(),
         };
-        let limit = if self.max_rows >= 100_000 {
-            100
-        } else {
-            self.max_rows.max(1)
-        };
+        let input_limit = self
+            .max_rows_input
+            .read(cx)
+            .value()
+            .trim()
+            .parse::<usize>()
+            .ok()
+            .filter(|&v| v > 0);
+        let limit = input_limit
+            .unwrap_or(self.max_rows)
+            .clamp(1, 100_000);
         let sql = format!(
             "SELECT * FROM {q_tbl}{where_clause}{order_clause} LIMIT {limit} OFFSET {};",
             self.grid_offset
