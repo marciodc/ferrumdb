@@ -1370,6 +1370,9 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
 #[allow(clippy::too_many_arguments)]
 pub fn render_toolbar(
     connection_label: &str,
+    schema_label: &str,
+    active_conn_id: Option<ferrumdb_core::ConnectionId>,
+    active_conn_connected: bool,
     is_read_only: bool,
     is_production: bool,
     auto_begin_tx: bool,
@@ -1381,11 +1384,11 @@ pub fn render_toolbar(
 ) -> impl IntoElement + use<> {
     let theme = cx.theme();
     let border_color = theme.border;
-    let muted = theme.muted_foreground;
     let bg_bar = theme.sidebar;
     let is_dark = theme.mode.is_dark();
-    let label = connection_label.to_string();
-    let badge_color = if is_production {
+    let conn_btn_label = connection_label.to_string();
+    let schema_btn_label = schema_label.to_string();
+    let prod_color = if is_production {
         Some(rgb(0xdc2626))
     } else if is_read_only {
         Some(rgb(0x2563eb))
@@ -1393,12 +1396,15 @@ pub fn render_toolbar(
         None
     };
 
+    let tb_sep = || div().w(px(1.)).h(px(16.)).mx_0p5().bg(border_color);
+    let app_entity = cx.entity().clone();
+
     div()
         .flex()
         .items_center()
         .justify_between()
-        .px_3()
-        .py_1p5()
+        .px_2()
+        .py_1()
         .border_b_1()
         .border_color(border_color)
         .bg(bg_bar)
@@ -1406,29 +1412,102 @@ pub fn render_toolbar(
             div()
                 .flex()
                 .items_center()
-                .gap_1p5()
-                .child(
-                    Button::new("new-conn-toolbar")
+                .gap_1()
+                // 1. Nova Conexão (pulldown)
+                .child({
+                    let app_nc = app_entity.clone();
+                    DropdownButton::new("new-conn-dropdown-toolbar")
                         .ghost()
                         .small()
-                        .icon(IconName::Plus)
-                        .tooltip("Nova Conexão")
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.open_connection_form(cx);
+                        .button(
+                            Button::new("new-conn-toolbar")
+                                .ghost()
+                                .small()
+                                .icon(IconName::Plus)
+                                .tooltip("Nova conexão com banco de dados (Shift+Ctrl+N)")
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.open_connection_form(cx);
+                                })),
+                        )
+                        .dropdown_menu(move |menu, _, _| {
+                            let c1 = app_nc.clone();
+                            let c2 = app_nc.clone();
+                            let c3 = app_nc.clone();
+                            menu.item(
+                                PopupMenuItem::new("Nova conexão com banco de dados")
+                                    .icon(IconName::Database)
+                                    .on_click(move |_, _, cx| {
+                                        c1.update(cx, |app, cx| app.open_connection_form(cx));
+                                    }),
+                            )
+                            .item(
+                                PopupMenuItem::new("Nova conexão com URL")
+                                    .icon(IconName::Globe)
+                                    .on_click(move |_, _, cx| {
+                                        c2.update(cx, |app, cx| app.open_connection_form(cx));
+                                    }),
+                            )
+                            .separator()
+                            .item(
+                                PopupMenuItem::new("Gerenciador de driver")
+                                    .icon(IconName::Settings)
+                                    .on_click(move |_, window, cx| {
+                                        c3.update(cx, |app, cx| {
+                                            app.open_preferences_section(
+                                                crate::preferences_modal::PreferencesSection::Drivers,
+                                                window,
+                                                cx,
+                                            );
+                                        });
+                                    }),
+                            )
+                        })
+                })
+                .child(tb_sep())
+                // 2. Conectar / Invalidar-Reconectar / Desconectar
+                .child(
+                    Button::new("toolbar-connect")
+                        .ghost()
+                        .small()
+                        .icon(IconName::Play)
+                        .disabled(active_conn_id.is_none() || active_conn_connected)
+                        .tooltip("Conectar ao banco de dados")
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            if let Some(id) = active_conn_id {
+                                this.switch_connection(id, window, cx);
+                            }
                         })),
                 )
                 .child(
-                    Button::new("refresh-schema")
+                    Button::new("toolbar-invalidate")
                         .ghost()
                         .small()
                         .icon(IconName::RefreshCw)
-                        .tooltip("Atualizar Schema")
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.refresh_schema_action(cx);
+                        .disabled(active_conn_id.is_none() || !active_conn_connected)
+                        .tooltip("Invalidar/Reconectar e atualizar schema")
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            if let Some(id) = active_conn_id {
+                                this.invalidate_reconnect_connection(id, window, cx);
+                            }
                         })),
                 )
+                .child(
+                    Button::new("toolbar-disconnect")
+                        .ghost()
+                        .small()
+                        .icon(IconName::X)
+                        .disabled(active_conn_id.is_none() || !active_conn_connected)
+                        .tooltip("Desconectar do banco de dados")
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            if let Some(id) = active_conn_id {
+                                this.disconnect_connection(id, cx);
+                            }
+                        })),
+                )
+                .child(tb_sep())
+                // 3. SQL (pulldown)
                 .child({
-                    let app_entity = cx.entity().clone();
+                    let app_sql = app_entity.clone();
                     let default_tooltip = match default_sql_command {
                         SqlOpenMode::OpenScript => "Abrir script SQL (F3)",
                         SqlOpenMode::RecentScript => {
@@ -1456,10 +1535,10 @@ pub fn render_toolbar(
                                 })),
                         )
                         .dropdown_menu(move |menu, window, cx| {
-                            let e_scripts = app_entity.clone();
-                            let e_search = app_entity.clone();
-                            let e_def = app_entity.clone();
-                            add_sql_open_menu_items(menu, app_entity.clone())
+                            let e_scripts = app_sql.clone();
+                            let e_search = app_sql.clone();
+                            let e_def = app_sql.clone();
+                            add_sql_open_menu_items(menu, app_sql.clone())
                                 .separator()
                                 .item(
                                     PopupMenuItem::new("Exibir scripts")
@@ -1542,71 +1621,492 @@ pub fn render_toolbar(
                                 })
                         })
                 })
-                .child(
-                    Button::new("toolbar-commit")
+                .child(tb_sep())
+                // 4. Commit / Rollback / Modo de transação (Auto / Manual)
+                .child({
+                    let app_cm = app_entity.clone();
+                    DropdownButton::new("commit-dropdown-toolbar")
                         .ghost()
                         .small()
-                        .icon(IconName::Check)
-                        .label("Commit")
-                        .disabled(!auto_begin_tx)
-                        .tooltip("Confirmar transação (COMMIT)")
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.commit_transaction(cx);
-                        })),
-                )
-                .child(
-                    Button::new("toolbar-rollback")
-                        .ghost()
-                        .small()
-                        .icon(IconName::Undo2)
-                        .label("Rollback")
-                        .disabled(!auto_begin_tx)
-                        .tooltip("Reverter transação (ROLLBACK)")
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.rollback_transaction(cx);
-                        })),
-                )
-                .child(
-                    Button::new("toggle-auto-commit")
-                        .small()
-                        .label(if auto_begin_tx { "Manual" } else { "Auto" })
-                        .tooltip(if auto_begin_tx {
-                            "Transação manual ativa — clique para voltar ao Auto-commit"
-                        } else {
-                            "Auto-commit ativo — clique para alternar para transação Manual"
+                        .button(
+                            Button::new("toolbar-commit")
+                                .ghost()
+                                .small()
+                                .icon(IconName::Check)
+                                .label("Commit")
+                                .disabled(!auto_begin_tx || !active_conn_connected)
+                                .tooltip("Confirmar transação (Ctrl+4)")
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.commit_transaction(cx);
+                                })),
+                        )
+                        .dropdown_menu(move |menu, _, _| {
+                            let c1 = app_cm.clone();
+                            let c2 = app_cm.clone();
+                            menu.item(
+                                PopupMenuItem::new("Commit (Ctrl+4)")
+                                    .icon(IconName::Check)
+                                    .disabled(!auto_begin_tx || !active_conn_connected)
+                                    .on_click(move |_, _, cx| {
+                                        c1.update(cx, |app, cx| app.commit_transaction(cx));
+                                    }),
+                            )
+                            .separator()
+                            .item(
+                                PopupMenuItem::new("Log de transações")
+                                    .icon(IconName::FileText)
+                                    .on_click(move |_, window, cx| {
+                                        c2.update(cx, |app, cx| {
+                                            app.open_workbench_view(
+                                                "Log de transações",
+                                                BottomViewMode::TxLog,
+                                                window,
+                                                cx,
+                                            );
+                                        });
+                                    }),
+                            )
                         })
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.toggle_auto_commit(cx);
-                        })),
-                )
-                .child(match badge_color {
-                    Some(color) => div()
-                        .text_xs()
-                        .px_2()
-                        .py_0p5()
-                        .rounded_sm()
-                        .border_1()
-                        .border_color(color)
-                        .text_color(color)
-                        .child(label),
-                    None => div().text_xs().text_color(muted).pl_2().child(label),
+                })
+                .child({
+                    let app_rb = app_entity.clone();
+                    DropdownButton::new("rollback-dropdown-toolbar")
+                        .ghost()
+                        .small()
+                        .button(
+                            Button::new("toolbar-rollback")
+                                .ghost()
+                                .small()
+                                .icon(IconName::Undo2)
+                                .label("Rollback")
+                                .disabled(!auto_begin_tx || !active_conn_connected)
+                                .tooltip("Reverter transação (Ctrl+8)")
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.rollback_transaction(cx);
+                                })),
+                        )
+                        .dropdown_menu(move |menu, _, _| {
+                            let r1 = app_rb.clone();
+                            let r2 = app_rb.clone();
+                            menu.item(
+                                PopupMenuItem::new("Rollback (Ctrl+8)")
+                                    .icon(IconName::Undo2)
+                                    .disabled(!auto_begin_tx || !active_conn_connected)
+                                    .on_click(move |_, _, cx| {
+                                        r1.update(cx, |app, cx| app.rollback_transaction(cx));
+                                    }),
+                            )
+                            .separator()
+                            .item(
+                                PopupMenuItem::new("Log de transações")
+                                    .icon(IconName::FileText)
+                                    .on_click(move |_, window, cx| {
+                                        r2.update(cx, |app, cx| {
+                                            app.open_workbench_view(
+                                                "Log de transações",
+                                                BottomViewMode::TxLog,
+                                                window,
+                                                cx,
+                                            );
+                                        });
+                                    }),
+                            )
+                        })
+                })
+                .child({
+                    let app_txm = app_entity.clone();
+                    DropdownButton::new("txn-mode-dropdown-toolbar")
+                        .ghost()
+                        .small()
+                        .button(
+                            Button::new("toggle-auto-commit")
+                                .outline()
+                                .small()
+                                .label(if auto_begin_tx { "Manual" } else { "Auto" })
+                                .tooltip(if auto_begin_tx {
+                                    "Transação manual ativa — clique para voltar ao Auto-commit"
+                                } else {
+                                    "Auto-commit ativo — clique para alternar para transação Manual"
+                                })
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.toggle_auto_commit(cx);
+                                })),
+                        )
+                        .dropdown_menu(move |menu, _, _| {
+                            let tm1 = app_txm.clone();
+                            let tm2 = app_txm.clone();
+                            menu.item(
+                                PopupMenuItem::new("Auto-commit")
+                                    .checked(!auto_begin_tx)
+                                    .on_click(move |_, _, cx| {
+                                        tm1.update(cx, |app, cx| {
+                                            if app
+                                                .active_connection()
+                                                .is_some_and(|c| c.auto_begin_transaction)
+                                            {
+                                                app.toggle_auto_commit(cx);
+                                            }
+                                        });
+                                    }),
+                            )
+                            .item(
+                                PopupMenuItem::new("Commit manual")
+                                    .checked(auto_begin_tx)
+                                    .on_click(move |_, _, cx| {
+                                        tm2.update(cx, |app, cx| {
+                                            if app
+                                                .active_connection()
+                                                .is_some_and(|c| !c.auto_begin_transaction)
+                                            {
+                                                app.toggle_auto_commit(cx);
+                                            }
+                                        });
+                                    }),
+                            )
+                        })
+                })
+                .child(tb_sep())
+                // 5. Log de transações + Somente-leitura
+                .child({
+                    let app_txl = app_entity.clone();
+                    DropdownButton::new("txn-log-dropdown-toolbar")
+                        .ghost()
+                        .small()
+                        .button(
+                            Button::new("toolbar-txn-log")
+                                .ghost()
+                                .small()
+                                .icon(IconName::Clock)
+                                .tooltip("Log de transações")
+                                .on_click(cx.listener(|this, _, window, cx| {
+                                    this.open_workbench_view(
+                                        "Log de transações",
+                                        BottomViewMode::TxLog,
+                                        window,
+                                        cx,
+                                    );
+                                })),
+                        )
+                        .dropdown_menu(move |menu, _, _| {
+                            let t1 = app_txl.clone();
+                            let t2 = app_txl.clone();
+                            menu.item(
+                                PopupMenuItem::new("Log de transações")
+                                    .icon(IconName::FileText)
+                                    .on_click(move |_, window, cx| {
+                                        t1.update(cx, |app, cx| {
+                                            app.open_workbench_view(
+                                                "Log de transações",
+                                                BottomViewMode::TxLog,
+                                                window,
+                                                cx,
+                                            );
+                                        });
+                                    }),
+                            )
+                            .item(
+                                PopupMenuItem::new("Log de execução")
+                                    .icon(IconName::Clock)
+                                    .on_click(move |_, window, cx| {
+                                        t2.update(cx, |app, cx| {
+                                            app.toggle_history_panel(window, cx);
+                                        });
+                                    }),
+                            )
+                        })
+                })
+                .child({
+                    let btn = Button::new("toolbar-read-only")
+                        .small()
+                        .icon(IconName::Lock)
+                        .disabled(active_conn_id.is_none())
+                        .tooltip(if is_read_only {
+                            "Modo somente-leitura ativo (clique para desativar)"
+                        } else {
+                            "Ativar modo somente-leitura"
+                        });
+                    if is_read_only {
+                        btn.primary()
+                    } else {
+                        btn.ghost()
+                    }
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.toggle_active_read_only(cx);
+                    }))
+                })
+                .child(tb_sep())
+                // 6. Seletor de Conexão + Seletor de Schema
+                .child({
+                    let app_sel_conn = app_entity.clone();
+                    let mut conn_btn = Button::new("toolbar-conn-selector-btn")
+                        .ghost()
+                        .small()
+                        .icon(IconName::Database)
+                        .label(conn_btn_label)
+                        .tooltip("Selecionar conexão ativa");
+                    if let Some(c) = prod_color {
+                        conn_btn = conn_btn.text_color(c);
+                    }
+                    DropdownButton::new("toolbar-conn-selector")
+                        .ghost()
+                        .small()
+                        .button(conn_btn)
+                        .dropdown_menu(move |menu, _, cx| {
+                            let state = app_sel_conn.read(cx);
+                            let cur_id = state.active_connection_id;
+                            let conns: Vec<(ferrumdb_core::ConnectionId, String)> = state
+                                .connections
+                                .iter()
+                                .map(|c| (c.id, c.name.clone()))
+                                .collect();
+                            let mut m = menu;
+                            for (cid, cname) in conns {
+                                let app_sw = app_sel_conn.clone();
+                                m = m.item(
+                                    PopupMenuItem::new(cname)
+                                        .checked(cid == cur_id)
+                                        .on_click(move |_, window, cx| {
+                                            app_sw.update(cx, |app, cx| {
+                                                app.switch_connection(cid, window, cx);
+                                            });
+                                        }),
+                                );
+                            }
+                            m
+                        })
+                })
+                .child({
+                    let app_sel_schema = app_entity.clone();
+                    DropdownButton::new("toolbar-schema-selector")
+                        .ghost()
+                        .small()
+                        .button(
+                            Button::new("toolbar-schema-selector-btn")
+                                .ghost()
+                                .small()
+                                .icon(IconName::Table)
+                                .label(schema_btn_label)
+                                .disabled(!active_conn_connected)
+                                .tooltip("Selecionar schema / banco ativo"),
+                        )
+                        .dropdown_menu(move |menu, _, cx| {
+                            let state = app_sel_schema.read(cx);
+                            let cur_schema = state.active_schema.clone();
+                            let schemas: Vec<String> =
+                                state.schemas.iter().map(|s| s.name.clone()).collect();
+                            let mut m = menu;
+                            if schemas.is_empty() {
+                                m = m.item(
+                                    PopupMenuItem::new("Nenhum schema disponível").disabled(true),
+                                );
+                            } else {
+                                for sname in schemas {
+                                    let is_cur = cur_schema.as_deref() == Some(sname.as_str());
+                                    let app_sc = app_sel_schema.clone();
+                                    let target = sname.clone();
+                                    m = m.item(
+                                        PopupMenuItem::new(sname)
+                                            .checked(is_cur)
+                                            .on_click(move |_, _, cx| {
+                                                let s = target.clone();
+                                                app_sc.update(cx, |app, cx| {
+                                                    app.select_schema(s, cx);
+                                                });
+                                            }),
+                                    );
+                                }
+                            }
+                            m
+                        })
+                })
+                .child(tb_sep())
+                // 7. Ferramentas: Dashboard / Tarefas / Pesquisar
+                .child({
+                    let app_dash = app_entity.clone();
+                    DropdownButton::new("toolbar-dashboard-dropdown")
+                        .ghost()
+                        .small()
+                        .button(
+                            Button::new("toolbar-dashboard-btn")
+                                .ghost()
+                                .small()
+                                .icon(IconName::LayoutDashboard)
+                                .tooltip("Abrir dashboard (Shift+Ctrl+Alt+B)")
+                                .on_click(cx.listener(|this, _, window, cx| {
+                                    this.open_workbench_view(
+                                        "Dashboard",
+                                        BottomViewMode::Dashboard,
+                                        window,
+                                        cx,
+                                    );
+                                })),
+                        )
+                        .dropdown_menu(move |menu, _, _| {
+                            let d1 = app_dash.clone();
+                            let d2 = app_dash.clone();
+                            let d3 = app_dash.clone();
+                            let d4 = app_dash.clone();
+                            menu.item(
+                                PopupMenuItem::new("Abrir dashboard")
+                                    .icon(IconName::LayoutDashboard)
+                                    .on_click(move |_, window, cx| {
+                                        d1.update(cx, |app, cx| {
+                                            app.open_workbench_view(
+                                                "Dashboard",
+                                                BottomViewMode::Dashboard,
+                                                window,
+                                                cx,
+                                            );
+                                        });
+                                    }),
+                            )
+                            .item(
+                                PopupMenuItem::new("Diagrama ER")
+                                    .icon(IconName::GitBranch)
+                                    .on_click(move |_, window, cx| {
+                                        d2.update(cx, |app, cx| {
+                                            app.open_workbench_view(
+                                                "Diagrama ER",
+                                                BottomViewMode::Erd,
+                                                window,
+                                                cx,
+                                            );
+                                        });
+                                    }),
+                            )
+                            .item(
+                                PopupMenuItem::new("Comparar Schemas")
+                                    .icon(IconName::GitBranch)
+                                    .on_click(move |_, window, cx| {
+                                        d3.update(cx, |app, cx| {
+                                            app.open_workbench_view(
+                                                "Comparar Schemas",
+                                                BottomViewMode::Compare,
+                                                window,
+                                                cx,
+                                            );
+                                        });
+                                    }),
+                            )
+                            .item(
+                                PopupMenuItem::new("Sessões & Locks")
+                                    .icon(IconName::List)
+                                    .on_click(move |_, window, cx| {
+                                        d4.update(cx, |app, cx| {
+                                            app.open_workbench_view(
+                                                "Sessões & Locks",
+                                                BottomViewMode::Sessions,
+                                                window,
+                                                cx,
+                                            );
+                                        });
+                                    }),
+                            )
+                        })
+                })
+                .child({
+                    let app_tasks = app_entity.clone();
+                    DropdownButton::new("toolbar-tasks-dropdown")
+                        .ghost()
+                        .small()
+                        .button(
+                            Button::new("toolbar-tasks-btn")
+                                .ghost()
+                                .small()
+                                .icon(IconName::List)
+                                .tooltip("Gerenciador de Tarefas")
+                                .on_click(cx.listener(|this, _, window, cx| {
+                                    this.open_workbench_view(
+                                        "Tarefas",
+                                        BottomViewMode::Tasks,
+                                        window,
+                                        cx,
+                                    );
+                                })),
+                        )
+                        .dropdown_menu(move |menu, _, _| {
+                            let tk1 = app_tasks.clone();
+                            let tk2 = app_tasks.clone();
+                            let tk3 = app_tasks.clone();
+                            menu.item(
+                                PopupMenuItem::new("Gerenciador de Tarefas")
+                                    .icon(IconName::List)
+                                    .on_click(move |_, window, cx| {
+                                        tk1.update(cx, |app, cx| {
+                                            app.open_workbench_view(
+                                                "Tarefas",
+                                                BottomViewMode::Tasks,
+                                                window,
+                                                cx,
+                                            );
+                                        });
+                                    }),
+                            )
+                            .item(
+                                PopupMenuItem::new("Log de execução")
+                                    .icon(IconName::Clock)
+                                    .on_click(move |_, window, cx| {
+                                        tk2.update(cx, |app, cx| {
+                                            app.toggle_history_panel(window, cx);
+                                        });
+                                    }),
+                            )
+                            .item(
+                                PopupMenuItem::new("Log de Erros")
+                                    .icon(IconName::ShieldAlert)
+                                    .on_click(move |_, window, cx| {
+                                        tk3.update(cx, |app, cx| {
+                                            app.open_error_log_view(window, cx);
+                                        });
+                                    }),
+                            )
+                        })
+                })
+                .child(tb_sep())
+                .child({
+                    let app_srch = app_entity.clone();
+                    DropdownButton::new("toolbar-search-dropdown")
+                        .ghost()
+                        .small()
+                        .button(
+                            Button::new("toolbar-quick-search")
+                                .ghost()
+                                .small()
+                                .icon(IconName::Search)
+                                .tooltip("Pesquisa Rápida (Ctrl+K)")
+                                .on_click(cx.listener(|this, _, window, cx| {
+                                    this.open_quick_search(window, cx);
+                                })),
+                        )
+                        .dropdown_menu(move |menu, _, _| {
+                            let s1 = app_srch.clone();
+                            let s2 = app_srch.clone();
+                            menu.item(
+                                PopupMenuItem::new("Pesquisa Rápida de Objetos (Ctrl+K)")
+                                    .icon(IconName::Search)
+                                    .on_click(move |_, window, cx| {
+                                        s1.update(cx, |app, cx| {
+                                            app.open_quick_search(window, cx);
+                                        });
+                                    }),
+                            )
+                            .item(
+                                PopupMenuItem::new("Localizar / Substituir no Editor SQL (Ctrl+F)")
+                                    .icon(IconName::FileText)
+                                    .on_click(move |_, window, cx| {
+                                        s2.update(cx, |app, cx| {
+                                            app.open_sql_find(false, window, cx);
+                                        });
+                                    }),
+                            )
+                        })
                 }),
         )
         .child(
             div()
                 .flex()
                 .items_center()
-                .gap_1p5()
-                .child(
-                    Button::new("toolbar-quick-search")
-                        .ghost()
-                        .small()
-                        .icon(IconName::Search)
-                        .tooltip("Quick Search (Ctrl+K)")
-                        .on_click(cx.listener(|this, _, window, cx| {
-                            this.open_quick_search(window, cx);
-                        })),
-                )
+                .gap_1()
                 .child(
                     Button::new("toggle-snippets")
                         .ghost()
@@ -1627,9 +2127,9 @@ pub fn render_toolbar(
                         .small()
                         .icon(IconName::Clock)
                         .tooltip(if history_open {
-                            "Ocultar Histórico"
+                            "Abrir Log de execução"
                         } else {
-                            "Mostrar Histórico"
+                            "Abrir Log de execução (Ctrl+H)"
                         })
                         .on_click(cx.listener(|this, _, window, cx| {
                             this.toggle_history_panel(window, cx);

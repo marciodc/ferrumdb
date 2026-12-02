@@ -744,25 +744,31 @@ impl Render for FerrumDbApp {
         let sidebar_bg = theme.sidebar;
 
         let active_conn = self.active_connection();
+        let active_conn_id = active_conn.map(|c| c.id);
+        let active_conn_connected =
+            active_conn_id.is_some_and(|id| self.connected_connections.contains(&id));
         let active_ro = active_conn.is_some_and(|c| c.read_only);
         let active_prod = active_conn.is_some_and(|c| c.is_production);
         let active_auto_tx = active_conn.is_some_and(|c| c.auto_begin_transaction);
-        let conn_label = active_conn
-            .map(|c| {
-                let prod = if c.is_production { " [PROD]" } else { "" };
-                let ro = if c.read_only { " [RO]" } else { "" };
-                let tx = if c.auto_begin_transaction {
-                    " [TX]"
-                } else {
-                    ""
-                };
-                format!("{} ({}){prod}{ro}{tx}", c.name, c.driver.display_name())
-            })
+        let conn_short_label = active_conn
+            .map(|c| c.name.clone())
             .unwrap_or_else(|| "Sem conexão".to_string());
+        let schema_label = match (
+            self.active_schema.as_deref(),
+            active_conn.and_then(|c| c.database.as_deref()),
+        ) {
+            (Some(s), Some(db)) if !s.is_empty() && !db.is_empty() => format!("{s}@{db}"),
+            (Some(s), _) if !s.is_empty() => s.to_string(),
+            (_, Some(db)) if !db.is_empty() => db.to_string(),
+            _ => "Schema".to_string(),
+        };
 
         let filter_text = self.table_filter.read(cx).value().to_string();
         let toolbar = render_toolbar(
-            &conn_label,
+            &conn_short_label,
+            &schema_label,
+            active_conn_id,
+            active_conn_connected,
             active_ro,
             active_prod,
             active_auto_tx,
