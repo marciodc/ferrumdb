@@ -2297,6 +2297,8 @@ pub(crate) fn add_grid_row_menu_items(
         let e5 = e_nav.clone();
         let e6 = e_nav.clone();
         let e7 = e_nav.clone();
+        let e8 = e_nav.clone();
+        let e9 = e_nav.clone();
         sub.item(
             PopupMenuItem::new("Primeira linha")
                 .icon(IconName::ChevronsLeft)
@@ -2340,6 +2342,21 @@ pub(crate) fn add_grid_row_menu_items(
             PopupMenuItem::new("Ir para coluna...").on_click(move |_, window, cx| {
                 e7.update(cx, |app, cx| app.open_goto_grid_modal(true, window, cx));
             }),
+        )
+        .separator()
+        .item(
+            PopupMenuItem::new("Ir para registro referenciado (FK)")
+                .icon(IconName::ExternalLink)
+                .on_click(move |_, window, cx| {
+                    e8.update(cx, |app, cx| app.navigate_to_fk_referenced_record(window, cx));
+                }),
+        )
+        .item(
+            PopupMenuItem::new("Agrupar / Contar valores da coluna")
+                .icon(IconName::Hash)
+                .on_click(move |_, window, cx| {
+                    e9.update(cx, |app, cx| app.group_by_selected_grid_column(window, cx));
+                }),
         )
     })
     .separator()

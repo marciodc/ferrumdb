@@ -1146,6 +1146,114 @@ impl FerrumDbApp {
         cx.notify();
     }
 
+    pub fn navigate_to_fk_referenced_record(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some((row_ix, col_ix)) = self.selected_data_cell(cx) else {
+            return;
+        };
+        let (col_name, cell_val) = {
+            let tbl = self.result_table.read(cx);
+            let res = tbl.delegate().result();
+            let col = res
+                .columns
+                .get(col_ix)
+                .map(|c| c.name.clone())
+                .unwrap_or_default();
+            let val = res
+                .rows
+                .get(row_ix)
+                .and_then(|r| r.get(col_ix))
+                .cloned()
+                .unwrap_or(ferrumdb_core::DbValue::Null);
+            (col, val)
+        };
+        if cell_val.is_null() {
+            self.status_message = "Célula NULL: não há registro referenciado.".to_string();
+            cx.notify();
+            return;
+        }
+        let fk_match = self.selected_structure.as_ref().and_then(|st| {
+            st.foreign_keys.iter().find_map(|fk| {
+                let pos = fk
+                    .columns
+                    .iter()
+                    .position(|c| c.eq_ignore_ascii_case(&col_name))?;
+                let ref_col = fk.referenced_columns.get(pos).or_else(|| fk.referenced_columns.first())?;
+                Some((fk.referenced_table.clone(), ref_col.clone()))
+            })
+        });
+        let Some((ref_table, ref_col)) = fk_match else {
+            self.status_message = format!(
+                "A coluna '{col_name}' não possui chave estrangeira (FK) conhecida."
+            );
+            cx.notify();
+            return;
+        };
+        let driver = self
+            .active_connection()
+            .map(|c| c.driver.clone())
+            .unwrap_or(DriverKind::Sqlite);
+        let where_clause = build_fk_filter_clause(&driver, &ref_col, &cell_val);
+        let q_tbl = quote_ident(&driver, &ref_table);
+        let base_sql = format!("SELECT * FROM {q_tbl} LIMIT {};", self.max_rows.max(1));
+        self.open_table_preview(ref_table.clone(), base_sql, window, cx);
+        self.result_filter.update(cx, |inp, cx| {
+            inp.set_value(where_clause.clone(), window, cx);
+        });
+        self.grid_sql_filter_active = true;
+        self.refresh_grid_data(cx);
+        self.status_message = format!("Navegando para {ref_table} ({where_clause})...");
+        cx.notify();
+    }
+
+    pub fn group_by_selected_grid_column(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some((_, col_ix)) = self.selected_data_cell(cx) else {
+            return;
+        };
+        let col_name = self
+            .result_table
+            .read(cx)
+            .delegate()
+            .result()
+            .columns
+            .get(col_ix)
+            .map(|c| c.name.clone())
+            .unwrap_or_default();
+        if col_name.is_empty() {
+            return;
+        }
+        let table_name = self
+            .selected_structure
+            .as_ref()
+            .map(|s| s.table_name.clone())
+            .or_else(|| {
+                self.tabs.get(self.active_tab).and_then(|t| match &t.kind {
+                    crate::tabs::TabKind::Table { table_name, .. } => Some(table_name.clone()),
+                    _ => None,
+                })
+            })
+            .unwrap_or_else(|| "tabela".to_string());
+        let driver = self
+            .active_connection()
+            .map(|c| c.driver.clone())
+            .unwrap_or(DriverKind::Sqlite);
+        let q_col = quote_ident(&driver, &col_name);
+        let q_tbl = quote_ident(&driver, &table_name);
+        let sql = format!(
+            "SELECT {q_col}, COUNT(*) AS total FROM {q_tbl} GROUP BY {q_col} ORDER BY total DESC LIMIT 100;"
+        );
+        self.new_tab(window, cx);
+        self.load_sql_into_active_tab(sql, window, cx);
+        self.run_sql(window, cx);
+    }
+
     pub fn open_goto_grid_modal(
         &mut self,
         is_column: bool,
@@ -5704,6 +5812,21 @@ mod tests {
             "ALTER TABLE `orders` DROP FOREIGN KEY `fk_orders_user`"
         );
     }
+
+    #[::core::prelude::v1::test]
+    fn builds_fk_filter_clause_for_referenced_column() {
+        use super::build_fk_filter_clause;
+        use ferrumdb_core::{DbValue, DriverKind};
+
+        assert_eq!(
+            build_fk_filter_clause(&DriverKind::PostgreSql, "id", &DbValue::Int(42)),
+            "\"id\" = 42"
+        );
+        assert_eq!(
+            build_fk_filter_clause(&DriverKind::MySql, "user_id", &DbValue::Text("abc".into())),
+            "`user_id` = 'abc'"
+        );
+    }
 }
 
 fn quote_ident(driver: &DriverKind, ident: &str) -> String {
@@ -5713,6 +5836,14 @@ fn quote_ident(driver: &DriverKind, ident: &str) -> String {
         }
         _ => format!("\"{}\"", ident.replace('"', "\"\"")),
     }
+}
+
+pub(crate) fn build_fk_filter_clause(
+    driver: &DriverKind,
+    ref_col: &str,
+    val: &ferrumdb_core::DbValue,
+) -> String {
+    format!("{} = {}", quote_ident(driver, ref_col), db_value_to_sql_literal(val))
 }
 
 fn quote_table_name(driver: &DriverKind, schema: Option<&str>, table: &str) -> String {
