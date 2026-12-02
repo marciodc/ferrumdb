@@ -151,7 +151,7 @@ pub trait DriverFactory: Send + Sync {
 }
 
 /// Central registry of available database drivers.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct DriverRegistry {
     factories: HashMap<String, Arc<dyn DriverFactory>>,
 }

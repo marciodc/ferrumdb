@@ -11,6 +11,7 @@ use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenu, PopupMenuItem};
 use gpui_kit::component::scroll::{ScrollableElement as _, ScrollbarAxis};
+use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::{ActiveTheme as _, Icon, StyledExt as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -87,6 +88,7 @@ pub fn render_navigator(
     nav_scroll_handle: &ScrollHandle,
     projects_scroll_handle: &ScrollHandle,
     connected_connections: &HashSet<ConnectionId>,
+    connecting_connections: &HashSet<ConnectionId>,
     nav_cache: &HashMap<ConnectionId, ConnectionNavCache>,
     projects: &[String],
     active_project: &str,
@@ -1004,6 +1006,7 @@ pub fn render_navigator(
     let mut build_conn_node = |idx: usize, conn: &ConnectionConfig, in_projects: bool| -> Div {
             let is_active = conn.id == active_connection;
             let is_connected = connected_connections.contains(&conn.id);
+            let is_connecting = connecting_connections.contains(&conn.id);
             let conn_id = conn.id;
             let is_expanded = if in_projects {
                 projects_expanded.contains(&format!("proj-conn:{conn_id:?}"))
@@ -1270,13 +1273,19 @@ pub fn render_navigator(
                                         }))
                                         .child(chevron),
                                 )
-                                .when(is_connected, |el| {
+                                .when(!is_connecting && is_connected, |el| {
                                     el.child(div().text_sm().text_color(rgb(0x22c55e)).child("●"))
                                 })
-                                .child(
+                                .child(if is_connecting {
+                                    Spinner::new()
+                                        .xsmall()
+                                        .color(rgb(0xf59e0b).into())
+                                        .into_any_element()
+                                } else {
                                     Icon::new(IconName::Database)
-                                        .text_color(conn_tint.unwrap_or_else(|| rgb(0x2563eb))),
-                                )
+                                        .text_color(conn_tint.unwrap_or_else(|| rgb(0x2563eb)))
+                                        .into_any_element()
+                                })
                                 .child(
                                     div()
                                         .flex_1()

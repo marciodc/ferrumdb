@@ -1918,81 +1918,124 @@ impl FerrumDbApp {
             )
         };
 
-        self.ssh_tunnels.remove(&id);
-        let (eff_cfg, tunnel_guard) = match open_ssh_tunnel_if_needed(&cfg) {
-            Ok(res) => res,
-            Err(err) => {
-                let details = err.to_string();
-                self.status_message = format!("Falha no túnel SSH de '{}': {details}", cfg.name);
-                self.connection_error_modal = Some(crate::connection_dialog::ConnectionErrorInfo {
-                    connection_id: id,
-                    connection_name: cfg.name.clone(),
-                    driver: cfg.driver.display_name().to_string(),
-                    target: target_label,
-                    summary: crate::connection_dialog::classify_connection_error(&details, true)
-                        .to_string(),
-                    details,
-                });
-                cx.notify();
-                return;
-            }
-        };
-
-        let auto_begin = eff_cfg.auto_begin_transaction;
-        let iso_sql = eff_cfg.isolation_level.sql_statement();
-        let bootstrap_qs = eff_cfg.bootstrap_queries.clone();
-        match self.rt.block_on(async {
-            let ds = self.registry.connect(eff_cfg).await?;
-            let session = ds.open_session().await?;
-            if let Some(sql) = iso_sql {
-                let _ = session.execute(sql).await;
-            }
-            for q in &bootstrap_qs {
-                let _ = session.execute(q).await;
-            }
-            if auto_begin {
-                session.execute("BEGIN").await?;
-            }
-            let schemas = session.list_schemas().await.unwrap_or_default();
-            let default_schema = schemas.first().map(|s| s.name.clone());
-            let tables = session.list_tables(default_schema.as_deref()).await?;
-            Ok::<_, ferrumdb_core::DbError>((session, schemas, default_schema, tables))
-        }) {
-            Ok((session, schemas, default_schema, tables)) => {
-                if let Some(guard) = tunnel_guard {
-                    self.ssh_tunnels.insert(id, guard);
-                }
-                self.session = session;
-                self.schemas = schemas;
-                self.active_schema = default_schema;
-                self.tables = tables;
-                self.sync_completion_catalog();
-                self.active_connection_id = id;
-                self.connected_connections.insert(id);
-                self.expanded_columns.clear();
-                self.save_active_to_nav_cache();
-                let tx_note = if auto_begin { " • transação aberta" } else { "" };
-                self.status_message = format!(
-                    "Conectado a '{}' ({} tabelas){tx_note}",
-                    cfg.name,
-                    self.tables.len()
-                );
-            }
-            Err(err) => {
-                let details = err.to_string();
-                self.status_message = format!("Falha ao conectar em '{}': {details}", cfg.name);
-                self.connection_error_modal = Some(crate::connection_dialog::ConnectionErrorInfo {
-                    connection_id: id,
-                    connection_name: cfg.name.clone(),
-                    driver: cfg.driver.display_name().to_string(),
-                    target: target_label,
-                    summary: crate::connection_dialog::classify_connection_error(&details, false)
-                        .to_string(),
-                    details,
-                });
-            }
+        if self.connecting_connections.contains(&id) {
+            return;
         }
+        self.ssh_tunnels.remove(&id);
+        self.connecting_connections.insert(id);
+        self.status_message = format!("Conectando a '{}'...", cfg.name);
         cx.notify();
+
+        let conn_name = cfg.name.clone();
+        let driver_name = cfg.driver.display_name().to_string();
+        let auto_begin = cfg.auto_begin_transaction;
+        let registry = self.registry.clone();
+        let (done_tx, done_rx) = tokio::sync::oneshot::channel::<
+            Result<
+                (
+                    Option<SshTunnelGuard>,
+                    std::sync::Arc<dyn ferrumdb_core::Session>,
+                    Vec<SchemaInfo>,
+                    Option<String>,
+                    Vec<ferrumdb_core::TableInfo>,
+                ),
+                (bool, String),
+            >,
+        >();
+
+        self.rt.spawn(async move {
+            let outcome = async {
+                let (eff_cfg, tunnel_guard) =
+                    open_ssh_tunnel_if_needed(&cfg).map_err(|e| (true, e.to_string()))?;
+                let auto_begin = eff_cfg.auto_begin_transaction;
+                let iso_sql = eff_cfg.isolation_level.sql_statement();
+                let bootstrap_qs = eff_cfg.bootstrap_queries.clone();
+                let ds = registry
+                    .connect(eff_cfg)
+                    .await
+                    .map_err(|e| (false, e.to_string()))?;
+                let session = ds
+                    .open_session()
+                    .await
+                    .map_err(|e| (false, e.to_string()))?;
+                if let Some(sql) = iso_sql {
+                    let _ = session.execute(sql).await;
+                }
+                for q in &bootstrap_qs {
+                    let _ = session.execute(q).await;
+                }
+                if auto_begin {
+                    session
+                        .execute("BEGIN")
+                        .await
+                        .map_err(|e| (false, e.to_string()))?;
+                }
+                let schemas = session.list_schemas().await.unwrap_or_default();
+                let default_schema = schemas.first().map(|s| s.name.clone());
+                let tables = session
+                    .list_tables(default_schema.as_deref())
+                    .await
+                    .map_err(|e| (false, e.to_string()))?;
+                Ok((tunnel_guard, session, schemas, default_schema, tables))
+            }
+            .await;
+            let _ = done_tx.send(outcome);
+        });
+
+        cx.spawn(async move |this, cx| {
+            if let Ok(result) = done_rx.await {
+                let _ = this.update(cx, |app, cx| {
+                    app.connecting_connections.remove(&id);
+                    match result {
+                        Ok((tunnel_guard, session, schemas, default_schema, tables)) => {
+                            if let Some(guard) = tunnel_guard {
+                                app.ssh_tunnels.insert(id, guard);
+                            }
+                            app.session = session;
+                            app.schemas = schemas;
+                            app.active_schema = default_schema;
+                            app.tables = tables;
+                            app.sync_completion_catalog();
+                            app.active_connection_id = id;
+                            app.connected_connections.insert(id);
+                            app.expanded_columns.clear();
+                            app.save_active_to_nav_cache();
+                            let tx_note = if auto_begin {
+                                " • transação aberta"
+                            } else {
+                                ""
+                            };
+                            app.status_message = format!(
+                                "Conectado a '{}' ({} tabelas){tx_note}",
+                                conn_name,
+                                app.tables.len()
+                            );
+                        }
+                        Err((is_ssh, details)) => {
+                            app.status_message = if is_ssh {
+                                format!("Falha no túnel SSH de '{}': {details}", conn_name)
+                            } else {
+                                format!("Falha ao conectar em '{}': {details}", conn_name)
+                            };
+                            app.connection_error_modal =
+                                Some(crate::connection_dialog::ConnectionErrorInfo {
+                                    connection_id: id,
+                                    connection_name: conn_name,
+                                    driver: driver_name,
+                                    target: target_label,
+                                    summary: crate::connection_dialog::classify_connection_error(
+                                        &details, is_ssh,
+                                    )
+                                    .to_string(),
+                                    details,
+                                });
+                        }
+                    }
+                    cx.notify();
+                });
+            }
+        })
+        .detach();
     }
 
     pub fn duplicate_connection(&mut self, id: ConnectionId, cx: &mut Context<Self>) {
