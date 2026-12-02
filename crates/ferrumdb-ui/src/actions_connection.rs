@@ -2090,6 +2090,7 @@ impl FerrumDbApp {
                             }
                             app.expanded_columns.clear();
                             app.save_active_to_nav_cache();
+                            app.restore_saved_tables(id, cx);
                             app.persist_workspace(cx);
                             let tx_note = if auto_begin {
                                 " • transação aberta"

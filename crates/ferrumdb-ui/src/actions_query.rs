@@ -2060,7 +2060,7 @@ impl FerrumDbApp {
                 })
             })
             .collect();
-        let open_tables: Vec<SavedTableTab> = self
+        let mut open_tables: Vec<SavedTableTab> = self
             .tabs
             .iter()
             .filter_map(|t| match &t.kind {
@@ -2081,6 +2081,14 @@ impl FerrumDbApp {
                 _ => None,
             })
             .collect();
+        for pending in &self.pending_restore_tables {
+            if !open_tables
+                .iter()
+                .any(|t| t.table_name == pending.table_name && t.connection_id == pending.connection_id)
+            {
+                open_tables.push(pending.clone());
+            }
+        }
         let mut project_erd_diagrams = self.project_erd_diagrams.clone();
         project_erd_diagrams.insert(self.active_project.clone(), self.erd_positions.clone());
         let snap = WorkspaceSnapshot {

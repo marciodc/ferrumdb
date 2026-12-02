@@ -293,6 +293,62 @@ impl FerrumDbApp {
         self.persist_workspace(cx);
     }
 
+    pub(crate) fn restore_saved_tables(
+        &mut self,
+        conn_id: ferrumdb_core::ConnectionId,
+        cx: &mut Context<Self>,
+    ) {
+        if self.pending_restore_tables.is_empty() {
+            return;
+        }
+        let conn_str = conn_id.0.to_string();
+        let mut matching = Vec::new();
+        let mut remaining = Vec::new();
+        for tbl in std::mem::take(&mut self.pending_restore_tables) {
+            let conn_matches = tbl
+                .connection_id
+                .as_deref()
+                .is_none_or(|cid| cid == conn_str);
+            if conn_matches && self.tables.iter().any(|t| t.name == tbl.table_name) {
+                matching.push(tbl);
+            } else {
+                remaining.push(tbl);
+            }
+        }
+        self.pending_restore_tables = remaining;
+        if matching.is_empty() {
+            return;
+        }
+        let mut last_table: Option<(String, String)> = None;
+        for tbl in matching {
+            let already_open = self.tabs.iter().any(|t| {
+                matches!(&t.kind, crate::tabs::TabKind::Table { table_name: n, .. } if n == &tbl.table_name)
+            });
+            if already_open {
+                continue;
+            }
+            let mut tab = crate::tabs::QueryTab::table(tbl.table_name.clone(), tbl.query.clone());
+            tab.connection_id = Some(conn_id);
+            tab.schema_name = tbl.schema_name.or_else(|| self.active_schema.clone());
+            self.tabs.push(tab);
+            last_table = Some((tbl.table_name, tbl.query));
+        }
+        if let Some((table_name, query)) = last_table {
+            self.active_tab = self.tabs.len() - 1;
+            self.sql_editor_open = false;
+            self.pending_grid_sql.clear();
+            self.pending_new_row = None;
+            self.grid_sql_filter_active = false;
+            self.result_table.update(cx, |table, _cx| {
+                table.delegate_mut().set_filter("");
+            });
+            self.grid_offset = 0;
+            self.grid_order_by = None;
+            self.bottom_view = BottomViewMode::Data;
+            self.load_table_preview_async(table_name, query, cx);
+        }
+    }
+
     pub(crate) fn load_table_preview_async(
         &mut self,
         table_name: String,

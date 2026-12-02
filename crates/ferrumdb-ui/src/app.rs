@@ -155,6 +155,7 @@ pub struct FerrumDbApp {
     pub(crate) expanded_table_meta:
         HashMap<String, (Vec<ferrumdb_core::IndexInfo>, Vec<ferrumdb_core::ForeignKeyInfo>)>,
     pub(crate) tabs: Vec<QueryTab>,
+    pub(crate) pending_restore_tables: Vec<ferrumdb_core::SavedTableTab>,
     pub(crate) closed_tabs_history: Vec<(String, String, Option<String>)>,
     pub(crate) active_tab: usize,
     pub(crate) next_tab_number: usize,
@@ -796,6 +797,7 @@ impl FerrumDbApp {
             tab_rename_input,
             sql_word_wrap: true,
             preferences,
+            pending_restore_tables: saved_open_tables,
             status_message:
                 "Nenhuma conexão ativa. Clique em '+' para conectar ou criar o banco de exemplo."
                     .to_string(),
@@ -804,16 +806,8 @@ impl FerrumDbApp {
             app.switch_connection(conn_id, window, cx);
         }
         if app.connected_connections.contains(&app.active_connection_id) {
-            let active_conn_str = app.active_connection_id.0.to_string();
-            for tbl in saved_open_tables {
-                let conn_matches = tbl
-                    .connection_id
-                    .as_deref()
-                    .is_none_or(|cid| cid == active_conn_str);
-                if conn_matches && app.tables.iter().any(|t| t.name == tbl.table_name) {
-                    app.open_table_preview(tbl.table_name, tbl.query, window, cx);
-                }
-            }
+            let cid = app.active_connection_id;
+            app.restore_saved_tables(cid, cx);
         }
         for tab in &app.tabs {
             if let Some(ed) = &tab.editor {
