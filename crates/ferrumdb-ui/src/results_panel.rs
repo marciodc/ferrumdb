@@ -236,11 +236,14 @@ pub fn render_results_panel(
         tbl.selected_cell()
             .and_then(|(r, c)| tbl.delegate().real_col_ix(c).map(|real_c| (r, real_c)))
     };
-    let table_read = result_table.read(cx).delegate();
-    let result_snapshot = table_read.result().clone();
-    let total_rows = table_read.total_rows();
-    let shown_rows = result_snapshot.row_count();
-    let row_offset = table_read.row_offset();
+    let (total_rows, shown_rows, row_offset) = {
+        let table_read = result_table.read(cx).delegate();
+        (
+            table_read.total_rows(),
+            table_read.result().row_count(),
+            table_read.row_offset(),
+        )
+    };
     let rows_badge = match grid_total_rows {
         Some(total) if shown_rows > 0 => {
             let start = row_offset + 1;
@@ -804,7 +807,10 @@ pub fn render_results_panel(
                 .map(|(r, _)| r)
                 .unwrap_or(record_view_row)
                 .min(shown_rows.saturating_sub(1));
-            let row_vals = result_snapshot.rows.get(active_row);
+            let (record_cols, row_vals) = {
+                let rs = result_table.read(cx).delegate().result();
+                (rs.columns.clone(), rs.rows.get(active_row).cloned())
+            };
             div()
                 .flex()
                 .flex_col()
@@ -852,8 +858,8 @@ pub fn render_results_panel(
                     "record-view-scroll",
                     aux_scroll_handle,
                     div().p_2().flex().flex_col().children(
-                        result_snapshot.columns.iter().enumerate().map(|(i, col)| {
-                            let val_opt = row_vals.and_then(|r| r.get(i));
+                        record_cols.iter().enumerate().map(|(i, col)| {
+                            let val_opt = row_vals.as_ref().and_then(|r| r.get(i));
                             let is_bool_col = col.data_type == ferrumdb_core::DataType::Boolean;
                             let is_null = val_opt.is_some_and(|v| v.is_null());
                             let value_el: AnyElement = match val_opt {
@@ -906,7 +912,10 @@ pub fn render_results_panel(
                 .into_any_element()
         }
         DataDisplayMode::Text => {
-            let ascii = ferrumdb_core::export_ascii_table(&result_snapshot);
+            let ascii = {
+                let rs = result_table.read(cx).delegate().result();
+                ferrumdb_core::export_ascii_table(rs)
+            };
             scroll_both(
                 "text-view-scroll",
                 aux_scroll_handle,
@@ -921,49 +930,53 @@ pub fn render_results_panel(
             .into_any_element()
         }
         DataDisplayMode::Analyze => {
-            let cols = &result_snapshot.columns;
-            let rows = &result_snapshot.rows;
-            let g_idx = if cols.is_empty() {
-                0
-            } else {
-                analyze_group_col.min(cols.len() - 1)
-            };
-            let m_idx = analyze_metric_col.filter(|&i| i < cols.len());
-            let mut groups: std::collections::BTreeMap<String, (usize, usize, f64, f64, f64)> =
-                std::collections::BTreeMap::new();
-            for row in rows {
-                let key = row
-                    .get(g_idx)
-                    .map(|v| v.display_string())
-                    .unwrap_or_else(|| "NULL".to_string());
-                let entry =
-                    groups
-                        .entry(key)
-                        .or_insert((0, 0, 0.0, f64::INFINITY, f64::NEG_INFINITY));
-                entry.0 += 1;
-                if let Some(mi) = m_idx
-                    && let Some(val) = row.get(mi)
-                {
-                    let num_opt = match val {
-                        ferrumdb_core::DbValue::Int(i) => Some(*i as f64),
-                        ferrumdb_core::DbValue::Float(f) => Some(*f),
-                        ferrumdb_core::DbValue::Decimal(s) | ferrumdb_core::DbValue::Text(s) => {
-                            s.trim().parse::<f64>().ok()
-                        }
-                        _ => None,
-                    };
-                    if let Some(n) = num_opt {
-                        entry.1 += 1;
-                        entry.2 += n;
-                        if n < entry.3 {
-                            entry.3 = n;
-                        }
-                        if n > entry.4 {
-                            entry.4 = n;
+            let (cols, g_idx, m_idx, groups, total_rows) = {
+                let rs = result_table.read(cx).delegate().result();
+                let cols = rs.columns.clone();
+                let rows = &rs.rows;
+                let g_idx = if cols.is_empty() {
+                    0
+                } else {
+                    analyze_group_col.min(cols.len() - 1)
+                };
+                let m_idx = analyze_metric_col.filter(|&i| i < cols.len());
+                let mut groups: std::collections::BTreeMap<String, (usize, usize, f64, f64, f64)> =
+                    std::collections::BTreeMap::new();
+                for row in rows {
+                    let key = row
+                        .get(g_idx)
+                        .map(|v| v.display_string())
+                        .unwrap_or_else(|| "NULL".to_string());
+                    let entry =
+                        groups
+                            .entry(key)
+                            .or_insert((0, 0, 0.0, f64::INFINITY, f64::NEG_INFINITY));
+                    entry.0 += 1;
+                    if let Some(mi) = m_idx
+                        && let Some(val) = row.get(mi)
+                    {
+                        let num_opt = match val {
+                            ferrumdb_core::DbValue::Int(i) => Some(*i as f64),
+                            ferrumdb_core::DbValue::Float(f) => Some(*f),
+                            ferrumdb_core::DbValue::Decimal(s) | ferrumdb_core::DbValue::Text(s) => {
+                                s.trim().parse::<f64>().ok()
+                            }
+                            _ => None,
+                        };
+                        if let Some(n) = num_opt {
+                            entry.1 += 1;
+                            entry.2 += n;
+                            if n < entry.3 {
+                                entry.3 = n;
+                            }
+                            if n > entry.4 {
+                                entry.4 = n;
+                            }
                         }
                     }
                 }
-            }
+                (cols, g_idx, m_idx, groups, rows.len().max(1))
+            };
             let mut ranked: Vec<(String, usize, usize, f64, f64, f64)> = groups
                 .into_iter()
                 .map(|(k, (c, nc, sum, min, max))| (k, c, nc, sum, min, max))
@@ -972,7 +985,6 @@ pub fn render_results_panel(
             let total_groups = ranked.len();
             let top_groups: Vec<_> = ranked.into_iter().take(40).collect();
             let max_count = top_groups.iter().map(|g| g.1).max().unwrap_or(1).max(1);
-            let total_rows = rows.len().max(1);
 
             div()
                 .flex()
@@ -1043,7 +1055,7 @@ pub fn render_results_panel(
                                 .pb_1()
                                 .child(format!(
                                     "{} linha(s) • {} grupo(s) distinto(s)",
-                                    rows.len(),
+                                    shown_rows,
                                     total_groups
                                 )),
                         )
@@ -1137,8 +1149,9 @@ pub fn render_results_panel(
 
     let value_panel = if value_panel_open {
         let cell_info = selected_cell.and_then(|(row_ix, col_ix)| {
-            let _col = result_snapshot.columns.get(col_ix)?;
-            let val = result_snapshot.rows.get(row_ix)?.get(col_ix)?;
+            let rs = result_table.read(cx).delegate().result();
+            let _col = rs.columns.get(col_ix)?;
+            let val = rs.rows.get(row_ix)?.get(col_ix)?;
             let raw = val.display_string();
             let is_json = matches!(val, ferrumdb_core::DbValue::Json(_))
                 || (raw.trim_start().starts_with('{') || raw.trim_start().starts_with('['));
