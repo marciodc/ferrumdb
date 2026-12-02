@@ -46,6 +46,7 @@ pub enum BottomViewMode {
     Output,
     ErrorLog,
     ExecutionLog,
+    SearchResults,
     Stats,
     TxLog,
     Structure,
@@ -62,6 +63,14 @@ pub enum EditorSidePanel {
     None,
     Outline,
     Variables,
+}
+
+#[derive(Debug, Clone)]
+pub struct DataSearchHit {
+    pub table_name: String,
+    pub match_count: usize,
+    pub preview: String,
+    pub where_clause: String,
 }
 
 #[derive(Debug, Clone)]
@@ -153,6 +162,9 @@ pub struct FerrumDbApp {
     pub(crate) active_result_tab: usize,
     pub(crate) sql_output_log: Vec<String>,
     pub(crate) error_log_lines: Vec<String>,
+    pub(crate) data_search_query: String,
+    pub(crate) data_search_scanned: usize,
+    pub(crate) data_search_hits: Vec<DataSearchHit>,
     pub(crate) sql_stats: Option<QueryExecutionStats>,
     pub(crate) max_rows: usize,
     pub(crate) max_rows_input: Entity<InputState>,
@@ -530,6 +542,9 @@ impl FerrumDbApp {
             active_result_tab: 0,
             sql_output_log: Vec::new(),
             error_log_lines: Vec::new(),
+            data_search_query: String::new(),
+            data_search_scanned: 0,
+            data_search_hits: Vec::new(),
             sql_stats: None,
             max_rows: loaded_max_rows,
             max_rows_input,
@@ -914,6 +929,9 @@ impl Render for FerrumDbApp {
             self.active_result_tab,
             &self.sql_output_log,
             &self.error_log_lines,
+            &self.data_search_query,
+            self.data_search_scanned,
+            &self.data_search_hits,
             &self.history,
             &self.history_filter,
             self.history_filter.read(cx).value().as_ref(),

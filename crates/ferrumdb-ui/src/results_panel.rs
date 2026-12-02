@@ -38,6 +38,9 @@ pub fn render_results_panel(
     active_result_tab: usize,
     sql_output_log: &[String],
     error_log_lines: &[String],
+    data_search_query: &str,
+    data_search_scanned: usize,
+    data_search_hits: &[crate::app::DataSearchHit],
     history: &ferrumdb_core::QueryHistory,
     history_filter: &Entity<InputState>,
     history_filter_text: &str,
@@ -132,6 +135,7 @@ pub fn render_results_panel(
         ("Dashboard", BottomViewMode::Dashboard),
         ("Log", BottomViewMode::ErrorLog),
         ("Log de execução", BottomViewMode::ExecutionLog),
+        ("Pesquisa", BottomViewMode::SearchResults),
         ("Comparar", BottomViewMode::Compare),
         ("Sessões", BottomViewMode::Sessions),
     ] {
@@ -153,6 +157,7 @@ pub fn render_results_panel(
                 BottomViewMode::Output | BottomViewMode::Stats => IconName::Terminal,
                 BottomViewMode::ErrorLog => IconName::ShieldAlert,
                 BottomViewMode::ExecutionLog => IconName::Clock,
+                BottomViewMode::SearchResults => IconName::Search,
                 BottomViewMode::TxLog => IconName::FileText,
                 BottomViewMode::Dashboard => IconName::Sparkles,
                 BottomViewMode::Sessions => IconName::Database,
@@ -1463,6 +1468,97 @@ pub fn render_results_panel(
             cx,
         )
         .into_any_element(),
+        BottomViewMode::SearchResults => {
+            let query_owned = data_search_query.to_string();
+            let hits = data_search_hits.to_vec();
+            let hits_count = hits.len();
+            div()
+                .flex()
+                .flex_col()
+                .size_full()
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .px_3()
+                        .py_1p5()
+                        .border_b_1()
+                        .border_color(border_color)
+                        .child(div().text_xs().font_semibold().child(format!(
+                            "Resultados da pesquisa por \"{query_owned}\" — {hits_count} tabela(s) ({data_search_scanned} verificadas)"
+                        ))),
+                )
+                .child(scroll_both(
+                    "data-search-results-scroll",
+                    aux_scroll_handle,
+                    div()
+                        .p_2()
+                        .flex()
+                        .flex_col()
+                        .gap_1()
+                        .when(hits.is_empty(), |el| {
+                            el.child(
+                                div()
+                                    .p_2()
+                                    .text_xs()
+                                    .text_color(muted)
+                                    .child("Nenhuma correspondência encontrada."),
+                            )
+                        })
+                        .children(hits.into_iter().enumerate().map(|(idx, hit)| {
+                            let tbl = hit.table_name.clone();
+                            let where_expr = hit.where_clause.clone();
+                            div()
+                                .id(("data-search-hit", idx))
+                                .flex()
+                                .items_center()
+                                .justify_between()
+                                .gap_3()
+                                .px_3()
+                                .py_1p5()
+                                .rounded_sm()
+                                .border_1()
+                                .border_color(border_color.opacity(0.5))
+                                .cursor_pointer()
+                                .hover(move |s| s.bg(hover_bg))
+                                .on_click(cx.listener(move |this, _, window, cx| {
+                                    this.open_search_hit_table(
+                                        tbl.clone(),
+                                        where_expr.clone(),
+                                        window,
+                                        cx,
+                                    );
+                                }))
+                                .child(
+                                    div()
+                                        .flex()
+                                        .items_center()
+                                        .gap_2()
+                                        .child(gpui_kit::component::Icon::new(IconName::Table).size_3p5())
+                                        .child(
+                                            div()
+                                                .text_xs()
+                                                .font_semibold()
+                                                .child(hit.table_name),
+                                        )
+                                        .child(
+                                            div()
+                                                .text_xs()
+                                                .text_color(muted)
+                                                .child(hit.preview),
+                                        ),
+                                )
+                                .child(
+                                    div()
+                                        .text_xs()
+                                        .text_color(muted)
+                                        .child(format!("{} linha(s)", hit.match_count)),
+                                )
+                        })),
+                ))
+                .into_any_element()
+        }
         BottomViewMode::TxLog => {
             let tx_lines = tx_log.to_vec();
             div()

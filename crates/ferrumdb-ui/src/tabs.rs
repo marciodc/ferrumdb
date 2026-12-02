@@ -140,6 +140,7 @@ pub fn render_tabs_bar(
                 BottomViewMode::Erd | BottomViewMode::Compare => IconName::GitBranch,
                 BottomViewMode::ErrorLog => IconName::ShieldAlert,
                 BottomViewMode::ExecutionLog => IconName::Clock,
+                BottomViewMode::SearchResults => IconName::Search,
                 BottomViewMode::Sessions | BottomViewMode::Tasks => IconName::List,
                 _ => IconName::Table,
             },

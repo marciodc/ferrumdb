@@ -155,6 +155,9 @@ impl FerrumDbApp {
             .iter()
             .position(|t| matches!(t.kind, TabKind::View { mode: m } if m == mode))
         {
+            if let Some(tab) = self.tabs.get_mut(existing_idx) {
+                tab.title = title.to_string();
+            }
             self.select_tab(existing_idx, window, cx);
             return;
         }
@@ -2869,7 +2872,7 @@ impl FerrumDbApp {
         let escaped = trimmed.replace('\'', "''");
         let schema = self.active_schema.clone();
         let tables: Vec<_> = self.tables.iter().filter(|t| !t.is_view).cloned().collect();
-        let mut matches: Vec<Vec<ferrumdb_core::DbValue>> = Vec::new();
+        let mut hits: Vec<crate::app::DataSearchHit> = Vec::new();
         let mut scanned = 0usize;
 
         for tbl in tables.iter().take(25) {
@@ -2892,11 +2895,9 @@ impl FerrumDbApp {
                     )
                 })
                 .collect();
+            let where_clause = predicates.join(" OR ");
             let qtbl = self.qualified_table_ident(&tbl.name);
-            let sql = format!(
-                "SELECT * FROM {qtbl} WHERE {} LIMIT 20;",
-                predicates.join(" OR ")
-            );
+            let sql = format!("SELECT * FROM {qtbl} WHERE {where_clause} LIMIT 20;");
             if let Ok(rs) = self.rt.block_on(self.session.query(&sql, Some(20)))
                 && !rs.rows.is_empty()
             {
@@ -2906,52 +2907,46 @@ impl FerrumDbApp {
                     .map(ferrumdb_core::DbValue::display_string)
                     .collect::<Vec<_>>()
                     .join(" | ");
-                matches.push(vec![
-                    ferrumdb_core::DbValue::Text(tbl.name.clone()),
-                    ferrumdb_core::DbValue::Int(rs.row_count() as i64),
-                    ferrumdb_core::DbValue::Text(preview),
-                ]);
+                hits.push(crate::app::DataSearchHit {
+                    table_name: tbl.name.clone(),
+                    match_count: rs.row_count(),
+                    preview,
+                    where_clause,
+                });
             }
         }
 
-        let summary_rs = ferrumdb_core::ResultSet {
-            columns: vec![
-                ferrumdb_core::ColumnMeta {
-                    name: "tabela".to_string(),
-                    data_type: ferrumdb_core::DataType::Text,
-                    native_type: "TEXT".to_string(),
-                    nullable: false,
-                },
-                ferrumdb_core::ColumnMeta {
-                    name: "correspondencias".to_string(),
-                    data_type: ferrumdb_core::DataType::Integer,
-                    native_type: "INTEGER".to_string(),
-                    nullable: false,
-                },
-                ferrumdb_core::ColumnMeta {
-                    name: "amostra".to_string(),
-                    data_type: ferrumdb_core::DataType::Text,
-                    native_type: "TEXT".to_string(),
-                    nullable: true,
-                },
-            ],
-            rows: matches.clone(),
-            stats: ferrumdb_core::ExecutionStats::default(),
-            truncated: false,
-        };
-        let found_tables = matches.len();
-        self.selected_structure = None;
-        self.sql_results_visible = true;
-        self.bottom_view = crate::app::BottomViewMode::Data;
-        self.result_table.update(cx, |table, cx| {
-            table.delegate_mut().set_result(summary_rs);
-            table.refresh(cx);
-        });
-        let _ = window;
+        let found_tables = hits.len();
+        self.data_search_query = trimmed.to_string();
+        self.data_search_scanned = scanned;
+        self.data_search_hits = hits;
+        self.open_workbench_view(
+            &format!("Pesquisa: {trimmed}"),
+            crate::app::BottomViewMode::SearchResults,
+            window,
+            cx,
+        );
         self.status_message = format!(
             "Busca por '{trimmed}': {found_tables} tabela(s) com correspondência ({scanned} verificadas)."
         );
         cx.notify();
+    }
+
+    pub fn open_search_hit_table(
+        &mut self,
+        table_name: String,
+        where_clause: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let qtbl = self.qualified_table_ident(&table_name);
+        let limit = self.max_rows.max(1);
+        let preview_sql = format!("SELECT * FROM {qtbl} LIMIT {limit};");
+        self.open_table_preview(table_name, preview_sql, window, cx);
+        self.result_filter.update(cx, |input, cx| {
+            input.set_value(where_clause, window, cx);
+        });
+        self.apply_grid_filter(window, cx);
     }
 
     pub fn save_active_sql_as_snippet(&mut self, cx: &mut Context<Self>) {
