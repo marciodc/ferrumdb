@@ -447,20 +447,50 @@ impl FerrumDbApp {
             .row_selectable(true)
             .row_header(false)
         });
-        cx.subscribe(&result_table, |_, table, event: &TableEvent, cx| match event {
+        cx.subscribe(&result_table, |this, table, event: &TableEvent, cx| match event {
             TableEvent::SelectRow(row_ix) => {
+                let should_load = {
+                    let del = table.read(cx).delegate();
+                    !del.is_loading_more()
+                        && del.has_more_pages()
+                        && !del.result().rows.is_empty()
+                        && *row_ix + 1 >= del.result().rows.len()
+                };
                 table.update(cx, |tbl, cx| {
                     tbl.delegate_mut().set_active_selection(Some(*row_ix), None);
+                    if should_load {
+                        tbl.delegate_mut().set_loading_more(true);
+                    }
                     cx.notify();
                 });
+                if should_load {
+                    this.grid_next_page(cx);
+                    table.update(cx, |tbl, _| tbl.delegate_mut().set_loading_more(false));
+                }
             }
             TableEvent::SelectCell(row_ix, col_ix) => {
-                let real_col = table.read(cx).delegate().real_col_ix(*col_ix);
+                let (real_col, should_load) = {
+                    let del = table.read(cx).delegate();
+                    (
+                        del.real_col_ix(*col_ix),
+                        !del.is_loading_more()
+                            && del.has_more_pages()
+                            && !del.result().rows.is_empty()
+                            && *row_ix + 1 >= del.result().rows.len(),
+                    )
+                };
                 table.update(cx, |tbl, cx| {
                     tbl.delegate_mut()
                         .set_active_selection(Some(*row_ix), real_col.map(|c| (*row_ix, c)));
+                    if should_load {
+                        tbl.delegate_mut().set_loading_more(true);
+                    }
                     cx.notify();
                 });
+                if should_load {
+                    this.grid_next_page(cx);
+                    table.update(cx, |tbl, _| tbl.delegate_mut().set_loading_more(false));
+                }
             }
             _ => {}
         })

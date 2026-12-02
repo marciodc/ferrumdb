@@ -141,6 +141,18 @@ impl QueryResultDelegate {
         self.active_cell = cell;
     }
 
+    pub fn has_more_pages(&self) -> bool {
+        self.has_more_pages
+    }
+
+    pub fn is_loading_more(&self) -> bool {
+        self.loading_more
+    }
+
+    pub fn set_loading_more(&mut self, loading: bool) {
+        self.loading_more = loading;
+    }
+
     pub fn set_has_more(&mut self, has_more: bool) {
         self.has_more_pages = has_more;
     }
@@ -1596,16 +1608,17 @@ impl TableDelegate for QueryResultDelegate {
             .into_any_element()
     }
 
-    fn has_more(&self, _cx: &App) -> bool {
-        self.has_more_pages && !self.loading_more && !self.result.rows.is_empty()
-    }
-
-    fn load_more_threshold(&self) -> usize {
-        1
-    }
-
-    fn load_more(&mut self, _window: &mut Window, cx: &mut Context<TableState<Self>>) {
-        if self.loading_more || !self.has_more_pages || self.result.rows.is_empty() {
+    fn visible_rows_changed(
+        &mut self,
+        visible_range: std::ops::Range<usize>,
+        _window: &mut Window,
+        cx: &mut Context<TableState<Self>>,
+    ) {
+        if self.loading_more
+            || !self.has_more_pages
+            || self.result.rows.is_empty()
+            || visible_range.end < self.result.rows.len()
+        {
             return;
         }
         self.loading_more = true;
