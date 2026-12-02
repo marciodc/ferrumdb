@@ -1958,6 +1958,9 @@ impl FerrumDbApp {
             match self.rt.block_on(self.session.query(&query, Some(self.max_rows))) {
                 Ok(rs) if rs.rows.is_empty() => {
                     self.grid_offset = self.grid_offset.saturating_sub(self.max_rows);
+                    self.result_table.update(cx, |table, _cx| {
+                        table.delegate_mut().mark_no_more();
+                    });
                     self.status_message = "Fim dos resultados.".to_string();
                 }
                 Ok(rs) => {
@@ -2009,6 +2012,9 @@ impl FerrumDbApp {
                         let _ = guard.close().await;
                     });
                 }
+                self.result_table.update(cx, |table, _cx| {
+                    table.delegate_mut().mark_no_more();
+                });
                 self.status_message = "Fim dos resultados do cursor.".to_string();
             }
             Ok((columns, rows)) => {

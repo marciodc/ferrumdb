@@ -35,6 +35,7 @@ pub struct QueryResultDelegate {
     show_row_numbers: bool,
     show_null_badge: bool,
     row_offset: usize,
+    loading_more: bool,
     null_label: SharedString,
     cell_previews: Vec<Vec<SharedString>>,
     inline_editor: Entity<InputState>,
@@ -82,6 +83,7 @@ impl QueryResultDelegate {
             show_row_numbers: true,
             show_null_badge: true,
             row_offset: 0,
+            loading_more: false,
             null_label: SharedString::from("[NULL]"),
             cell_previews,
             inline_editor,
@@ -99,6 +101,7 @@ impl QueryResultDelegate {
         self.edited_cells.clear();
         self.inserted_rows.clear();
         self.all_selected = false;
+        self.loading_more = false;
         self.result = result;
         self.rebuild_columns();
         if !self.filter_query.is_empty() {
@@ -121,6 +124,10 @@ impl QueryResultDelegate {
             self.result.rows.extend(new_rows);
             self.cell_previews.extend(new_previews);
         }
+    }
+
+    pub fn mark_no_more(&mut self) {
+        self.result.truncated = false;
     }
 
     pub fn filter_query(&self) -> &str {
@@ -1528,6 +1535,31 @@ impl TableDelegate for QueryResultDelegate {
             }))
             .child(cell_content)
             .into_any_element()
+    }
+
+    fn has_more(&self, _cx: &App) -> bool {
+        self.result.truncated && !self.loading_more && !self.result.rows.is_empty()
+    }
+
+    fn load_more_threshold(&self) -> usize {
+        1
+    }
+
+    fn load_more(&mut self, _window: &mut Window, cx: &mut Context<TableState<Self>>) {
+        if self.loading_more || !self.result.truncated || self.result.rows.is_empty() {
+            return;
+        }
+        self.loading_more = true;
+        let app_weak = self.app.clone();
+        cx.spawn(async move |this, cx| {
+            let _ = app_weak.update(cx, |app, cx| {
+                app.grid_next_page(cx);
+            });
+            let _ = this.update(cx, |table, _cx| {
+                table.delegate_mut().loading_more = false;
+            });
+        })
+        .detach();
     }
 }
 
