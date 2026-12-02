@@ -991,6 +991,11 @@ impl Render for FerrumDbApp {
             self.erd_fk_source
                 .as_ref()
                 .map(|(t, c)| (t.as_str(), c.as_str())),
+            (
+                self.preferences.erd_show_types,
+                self.preferences.erd_show_grid,
+                self.preferences.erd_orthogonal_lines,
+            ),
             &self.erd_scroll_handle,
             &self.structure_scroll_handle,
             &self.aux_scroll_handle,

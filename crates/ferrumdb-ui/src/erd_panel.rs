@@ -345,9 +345,11 @@ pub fn render_erd_panel(
     erd_positions: &HashMap<String, (f32, f32)>,
     erd_selected_col: Option<(&str, &str)>,
     erd_fk_source: Option<(&str, &str)>,
+    erd_prefs: (bool, bool, bool),
     scroll_handle: &ScrollHandle,
     cx: &mut Context<FerrumDbApp>,
 ) -> impl IntoElement + use<> {
+    let (erd_show_types, erd_show_grid, erd_orthogonal_lines) = erd_prefs;
     let focused_nodes;
     let nodes: &[ErdTableNode] = if let Some(focus) = erd_focus_table {
         focused_nodes = filter_erd_neighbors(all_nodes, focus);
@@ -492,7 +494,16 @@ pub fn render_erd_panel(
                                 cx.notify();
                             }))
                             .child(dbeaver_col_icon(col, is_fk, scale))
-                            .child(div().truncate().child(col.name.clone()))
+                            .child(div().flex_1().truncate().child(col.name.clone()))
+                            .when(erd_show_types, |el| {
+                                el.child(
+                                    div()
+                                        .flex_shrink_0()
+                                        .text_color(muted)
+                                        .text_size(px((10.0 * scale).max(8.5)))
+                                        .child(col.type_name.clone()),
+                                )
+                            })
                             .into_any_element(),
                     );
                 }
@@ -631,13 +642,25 @@ pub fn render_erd_panel(
                 (sx + sw, right_lane, dx + dw, right_lane)
             };
 
-            edges.push(ErdEdgeGeom {
-                points: vec![
+            let points = if erd_orthogonal_lines {
+                let mid_x = (src_stub_x + dst_stub_x) * 0.5;
+                vec![
+                    (src_x, src_y),
+                    (mid_x, src_y),
+                    (mid_x, dst_y),
+                    (dst_x, dst_y),
+                ]
+            } else {
+                vec![
                     (src_x, src_y),
                     (src_stub_x, src_y),
                     (dst_stub_x, dst_y),
                     (dst_x, dst_y),
-                ],
+                ]
+            };
+
+            edges.push(ErdEdgeGeom {
+                points,
                 fk_port: (src_x, src_y),
                 pk_port: (dst_x, dst_y),
                 highlighted,
@@ -650,10 +673,36 @@ pub fn render_erd_panel(
     let dot_dark: Hsla = rgb(0x4b5563).into();
     let white_fill: Hsla = card_bg.into();
 
+    let grid_line_color: Hsla = muted.opacity(0.22);
+    let grid_step = (24.0 * scale).max(12.0);
     let connector_canvas = canvas(
         |_, _, _| {},
         move |bounds, _, window, _| {
             let origin = bounds.origin;
+            if erd_show_grid {
+                let w = f32::from(bounds.size.width);
+                let h = f32::from(bounds.size.height);
+                let mut gx = grid_step;
+                while gx < w {
+                    let mut b = PathBuilder::stroke(px(1.0));
+                    b.move_to(point(origin.x + px(gx), origin.y));
+                    b.line_to(point(origin.x + px(gx), origin.y + px(h)));
+                    if let Ok(path) = b.build() {
+                        window.paint_path(path, grid_line_color);
+                    }
+                    gx += grid_step;
+                }
+                let mut gy = grid_step;
+                while gy < h {
+                    let mut b = PathBuilder::stroke(px(1.0));
+                    b.move_to(point(origin.x, origin.y + px(gy)));
+                    b.line_to(point(origin.x + px(w), origin.y + px(gy)));
+                    if let Ok(path) = b.build() {
+                        window.paint_path(path, grid_line_color);
+                    }
+                    gy += grid_step;
+                }
+            }
             for edge in &edges {
                 if edge.highlighted {
                     draw_dashed_polyline(window, &edge.points, origin, line_green, 1.8);

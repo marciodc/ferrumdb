@@ -69,6 +69,7 @@ pub fn render_results_panel(
     erd_positions: &std::collections::HashMap<String, (f32, f32)>,
     erd_selected_col: Option<(&str, &str)>,
     erd_fk_source: Option<(&str, &str)>,
+    erd_prefs: (bool, bool, bool),
     erd_scroll_handle: &ScrollHandle,
     structure_scroll_handle: &ScrollHandle,
     aux_scroll_handle: &ScrollHandle,
@@ -1713,6 +1714,7 @@ pub fn render_results_panel(
                 erd_positions,
                 erd_selected_col,
                 erd_fk_source,
+                erd_prefs,
                 erd_scroll_handle,
                 cx,
             ))
