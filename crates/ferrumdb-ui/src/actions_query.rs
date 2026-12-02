@@ -1811,8 +1811,10 @@ impl FerrumDbApp {
                 elapsed_ms: outcome.total_ms,
                 status: "Cancelado".to_string(),
             });
-            self.sql_results_visible = true;
-            self.bottom_view = crate::app::BottomViewMode::Output;
+            if self.preferences.sql_open_output_on_msg {
+                self.sql_results_visible = true;
+                self.bottom_view = crate::app::BottomViewMode::Output;
+            }
             self.status_message = "Consulta cancelada pelo usuário.".to_string();
             cx.notify();
             return;
@@ -1835,8 +1837,10 @@ impl FerrumDbApp {
                 false,
                 Some(err_msg.clone()),
             );
-            self.sql_results_visible = true;
-            self.bottom_view = crate::app::BottomViewMode::Output;
+            if self.preferences.sql_open_output_on_msg {
+                self.sql_results_visible = true;
+                self.bottom_view = crate::app::BottomViewMode::Output;
+            }
             self.status_message = err_msg;
             cx.notify();
             return;
@@ -1869,10 +1873,36 @@ impl FerrumDbApp {
             ));
         }
 
-        self.query_result_sets = outcome.result_sets;
-        self.active_result_tab = 0;
+        let max_result_tabs = self.preferences.sql_max_result_tabs.max(1);
+        let first_new_rs = if self.preferences.sql_replace_active_result_tab
+            || self.query_result_sets.is_empty()
+            || outcome.result_sets.is_empty()
+        {
+            if !outcome.result_sets.is_empty() {
+                self.query_result_sets = outcome.result_sets;
+                if self.query_result_sets.len() > max_result_tabs {
+                    self.query_result_sets.truncate(max_result_tabs);
+                }
+                self.active_result_tab = 0;
+            }
+            self.query_result_sets
+                .get(self.active_result_tab)
+                .map(|(_, rs)| rs.clone())
+        } else {
+            let new_start = self.query_result_sets.len();
+            self.query_result_sets.extend(outcome.result_sets);
+            self.active_result_tab = new_start;
+            if self.query_result_sets.len() > max_result_tabs {
+                let excess = self.query_result_sets.len() - max_result_tabs;
+                self.query_result_sets.drain(0..excess);
+                self.active_result_tab = self.active_result_tab.saturating_sub(excess);
+            }
+            self.query_result_sets
+                .get(self.active_result_tab)
+                .map(|(_, rs)| rs.clone())
+        };
 
-        if let Some((_, first_rs)) = self.query_result_sets.first().cloned() {
+        if let Some(first_rs) = first_new_rs.filter(|_| total_rows_returned > 0 || self.sql_stats.as_ref().is_some_and(|s| s.result_sets > 0)) {
             let rows = first_rs.row_count();
             let truncated_note = if first_rs.truncated {
                 format!(" (limitado a {})", self.max_rows)
@@ -1906,8 +1936,10 @@ impl FerrumDbApp {
                 true,
                 None,
             );
-            self.sql_results_visible = true;
-            self.bottom_view = crate::app::BottomViewMode::Output;
+            if self.preferences.sql_open_output_on_msg {
+                self.sql_results_visible = true;
+                self.bottom_view = crate::app::BottomViewMode::Output;
+            }
             self.status_message = format!(
                 "{} linhas afetadas em {} ms",
                 outcome.total_affected, outcome.total_ms
