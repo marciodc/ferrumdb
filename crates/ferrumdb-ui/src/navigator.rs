@@ -1008,11 +1008,13 @@ pub fn render_navigator(
             let is_connected = connected_connections.contains(&conn.id);
             let is_connecting = connecting_connections.contains(&conn.id);
             let conn_id = conn.id;
-            let is_expanded = if in_projects {
-                projects_expanded.contains(&format!("proj-conn:{conn_id:?}"))
-            } else {
-                nav_expanded_connections.contains(&conn.id)
-            } && (is_active || nav_cache.contains_key(&conn.id));
+            let is_expanded = is_connected
+                && if in_projects {
+                    projects_expanded.contains(&format!("proj-conn:{conn_id:?}"))
+                } else {
+                    nav_expanded_connections.contains(&conn.id)
+                }
+                && (is_active || nav_cache.contains_key(&conn.id));
             let conn_proj = conn.project_name().to_string();
             let is_demo =
                 conn.name == "FerrumDB Demo" && conn.file_path.as_deref() == Some(":memory:");
@@ -1373,7 +1375,6 @@ pub fn render_navigator(
                                         .icon(IconName::Database)
                                         .on_click(move |_, window, cx| {
                                             e1.update(cx, |app, cx| {
-                                                app.nav_expanded_connections.insert(conn_id);
                                                 app.switch_connection(conn_id, window, cx);
                                             });
                                         }),

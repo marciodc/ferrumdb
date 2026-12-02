@@ -1531,6 +1531,11 @@ impl FerrumDbApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if !self.connected_connections.contains(&id) {
+            self.nav_expanded_connections.remove(&id);
+            self.switch_connection(id, window, cx);
+            return;
+        }
         if self.nav_expanded_connections.remove(&id) {
             cx.notify();
             return;
@@ -1552,6 +1557,11 @@ impl FerrumDbApp {
         cx: &mut Context<Self>,
     ) {
         let key = format!("proj-conn:{id:?}");
+        if !self.connected_connections.contains(&id) {
+            self.projects_expanded.remove(&key);
+            self.switch_connection(id, window, cx);
+            return;
+        }
         if self.projects_expanded.remove(&key) {
             cx.notify();
             return;
@@ -1618,7 +1628,7 @@ impl FerrumDbApp {
         self.connected_connections.remove(&id);
         self.ssh_tunnels.remove(&id);
         self.nav_cache.remove(&id);
-        self.nav_expanded_connections.insert(id);
+        self.nav_expanded_connections.remove(&id);
         self.switch_connection(id, window, cx);
         self.status_message = "Conexão invalidada e reconectada.".to_string();
         cx.notify();
@@ -1998,6 +2008,7 @@ impl FerrumDbApp {
                             app.sync_completion_catalog();
                             app.active_connection_id = id;
                             app.connected_connections.insert(id);
+                            app.nav_expanded_connections.insert(id);
                             app.expanded_columns.clear();
                             app.save_active_to_nav_cache();
                             let tx_note = if auto_begin {
@@ -2012,6 +2023,9 @@ impl FerrumDbApp {
                             );
                         }
                         Err((is_ssh, details)) => {
+                            app.connected_connections.remove(&id);
+                            app.nav_expanded_connections.remove(&id);
+                            app.projects_expanded.remove(&format!("proj-conn:{id:?}"));
                             app.status_message = if is_ssh {
                                 format!("Falha no túnel SSH de '{}': {details}", conn_name)
                             } else {
