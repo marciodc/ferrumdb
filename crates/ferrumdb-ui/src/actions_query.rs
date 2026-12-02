@@ -38,6 +38,7 @@ struct AsyncSqlOutcome {
 pub enum PendingConfirmAction {
     RunSql { sql: String },
     CloseDirtyTab { tab_idx: usize },
+    OverwriteExportFile,
 }
 
 #[derive(Debug, Clone)]
@@ -1493,6 +1494,9 @@ impl FerrumDbApp {
             PendingConfirmAction::CloseDirtyTab { tab_idx } => {
                 self.close_tab_confirmed(tab_idx, window, cx);
             }
+            PendingConfirmAction::OverwriteExportFile => {
+                self.execute_export_modal_save_file(window, cx);
+            }
         }
     }
 
@@ -2287,6 +2291,29 @@ impl FerrumDbApp {
     }
 
     pub fn export_modal_save_file(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.active_connection().is_some_and(|c| c.block_export) {
+            self.status_message = "Exportação de dados bloqueada para esta conexão.".to_string();
+            cx.notify();
+            return;
+        }
+        if let Some(out_path) = self.export_modal.target_path.as_ref()
+            && out_path.exists()
+        {
+            self.action_confirm_modal = Some(ActionConfirmModalState {
+                title: "Substituir arquivo existente?".to_string(),
+                subtitle: "O arquivo de destino já existe e será sobrescrito pela exportação."
+                    .to_string(),
+                detail: out_path.display().to_string(),
+                confirm_label: "Substituir arquivo".to_string(),
+                action: PendingConfirmAction::OverwriteExportFile,
+            });
+            cx.notify();
+            return;
+        }
+        self.execute_export_modal_save_file(window, cx);
+    }
+
+    fn execute_export_modal_save_file(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.active_connection().is_some_and(|c| c.block_export) {
             self.status_message = "Exportação de dados bloqueada para esta conexão.".to_string();
             cx.notify();
