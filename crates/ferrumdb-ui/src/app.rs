@@ -1622,6 +1622,15 @@ impl Render for FerrumDbApp {
                     this.open_sql_script(window, cx);
                     return;
                 }
+                if !ctrl_or_cmd
+                    && !event.keystroke.modifiers.alt
+                    && matches!(
+                        event.keystroke.key.as_str(),
+                        "up" | "down" | "left" | "right" | "pageup" | "pagedown" | "home" | "end"
+                    )
+                {
+                    return;
+                }
                 let sc_match = |key: &str, default_spec: &str| {
                     let spec = this
                         .preferences
