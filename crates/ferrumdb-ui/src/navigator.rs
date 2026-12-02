@@ -1259,7 +1259,7 @@ pub fn render_navigator(
                             this.nav_selected_key = Some(conn_sel_key.clone());
                             if is_dbl {
                                 if in_projects {
-                                    this.set_active_project(conn_proj.clone(), window, cx);
+                                    this.set_active_project_only(conn_proj.clone(), cx);
                                     this.toggle_project_connection_expand(conn_id, window, cx);
                                 } else {
                                     this.toggle_connection_expand(conn_id, window, cx);
@@ -1283,9 +1283,8 @@ pub fn render_navigator(
                                         .on_click(cx.listener(move |this, _, window, cx| {
                                             cx.stop_propagation();
                                             if in_projects {
-                                                this.set_active_project(
+                                                this.set_active_project_only(
                                                     chev_conn_proj.clone(),
-                                                    window,
                                                     cx,
                                                 );
                                                 this.toggle_project_connection_expand(
@@ -2498,7 +2497,7 @@ pub fn render_navigator(
                                         .cursor_pointer()
                                         .hover(move |s| s.bg(hover_bg))
                                         .on_click(cx.listener(move |this, _, window, cx| {
-                                            this.set_active_project(p_target.clone(), window, cx);
+                                            this.set_active_project_only(p_target.clone(), cx);
                                             if this.active_connection_id != cid {
                                                 this.switch_connection(cid, window, cx);
                                             }
@@ -2555,7 +2554,7 @@ pub fn render_navigator(
                                         .cursor_pointer()
                                         .hover(move |s| s.bg(hover_bg))
                                         .on_click(cx.listener(move |this, _, window, cx| {
-                                            this.set_active_project(p_target.clone(), window, cx);
+                                            this.set_active_project_only(p_target.clone(), cx);
                                             if this.active_connection_id != cid {
                                                 this.switch_connection(cid, window, cx);
                                             }

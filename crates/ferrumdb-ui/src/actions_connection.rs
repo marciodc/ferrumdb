@@ -680,6 +680,15 @@ impl FerrumDbApp {
         cx.notify();
     }
 
+    pub fn set_active_project_only(&mut self, name: String, cx: &mut Context<Self>) {
+        if !self.projects.iter().any(|p| p == &name) {
+            return;
+        }
+        self.active_project = name.clone();
+        self.projects_expanded.insert(format!("proj:{name}"));
+        self.persist_workspace(cx);
+    }
+
     pub fn set_active_project(
         &mut self,
         name: String,
@@ -689,9 +698,7 @@ impl FerrumDbApp {
         if !self.projects.iter().any(|p| p == &name) {
             return;
         }
-        self.active_project = name.clone();
-        self.projects_expanded.insert(format!("proj:{name}"));
-        self.persist_workspace(cx);
+        self.set_active_project_only(name.clone(), cx);
 
         let active_in_project = self
             .active_connection()
