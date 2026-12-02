@@ -5177,9 +5177,14 @@ impl FerrumDbApp {
             .active_connection()
             .map(|c| c.driver.clone())
             .unwrap_or(DriverKind::Sqlite);
+        let schema_for_sql = if self.preferences.sql_qualify_schema {
+            self.active_schema.as_deref()
+        } else {
+            None
+        };
         let sql = generate_select_template(
             &driver,
-            self.active_schema.as_deref(),
+            schema_for_sql,
             table_name,
             columns,
             self.max_rows,
@@ -5201,9 +5206,14 @@ impl FerrumDbApp {
             .active_connection()
             .map(|c| c.driver.clone())
             .unwrap_or(DriverKind::Sqlite);
+        let schema_for_sql = if self.preferences.sql_qualify_schema {
+            self.active_schema.as_deref()
+        } else {
+            None
+        };
         let sql = generate_insert_template(
             &driver,
-            self.active_schema.as_deref(),
+            schema_for_sql,
             table_name,
             columns,
         );
@@ -5244,9 +5254,13 @@ impl FerrumDbApp {
             .rt
             .block_on(self.session.list_columns(schema, table_name))
             .unwrap_or_default();
-        let qualified = match schema {
-            Some(s) if s != "main" => format!("\"{s}\".\"{table_name}\""),
-            _ => format!("\"{table_name}\""),
+        let qualified = if self.preferences.sql_qualify_schema {
+            match schema {
+                Some(s) if s != "main" => format!("\"{s}\".\"{table_name}\""),
+                _ => format!("\"{table_name}\""),
+            }
+        } else {
+            format!("\"{table_name}\"")
         };
         let pk_col = cols
             .iter()
@@ -5289,9 +5303,13 @@ impl FerrumDbApp {
             .rt
             .block_on(self.session.list_columns(schema, table_name))
             .unwrap_or_default();
-        let qualified = match schema {
-            Some(s) if s != "main" => format!("\"{s}\".\"{table_name}\""),
-            _ => format!("\"{table_name}\""),
+        let qualified = if self.preferences.sql_qualify_schema {
+            match schema {
+                Some(s) if s != "main" => format!("\"{s}\".\"{table_name}\""),
+                _ => format!("\"{table_name}\""),
+            }
+        } else {
+            format!("\"{table_name}\"")
         };
         let pk_col = cols
             .iter()
