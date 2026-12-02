@@ -93,12 +93,23 @@ const SQL_TEMPLATES: &[(&str, &str, &str)] = &[
 ];
 
 /// Shared schema catalog used by `SqlCompletionProvider`.
-#[derive(Default)]
 pub struct CompletionCatalog {
+    pub enabled: bool,
     pub schemas: Vec<String>,
     pub tables: Vec<String>,
     /// `(table_name, column_name, type_name)`
     pub columns: Vec<(String, String, String)>,
+}
+
+impl Default for CompletionCatalog {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            schemas: Vec::new(),
+            tables: Vec::new(),
+            columns: Vec::new(),
+        }
+    }
 }
 
 /// Provides SQL keyword, table name, and column name completions for `EditorState`.
@@ -138,6 +149,9 @@ impl CompletionProvider for SqlCompletionProvider {
         let mut items = Vec::new();
 
         if let Ok(catalog) = self.catalog.read() {
+            if !catalog.enabled {
+                return Task::ready(Ok(CompletionResponse::Array(Vec::new())));
+            }
             if let Some(target_tbl) = alias_table {
                 for (table, col, col_type) in &catalog.columns {
                     if table.eq_ignore_ascii_case(&target_tbl)

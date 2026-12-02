@@ -3676,6 +3676,7 @@ impl FerrumDbApp {
             }
         }
         if let Ok(mut shared) = self.completion_catalog.write() {
+            shared.enabled = self.preferences.sql_autocomplete;
             shared.schemas = self.schemas.iter().map(|s| s.name.clone()).collect();
             shared.tables = table_names;
             shared.columns = columns;

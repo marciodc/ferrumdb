@@ -363,6 +363,7 @@ impl FerrumDbApp {
         let active_connection_id = first_connection_id.unwrap_or_default();
 
         let completion_catalog = Arc::new(RwLock::new(CompletionCatalog {
+            enabled: true,
             schemas: Vec::new(),
             tables: Vec::new(),
             columns: Vec::new(),
@@ -507,6 +508,10 @@ impl FerrumDbApp {
         let tab_rename_input =
             cx.new(|cx| InputState::new(window, cx).placeholder("Nome do script"));
         let preferences = PreferencesState::new(100, window, cx);
+        let initial_autocomplete = preferences.sql_autocomplete;
+        if let Ok(mut cat) = completion_catalog.write() {
+            cat.enabled = initial_autocomplete;
+        }
         let mut history = history;
         history.set_capacity(preferences.history_retention);
         let loaded_max_rows = preferences.loaded_max_rows(cx);

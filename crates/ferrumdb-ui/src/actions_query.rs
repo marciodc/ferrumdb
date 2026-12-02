@@ -5,7 +5,7 @@ use ferrumdb_core::{
     ConnectionType, CsvExportOptions, CsvImportOptions, DriverKind, ExportFormat,
     QueryHistoryEntry, ResultSet, SavedTab, SavedTableTab, SnippetId, SqlSnippet,
     WorkspaceSnapshot, csv_to_sql_script_with_options, encode_export_bytes, export_ascii_table,
-    export_csv, export_csv_with_options, export_json, export_markdown, export_sql_inserts,
+    export_csv_with_options, export_json, export_markdown, export_sql_inserts,
     infer_csv_columns, parse_csv_with_delimiter,
 };
 use ferrumdb_sql::{ParsedStatement, StatementKind, explain_prefix_for_driver, parse_script};
@@ -2081,7 +2081,11 @@ impl FerrumDbApp {
 
     pub fn export_current_csv(&mut self, cx: &mut Context<Self>) {
         let result = self.result_table.read(cx).delegate().result().clone();
-        let csv_text = export_csv(&result);
+        let opts = CsvExportOptions {
+            delimiter: if self.preferences.csv_delimiter_comma { ',' } else { ';' },
+            ..Default::default()
+        };
+        let csv_text = export_csv_with_options(&result, &opts);
         self.copy_text_to_clipboard(csv_text, "CSV copiado para a área de transferência", cx);
     }
 
@@ -2109,6 +2113,7 @@ impl FerrumDbApp {
             .map(|s| s.table_name.clone())
             .unwrap_or_else(|| "exported_table".to_string());
         self.export_modal.format = format;
+        self.export_modal.delimiter = if self.preferences.csv_delimiter_comma { ',' } else { ';' };
         self.export_modal.table_name = table_name;
         self.export_modal.open = true;
         cx.notify();

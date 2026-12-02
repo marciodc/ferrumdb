@@ -329,6 +329,9 @@ impl FerrumDbApp {
             inp.set_value(max_rows.to_string(), window, cx);
         });
         let zebra = self.preferences.grid_zebra_stripes;
+        if let Ok(mut cat) = self.completion_catalog.write() {
+            cat.enabled = self.preferences.sql_autocomplete;
+        }
         let show_row_nums = self.preferences.grid_show_row_numbers;
         let show_null_badge = self.preferences.grid_show_null_badge;
         let null_label = self.preferences.format_null_label.clone();
