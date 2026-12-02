@@ -5,7 +5,7 @@ use gpui_kit::component::{ActiveTheme as _, Icon, ThemeMode};
 use gpui_kit::component::Sizable as _;
 use gpui_kit::component::StyledExt as _;
 use gpui_kit::component::input::{Input, InputState};
-use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenuItem};
+use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenu, PopupMenuItem};
 use gpui_kit::component::table::{Column, ColumnSort, TableDelegate, TableState};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -1618,6 +1618,123 @@ impl TableDelegate for QueryResultDelegate {
             }))
             .child(cell_content)
             .into_any_element()
+    }
+
+    fn context_menu(
+        &mut self,
+        row_ix: usize,
+        menu: PopupMenu,
+        _window: &mut Window,
+        cx: &mut Context<TableState<Self>>,
+    ) -> PopupMenu {
+        let app_copy_cell = self.app.clone();
+        let app_copy_row = self.app.clone();
+        let app_filter = self.app.clone();
+        let app_edit = self.app.clone();
+        let app_null = self.app.clone();
+        let app_dup = self.app.clone();
+        let app_del = self.app.clone();
+        let app_ref = self.app.clone();
+        let is_read_only = self
+            .app
+            .read_with(cx, |app, _| {
+                app.active_connection().is_some_and(|c| c.read_only)
+            })
+            .unwrap_or(false);
+        let row_num = self.row_offset + row_ix + 1;
+        let app_copy_num = self.app.clone();
+
+        let mut m = menu
+            .item(
+                PopupMenuItem::new("Copiar Valor da Célula")
+                    .icon(IconName::Copy)
+                    .on_click(move |_, _, cx| {
+                        let _ = app_copy_cell.update(cx, |app, cx| {
+                            app.copy_selected_grid_cell(cx);
+                        });
+                    }),
+            )
+            .item(
+                PopupMenuItem::new("Copiar Linha (Ctrl+C)")
+                    .icon(IconName::Copy)
+                    .on_click(move |_, _, cx| {
+                        let _ = app_copy_row.update(cx, |app, cx| {
+                            app.copy_selected_grid_row(cx);
+                        });
+                    }),
+            )
+            .item(
+                PopupMenuItem::new(format!("Copiar Número da Linha ({row_num})"))
+                    .icon(IconName::Copy)
+                    .on_click(move |_, _, cx| {
+                        let _ = app_copy_num.update(cx, |app, cx| {
+                            app.copy_text_to_clipboard(
+                                row_num.to_string(),
+                                "Número da linha copiado",
+                                cx,
+                            );
+                        });
+                    }),
+            )
+            .separator()
+            .item(
+                PopupMenuItem::new("Filtrar por este Valor")
+                    .icon(IconName::Search)
+                    .on_click(move |_, window, cx| {
+                        let _ = app_filter.update(cx, |app, cx| {
+                            app.filter_by_selected_grid_cell(window, cx);
+                        });
+                    }),
+            );
+        if !is_read_only {
+            m = m
+                .separator()
+                .item(
+                    PopupMenuItem::new("Editar Célula (F2)")
+                        .icon(IconName::Pencil)
+                        .on_click(move |_, window, cx| {
+                            let _ = app_edit.update(cx, |app, cx| {
+                                app.start_inline_cell_edit(window, cx);
+                            });
+                        }),
+                )
+                .item(
+                    PopupMenuItem::new("Definir como NULL")
+                        .icon(IconName::X)
+                        .on_click(move |_, _, cx| {
+                            let _ = app_null.update(cx, |app, cx| {
+                                app.set_selected_cell_null(cx);
+                            });
+                        }),
+                )
+                .item(
+                    PopupMenuItem::new("Duplicar Linha")
+                        .icon(IconName::Plus)
+                        .on_click(move |_, window, cx| {
+                            let _ = app_dup.update(cx, |app, cx| {
+                                app.duplicate_selected_grid_row(window, cx);
+                            });
+                        }),
+                )
+                .item(
+                    PopupMenuItem::new("Excluir Linha")
+                        .icon(IconName::Trash)
+                        .on_click(move |_, _, cx| {
+                            let _ = app_del.update(cx, |app, cx| {
+                                app.delete_selected_grid_row(cx);
+                            });
+                        }),
+                );
+        }
+        m.separator().item(
+            PopupMenuItem::new("Atualizar (F5)")
+                .icon(IconName::RefreshCw)
+                .on_click(move |_, _, cx| {
+                    let _ = app_ref.update(cx, |app, cx| {
+                        app.refresh_grid_data(cx);
+                    });
+                }),
+        )
     }
 
     fn visible_rows_changed(
