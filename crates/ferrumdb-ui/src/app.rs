@@ -149,6 +149,7 @@ pub struct FerrumDbApp {
     pub(crate) pending_grid_sql: Vec<String>,
     pub(crate) pending_new_row: Option<usize>,
     pub(crate) grid_confirm_modal: Option<crate::actions_schema::GridConfirmModalState>,
+    pub(crate) action_confirm_modal: Option<crate::actions_query::ActionConfirmModalState>,
     pub(crate) grid_error_modal: Option<String>,
     pub(crate) expanded_columns: HashMap<String, Vec<ColumnInfo>>,
     pub(crate) expanded_table_meta:
@@ -530,6 +531,7 @@ impl FerrumDbApp {
             pending_grid_sql: Vec::new(),
             pending_new_row: None,
             grid_confirm_modal: None,
+            action_confirm_modal: None,
             grid_error_modal: None,
             expanded_columns: HashMap::new(),
             expanded_table_meta: HashMap::new(),
@@ -1215,6 +1217,10 @@ impl Render for FerrumDbApp {
             .grid_confirm_modal
             .as_ref()
             .map(|st| crate::actions_schema::render_grid_confirm_modal(st, cx));
+        let action_confirm_modal_el = self
+            .action_confirm_modal
+            .as_ref()
+            .map(|st| crate::actions_query::render_action_confirm_modal(st, cx));
         let grid_error_modal_el = self
             .grid_error_modal
             .as_deref()
@@ -1713,6 +1719,7 @@ impl Render for FerrumDbApp {
             .when_some(import_modal_el, |el, modal| el.child(modal))
             .when_some(transfer_modal_el, |el, modal| el.child(modal))
             .when_some(grid_confirm_modal_el, |el, modal| el.child(modal))
+            .when_some(action_confirm_modal_el, |el, modal| el.child(modal))
             .when_some(grid_error_modal_el, |el, modal| el.child(modal))
             .when_some(bookmark_rename_modal, |el, modal| el.child(modal))
             .when_some(table_rename_modal, |el, modal| el.child(modal))

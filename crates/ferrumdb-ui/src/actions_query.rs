@@ -2,13 +2,13 @@ use crate::app::{BottomViewMode, FerrumDbApp, SqlOpenMode};
 use crate::sql_completion::SqlCompletionProvider;
 use crate::tabs::{QueryTab, ScriptTabSnapshot, TabKind, TableTabSnapshot};
 use ferrumdb_core::{
-    CsvExportOptions, CsvImportOptions, DriverKind, ExportFormat, QueryHistoryEntry, ResultSet,
-    SavedTab, SavedTableTab, SnippetId, SqlSnippet, WorkspaceSnapshot,
-    csv_to_sql_script_with_options,
-    encode_export_bytes, export_ascii_table, export_csv, export_csv_with_options, export_json,
-    export_markdown, export_sql_inserts, infer_csv_columns, parse_csv_with_delimiter,
+    ConnectionType, CsvExportOptions, CsvImportOptions, DriverKind, ExportFormat,
+    QueryHistoryEntry, ResultSet, SavedTab, SavedTableTab, SnippetId, SqlSnippet,
+    WorkspaceSnapshot, csv_to_sql_script_with_options, encode_export_bytes, export_ascii_table,
+    export_csv, export_csv_with_options, export_json, export_markdown, export_sql_inserts,
+    infer_csv_columns, parse_csv_with_delimiter,
 };
-use ferrumdb_sql::{StatementKind, explain_prefix_for_driver, parse_script};
+use ferrumdb_sql::{ParsedStatement, StatementKind, explain_prefix_for_driver, parse_script};
 use gpui_kit::component::input::EditorState;
 use gpui_kit::component::{ActiveTheme as _, Theme, ThemeMode};
 use gpui_kit::*;
@@ -32,6 +32,149 @@ struct AsyncSqlOutcome {
     error: Option<String>,
     cancelled: bool,
     next_cursor: Option<std::sync::Arc<tokio::sync::Mutex<Box<dyn ferrumdb_core::QueryCursor>>>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PendingConfirmAction {
+    RunSql { sql: String },
+    CloseDirtyTab { tab_idx: usize },
+}
+
+#[derive(Debug, Clone)]
+pub struct ActionConfirmModalState {
+    pub title: String,
+    pub subtitle: String,
+    pub detail: String,
+    pub confirm_label: String,
+    pub action: PendingConfirmAction,
+}
+
+pub fn detect_sql_confirmation_reason(
+    statements: &[ParsedStatement],
+    is_production: bool,
+    confirm_destructive_ddl: bool,
+    confirm_prod_sql: bool,
+) -> Option<(&'static str, &'static str)> {
+    if confirm_destructive_ddl {
+        for stmt in statements {
+            if stmt.kind == StatementKind::Ddl {
+                let first_kw = stmt
+                    .sql
+                    .split_whitespace()
+                    .next()
+                    .map(str::to_ascii_uppercase)
+                    .unwrap_or_default();
+                if matches!(first_kw.as_str(), "DROP" | "TRUNCATE") {
+                    return Some((
+                        "Confirmar comando destrutivo (DROP / TRUNCATE)",
+                        "Esta operação pode remover permanentemente objetos ou dados do banco.",
+                    ));
+                }
+            }
+        }
+    }
+    if confirm_prod_sql && is_production {
+        let has_write = statements
+            .iter()
+            .any(|s| matches!(s.kind, StatementKind::Dml | StatementKind::Ddl));
+        if has_write {
+            return Some((
+                "Confirmar execução em Produção",
+                "A conexão ativa está marcada como Produção e o script contém comandos DDL/DML.",
+            ));
+        }
+    }
+    None
+}
+
+pub fn render_action_confirm_modal(
+    state: &ActionConfirmModalState,
+    cx: &mut Context<FerrumDbApp>,
+) -> impl IntoElement + use<> {
+    use gpui_kit::component::Sizable as _;
+    use gpui_kit::component::StyledExt as _;
+    use gpui_kit::component::button::{Button, ButtonVariants as _};
+    use gpui_kit::prelude::FluentBuilder as _;
+
+    let theme = cx.theme();
+    let bg = theme.background;
+    let border_color = theme.border;
+    let subtle = theme.secondary;
+    let muted = theme.muted_foreground;
+    let title = state.title.clone();
+    let subtitle = state.subtitle.clone();
+    let detail = state.detail.clone();
+    let confirm_label = state.confirm_label.clone();
+
+    div()
+        .id("action-confirm-backdrop")
+        .occlude()
+        .absolute()
+        .inset_0()
+        .bg(rgba(0x00000088))
+        .flex()
+        .items_center()
+        .justify_center()
+        .on_click(cx.listener(|this, _, _, cx| {
+            this.cancel_action_modal(cx);
+        }))
+        .child(
+            div()
+                .id("action-confirm-card")
+                .w(px(560.))
+                .bg(bg)
+                .border_1()
+                .border_color(border_color)
+                .rounded_lg()
+                .shadow_lg()
+                .p_4()
+                .flex()
+                .flex_col()
+                .gap_3()
+                .on_click(|_, _, cx| cx.stop_propagation())
+                .child(div().text_sm().font_semibold().child(title))
+                .child(div().text_xs().text_color(muted).child(subtitle))
+                .when(!detail.is_empty(), |el| {
+                    el.child(
+                        div()
+                            .max_h(px(180.))
+                            .overflow_hidden()
+                            .p_2()
+                            .rounded_sm()
+                            .bg(subtle)
+                            .border_1()
+                            .border_color(border_color)
+                            .text_xs()
+                            .font_family("monospace")
+                            .child(detail),
+                    )
+                })
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_end()
+                        .gap_2()
+                        .child(
+                            Button::new("action-confirm-cancel")
+                                .small()
+                                .outline()
+                                .label("Cancelar")
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.cancel_action_modal(cx);
+                                })),
+                        )
+                        .child(
+                            Button::new("action-confirm-proceed")
+                                .small()
+                                .danger()
+                                .label(confirm_label)
+                                .on_click(cx.listener(|this, _, window, cx| {
+                                    this.confirm_action_modal(window, cx);
+                                })),
+                        ),
+                ),
+        )
 }
 
 impl FerrumDbApp {
@@ -272,6 +415,37 @@ impl FerrumDbApp {
     }
 
     pub fn close_tab(&mut self, idx: usize, window: &mut Window, cx: &mut Context<Self>) {
+        if idx >= self.tabs.len() {
+            return;
+        }
+        if self.tabs[idx].pinned {
+            self.status_message = "Aba fixada: desafixe antes de fechar.".to_string();
+            cx.notify();
+            return;
+        }
+        if self.preferences.confirm_close_dirty_tab
+            && self.tabs[idx].is_script()
+            && let Some(ed) = self.tabs[idx].editor.as_ref()
+        {
+            let sql = ed.read(cx).value().to_string();
+            if !sql.trim().is_empty() {
+                let title = self.tabs[idx].title.clone();
+                let preview: String = sql.lines().take(6).collect::<Vec<_>>().join("\n");
+                self.action_confirm_modal = Some(ActionConfirmModalState {
+                    title: "Fechar aba com conteúdo?".to_string(),
+                    subtitle: format!("A aba '{title}' contém SQL não descartado."),
+                    detail: preview,
+                    confirm_label: "Fechar aba".to_string(),
+                    action: PendingConfirmAction::CloseDirtyTab { tab_idx: idx },
+                });
+                cx.notify();
+                return;
+            }
+        }
+        self.close_tab_confirmed(idx, window, cx);
+    }
+
+    pub fn close_tab_confirmed(&mut self, idx: usize, window: &mut Window, cx: &mut Context<Self>) {
         if idx >= self.tabs.len() {
             return;
         }
@@ -1249,6 +1423,66 @@ impl FerrumDbApp {
             }
         }
 
+        let is_production = self
+            .active_connection()
+            .is_some_and(|c| c.connection_type == ConnectionType::Prod);
+        if let Some((title, subtitle)) = detect_sql_confirmation_reason(
+            &parsed,
+            is_production,
+            self.preferences.confirm_destructive_ddl,
+            self.preferences.confirm_prod_sql,
+        ) {
+            let preview: String = sql.chars().take(600).collect();
+            self.action_confirm_modal = Some(ActionConfirmModalState {
+                title: title.to_string(),
+                subtitle: format!("{subtitle} Conexão: {conn_name}."),
+                detail: preview,
+                confirm_label: "Executar mesmo assim".to_string(),
+                action: PendingConfirmAction::RunSql { sql },
+            });
+            cx.notify();
+            return;
+        }
+
+        self.execute_sql_resolved_unchecked(sql, parsed, cx);
+    }
+
+    pub fn confirm_action_modal(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(modal) = self.action_confirm_modal.take() else {
+            return;
+        };
+        match modal.action {
+            PendingConfirmAction::RunSql { sql } => {
+                let driver = self
+                    .active_connection()
+                    .map(|c| c.driver.clone())
+                    .unwrap_or(DriverKind::Sqlite);
+                if let Ok(parsed) = parse_script(&sql, &driver) {
+                    self.execute_sql_resolved_unchecked(sql, parsed, cx);
+                }
+            }
+            PendingConfirmAction::CloseDirtyTab { tab_idx } => {
+                self.close_tab_confirmed(tab_idx, window, cx);
+            }
+        }
+    }
+
+    pub fn cancel_action_modal(&mut self, cx: &mut Context<Self>) {
+        self.action_confirm_modal = None;
+        self.status_message = "Operação cancelada.".to_string();
+        cx.notify();
+    }
+
+    fn execute_sql_resolved_unchecked(
+        &mut self,
+        sql: String,
+        parsed: Vec<ParsedStatement>,
+        cx: &mut Context<Self>,
+    ) {
+        let conn_name = self
+            .active_connection()
+            .map(|c| c.name.clone())
+            .unwrap_or_else(|| "Unknown".to_string());
         if let Some(prev_cursor) = self.active_query_cursor.take() {
             self.rt.spawn(async move {
                 let mut guard = prev_cursor.lock().await;
@@ -3470,5 +3704,22 @@ mod tests {
         let (out, count) = replace_all_case_insensitive("SELECT a, A FROM t", "a", "b");
         assert_eq!(count, 2);
         assert_eq!(out, "SELECT b, b FROM t");
+    }
+
+    #[::core::prelude::v1::test]
+    fn detects_destructive_ddl_and_production_writes() {
+        let drop_stmt = parse_script("DROP TABLE users;", &DriverKind::Sqlite).unwrap();
+        let reason = detect_sql_confirmation_reason(&drop_stmt, false, true, true);
+        assert!(reason.is_some());
+        assert!(reason.unwrap().0.contains("DROP / TRUNCATE"));
+
+        let update_stmt = parse_script("UPDATE users SET active = false;", &DriverKind::Sqlite).unwrap();
+        assert!(detect_sql_confirmation_reason(&update_stmt, false, true, true).is_none());
+        let prod_reason = detect_sql_confirmation_reason(&update_stmt, true, true, true);
+        assert!(prod_reason.is_some());
+        assert!(prod_reason.unwrap().0.contains("Produção"));
+
+        let select_stmt = parse_script("SELECT * FROM users;", &DriverKind::Sqlite).unwrap();
+        assert!(detect_sql_confirmation_reason(&select_stmt, true, true, true).is_none());
     }
 }
