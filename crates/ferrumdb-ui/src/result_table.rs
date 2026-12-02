@@ -1311,7 +1311,7 @@ impl TableDelegate for QueryResultDelegate {
     ) -> Stateful<Div> {
         let mut tr = div().id(("grid-tr", row_ix));
         if self.all_selected && row_ix < self.result.rows.len() {
-            tr = tr.bg(rgba(0x3b82f628)).hover(|s| s.bg(rgba(0x3b82f628)));
+            tr = tr.bg(rgba(0x3b82f628));
         } else if self.active_row == Some(row_ix) {
             let is_dark = matches!(cx.theme().mode, ThemeMode::Dark);
             let sel_bg = if is_dark {
@@ -1319,7 +1319,7 @@ impl TableDelegate for QueryResultDelegate {
             } else {
                 rgba(0x3b82f624)
             };
-            tr = tr.bg(sel_bg).hover(move |s| s.bg(sel_bg));
+            tr = tr.bg(sel_bg);
         }
         tr
     }
