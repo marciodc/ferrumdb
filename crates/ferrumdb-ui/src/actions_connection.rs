@@ -1336,13 +1336,28 @@ impl FerrumDbApp {
     ) -> Option<ConnectionConfig> {
         let name = self.connection_form.name_input.read(cx).value().to_string();
         let trimmed_name = name.trim();
-        if require_name && trimmed_name.is_empty() {
-            self.connection_form.test_status =
-                Some((false, "Informe um nome para a conexão.".to_string()));
-            return None;
-        }
+        let auto_name = match self.connection_form.driver {
+            DriverKind::Sqlite => {
+                let p = self.connection_form.path_input.read(cx).value().trim().to_string();
+                let fname = std::path::Path::new(&p)
+                    .file_name()
+                    .and_then(|s| s.to_str())
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or("sqlite");
+                format!("SQLite - {fname}")
+            }
+            _ => {
+                let h = self.connection_form.host_input.read(cx).value().trim().to_string();
+                let host = if h.is_empty() { "localhost" } else { h.as_str() };
+                format!("{}@{host}", self.connection_form.driver.display_name())
+            }
+        };
         let effective_name = if trimmed_name.is_empty() {
-            "Teste"
+            if require_name {
+                auto_name.as_str()
+            } else {
+                "Teste"
+            }
         } else {
             trimmed_name
         };
@@ -1354,7 +1369,7 @@ impl FerrumDbApp {
                     DriverKind::MySql | DriverKind::MariaDb
                 );
                 let pg_url = self.connection_form.url_input.read(cx).value().to_string();
-                if !is_mysql && !pg_url.trim().is_empty() {
+                if !is_mysql && self.connection_form.connect_by_url && !pg_url.trim().is_empty() {
                     match ConnectionConfig::from_postgres_url(effective_name, &pg_url) {
                         Ok(parsed) => parsed,
                         Err(err) => {
