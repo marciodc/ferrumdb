@@ -1139,7 +1139,6 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                     let w_proj = app_win.clone();
                     let w_tasks = app_win.clone();
                     let w_views = app_win.clone();
-                    let w_persp = app_win.clone();
                     let w_theme = app_win.clone();
                     menu.item(
                         PopupMenuItem::new("Navegador de Banco de Dados")
@@ -1231,55 +1230,6 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                                         );
                                     });
                                 }),
-                        )
-                    })
-                    .separator()
-                    .submenu("Perspectiva / Layout", window, cx, move |sub, _, _| {
-                        let wl1 = w_persp.clone();
-                        let wl2 = w_persp.clone();
-                        let wl3 = w_persp.clone();
-                        let wl4 = w_persp.clone();
-                        sub.item(
-                            PopupMenuItem::new("Layout: Padrão").on_click(move |_, _, cx| {
-                                wl1.update(cx, |app, cx| {
-                                    app.apply_layout_preset(
-                                        ferrumdb_core::WorkbenchLayoutPreset::Standard,
-                                        cx,
-                                    )
-                                });
-                            }),
-                        )
-                        .item(
-                            PopupMenuItem::new("Layout: Foco SQL").on_click(move |_, _, cx| {
-                                wl2.update(cx, |app, cx| {
-                                    app.apply_layout_preset(
-                                        ferrumdb_core::WorkbenchLayoutPreset::SqlFocus,
-                                        cx,
-                                    )
-                                });
-                            }),
-                        )
-                        .item(
-                            PopupMenuItem::new("Layout: Foco Dados").on_click(move |_, _, cx| {
-                                wl3.update(cx, |app, cx| {
-                                    app.apply_layout_preset(
-                                        ferrumdb_core::WorkbenchLayoutPreset::DataFocus,
-                                        cx,
-                                    )
-                                });
-                            }),
-                        )
-                        .item(
-                            PopupMenuItem::new("Layout: Observabilidade").on_click(
-                                move |_, _, cx| {
-                                    wl4.update(cx, |app, cx| {
-                                        app.apply_layout_preset(
-                                            ferrumdb_core::WorkbenchLayoutPreset::Observability,
-                                            cx,
-                                        )
-                                    });
-                                },
-                            ),
                         )
                     })
                     .separator()

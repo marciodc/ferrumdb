@@ -4539,6 +4539,7 @@ impl FerrumDbApp {
         cx.notify();
     }
 
+    #[allow(dead_code)]
     pub fn apply_layout_preset(
         &mut self,
         preset: ferrumdb_core::WorkbenchLayoutPreset,
