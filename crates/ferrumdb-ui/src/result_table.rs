@@ -1635,12 +1635,29 @@ impl TableDelegate for QueryResultDelegate {
         let app_dup = self.app.clone();
         let app_del = self.app.clone();
         let app_ref = self.app.clone();
-        let is_read_only = self
+        let app_val = self.app.clone();
+        let app_fk = self.app.clone();
+        let active_col_name = self
+            .active_cell
+            .and_then(|(_, c)| self.result.columns.get(c))
+            .map(|c| c.name.clone());
+        let (is_read_only, fk_target) = self
             .app
             .read_with(cx, |app, _| {
-                app.active_connection().is_some_and(|c| c.read_only)
+                let ro = app.active_connection().is_some_and(|c| c.read_only);
+                let fk = active_col_name.as_deref().and_then(|col_name| {
+                    app.selected_structure.as_ref().and_then(|st| {
+                        st.foreign_keys.iter().find_map(|fk| {
+                            fk.columns
+                                .iter()
+                                .any(|c| c.eq_ignore_ascii_case(col_name))
+                                .then(|| fk.referenced_table.clone())
+                        })
+                    })
+                });
+                (ro, fk)
             })
-            .unwrap_or(false);
+            .unwrap_or((false, None));
         let row_num = self.row_offset + row_ix + 1;
         let app_copy_num = self.app.clone();
 
@@ -1685,7 +1702,27 @@ impl TableDelegate for QueryResultDelegate {
                             app.filter_by_selected_grid_cell(window, cx);
                         });
                     }),
-            );
+            )
+            .item(
+                PopupMenuItem::new("Abrir Valor (Modal / LOB)")
+                    .icon(IconName::Maximize2)
+                    .on_click(move |_, window, cx| {
+                        let _ = app_val.update(cx, |app, cx| {
+                            app.open_selected_value_modal(window, cx);
+                        });
+                    }),
+            )
+            .when_some(fk_target, |m, ref_tbl| {
+                m.item(
+                    PopupMenuItem::new(format!("Ir para FK → {ref_tbl}"))
+                        .icon(IconName::ExternalLink)
+                        .on_click(move |_, window, cx| {
+                            let _ = app_fk.update(cx, |app, cx| {
+                                app.navigate_to_fk_referenced_record(window, cx);
+                            });
+                        }),
+                )
+            });
         if !is_read_only {
             m = m
                 .separator()
