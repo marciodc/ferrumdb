@@ -257,8 +257,15 @@ impl FerrumDbApp {
                     self.result_filter.update(cx, |input, cx| {
                         input.set_value(snap.filter_text, window, cx);
                     });
+                    let snap_rows = snap.result.row_count();
+                    let has_more = snap_rows >= self.max_rows
+                        && self
+                            .grid_total_rows
+                            .is_none_or(|t| ((self.grid_offset + snap_rows) as u64) < t);
                     self.result_table.update(cx, |table, cx| {
+                        table.delegate_mut().set_row_offset(0);
                         table.delegate_mut().set_result(snap.result);
+                        table.delegate_mut().set_has_more(has_more);
                         table.refresh(cx);
                     });
                     if self.bottom_view == BottomViewMode::Erd {

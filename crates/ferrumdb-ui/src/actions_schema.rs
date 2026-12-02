@@ -418,8 +418,18 @@ impl FerrumDbApp {
                             Ok(rs) => {
                                 let rows = rs.row_count();
                                 let ms = rs.stats.elapsed_ms;
+                                let has_more = rows >= app.max_rows
+                                    && app
+                                        .grid_total_rows
+                                        .is_none_or(|t| (rows as u64) < t);
+                                eprintln!(
+                                    "[grid-pagination] open_table_preview tbl={tbl} rows={rows} max_rows={} total={:?} has_more={has_more}",
+                                    app.max_rows, app.grid_total_rows
+                                );
                                 app.result_table.update(cx, |table, cx| {
+                                    table.delegate_mut().set_row_offset(0);
                                     table.delegate_mut().set_result(rs);
+                                    table.delegate_mut().set_has_more(has_more);
                                     table.refresh(cx);
                                 });
                                 app.status_message = format!("{rows} linhas de '{tbl}' em {ms} ms");
@@ -1948,6 +1958,13 @@ impl FerrumDbApp {
     }
 
     pub fn grid_next_page(&mut self, cx: &mut Context<Self>) {
+        eprintln!(
+            "[grid-pagination] grid_next_page called selected_structure={} grid_offset={} max_rows={} has_cursor={}",
+            self.selected_structure.is_some(),
+            self.grid_offset,
+            self.max_rows,
+            self.active_query_cursor.is_some()
+        );
         if let Some(tbl) = self
             .selected_structure
             .as_ref()
@@ -1957,6 +1974,7 @@ impl FerrumDbApp {
             let (query, _) = self.build_grid_select_sql(&tbl, cx);
             match self.rt.block_on(self.session.query(&query, Some(self.max_rows))) {
                 Ok(rs) if rs.rows.is_empty() => {
+                    eprintln!("[grid-pagination] grid_next_page empty result at offset={}", self.grid_offset);
                     self.grid_offset = self.grid_offset.saturating_sub(self.max_rows);
                     self.result_table.update(cx, |table, _cx| {
                         table.delegate_mut().mark_no_more();
@@ -1978,6 +1996,10 @@ impl FerrumDbApp {
                         && self
                             .grid_total_rows
                             .is_none_or(|t| ((self.grid_offset + added) as u64) < t);
+                    eprintln!(
+                        "[grid-pagination] grid_next_page loaded added={added} offset={} total={:?} has_more={has_more}",
+                        self.grid_offset, self.grid_total_rows
+                    );
                     self.result_table.update(cx, |table, cx| {
                         if empty_cols {
                             table.delegate_mut().set_row_offset(row_offset);
@@ -2195,6 +2217,10 @@ impl FerrumDbApp {
                     && self
                         .grid_total_rows
                         .is_none_or(|t| ((self.grid_offset + rows) as u64) < t);
+                eprintln!(
+                    "[grid-pagination] run_internal_grid_query table={:?} rows={rows} max_rows={} offset={} total={:?} has_more={has_more}",
+                    table_label, self.max_rows, self.grid_offset, self.grid_total_rows
+                );
                 self.result_table.update(cx, |table, cx| {
                     table.delegate_mut().set_row_offset(row_offset);
                     table.delegate_mut().set_result(rs);

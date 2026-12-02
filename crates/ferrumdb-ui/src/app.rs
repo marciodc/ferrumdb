@@ -451,10 +451,19 @@ impl FerrumDbApp {
             TableEvent::SelectRow(row_ix) => {
                 let should_load = {
                     let del = table.read(cx).delegate();
-                    !del.is_loading_more()
+                    let should_load = !del.is_loading_more()
                         && del.has_more_pages()
                         && !del.result().rows.is_empty()
-                        && *row_ix + 1 >= del.result().rows.len()
+                        && *row_ix + 1 >= del.result().rows.len();
+                    if *row_ix + 1 >= del.result().rows.len() && !del.result().rows.is_empty() {
+                        eprintln!(
+                            "[grid-pagination] SelectRow row_ix={row_ix} rows={} has_more={} loading={} should_load={should_load}",
+                            del.result().rows.len(),
+                            del.has_more_pages(),
+                            del.is_loading_more()
+                        );
+                    }
+                    should_load
                 };
                 table.update(cx, |tbl, cx| {
                     tbl.delegate_mut().set_active_selection(Some(*row_ix), None);
@@ -471,12 +480,21 @@ impl FerrumDbApp {
             TableEvent::SelectCell(row_ix, col_ix) => {
                 let (real_col, should_load) = {
                     let del = table.read(cx).delegate();
+                    let should_load = !del.is_loading_more()
+                        && del.has_more_pages()
+                        && !del.result().rows.is_empty()
+                        && *row_ix + 1 >= del.result().rows.len();
+                    if *row_ix + 1 >= del.result().rows.len() && !del.result().rows.is_empty() {
+                        eprintln!(
+                            "[grid-pagination] SelectCell row_ix={row_ix} rows={} has_more={} loading={} should_load={should_load}",
+                            del.result().rows.len(),
+                            del.has_more_pages(),
+                            del.is_loading_more()
+                        );
+                    }
                     (
                         del.real_col_ix(*col_ix),
-                        !del.is_loading_more()
-                            && del.has_more_pages()
-                            && !del.result().rows.is_empty()
-                            && *row_ix + 1 >= del.result().rows.len(),
+                        should_load,
                     )
                 };
                 table.update(cx, |tbl, cx| {

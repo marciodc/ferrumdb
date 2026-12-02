@@ -1614,6 +1614,15 @@ impl TableDelegate for QueryResultDelegate {
         _window: &mut Window,
         cx: &mut Context<TableState<Self>>,
     ) {
+        if visible_range.end >= self.result.rows.len() && !self.result.rows.is_empty() {
+            eprintln!(
+                "[grid-pagination] visible_rows_changed at end: range={:?} rows={} has_more_pages={} loading_more={}",
+                visible_range,
+                self.result.rows.len(),
+                self.has_more_pages,
+                self.loading_more
+            );
+        }
         if self.loading_more
             || !self.has_more_pages
             || self.result.rows.is_empty()
@@ -1624,6 +1633,7 @@ impl TableDelegate for QueryResultDelegate {
         self.loading_more = true;
         let app_weak = self.app.clone();
         cx.spawn(async move |this, cx| {
+            eprintln!("[grid-pagination] visible_rows_changed spawning grid_next_page");
             let _ = app_weak.update(cx, |app, cx| {
                 app.grid_next_page(cx);
             });
