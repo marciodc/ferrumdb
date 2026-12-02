@@ -464,7 +464,7 @@ impl FerrumDbApp {
         let project_name_input =
             cx.new(|cx| InputState::new(window, cx).placeholder("Nome do projeto (ex: RW3)"));
         let password_prompt_input =
-            cx.new(|cx| InputState::new(window, cx).placeholder("Senha da conexão"));
+            cx.new(|cx| InputState::new(window, cx).placeholder("Senha da conexão").masked(true));
         let sql_find_input =
             cx.new(|cx| InputState::new(window, cx).placeholder("Localizar no SQL..."));
         let sql_replace_input =

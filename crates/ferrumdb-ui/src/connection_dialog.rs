@@ -132,7 +132,7 @@ impl ConnectionFormState {
             port_input: cx.new(|cx| InputState::new(window, cx).placeholder("Porta (5432)")),
             database_input: cx.new(|cx| InputState::new(window, cx).placeholder("Database")),
             user_input: cx.new(|cx| InputState::new(window, cx).placeholder("Usuário")),
-            password_input: cx.new(|cx| InputState::new(window, cx).placeholder("Senha")),
+            password_input: cx.new(|cx| InputState::new(window, cx).placeholder("Senha").masked(true)),
             prop_key_input: cx
                 .new(|cx| InputState::new(window, cx).placeholder("Propriedade (ex: application_name)")),
             prop_val_input: cx.new(|cx| InputState::new(window, cx).placeholder("Valor")),
@@ -156,8 +156,11 @@ impl ConnectionFormState {
             ssh_key_input: cx.new(|cx| {
                 InputState::new(window, cx).placeholder("Caminho chave privada (opcional)")
             }),
-            ssh_passphrase_input: cx
-                .new(|cx| InputState::new(window, cx).placeholder("Senha/Passphrase SSH (opcional)")),
+            ssh_passphrase_input: cx.new(|cx| {
+                InputState::new(window, cx)
+                    .placeholder("Senha/Passphrase SSH (opcional)")
+                    .masked(true)
+            }),
             ssh_local_port_input: cx
                 .new(|cx| InputState::new(window, cx).placeholder("Porta local (automática)")),
             filter_include_input: cx.new(|cx| {
