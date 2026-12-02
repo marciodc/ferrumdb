@@ -3430,6 +3430,16 @@ impl FerrumDbApp {
         success: bool,
         error: Option<String>,
     ) {
+        if !self.preferences.qm_log_selects && success {
+            let first_kw = sql
+                .split_whitespace()
+                .next()
+                .map(str::to_ascii_uppercase)
+                .unwrap_or_default();
+            if matches!(first_kw.as_str(), "SELECT" | "WITH") {
+                return;
+            }
+        }
         let executed_at_epoch_secs = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map(|d| d.as_secs())

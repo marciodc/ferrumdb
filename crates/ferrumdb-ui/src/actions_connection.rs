@@ -324,6 +324,7 @@ impl FerrumDbApp {
             return;
         }
         self.max_rows = max_rows;
+        self.history.set_capacity(self.preferences.history_retention);
         self.max_rows_input.update(cx, |inp, cx| {
             inp.set_value(max_rows.to_string(), window, cx);
         });

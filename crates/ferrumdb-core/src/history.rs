@@ -55,6 +55,13 @@ impl QueryHistory {
         self.entries.push_front(entry);
     }
 
+    pub fn set_capacity(&mut self, capacity: usize) {
+        self.capacity = capacity.max(1);
+        while self.entries.len() > self.capacity {
+            self.entries.pop_back();
+        }
+    }
+
     pub fn entries(&self) -> &VecDeque<QueryHistoryEntry> {
         &self.entries
     }

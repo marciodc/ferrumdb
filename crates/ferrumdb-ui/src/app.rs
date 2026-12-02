@@ -507,6 +507,8 @@ impl FerrumDbApp {
         let tab_rename_input =
             cx.new(|cx| InputState::new(window, cx).placeholder("Nome do script"));
         let preferences = PreferencesState::new(100, window, cx);
+        let mut history = history;
+        history.set_capacity(preferences.history_retention);
         let loaded_max_rows = preferences.loaded_max_rows(cx);
         let initial_zebra = preferences.grid_zebra_stripes;
         let initial_row_nums = preferences.grid_show_row_numbers;
