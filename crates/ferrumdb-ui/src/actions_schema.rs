@@ -1063,13 +1063,12 @@ impl FerrumDbApp {
         cx.notify();
     }
 
-    pub fn grid_fetch_all(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn grid_fetch_all(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
+        let prev_max = self.max_rows;
         self.max_rows = 100_000;
-        self.max_rows_input.update(cx, |inp, cx| {
-            inp.set_value("100000".to_string(), window, cx);
-        });
         self.grid_offset = 0;
         self.refresh_grid_data(cx);
+        self.max_rows = prev_max;
         self.status_message = "Recuperando todos os registros (limite 100.000)...".to_string();
         cx.notify();
     }
@@ -1401,9 +1400,14 @@ impl FerrumDbApp {
             ),
             None => String::new(),
         };
+        let limit = if self.max_rows >= 100_000 {
+            100
+        } else {
+            self.max_rows.max(1)
+        };
         let sql = format!(
-            "SELECT * FROM {q_tbl}{where_clause}{order_clause} LIMIT {} OFFSET {};",
-            self.max_rows, self.grid_offset
+            "SELECT * FROM {q_tbl}{where_clause}{order_clause} LIMIT {limit} OFFSET {};",
+            self.grid_offset
         );
         self.load_sql_into_active_tab(sql, window, cx);
     }
