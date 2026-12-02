@@ -438,8 +438,8 @@ impl FerrumDbApp {
         let snippets_filter =
             cx.new(|cx| InputState::new(window, cx).placeholder("Filtrar snippets..."));
         let max_rows_input = cx.new(|cx| {
-            let mut input = InputState::new(window, cx).placeholder("1000");
-            input.set_value("1000", window, cx);
+            let mut input = InputState::new(window, cx).placeholder("100");
+            input.set_value("100", window, cx);
             input
         });
         let quick_search_input = cx.new(|cx| {
@@ -492,7 +492,7 @@ impl FerrumDbApp {
             cx.new(|cx| InputState::new(window, cx).placeholder("Número da linha ou nome da coluna"));
         let tab_rename_input =
             cx.new(|cx| InputState::new(window, cx).placeholder("Nome do script"));
-        let preferences = PreferencesState::new(1000, window, cx);
+        let preferences = PreferencesState::new(100, window, cx);
         let loaded_max_rows = preferences.loaded_max_rows(cx);
         max_rows_input.update(cx, |input, cx| {
             input.set_value(loaded_max_rows.to_string(), window, cx);

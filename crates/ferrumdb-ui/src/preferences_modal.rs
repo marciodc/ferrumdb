@@ -712,7 +712,7 @@ impl PreferencesState {
         let search_input =
             cx.new(|cx| InputState::new(window, cx).placeholder("Pesquisar preferências..."));
         let max_rows_input = cx.new(|cx| {
-            let mut st = InputState::new(window, cx).placeholder("1000");
+            let mut st = InputState::new(window, cx).placeholder("100");
             st.set_value(values.max_rows.to_string(), window, cx);
             st
         });
@@ -864,7 +864,7 @@ impl PreferencesState {
     }
 
     pub fn loaded_max_rows(&self, cx: &App) -> usize {
-        self.max_rows_input.read(cx).value().parse().unwrap_or(1000)
+        self.max_rows_input.read(cx).value().parse().unwrap_or(100)
     }
 
     pub fn begin_edit(&mut self) {

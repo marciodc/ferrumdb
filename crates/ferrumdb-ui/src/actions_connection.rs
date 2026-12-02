@@ -79,7 +79,7 @@ impl FerrumDbApp {
 
     pub fn restore_preferences_defaults(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.preferences.max_rows_input.update(cx, |input, cx| {
-            input.set_value("1000".to_string(), window, cx);
+            input.set_value("100".to_string(), window, cx);
         });
         self.preferences.editor_font_size = 13;
         self.preferences.grid_font_size = 12;
@@ -459,9 +459,9 @@ impl FerrumDbApp {
     }
 
     pub fn reset_user_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.max_rows = 1000;
+        self.max_rows = 100;
         self.max_rows_input.update(cx, |inp, cx| {
-            inp.set_value("1000".to_string(), window, cx);
+            inp.set_value("100".to_string(), window, cx);
         });
         self.preferences.editor_font_size = 13;
         self.preferences.grid_font_size = 12;
