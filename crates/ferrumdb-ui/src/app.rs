@@ -8,7 +8,6 @@ use crate::dashboard_panel::DashboardMetrics;
 use crate::editor_panel::render_editor_panel;
 use crate::erd_panel::ErdTableNode;
 use crate::export_modal::{ExportModalState, render_export_modal};
-use crate::history_panel::render_history_panel;
 use crate::import_modal::{ImportModalState, render_import_modal};
 use crate::transfer_modal::{TransferModalState, render_transfer_modal};
 use crate::navigator::render_navigator;
@@ -46,6 +45,7 @@ pub enum BottomViewMode {
     Data,
     Output,
     ErrorLog,
+    ExecutionLog,
     Stats,
     TxLog,
     Structure,
@@ -908,6 +908,11 @@ impl Render for FerrumDbApp {
             self.active_result_tab,
             &self.sql_output_log,
             &self.error_log_lines,
+            &self.history,
+            &self.history_filter,
+            self.history_filter.read(cx).value().as_ref(),
+            self.history_status_filter,
+            self.history_slow_only,
             self.sql_stats.as_ref(),
             &self.tx_log,
             self.tx_pending_count,
@@ -969,19 +974,6 @@ impl Render for FerrumDbApp {
             cx,
         );
 
-        let history_filter_text = self.history_filter.read(cx).value().to_string();
-        let history_panel = if self.history_open {
-            Some(render_history_panel(
-                &self.history,
-                &self.history_filter,
-                &history_filter_text,
-                self.history_status_filter,
-                self.history_slow_only,
-                cx,
-            ))
-        } else {
-            None
-        };
         let snippets_filter_text = self.snippets_filter.read(cx).value().to_string();
         let snippets_panel = if self.snippets_open {
             Some(render_snippets_panel(
@@ -1203,9 +1195,7 @@ impl Render for FerrumDbApp {
             .as_deref()
             .map(|err| crate::actions_schema::render_grid_error_modal(err, cx));
 
-        let left_drawer = history_panel
-            .map(IntoElement::into_any_element)
-            .or_else(|| snippets_panel.map(IntoElement::into_any_element));
+        let left_drawer = snippets_panel.map(IntoElement::into_any_element);
         let left_sidebar = if let Some(drawer) = left_drawer {
             v_resizable("left-sidebar-split")
                 .child(resizable_panel().child(navigator))
@@ -1524,10 +1514,10 @@ impl Render for FerrumDbApp {
                     if this.tabs.get(this.active_tab).and_then(|t| t.editor.as_ref()).is_some() {
                         this.open_sql_find(true, window, cx);
                     } else {
-                        this.toggle_history_panel(cx);
+                        this.toggle_history_panel(window, cx);
                     }
                 } else if ctrl_or_cmd && event.keystroke.modifiers.shift && event.keystroke.key.eq_ignore_ascii_case("h") {
-                    this.toggle_history_panel(cx);
+                    this.toggle_history_panel(window, cx);
                 } else if ctrl_or_cmd && event.keystroke.key == "/" {
                     this.toggle_comment_active_sql(window, cx);
                 } else if ctrl_or_cmd && event.keystroke.modifiers.shift && event.keystroke.key.eq_ignore_ascii_case("u") {

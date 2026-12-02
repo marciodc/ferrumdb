@@ -16,9 +16,8 @@ pub fn render_history_panel(
     cx: &mut Context<FerrumDbApp>,
 ) -> impl IntoElement + use<> {
     let theme = cx.theme();
-    let border_color = theme.border;
     let muted = theme.muted_foreground;
-    let bg_sidebar = theme.sidebar;
+    let bg = theme.background;
     let hover_bg = theme.accent;
 
     let filter = QueryHistoryFilter {
@@ -40,7 +39,7 @@ pub fn render_history_panel(
                 .next()
                 .unwrap_or("")
                 .chars()
-                .take(56)
+                .take(120)
                 .collect();
             let status_badge = if entry.success {
                 format!("{} • {}ms • {}L", entry.connection_name, entry.elapsed_ms, entry.rows_count)
@@ -81,12 +80,10 @@ pub fn render_history_panel(
     div()
         .flex()
         .flex_col()
-        .h_40()
-        .border_t_1()
-        .border_color(border_color)
-        .bg(bg_sidebar)
-        .p_2()
-        .gap_1()
+        .size_full()
+        .bg(bg)
+        .p_3()
+        .gap_2()
         .overflow_hidden()
         .child(
             div()

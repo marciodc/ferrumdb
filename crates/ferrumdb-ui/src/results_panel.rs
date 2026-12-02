@@ -38,6 +38,11 @@ pub fn render_results_panel(
     active_result_tab: usize,
     sql_output_log: &[String],
     error_log_lines: &[String],
+    history: &ferrumdb_core::QueryHistory,
+    history_filter: &Entity<InputState>,
+    history_filter_text: &str,
+    history_status_filter: ferrumdb_core::QueryStatusFilter,
+    history_slow_only: bool,
     sql_stats: Option<&QueryExecutionStats>,
     tx_log: &[String],
     tx_pending_count: usize,
@@ -126,6 +131,7 @@ pub fn render_results_panel(
     for (label, mode) in [
         ("Dashboard", BottomViewMode::Dashboard),
         ("Log", BottomViewMode::ErrorLog),
+        ("Log de execução", BottomViewMode::ExecutionLog),
         ("Comparar", BottomViewMode::Compare),
         ("Sessões", BottomViewMode::Sessions),
     ] {
@@ -146,6 +152,7 @@ pub fn render_results_panel(
                 BottomViewMode::Erd | BottomViewMode::Compare => IconName::GitBranch,
                 BottomViewMode::Output | BottomViewMode::Stats => IconName::Terminal,
                 BottomViewMode::ErrorLog => IconName::ShieldAlert,
+                BottomViewMode::ExecutionLog => IconName::Clock,
                 BottomViewMode::TxLog => IconName::FileText,
                 BottomViewMode::Dashboard => IconName::Sparkles,
                 BottomViewMode::Sessions => IconName::Database,
@@ -1447,6 +1454,15 @@ pub fn render_results_panel(
                 ))
                 .into_any_element()
         }
+        BottomViewMode::ExecutionLog => crate::history_panel::render_history_panel(
+            history,
+            history_filter,
+            history_filter_text,
+            history_status_filter,
+            history_slow_only,
+            cx,
+        )
+        .into_any_element(),
         BottomViewMode::TxLog => {
             let tx_lines = tx_log.to_vec();
             div()

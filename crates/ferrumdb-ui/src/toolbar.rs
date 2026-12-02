@@ -525,8 +525,8 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                             .item(
                                 PopupMenuItem::new("Mostrar log de execução")
                                     .icon(IconName::Clock)
-                                    .on_click(move |_, _, cx| {
-                                        p2.update(cx, |app, cx| app.toggle_history_panel(cx));
+                                    .on_click(move |_, window, cx| {
+                                        p2.update(cx, |app, cx| app.toggle_history_panel(window, cx));
                                     }),
                             )
                             .item(
@@ -1184,8 +1184,10 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                         sub.item(
                             PopupMenuItem::new("Histórico SQL (Ctrl+H)")
                                 .icon(IconName::Clock)
-                                .on_click(move |_, _, cx| {
-                                    v_hist.update(cx, |app, cx| app.toggle_history_panel(cx));
+                                .on_click(move |_, window, cx| {
+                                    v_hist.update(cx, |app, cx| {
+                                        app.toggle_history_panel(window, cx)
+                                    });
                                 }),
                         )
                         .item(
@@ -1629,8 +1631,8 @@ pub fn render_toolbar(
                         } else {
                             "Mostrar Histórico"
                         })
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.toggle_history_panel(cx);
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            this.toggle_history_panel(window, cx);
                         })),
                 )
                 .child(

@@ -621,8 +621,8 @@ pub fn render_editor_panel(
                                         .item(
                                             PopupMenuItem::new("Histórico SQL (Ctrl+Shift+H)")
                                                 .icon(IconName::Clock)
-                                                .on_click(move |_, _, cx| {
-                                                    p2.update(cx, |app, cx| app.toggle_history_panel(cx));
+                                                .on_click(move |_, window, cx| {
+                                                    p2.update(cx, |app, cx| app.toggle_history_panel(window, cx));
                                                 }),
                                         )
                                         .item(
@@ -915,8 +915,8 @@ pub fn render_editor_panel(
                                 .icon(IconName::Clock)
                                 .label("Log")
                                 .tooltip("Mostrar log de execução")
-                                .on_click(cx.listener(|this, _, _, cx| {
-                                    this.toggle_history_panel(cx);
+                                .on_click(cx.listener(|this, _, window, cx| {
+                                    this.toggle_history_panel(window, cx);
                                 })),
                         )
                     })

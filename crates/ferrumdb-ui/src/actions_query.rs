@@ -1794,9 +1794,8 @@ impl FerrumDbApp {
         let _ = self.workspace_store.save(&snap);
     }
 
-    pub fn toggle_history_panel(&mut self, cx: &mut Context<Self>) {
-        self.history_open = !self.history_open;
-        cx.notify();
+    pub fn toggle_history_panel(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.open_workbench_view("Log de execução", BottomViewMode::ExecutionLog, window, cx);
     }
 
     pub fn copy_text_to_clipboard(&mut self, text: String, label: &str, cx: &mut Context<Self>) {
