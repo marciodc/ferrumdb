@@ -1337,12 +1337,14 @@ pub fn render_preferences_modal(
 
     div()
         .id("prefs-modal-backdrop")
+        .occlude()
         .absolute()
         .inset_0()
         .bg(rgba(0x00000088))
         .flex()
         .items_center()
         .justify_center()
+        .on_scroll_wheel(|_, _, cx| cx.stop_propagation())
         .on_click(cx.listener(|this, _, _, cx| {
             this.close_preferences_modal(cx);
         }))
@@ -1359,6 +1361,7 @@ pub fn render_preferences_modal(
                 .flex()
                 .flex_col()
                 .overflow_hidden()
+                .on_scroll_wheel(|_, _, cx| cx.stop_propagation())
                 .on_click(|_, _, cx| cx.stop_propagation())
                 .child(
                     div()
@@ -1409,6 +1412,7 @@ pub fn render_preferences_modal(
                                 .child(Input::new(&state.search_input).small())
                                 .child(
                                     div()
+                                        .id("prefs-sidebar-scroll")
                                         .flex_1()
                                         .min_h_0()
                                         .flex()
@@ -1437,6 +1441,7 @@ pub fn render_preferences_modal(
                                 )
                                 .child(
                                     div()
+                                        .id("prefs-content-scroll")
                                         .flex_1()
                                         .min_h_0()
                                         .overflow_y_scrollbar()
@@ -2603,12 +2608,14 @@ pub fn render_grid_config_modal(
 
     div()
         .id("grid-cfg-backdrop")
+        .occlude()
         .absolute()
         .inset_0()
         .bg(rgba(0x00000088))
         .flex()
         .items_center()
         .justify_center()
+        .on_scroll_wheel(|_, _, cx| cx.stop_propagation())
         .on_click(cx.listener(|this, _, _, cx| {
             this.close_grid_config_modal(cx);
         }))
@@ -2625,6 +2632,7 @@ pub fn render_grid_config_modal(
                 .flex()
                 .flex_col()
                 .overflow_hidden()
+                .on_scroll_wheel(|_, _, cx| cx.stop_propagation())
                 .on_click(|_, _, cx| cx.stop_propagation())
                 .child(
                     div()
@@ -2662,6 +2670,7 @@ pub fn render_grid_config_modal(
                         .overflow_hidden()
                         .child(
                             div()
+                                .id("grid-cfg-sidebar-scroll")
                                 .w(px(240.))
                                 .h_full()
                                 .flex_shrink_0()
@@ -2803,6 +2812,7 @@ pub fn render_grid_config_modal(
                                 )
                                 .child(
                                     div()
+                                        .id("grid-cfg-content-scroll")
                                         .flex_1()
                                         .min_h_0()
                                         .overflow_y_scrollbar()
