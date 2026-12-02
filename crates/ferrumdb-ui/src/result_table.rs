@@ -1307,11 +1307,19 @@ impl TableDelegate for QueryResultDelegate {
         &mut self,
         row_ix: usize,
         _window: &mut Window,
-        _cx: &mut Context<TableState<Self>>,
+        cx: &mut Context<TableState<Self>>,
     ) -> Stateful<Div> {
         let mut tr = div().id(("grid-tr", row_ix));
         if self.all_selected && row_ix < self.result.rows.len() {
             tr = tr.bg(rgba(0x3b82f628)).hover(|s| s.bg(rgba(0x3b82f628)));
+        } else if self.active_row == Some(row_ix) {
+            let is_dark = matches!(cx.theme().mode, ThemeMode::Dark);
+            let sel_bg = if is_dark {
+                rgba(0x3b82f634)
+            } else {
+                rgba(0x3b82f624)
+            };
+            tr = tr.bg(sel_bg).hover(move |s| s.bg(sel_bg));
         }
         tr
     }
@@ -1343,23 +1351,18 @@ impl TableDelegate for QueryResultDelegate {
                 .text_xs()
                 .text_color(muted)
                 .when(is_active_row, |el| {
-                    el.bg(if is_dark {
-                        rgba(0x3b82f63d)
-                    } else {
-                        rgba(0x2563eb26)
-                    })
-                    .border_l_2()
-                    .border_color(if is_dark {
-                        rgb(0x60a5fa)
-                    } else {
-                        rgb(0x2563eb)
-                    })
-                    .text_color(if is_dark {
-                        rgb(0x93c5fd)
-                    } else {
-                        rgb(0x1d4ed8)
-                    })
-                    .font_semibold()
+                    el.border_l_2()
+                        .border_color(if is_dark {
+                            rgb(0x60a5fa)
+                        } else {
+                            rgb(0x2563eb)
+                        })
+                        .text_color(if is_dark {
+                            rgb(0x93c5fd)
+                        } else {
+                            rgb(0x1d4ed8)
+                        })
+                        .font_semibold()
                 })
                 .cursor_pointer()
                 .on_click(move |_, _, cx| {
@@ -1573,13 +1576,6 @@ impl TableDelegate for QueryResultDelegate {
             .when(is_inserted, |el| el.bg(rgba(0x22c55e22)))
             .when(!is_inserted && is_edited, |el| {
                 el.bg(rgba(0xf59e0b2a)).font_semibold()
-            })
-            .when(!is_inserted && !is_edited && is_active_row, |el| {
-                el.bg(if is_dark {
-                    rgba(0x3b82f630)
-                } else {
-                    rgba(0x3b82f622)
-                })
             })
             .when(
                 !is_inserted && !is_edited && !is_active_row && self.zebra_stripes && row_ix % 2 == 1,
