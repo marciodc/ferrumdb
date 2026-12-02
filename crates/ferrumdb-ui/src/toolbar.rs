@@ -51,10 +51,11 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
     let app = cx.entity().clone();
 
     let app_file = app.clone();
-    let app_sql = app.clone();
-    let app_db = app.clone();
     let app_edit = app.clone();
     let app_nav = app.clone();
+    let app_search = app.clone();
+    let app_sql = app.clone();
+    let app_db = app.clone();
     let app_help = app.clone();
     let app_win = app;
 
@@ -72,90 +73,124 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                 .ghost()
                 .small()
                 .label("Arquivo")
-                .dropdown_menu(move |menu, _, _| {
-                    let a1 = app_file.clone();
-                    let a2 = app_file.clone();
-                    let a3 = app_file.clone();
-                    let a4 = app_file.clone();
-                    let a5 = app_file.clone();
-                    let a6 = app_file.clone();
+                .dropdown_menu(move |menu, window, cx| {
+                    let a_proj = app_file.clone();
+                    let a_conn = app_file.clone();
+                    let a_new_sql = app_file.clone();
+                    let a_open_sql = app_file.clone();
+                    let a_reopen = app_file.clone();
+                    let a_close = app_file.clone();
+                    let a_close_all = app_file.clone();
+                    let a_save = app_file.clone();
+                    let a_refresh = app_file.clone();
+                    let a_import = app_file.clone();
                     let a_transfer = app_file.clone();
-                    let a7 = app_file.clone();
+                    let a_bkp = app_file.clone();
                     menu.item(
-                        PopupMenuItem::new("Nova Conexão...")
-                            .icon(IconName::Database)
-                            .on_click(move |_, _, cx| {
-                                a1.update(cx, |app, cx| app.open_connection_form(cx));
-                            }),
-                    )
-                    .item(
                         PopupMenuItem::new("Novo Projeto...")
                             .icon(IconName::Folder)
                             .on_click(move |_, window, cx| {
-                                a2.update(cx, |app, cx| app.open_project_modal(window, cx));
+                                a_proj.update(cx, |app, cx| app.open_project_modal(window, cx));
                             }),
                     )
-                    .separator()
+                    .item(
+                        PopupMenuItem::new("Nova Conexão...")
+                            .icon(IconName::Database)
+                            .on_click(move |_, _, cx| {
+                                a_conn.update(cx, |app, cx| app.open_connection_form(cx));
+                            }),
+                    )
                     .item(
                         PopupMenuItem::new("Novo Script SQL")
                             .icon(IconName::FileText)
                             .on_click(move |_, window, cx| {
-                                a6.update(cx, |app, cx| app.new_sql_script(window, cx));
+                                a_new_sql.update(cx, |app, cx| app.new_sql_script(window, cx));
                             }),
                     )
+                    .separator()
                     .item(
                         PopupMenuItem::new("Abrir Script SQL...")
                             .icon(IconName::FolderOpen)
                             .on_click(move |_, window, cx| {
-                                a3.update(cx, |app, cx| app.open_sql_script(window, cx));
+                                a_open_sql.update(cx, |app, cx| app.open_sql_script(window, cx));
                             }),
                     )
+                    .submenu("Editores recentes", window, cx, move |sub, _, _| {
+                        let r1 = a_reopen.clone();
+                        sub.item(
+                            PopupMenuItem::new("Reabrir Aba Fechada")
+                                .icon(IconName::Undo2)
+                                .on_click(move |_, window, cx| {
+                                    r1.update(cx, |app, cx| {
+                                        app.reopen_last_closed_tab(window, cx)
+                                    });
+                                }),
+                        )
+                    })
                     .item(
-                        PopupMenuItem::new("Salvar Script SQL (Ctrl+S)")
-                            .icon(IconName::Save)
-                            .on_click(move |_, window, cx| {
-                                a4.update(cx, |app, cx| app.save_sql_file(window, cx));
-                            }),
-                    )
-                    .item(
-                        PopupMenuItem::new("Fechar Aba Atual (Ctrl+W)")
+                        PopupMenuItem::new("Fechar (Ctrl+W)")
                             .icon(IconName::X)
                             .on_click(move |_, window, cx| {
-                                a7.update(cx, |app, cx| app.close_tab(app.active_tab, window, cx));
+                                a_close.update(cx, |app, cx| {
+                                    app.close_tab(app.active_tab, window, cx)
+                                });
                             }),
                     )
-                    .item({
-                        let a_reopen = app_file.clone();
-                        PopupMenuItem::new("Reabrir Aba Fechada")
-                            .icon(IconName::Undo2)
+                    .item(
+                        PopupMenuItem::new("Fechar Tudo")
+                            .on_click(move |_, _, cx| {
+                                a_close_all.update(cx, |app, cx| app.close_all_tabs(cx));
+                            }),
+                    )
+                    .separator()
+                    .item(
+                        PopupMenuItem::new("Salvar (Ctrl+S)")
+                            .icon(IconName::Save)
                             .on_click(move |_, window, cx| {
-                                a_reopen.update(cx, |app, cx| app.reopen_last_closed_tab(window, cx));
-                            })
-                    })
+                                a_save.update(cx, |app, cx| app.save_sql_file(window, cx));
+                            }),
+                    )
+                    .item(
+                        PopupMenuItem::new("Atualizar (F5)")
+                            .icon(IconName::RefreshCw)
+                            .on_click(move |_, _, cx| {
+                                a_refresh.update(cx, |app, cx| app.refresh_grid_data(cx));
+                            }),
+                    )
                     .separator()
                     .item(
                         PopupMenuItem::new("Importar CSV...")
                             .icon(IconName::FileSpreadsheet)
                             .on_click(move |_, window, cx| {
-                                a5.update(cx, |app, cx| app.import_csv_file(window, cx));
+                                a_import.update(cx, |app, cx| app.import_csv_file(window, cx));
                             }),
                     )
-                    .item(
-                        PopupMenuItem::new("Transferir Dados (Banco → Banco)...")
-                            .icon(IconName::Database)
-                            .on_click(move |_, window, cx| {
-                                a_transfer.update(cx, |app, cx| app.open_transfer_modal(window, cx));
-                            }),
-                    )
-                    .separator()
-                    .item({
-                        let a_bkp = app_file.clone();
-                        PopupMenuItem::new("Exportar Backup do Workspace (JSON)")
-                            .icon(IconName::Save)
-                            .on_click(move |_, _, cx| {
-                                a_bkp.update(cx, |app, cx| app.export_workspace_backup_json(cx));
-                            })
+                    .submenu("Exportar", window, cx, move |sub, _, _| {
+                        let ex1 = a_transfer.clone();
+                        let ex2 = a_bkp.clone();
+                        sub.item(
+                            PopupMenuItem::new("Transferir Dados (Banco → Banco)...")
+                                .icon(IconName::Database)
+                                .on_click(move |_, window, cx| {
+                                    ex1.update(cx, |app, cx| app.open_transfer_modal(window, cx));
+                                }),
+                        )
+                        .item(
+                            PopupMenuItem::new("Backup do Workspace (JSON)")
+                                .icon(IconName::Save)
+                                .on_click(move |_, _, cx| {
+                                    ex2.update(cx, |app, cx| {
+                                        app.export_workspace_backup_json(cx)
+                                    });
+                                }),
+                        )
                     })
+                    .separator()
+                    .item(
+                        PopupMenuItem::new("Sair").on_click(move |_, _, cx| {
+                            cx.quit();
+                        }),
+                    )
                 }),
         )
         .child(
@@ -163,46 +198,52 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                 .ghost()
                 .small()
                 .label("Editar")
-                .dropdown_menu(move |menu, _, _| {
-                    let e1 = app_edit.clone();
-                    let e2 = app_edit.clone();
-                    let e3 = app_edit.clone();
-                    let e4 = app_edit.clone();
-                    let e5 = app_edit.clone();
-                    let e6 = app_edit.clone();
-                    let e7 = app_edit.clone();
+                .dropdown_menu(move |menu, window, cx| {
+                    let e_find = app_edit.clone();
+                    let e_comment = app_edit.clone();
+                    let e_case = app_edit.clone();
+                    let e_fmt = app_edit.clone();
+                    let e_snip = app_edit.clone();
+                    let e_csv = app_edit.clone();
+                    let e_json = app_edit.clone();
+                    let e_data = app_edit.clone();
+                    let e_prefs = app_edit.clone();
                     menu.item(
                         PopupMenuItem::new("Localizar / Substituir (Ctrl+F / Ctrl+H)")
                             .icon(IconName::Search)
                             .on_click(move |_, window, cx| {
-                                e5.update(cx, |app, cx| app.open_sql_find(false, window, cx));
+                                e_find.update(cx, |app, cx| app.open_sql_find(false, window, cx));
                             }),
                     )
+                    .separator()
                     .item(
                         PopupMenuItem::new("Comentar / Descomentar linhas (Ctrl+/)")
                             .on_click(move |_, window, cx| {
-                                e6.update(cx, |app, cx| app.toggle_comment_active_sql(window, cx));
+                                e_comment.update(cx, |app, cx| {
+                                    app.toggle_comment_active_sql(window, cx)
+                                });
                             }),
                     )
                     .item(
                         PopupMenuItem::new("Alternar Maiúsculas/Minúsculas (Ctrl+Shift+U)")
                             .on_click(move |_, window, cx| {
-                                e7.update(cx, |app, cx| app.toggle_case_active_sql(window, cx));
+                                e_case.update(cx, |app, cx| {
+                                    app.toggle_case_active_sql(window, cx)
+                                });
                             }),
                     )
-                    .separator()
                     .item(
                         PopupMenuItem::new("Formatar SQL (Ctrl+Shift+F)")
                             .icon(IconName::Sparkles)
                             .on_click(move |_, window, cx| {
-                                e1.update(cx, |app, cx| app.format_active_sql(window, cx));
+                                e_fmt.update(cx, |app, cx| app.format_active_sql(window, cx));
                             }),
                     )
                     .item(
                         PopupMenuItem::new("Salvar como Snippet")
                             .icon(IconName::Bookmark)
                             .on_click(move |_, _, cx| {
-                                e2.update(cx, |app, cx| app.save_active_sql_as_snippet(cx));
+                                e_snip.update(cx, |app, cx| app.save_active_sql_as_snippet(cx));
                             }),
                     )
                     .separator()
@@ -210,25 +251,91 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                         PopupMenuItem::new("Copiar Resultado como CSV (Ctrl+Shift+C)")
                             .icon(IconName::FileSpreadsheet)
                             .on_click(move |_, _, cx| {
-                                e3.update(cx, |app, cx| app.export_current_csv(cx));
+                                e_csv.update(cx, |app, cx| app.export_current_csv(cx));
                             }),
                     )
                     .item(
                         PopupMenuItem::new("Copiar Resultado como JSON")
                             .icon(IconName::Braces)
                             .on_click(move |_, _, cx| {
-                                e4.update(cx, |app, cx| app.export_current_json(cx));
+                                e_json.update(cx, |app, cx| app.export_current_json(cx));
                             }),
                     )
+                    .submenu("Editor de Dados", window, cx, move |sub, _, _| {
+                        let d_edit = e_data.clone();
+                        let d_add = e_data.clone();
+                        let d_dup = e_data.clone();
+                        let d_del = e_data.clone();
+                        let d_apply = e_data.clone();
+                        let d_reject = e_data.clone();
+                        let d_sql = e_data.clone();
+                        sub.item(
+                            PopupMenuItem::new("Editar célula (F2)")
+                                .icon(IconName::Pencil)
+                                .on_click(move |_, window, cx| {
+                                    d_edit.update(cx, |app, cx| {
+                                        app.start_inline_cell_edit(window, cx)
+                                    });
+                                }),
+                        )
+                        .item(
+                            PopupMenuItem::new("Adicionar linha")
+                                .icon(IconName::Plus)
+                                .on_click(move |_, window, cx| {
+                                    d_add.update(cx, |app, cx| app.add_grid_row(window, cx));
+                                }),
+                        )
+                        .item(
+                            PopupMenuItem::new("Duplicar linha")
+                                .icon(IconName::Copy)
+                                .on_click(move |_, window, cx| {
+                                    d_dup.update(cx, |app, cx| {
+                                        app.duplicate_selected_grid_row(window, cx)
+                                    });
+                                }),
+                        )
+                        .item(
+                            PopupMenuItem::new("Apagar linha")
+                                .icon(IconName::Trash)
+                                .on_click(move |_, _, cx| {
+                                    d_del.update(cx, |app, cx| app.delete_selected_grid_row(cx));
+                                }),
+                        )
+                        .separator()
+                        .item(
+                            PopupMenuItem::new("Aplicar alterações")
+                                .icon(IconName::Check)
+                                .on_click(move |_, window, cx| {
+                                    d_apply.update(cx, |app, cx| {
+                                        app.commit_grid_changes(window, cx)
+                                    });
+                                }),
+                        )
+                        .item(
+                            PopupMenuItem::new("Rejeitar alterações")
+                                .icon(IconName::X)
+                                .on_click(move |_, _, cx| {
+                                    d_reject.update(cx, |app, cx| app.discard_grid_changes(cx));
+                                }),
+                        )
+                        .item(
+                            PopupMenuItem::new("Gerar SQL das alterações")
+                                .icon(IconName::Code)
+                                .on_click(move |_, window, cx| {
+                                    d_sql.update(cx, |app, cx| {
+                                        app.preview_pending_grid_sql(window, cx)
+                                    });
+                                }),
+                        )
+                    })
                     .separator()
-                    .item({
-                        let e_prefs = app_edit.clone();
+                    .item(
                         PopupMenuItem::new("Preferências...")
                             .icon(IconName::Settings)
                             .on_click(move |_, window, cx| {
                                 e_prefs.update(cx, |app, cx| app.open_preferences_modal(window, cx));
-                            })
-                    })
+                            }),
+                    )
                 }),
         )
         .child(
@@ -236,12 +343,13 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                 .ghost()
                 .small()
                 .label("Navegar")
-                .dropdown_menu(move |menu, _, _| {
+                .dropdown_menu(move |menu, window, cx| {
                     let n1 = app_nav.clone();
                     let n2 = app_nav.clone();
                     let n3 = app_nav.clone();
+                    let n_data = app_nav.clone();
                     menu.item(
-                        PopupMenuItem::new("Busca Rápida de Objetos (Ctrl+K)")
+                        PopupMenuItem::new("Ir para Objeto... (Ctrl+K)")
                             .icon(IconName::Search)
                             .on_click(move |_, window, cx| {
                                 n1.update(cx, |app, cx| app.open_quick_search(window, cx));
@@ -268,21 +376,103 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                                 });
                             }),
                     )
+                    .separator()
+                    .submenu("Dados", window, cx, move |sub, _, _| {
+                        let g_first = n_data.clone();
+                        let g_prev = n_data.clone();
+                        let g_next = n_data.clone();
+                        let g_last = n_data.clone();
+                        let g_page = n_data.clone();
+                        let g_all = n_data.clone();
+                        sub.item(
+                            PopupMenuItem::new("Primeira linha")
+                                .icon(IconName::ChevronsLeft)
+                                .on_click(move |_, _, cx| {
+                                    g_first.update(cx, |app, cx| app.grid_row_first(cx));
+                                }),
+                        )
+                        .item(
+                            PopupMenuItem::new("Linha anterior")
+                                .icon(IconName::ChevronLeft)
+                                .on_click(move |_, _, cx| {
+                                    g_prev.update(cx, |app, cx| app.grid_row_step(-1, cx));
+                                }),
+                        )
+                        .item(
+                            PopupMenuItem::new("Próxima linha")
+                                .icon(IconName::ChevronRight)
+                                .on_click(move |_, _, cx| {
+                                    g_next.update(cx, |app, cx| app.grid_row_step(1, cx));
+                                }),
+                        )
+                        .item(
+                            PopupMenuItem::new("Última linha")
+                                .icon(IconName::ChevronsRight)
+                                .on_click(move |_, _, cx| {
+                                    g_last.update(cx, |app, cx| app.grid_row_last(cx));
+                                }),
+                        )
+                        .separator()
+                        .item(
+                            PopupMenuItem::new("Recuperar próxima página")
+                                .icon(IconName::ArrowDown)
+                                .on_click(move |_, _, cx| {
+                                    g_page.update(cx, |app, cx| app.grid_next_page(cx));
+                                }),
+                        )
+                        .item(
+                            PopupMenuItem::new("Recuperar todos os dados")
+                                .icon(IconName::Maximize2)
+                                .on_click(move |_, window, cx| {
+                                    g_all.update(cx, |app, cx| app.grid_fetch_all(window, cx));
+                                }),
+                        )
+                    })
+                }),
+        )
+        .child(
+            Button::new("menu-pesquisar-btn")
+                .ghost()
+                .small()
+                .label("Pesquisar")
+                .dropdown_menu(move |menu, _, _| {
+                    let q1 = app_search.clone();
+                    let q2 = app_search.clone();
+                    menu.item(
+                        PopupMenuItem::new("Pesquisa Rápida de Objetos... (Ctrl+K)")
+                            .icon(IconName::Search)
+                            .on_click(move |_, window, cx| {
+                                q1.update(cx, |app, cx| app.open_quick_search(window, cx));
+                            }),
+                    )
+                    .item(
+                        PopupMenuItem::new("Localizar / Substituir no Editor SQL... (Ctrl+F)")
+                            .icon(IconName::FileText)
+                            .on_click(move |_, window, cx| {
+                                q2.update(cx, |app, cx| app.open_sql_find(false, window, cx));
+                            }),
+                    )
                 }),
         )
         .child(
             Button::new("menu-sql-editor-btn")
                 .ghost()
                 .small()
-                .label("SQL Editor")
-                .dropdown_menu(move |menu, _, _| {
+                .label("Editor SQL")
+                .dropdown_menu(move |menu, window, cx| {
                     let s1 = app_sql.clone();
                     let s2 = app_sql.clone();
                     let s3 = app_sql.clone();
+                    let s4 = app_sql.clone();
+                    let s5 = app_sql.clone();
+                    let s6 = app_sql.clone();
+                    let s_panels = app_sql.clone();
+                    let s_layout = app_sql.clone();
+                    let s_ctx = app_sql.clone();
                     add_sql_open_menu_items(menu, app_sql.clone())
                         .separator()
                         .item(
-                            PopupMenuItem::new("Executar instrução (Ctrl+Enter)")
+                            PopupMenuItem::new("Executar instrução SQL (Ctrl+Enter)")
                                 .icon(IconName::Play)
                                 .on_click(move |_, window, cx| {
                                     s1.update(cx, |app, cx| app.run_sql(window, cx));
@@ -296,6 +486,13 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                                 }),
                         )
                         .item(
+                            PopupMenuItem::new("Explicar plano de execução (EXPLAIN)")
+                                .icon(IconName::Search)
+                                .on_click(move |_, _, cx| {
+                                    s4.update(cx, |app, cx| app.explain_active_sql(cx));
+                                }),
+                        )
+                        .item(
                             PopupMenuItem::new("Formatar SQL (Ctrl+Shift+F)")
                                 .icon(IconName::Sparkles)
                                 .on_click(move |_, window, cx| {
@@ -303,16 +500,87 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                                 }),
                         )
                         .separator()
-                        .item({
-                            let s4 = app_sql.clone();
-                            PopupMenuItem::new("Explicar Plano (EXPLAIN)")
-                                .icon(IconName::Search)
-                                .on_click(move |_, _, cx| {
-                                    s4.update(cx, |app, cx| app.explain_active_sql(cx));
-                                })
+                        .item(
+                            PopupMenuItem::new("Salvar arquivo SQL (Ctrl+S)")
+                                .icon(IconName::Save)
+                                .on_click(move |_, window, cx| {
+                                    s6.update(cx, |app, cx| app.save_sql_file(window, cx));
+                                }),
+                        )
+                        .submenu("Painéis extras", window, cx, move |sub, _, _| {
+                            let p1 = s_panels.clone();
+                            let p2 = s_panels.clone();
+                            let p3 = s_panels.clone();
+                            let p4 = s_panels.clone();
+                            sub.item(
+                                PopupMenuItem::new("Mostrar saída")
+                                    .icon(IconName::Terminal)
+                                    .on_click(move |_, _, cx| {
+                                        p1.update(cx, |app, cx| {
+                                            app.sql_results_visible = true;
+                                            app.set_bottom_view(BottomViewMode::Output, cx);
+                                        });
+                                    }),
+                            )
+                            .item(
+                                PopupMenuItem::new("Mostrar log de execução")
+                                    .icon(IconName::Clock)
+                                    .on_click(move |_, _, cx| {
+                                        p2.update(cx, |app, cx| app.toggle_history_panel(cx));
+                                    }),
+                            )
+                            .item(
+                                PopupMenuItem::new("Mostrar variáveis")
+                                    .icon(IconName::SlidersHorizontal)
+                                    .on_click(move |_, window, cx| {
+                                        p3.update(cx, |app, cx| {
+                                            app.toggle_editor_side_panel(
+                                                crate::app::EditorSidePanel::Variables,
+                                                window,
+                                                cx,
+                                            );
+                                        });
+                                    }),
+                            )
+                            .item(
+                                PopupMenuItem::new("Mostrar estrutura")
+                                    .icon(IconName::List)
+                                    .on_click(move |_, window, cx| {
+                                        p4.update(cx, |app, cx| {
+                                            app.toggle_editor_side_panel(
+                                                crate::app::EditorSidePanel::Outline,
+                                                window,
+                                                cx,
+                                            );
+                                        });
+                                    }),
+                            )
                         })
-                        .item({
-                            let s5 = app_sql.clone();
+                        .submenu("Layout", window, cx, move |sub, _, _| {
+                            let l1 = s_layout.clone();
+                            sub.item(
+                                PopupMenuItem::new("Alternar painel de resultados")
+                                    .icon(IconName::LayoutDashboard)
+                                    .on_click(move |_, _, cx| {
+                                        l1.update(cx, |app, cx| {
+                                            app.sql_results_visible = !app.sql_results_visible;
+                                            cx.notify();
+                                        });
+                                    }),
+                            )
+                        })
+                        .submenu("Contexto", window, cx, move |sub, _, _| {
+                            let c1 = s_ctx.clone();
+                            sub.item(
+                                PopupMenuItem::new("Atualizar schema atual")
+                                    .icon(IconName::RefreshCw)
+                                    .on_click(move |_, _, cx| {
+                                        c1.update(cx, |app, cx| app.refresh_schema_action(cx));
+                                    }),
+                            )
+                        })
+                        .separator()
+                        .item(
                             PopupMenuItem::new("Salvar SQL como Tarefa...")
                                 .icon(IconName::List)
                                 .on_click(move |_, window, cx| {
@@ -324,16 +592,16 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                                             cx,
                                         )
                                     });
-                                })
-                        })
+                                }),
+                        )
                 }),
         )
         .child(
             Button::new("menu-banco-btn")
                 .ghost()
                 .small()
-                .label("Banco de Dados")
-                .dropdown_menu(move |menu, _, cx| {
+                .label("Banco de dados")
+                .dropdown_menu(move |menu, window, cx| {
                     let state = app_db.read(cx);
                     let active_conn = state.active_connection().map(|c| {
                         (
@@ -343,6 +611,7 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                             state.connected_connections.contains(&c.id),
                             c.read_only,
                             c.block_ddl,
+                            !c.auto_begin_transaction,
                         )
                     });
                     let active_table = state
@@ -351,96 +620,31 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                         .map(|s| s.table_name.clone());
                     let caps = active_conn
                         .as_ref()
-                        .map(|(_, _, drv, _, _, _)| drv.capabilities())
+                        .map(|(_, _, drv, _, _, _, _)| drv.capabilities())
                         .unwrap_or_else(|| ferrumdb_core::DriverKind::Sqlite.capabilities());
 
-                    let mut m = menu;
-                    if let Some((conn_id, conn_name, driver, is_connected, read_only, block_ddl)) =
-                        active_conn
-                    {
-                        let d_props = app_db.clone();
-                        let d_drv_props = app_db.clone();
-                        let d_ssl = app_db.clone();
-                        let d_ssh = app_db.clone();
-                        let d_disc = app_db.clone();
-                        let d_disc_all = app_db.clone();
-                        let d_drivers = app_db.clone();
-                        let d_refresh = app_db.clone();
-                        let d_new_tbl = app_db.clone();
-                        let d_erd = app_db.clone();
-                        let d_dash = app_db.clone();
-                        let d_cmp = app_db.clone();
-                        let d_sess = app_db.clone();
-                        let d_ddl = app_db.clone();
-                        let d_commit = app_db.clone();
-                        let d_rb = app_db.clone();
-                        let d_ac = app_db.clone();
+                    let d_new_conn = app_db.clone();
+                    let d_new_url = app_db.clone();
+                    let d_drivers = app_db.clone();
 
-                        m = m
-                            .item(
-                                PopupMenuItem::new(format!(
-                                    "Propriedades da Conexão ({conn_name})..."
-                                ))
-                                .icon(IconName::Settings)
-                                .on_click(move |_, window, cx| {
-                                    d_props.update(cx, |app, cx| {
-                                        app.open_active_connection_tab(
-                                            crate::connection_dialog::ConnectionModalTab::Main,
-                                            window,
-                                            cx,
-                                        );
-                                    });
-                                }),
-                            )
-                            .item(
-                                PopupMenuItem::new(format!(
-                                    "Propriedades do Driver ({})...",
-                                    driver.display_name()
-                                ))
-                                .icon(IconName::Info)
-                                .on_click(move |_, window, cx| {
-                                    d_drv_props.update(cx, |app, cx| {
-                                        app.open_active_connection_tab(
-                                            crate::connection_dialog::ConnectionModalTab::DriverProperties,
-                                            window,
-                                            cx,
-                                        );
-                                    });
-                                }),
-                            );
-                        if caps.supports_ssl {
-                            m = m.item(
-                                PopupMenuItem::new("Rede & Segurança: SSL/TLS...")
-                                    .icon(IconName::Lock)
-                                    .on_click(move |_, window, cx| {
-                                        d_ssl.update(cx, |app, cx| {
-                                            app.open_active_connection_tab(
-                                                crate::connection_dialog::ConnectionModalTab::Ssl,
-                                                window,
-                                                cx,
-                                            );
-                                        });
-                                    }),
-                            );
-                        }
-                        if caps.supports_ssh {
-                            m = m.item(
-                                PopupMenuItem::new("Rede & Segurança: Túnel SSH...")
-                                    .icon(IconName::Globe)
-                                    .on_click(move |_, window, cx| {
-                                        d_ssh.update(cx, |app, cx| {
-                                            app.open_active_connection_tab(
-                                                crate::connection_dialog::ConnectionModalTab::Ssh,
-                                                window,
-                                                cx,
-                                            );
-                                        });
-                                    }),
-                            );
-                        }
-                        m = m.item(
-                            PopupMenuItem::new("Drivers & Capacidades...")
+                    let mut m = menu
+                        .item(
+                            PopupMenuItem::new("Nova conexão com banco de dados (Shift+Ctrl+N)")
                                 .icon(IconName::Database)
+                                .on_click(move |_, _, cx| {
+                                    d_new_conn.update(cx, |app, cx| app.open_connection_form(cx));
+                                }),
+                        )
+                        .item(
+                            PopupMenuItem::new("Nova conexão com URL")
+                                .icon(IconName::Globe)
+                                .on_click(move |_, _, cx| {
+                                    d_new_url.update(cx, |app, cx| app.open_connection_form(cx));
+                                }),
+                        )
+                        .item(
+                            PopupMenuItem::new("Gerenciador de driver")
+                                .icon(IconName::Settings)
                                 .on_click(move |_, window, cx| {
                                     d_drivers.update(cx, |app, cx| {
                                         app.open_preferences_section(
@@ -450,67 +654,195 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                                         );
                                     });
                                 }),
-                        );
-                        if is_connected {
-                            m = m
-                                .item(
-                                    PopupMenuItem::new(format!("Desconectar ({conn_name})"))
-                                        .icon(IconName::X)
-                                        .on_click(move |_, _, cx| {
-                                            d_disc.update(cx, |app, cx| {
-                                                app.disconnect_connection(conn_id, cx);
-                                            });
-                                        }),
-                                )
-                                .item(
-                                    PopupMenuItem::new("Desconectar Todas")
-                                        .icon(IconName::X)
-                                        .on_click(move |_, _, cx| {
-                                            d_disc_all.update(cx, |app, cx| {
-                                                app.disconnect_all_connections(cx);
-                                            });
-                                        }),
-                                );
-                        }
-                        m = m.separator().item(
-                            PopupMenuItem::new("Atualizar Schema")
-                                .icon(IconName::RefreshCw)
-                                .disabled(!is_connected)
-                                .on_click(move |_, _, cx| {
-                                    d_refresh.update(cx, |app, cx| app.refresh_schema_action(cx));
-                                }),
-                        );
-                        if caps.supports_ddl {
-                            m = m.item(
-                                PopupMenuItem::new("Nova Tabela...")
-                                    .icon(IconName::Table)
-                                    .disabled(read_only || block_ddl || !is_connected)
+                        )
+                        .separator();
+
+                    if let Some((
+                        conn_id,
+                        conn_name,
+                        driver,
+                        is_connected,
+                        read_only,
+                        block_ddl,
+                        auto_commit,
+                    )) = active_conn
+                    {
+                        let d_conn = app_db.clone();
+                        let d_reconn = app_db.clone();
+                        let d_disc = app_db.clone();
+                        let d_disc_all = app_db.clone();
+                        let d_disc_other = app_db.clone();
+                        let d_disc_proj = app_db.clone();
+                        let d_commit = app_db.clone();
+                        let d_rb = app_db.clone();
+                        let d_tx_mode = app_db.clone();
+                        let d_tx_log = app_db.clone();
+                        let d_tx_pend = app_db.clone();
+                        let d_ro = app_db.clone();
+                        let d_dash = app_db.clone();
+                        let d_tools = app_db.clone();
+                        let d_tasks = app_db.clone();
+
+                        m = m
+                            .item(
+                                PopupMenuItem::new("Conectar")
+                                    .icon(IconName::Play)
+                                    .disabled(is_connected)
                                     .on_click(move |_, window, cx| {
-                                        d_new_tbl.update(cx, |app, cx| {
-                                            app.open_create_table_modal(window, cx);
+                                        d_conn.update(cx, |app, cx| {
+                                            app.switch_connection(conn_id, window, cx)
                                         });
                                     }),
-                            );
-                        }
-                        m = m
-                            .separator()
+                            )
                             .item(
-                                PopupMenuItem::new("Diagrama ER")
-                                    .icon(IconName::GitBranch)
+                                PopupMenuItem::new("Invalidar/Reconectar")
+                                    .icon(IconName::RefreshCw)
+                                    .disabled(!is_connected)
                                     .on_click(move |_, window, cx| {
-                                        d_erd.update(cx, |app, cx| {
-                                            app.open_workbench_view(
-                                                "Diagrama ER",
-                                                BottomViewMode::Erd,
-                                                window,
-                                                cx,
+                                        d_reconn.update(cx, |app, cx| {
+                                            app.invalidate_reconnect_connection(
+                                                conn_id, window, cx,
                                             );
                                         });
                                     }),
                             )
                             .item(
-                                PopupMenuItem::new("Dashboard")
-                                    .icon(IconName::Table)
+                                PopupMenuItem::new(format!("Desconectar ({conn_name})"))
+                                    .icon(IconName::X)
+                                    .disabled(!is_connected)
+                                    .on_click(move |_, _, cx| {
+                                        d_disc.update(cx, |app, cx| {
+                                            app.disconnect_connection(conn_id, cx);
+                                        });
+                                    }),
+                            )
+                            .item(
+                                PopupMenuItem::new("Desconectar de todos")
+                                    .disabled(!is_connected)
+                                    .on_click(move |_, _, cx| {
+                                        d_disc_all.update(cx, |app, cx| {
+                                            app.disconnect_all_connections(cx);
+                                        });
+                                    }),
+                            )
+                            .item(
+                                PopupMenuItem::new("Desconectar de outros")
+                                    .disabled(!is_connected)
+                                    .on_click(move |_, _, cx| {
+                                        d_disc_other.update(cx, |app, cx| {
+                                            app.disconnect_other_connections(conn_id, cx);
+                                        });
+                                    }),
+                            )
+                            .item(
+                                PopupMenuItem::new("Desconectar do projeto")
+                                    .on_click(move |_, _, cx| {
+                                        d_disc_proj.update(cx, |app, cx| {
+                                            app.disconnect_active_project_connections(cx);
+                                        });
+                                    }),
+                            );
+
+                        if caps.supports_transactions {
+                            m = m
+                                .separator()
+                                .item(
+                                    PopupMenuItem::new("Commit (Ctrl+4)")
+                                        .icon(IconName::Check)
+                                        .disabled(!is_connected)
+                                        .on_click(move |_, _, cx| {
+                                            d_commit.update(cx, |app, cx| {
+                                                app.commit_transaction(cx);
+                                            });
+                                        }),
+                                )
+                                .item(
+                                    PopupMenuItem::new("Rollback (Ctrl+8)")
+                                        .icon(IconName::Undo)
+                                        .disabled(!is_connected)
+                                        .on_click(move |_, _, cx| {
+                                            d_rb.update(cx, |app, cx| {
+                                                app.rollback_transaction(cx);
+                                            });
+                                        }),
+                                )
+                                .submenu("Modo de transação", window, cx, move |sub, _, _| {
+                                    let tm1 = d_tx_mode.clone();
+                                    let tm2 = d_tx_mode.clone();
+                                    sub.item(
+                                        PopupMenuItem::new("Auto-commit")
+                                            .checked(auto_commit)
+                                            .on_click(move |_, _, cx| {
+                                                tm1.update(cx, |app, cx| {
+                                                    let is_auto = app
+                                                        .active_connection()
+                                                        .is_some_and(|c| !c.auto_begin_transaction);
+                                                    if !is_auto {
+                                                        app.toggle_auto_commit(cx);
+                                                    }
+                                                });
+                                            }),
+                                    )
+                                    .item(
+                                        PopupMenuItem::new("Commit manual")
+                                            .checked(!auto_commit)
+                                            .on_click(move |_, _, cx| {
+                                                tm2.update(cx, |app, cx| {
+                                                    let is_auto = app
+                                                        .active_connection()
+                                                        .is_some_and(|c| !c.auto_begin_transaction);
+                                                    if is_auto {
+                                                        app.toggle_auto_commit(cx);
+                                                    }
+                                                });
+                                            }),
+                                    )
+                                })
+                                .item(
+                                    PopupMenuItem::new("Log de transações")
+                                        .icon(IconName::FileText)
+                                        .on_click(move |_, window, cx| {
+                                            d_tx_log.update(cx, |app, cx| {
+                                                app.open_workbench_view(
+                                                    "Log de transações",
+                                                    BottomViewMode::TxLog,
+                                                    window,
+                                                    cx,
+                                                );
+                                            });
+                                        }),
+                                )
+                                .item(
+                                    PopupMenuItem::new("Transações pendentes").on_click(
+                                        move |_, window, cx| {
+                                            d_tx_pend.update(cx, |app, cx| {
+                                                app.open_workbench_view(
+                                                    "Log de transações",
+                                                    BottomViewMode::TxLog,
+                                                    window,
+                                                    cx,
+                                                );
+                                            });
+                                        },
+                                    ),
+                                );
+                        }
+
+                        m = m
+                            .item(
+                                PopupMenuItem::new("Somente-leitura")
+                                    .icon(IconName::Lock)
+                                    .checked(read_only)
+                                    .on_click(move |_, _, cx| {
+                                        d_ro.update(cx, |app, cx| {
+                                            app.toggle_active_read_only(cx);
+                                        });
+                                    }),
+                            )
+                            .separator()
+                            .item(
+                                PopupMenuItem::new("Abrir dashboard (Shift+Ctrl+Alt+B)")
+                                    .icon(IconName::LayoutDashboard)
                                     .on_click(move |_, window, cx| {
                                         d_dash.update(cx, |app, cx| {
                                             app.open_workbench_view(
@@ -522,201 +854,278 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                                         });
                                     }),
                             )
-                            .item(
-                                PopupMenuItem::new("Comparar Schemas")
-                                    .icon(IconName::GitBranch)
-                                    .on_click(move |_, window, cx| {
-                                        d_cmp.update(cx, |app, cx| {
-                                            app.open_workbench_view(
-                                                "Comparar Schemas",
-                                                BottomViewMode::Compare,
-                                                window,
-                                                cx,
-                                            );
-                                        });
-                                    }),
-                            );
-                        if caps.supports_sessions_view {
-                            m = m.item(
-                                PopupMenuItem::new("Sessões, Locks & Túneis SSH")
-                                    .icon(IconName::List)
-                                    .on_click(move |_, window, cx| {
-                                        d_sess.update(cx, |app, cx| {
-                                            app.open_workbench_view(
-                                                "Sessões & Locks",
-                                                BottomViewMode::Sessions,
-                                                window,
-                                                cx,
-                                            );
-                                        });
-                                    }),
-                            );
-                        }
-                        if caps.supports_ddl {
-                            m = m.separator().item(
-                                PopupMenuItem::new("Exportar DDL Completo do Schema")
-                                    .icon(IconName::Code)
-                                    .on_click(move |_, window, cx| {
-                                        d_ddl.update(cx, |app, cx| {
-                                            app.open_full_schema_ddl(window, cx);
-                                        });
-                                    }),
-                            );
-                        }
-                        if is_connected && !read_only {
-                            m = m.separator();
-                            let d_analyze = app_db.clone();
-                            let tbl_analyze = active_table.clone();
-                            m = m.item(
-                                PopupMenuItem::new("Manutenção: ANALYZE")
-                                    .icon(IconName::Sparkles)
-                                    .on_click(move |_, _, cx| {
-                                        let tbl = tbl_analyze.clone();
-                                        d_analyze.update(cx, |app, cx| {
-                                            app.run_native_maintenance(
-                                                tbl,
-                                                ferrumdb_core::MaintenanceAction::Analyze,
-                                                cx,
-                                            );
-                                        });
-                                    }),
-                            );
-                            if matches!(
-                                driver,
-                                ferrumdb_core::DriverKind::PostgreSql
-                                    | ferrumdb_core::DriverKind::Sqlite
-                            ) {
-                                let d_vac = app_db.clone();
-                                let tbl_vac = active_table.clone();
-                                let d_reidx = app_db.clone();
-                                let tbl_reidx = active_table.clone();
-                                m = m
+                            .submenu("Ferramentas", window, cx, move |sub, _, _| {
+                                let t_erd = d_tools.clone();
+                                let t_cmp = d_tools.clone();
+                                let t_sess = d_tools.clone();
+                                let t_ddl = d_tools.clone();
+                                let t_refresh = d_tools.clone();
+                                let t_new_tbl = d_tools.clone();
+                                let t_props = d_tools.clone();
+                                let t_drv_props = d_tools.clone();
+                                let t_ssl = d_tools.clone();
+                                let t_ssh = d_tools.clone();
+
+                                let mut sm = sub
                                     .item(
-                                        PopupMenuItem::new("Manutenção: VACUUM")
-                                            .icon(IconName::Sparkles)
-                                            .on_click(move |_, _, cx| {
-                                                let tbl = tbl_vac.clone();
-                                                d_vac.update(cx, |app, cx| {
-                                                    app.run_native_maintenance(
-                                                        tbl,
-                                                        ferrumdb_core::MaintenanceAction::Vacuum,
+                                        PopupMenuItem::new("Diagrama ER")
+                                            .icon(IconName::GitBranch)
+                                            .on_click(move |_, window, cx| {
+                                                t_erd.update(cx, |app, cx| {
+                                                    app.open_workbench_view(
+                                                        "Diagrama ER",
+                                                        BottomViewMode::Erd,
+                                                        window,
                                                         cx,
                                                     );
                                                 });
                                             }),
                                     )
                                     .item(
-                                        PopupMenuItem::new("Manutenção: REINDEX")
-                                            .icon(IconName::RefreshCw)
-                                            .on_click(move |_, _, cx| {
-                                                let tbl = tbl_reidx.clone();
-                                                d_reidx.update(cx, |app, cx| {
-                                                    app.run_native_maintenance(
-                                                        tbl,
-                                                        ferrumdb_core::MaintenanceAction::Reindex,
+                                        PopupMenuItem::new("Comparar Schemas")
+                                            .icon(IconName::GitBranch)
+                                            .on_click(move |_, window, cx| {
+                                                t_cmp.update(cx, |app, cx| {
+                                                    app.open_workbench_view(
+                                                        "Comparar Schemas",
+                                                        BottomViewMode::Compare,
+                                                        window,
                                                         cx,
                                                     );
                                                 });
                                             }),
                                     );
-                            } else if matches!(driver, ferrumdb_core::DriverKind::MySql)
-                                && active_table.is_some()
-                            {
-                                let d_opt = app_db.clone();
-                                let tbl_opt = active_table.clone();
-                                m = m.item(
-                                    PopupMenuItem::new("Manutenção: OPTIMIZE TABLE")
-                                        .icon(IconName::Sparkles)
-                                        .on_click(move |_, _, cx| {
-                                            let tbl = tbl_opt.clone();
-                                            d_opt.update(cx, |app, cx| {
-                                                app.run_native_maintenance(
-                                                    tbl,
-                                                    ferrumdb_core::MaintenanceAction::OptimizeTable,
+                                if caps.supports_sessions_view {
+                                    sm = sm.item(
+                                        PopupMenuItem::new("Sessões, Locks & Túneis SSH")
+                                            .icon(IconName::List)
+                                            .on_click(move |_, window, cx| {
+                                                t_sess.update(cx, |app, cx| {
+                                                    app.open_workbench_view(
+                                                        "Sessões & Locks",
+                                                        BottomViewMode::Sessions,
+                                                        window,
+                                                        cx,
+                                                    );
+                                                });
+                                            }),
+                                    );
+                                }
+                                if caps.supports_ddl {
+                                    sm = sm
+                                        .item(
+                                            PopupMenuItem::new("Exportar DDL Completo do Schema")
+                                                .icon(IconName::Code)
+                                                .on_click(move |_, window, cx| {
+                                                    t_ddl.update(cx, |app, cx| {
+                                                        app.open_full_schema_ddl(window, cx);
+                                                    });
+                                                }),
+                                        )
+                                        .item(
+                                            PopupMenuItem::new("Nova Tabela...")
+                                                .icon(IconName::Table)
+                                                .disabled(read_only || block_ddl || !is_connected)
+                                                .on_click(move |_, window, cx| {
+                                                    t_new_tbl.update(cx, |app, cx| {
+                                                        app.open_create_table_modal(window, cx);
+                                                    });
+                                                }),
+                                        );
+                                }
+                                sm = sm
+                                    .item(
+                                        PopupMenuItem::new("Atualizar Schema")
+                                            .icon(IconName::RefreshCw)
+                                            .disabled(!is_connected)
+                                            .on_click(move |_, _, cx| {
+                                                t_refresh.update(cx, |app, cx| {
+                                                    app.refresh_schema_action(cx)
+                                                });
+                                            }),
+                                    )
+                                    .separator()
+                                    .item(
+                                        PopupMenuItem::new(format!(
+                                            "Propriedades da Conexão ({conn_name})..."
+                                        ))
+                                        .icon(IconName::Settings)
+                                        .on_click(move |_, window, cx| {
+                                            t_props.update(cx, |app, cx| {
+                                                app.open_active_connection_tab(
+                                                    crate::connection_dialog::ConnectionModalTab::Main,
+                                                    window,
                                                     cx,
                                                 );
                                             });
                                         }),
-                                );
-                            }
-                            if matches!(
-                                driver,
-                                ferrumdb_core::DriverKind::PostgreSql
-                                    | ferrumdb_core::DriverKind::MySql
-                                    | ferrumdb_core::DriverKind::MariaDb
-                            ) && let Some(tbl_grants) = active_table.clone()
-                            {
-                                let d_grants = app_db.clone();
-                                m = m.item(
-                                    PopupMenuItem::new(format!(
-                                        "Permissões / Grants ({tbl_grants})"
-                                    ))
-                                    .icon(IconName::ShieldAlert)
-                                    .on_click(move |_, _, cx| {
-                                        let tbl = tbl_grants.clone();
-                                        d_grants.update(cx, |app, cx| {
-                                            app.inspect_table_grants(&tbl, cx);
-                                        });
-                                    }),
-                                );
-                            }
-                        }
-                        if caps.supports_transactions {
-                            m = m
-                                .separator()
-                                .item(
-                                    PopupMenuItem::new("Commit Transação")
-                                        .icon(IconName::Check)
-                                        .disabled(!is_connected)
-                                        .on_click(move |_, _, cx| {
-                                            d_commit.update(cx, |app, cx| {
-                                                app.commit_transaction(cx);
+                                    )
+                                    .item(
+                                        PopupMenuItem::new(format!(
+                                            "Propriedades do Driver ({})...",
+                                            driver.display_name()
+                                        ))
+                                        .icon(IconName::Info)
+                                        .on_click(move |_, window, cx| {
+                                            t_drv_props.update(cx, |app, cx| {
+                                                app.open_active_connection_tab(
+                                                    crate::connection_dialog::ConnectionModalTab::DriverProperties,
+                                                    window,
+                                                    cx,
+                                                );
+                                            });
+                                        }),
+                                    );
+                                if caps.supports_ssl {
+                                    sm = sm.item(
+                                        PopupMenuItem::new("Rede & Segurança: SSL/TLS...")
+                                            .icon(IconName::Lock)
+                                            .on_click(move |_, window, cx| {
+                                                t_ssl.update(cx, |app, cx| {
+                                                    app.open_active_connection_tab(
+                                                        crate::connection_dialog::ConnectionModalTab::Ssl,
+                                                        window,
+                                                        cx,
+                                                    );
+                                                });
+                                            }),
+                                    );
+                                }
+                                if caps.supports_ssh {
+                                    sm = sm.item(
+                                        PopupMenuItem::new("Rede & Segurança: Túnel SSH...")
+                                            .icon(IconName::Globe)
+                                            .on_click(move |_, window, cx| {
+                                                t_ssh.update(cx, |app, cx| {
+                                                    app.open_active_connection_tab(
+                                                        crate::connection_dialog::ConnectionModalTab::Ssh,
+                                                        window,
+                                                        cx,
+                                                    );
+                                                });
+                                            }),
+                                    );
+                                }
+                                if is_connected && !read_only {
+                                    sm = sm.separator();
+                                    let t_analyze = d_tools.clone();
+                                    let tbl_analyze = active_table.clone();
+                                    sm = sm.item(
+                                        PopupMenuItem::new("Manutenção: ANALYZE")
+                                            .icon(IconName::Sparkles)
+                                            .on_click(move |_, _, cx| {
+                                                let tbl = tbl_analyze.clone();
+                                                t_analyze.update(cx, |app, cx| {
+                                                    app.run_native_maintenance(
+                                                        tbl,
+                                                        ferrumdb_core::MaintenanceAction::Analyze,
+                                                        cx,
+                                                    );
+                                                });
+                                            }),
+                                    );
+                                    if matches!(
+                                        driver,
+                                        ferrumdb_core::DriverKind::PostgreSql
+                                            | ferrumdb_core::DriverKind::Sqlite
+                                    ) {
+                                        let t_vac = d_tools.clone();
+                                        let tbl_vac = active_table.clone();
+                                        let t_reidx = d_tools.clone();
+                                        let tbl_reidx = active_table.clone();
+                                        sm = sm
+                                            .item(
+                                                PopupMenuItem::new("Manutenção: VACUUM")
+                                                    .icon(IconName::Sparkles)
+                                                    .on_click(move |_, _, cx| {
+                                                        let tbl = tbl_vac.clone();
+                                                        t_vac.update(cx, |app, cx| {
+                                                            app.run_native_maintenance(
+                                                                tbl,
+                                                                ferrumdb_core::MaintenanceAction::Vacuum,
+                                                                cx,
+                                                            );
+                                                        });
+                                                    }),
+                                            )
+                                            .item(
+                                                PopupMenuItem::new("Manutenção: REINDEX")
+                                                    .icon(IconName::RefreshCw)
+                                                    .on_click(move |_, _, cx| {
+                                                        let tbl = tbl_reidx.clone();
+                                                        t_reidx.update(cx, |app, cx| {
+                                                            app.run_native_maintenance(
+                                                                tbl,
+                                                                ferrumdb_core::MaintenanceAction::Reindex,
+                                                                cx,
+                                                            );
+                                                        });
+                                                    }),
+                                            );
+                                    } else if matches!(driver, ferrumdb_core::DriverKind::MySql)
+                                        && active_table.is_some()
+                                    {
+                                        let t_opt = d_tools.clone();
+                                        let tbl_opt = active_table.clone();
+                                        sm = sm.item(
+                                            PopupMenuItem::new("Manutenção: OPTIMIZE TABLE")
+                                                .icon(IconName::Sparkles)
+                                                .on_click(move |_, _, cx| {
+                                                    let tbl = tbl_opt.clone();
+                                                    t_opt.update(cx, |app, cx| {
+                                                        app.run_native_maintenance(
+                                                            tbl,
+                                                            ferrumdb_core::MaintenanceAction::OptimizeTable,
+                                                            cx,
+                                                        );
+                                                    });
+                                                }),
+                                        );
+                                    }
+                                    if matches!(
+                                        driver,
+                                        ferrumdb_core::DriverKind::PostgreSql
+                                            | ferrumdb_core::DriverKind::MySql
+                                            | ferrumdb_core::DriverKind::MariaDb
+                                    ) && let Some(tbl_grants) = active_table.clone()
+                                    {
+                                        let t_grants = d_tools.clone();
+                                        sm = sm.item(
+                                            PopupMenuItem::new(format!(
+                                                "Permissões / Grants ({tbl_grants})"
+                                            ))
+                                            .icon(IconName::ShieldAlert)
+                                            .on_click(move |_, _, cx| {
+                                                let tbl = tbl_grants.clone();
+                                                t_grants.update(cx, |app, cx| {
+                                                    app.inspect_table_grants(&tbl, cx);
+                                                });
+                                            }),
+                                        );
+                                    }
+                                }
+                                sm
+                            })
+                            .submenu("Tarefas", window, cx, move |sub, _, _| {
+                                let tk1 = d_tasks.clone();
+                                sub.item(
+                                    PopupMenuItem::new("Gerenciador de Tarefas")
+                                        .icon(IconName::List)
+                                        .on_click(move |_, window, cx| {
+                                            tk1.update(cx, |app, cx| {
+                                                app.open_workbench_view(
+                                                    "Tarefas",
+                                                    BottomViewMode::Tasks,
+                                                    window,
+                                                    cx,
+                                                );
                                             });
                                         }),
                                 )
-                                .item(
-                                    PopupMenuItem::new("Rollback Transação")
-                                        .icon(IconName::Undo)
-                                        .disabled(!is_connected)
-                                        .on_click(move |_, _, cx| {
-                                            d_rb.update(cx, |app, cx| {
-                                                app.rollback_transaction(cx);
-                                            });
-                                        }),
-                                )
-                                .item(
-                                    PopupMenuItem::new("Alternar Auto-commit")
-                                        .icon(IconName::RefreshCw)
-                                        .disabled(!is_connected)
-                                        .on_click(move |_, _, cx| {
-                                            d_ac.update(cx, |app, cx| app.toggle_auto_commit(cx));
-                                        }),
-                                );
-                        }
+                            });
                         m
                     } else {
-                        let d_new_conn = app_db.clone();
-                        let d_drivers = app_db.clone();
-                        m.item(
-                            PopupMenuItem::new("Nova Conexão...")
-                                .icon(IconName::Database)
-                                .on_click(move |_, _, cx| {
-                                    d_new_conn.update(cx, |app, cx| app.open_connection_form(cx));
-                                }),
-                        )
-                        .item(
-                            PopupMenuItem::new("Drivers & Capacidades...")
-                                .icon(IconName::Info)
-                                .on_click(move |_, window, cx| {
-                                    d_drivers.update(cx, |app, cx| {
-                                        app.open_preferences_section(
-                                            crate::preferences_modal::PreferencesSection::Drivers,
-                                            window,
-                                            cx,
-                                        );
-                                    });
-                                }),
-                        )
+                        m
                     }
                 }),
         )
@@ -725,38 +1134,38 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                 .ghost()
                 .small()
                 .label("Janela")
-                .dropdown_menu(move |menu, _, _| {
-                    let w1 = app_win.clone();
-                    let w2 = app_win.clone();
-                    let w3 = app_win.clone();
-                    let w4 = app_win.clone();
+                .dropdown_menu(move |menu, window, cx| {
+                    let w_nav = app_win.clone();
+                    let w_proj = app_win.clone();
+                    let w_tasks = app_win.clone();
+                    let w_views = app_win.clone();
+                    let w_persp = app_win.clone();
+                    let w_theme = app_win.clone();
                     menu.item(
-                        PopupMenuItem::new("Histórico SQL (Ctrl+H)")
-                            .icon(IconName::Clock)
+                        PopupMenuItem::new("Navegador de Banco de Dados")
+                            .icon(IconName::Database)
                             .on_click(move |_, _, cx| {
-                                w1.update(cx, |app, cx| app.toggle_history_panel(cx));
+                                w_nav.update(cx, |app, cx| {
+                                    app.sidebar_tab = crate::app::SidebarTab::Connections;
+                                    cx.notify();
+                                });
                             }),
                     )
                     .item(
-                        PopupMenuItem::new("Snippets / Bookmarks (Ctrl+B)")
-                            .icon(IconName::Bookmark)
+                        PopupMenuItem::new("Explorador de Projetos")
+                            .icon(IconName::Folder)
                             .on_click(move |_, _, cx| {
-                                w2.update(cx, |app, cx| app.toggle_snippets_panel(cx));
+                                w_proj.update(cx, |app, cx| {
+                                    app.sidebar_tab = crate::app::SidebarTab::Projects;
+                                    cx.notify();
+                                });
                             }),
                     )
                     .item(
-                        PopupMenuItem::new("Buscar Objetos (Ctrl+K)")
-                            .icon(IconName::Search)
-                            .on_click(move |_, window, cx| {
-                                w3.update(cx, |app, cx| app.open_quick_search(window, cx));
-                            }),
-                    )
-                    .item({
-                        let wt = app_win.clone();
-                        PopupMenuItem::new("Tarefas / Monitor de Jobs")
+                        PopupMenuItem::new("Tarefas")
                             .icon(IconName::List)
                             .on_click(move |_, window, cx| {
-                                wt.update(cx, |app, cx| {
+                                w_tasks.update(cx, |app, cx| {
                                     app.open_workbench_view(
                                         "Tarefas",
                                         BottomViewMode::Tasks,
@@ -764,59 +1173,119 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                                         cx,
                                     )
                                 });
-                            })
+                            }),
+                    )
+                    .submenu("Mostrar Visualização", window, cx, move |sub, _, _| {
+                        let v_hist = w_views.clone();
+                        let v_snip = w_views.clone();
+                        let v_search = w_views.clone();
+                        let v_sess = w_views.clone();
+                        let v_dash = w_views.clone();
+                        sub.item(
+                            PopupMenuItem::new("Histórico SQL (Ctrl+H)")
+                                .icon(IconName::Clock)
+                                .on_click(move |_, _, cx| {
+                                    v_hist.update(cx, |app, cx| app.toggle_history_panel(cx));
+                                }),
+                        )
+                        .item(
+                            PopupMenuItem::new("Snippets / Bookmarks (Ctrl+B)")
+                                .icon(IconName::Bookmark)
+                                .on_click(move |_, _, cx| {
+                                    v_snip.update(cx, |app, cx| app.toggle_snippets_panel(cx));
+                                }),
+                        )
+                        .item(
+                            PopupMenuItem::new("Buscar Objetos (Ctrl+K)")
+                                .icon(IconName::Search)
+                                .on_click(move |_, window, cx| {
+                                    v_search.update(cx, |app, cx| app.open_quick_search(window, cx));
+                                }),
+                        )
+                        .item(
+                            PopupMenuItem::new("Sessões & Locks")
+                                .icon(IconName::List)
+                                .on_click(move |_, window, cx| {
+                                    v_sess.update(cx, |app, cx| {
+                                        app.open_workbench_view(
+                                            "Sessões & Locks",
+                                            BottomViewMode::Sessions,
+                                            window,
+                                            cx,
+                                        );
+                                    });
+                                }),
+                        )
+                        .item(
+                            PopupMenuItem::new("Dashboard")
+                                .icon(IconName::LayoutDashboard)
+                                .on_click(move |_, window, cx| {
+                                    v_dash.update(cx, |app, cx| {
+                                        app.open_workbench_view(
+                                            "Dashboard",
+                                            BottomViewMode::Dashboard,
+                                            window,
+                                            cx,
+                                        );
+                                    });
+                                }),
+                        )
                     })
                     .separator()
-                    .item({
-                        let wl1 = app_win.clone();
-                        PopupMenuItem::new("Layout: Padrão").on_click(move |_, _, cx| {
-                            wl1.update(cx, |app, cx| {
-                                app.apply_layout_preset(
-                                    ferrumdb_core::WorkbenchLayoutPreset::Standard,
-                                    cx,
-                                )
-                            });
-                        })
-                    })
-                    .item({
-                        let wl2 = app_win.clone();
-                        PopupMenuItem::new("Layout: Foco SQL").on_click(move |_, _, cx| {
-                            wl2.update(cx, |app, cx| {
-                                app.apply_layout_preset(
-                                    ferrumdb_core::WorkbenchLayoutPreset::SqlFocus,
-                                    cx,
-                                )
-                            });
-                        })
-                    })
-                    .item({
-                        let wl3 = app_win.clone();
-                        PopupMenuItem::new("Layout: Foco Dados").on_click(move |_, _, cx| {
-                            wl3.update(cx, |app, cx| {
-                                app.apply_layout_preset(
-                                    ferrumdb_core::WorkbenchLayoutPreset::DataFocus,
-                                    cx,
-                                )
-                            });
-                        })
-                    })
-                    .item({
-                        let wl4 = app_win.clone();
-                        PopupMenuItem::new("Layout: Observabilidade").on_click(move |_, _, cx| {
-                            wl4.update(cx, |app, cx| {
-                                app.apply_layout_preset(
-                                    ferrumdb_core::WorkbenchLayoutPreset::Observability,
-                                    cx,
-                                )
-                            });
-                        })
+                    .submenu("Perspectiva / Layout", window, cx, move |sub, _, _| {
+                        let wl1 = w_persp.clone();
+                        let wl2 = w_persp.clone();
+                        let wl3 = w_persp.clone();
+                        let wl4 = w_persp.clone();
+                        sub.item(
+                            PopupMenuItem::new("Layout: Padrão").on_click(move |_, _, cx| {
+                                wl1.update(cx, |app, cx| {
+                                    app.apply_layout_preset(
+                                        ferrumdb_core::WorkbenchLayoutPreset::Standard,
+                                        cx,
+                                    )
+                                });
+                            }),
+                        )
+                        .item(
+                            PopupMenuItem::new("Layout: Foco SQL").on_click(move |_, _, cx| {
+                                wl2.update(cx, |app, cx| {
+                                    app.apply_layout_preset(
+                                        ferrumdb_core::WorkbenchLayoutPreset::SqlFocus,
+                                        cx,
+                                    )
+                                });
+                            }),
+                        )
+                        .item(
+                            PopupMenuItem::new("Layout: Foco Dados").on_click(move |_, _, cx| {
+                                wl3.update(cx, |app, cx| {
+                                    app.apply_layout_preset(
+                                        ferrumdb_core::WorkbenchLayoutPreset::DataFocus,
+                                        cx,
+                                    )
+                                });
+                            }),
+                        )
+                        .item(
+                            PopupMenuItem::new("Layout: Observabilidade").on_click(
+                                move |_, _, cx| {
+                                    wl4.update(cx, |app, cx| {
+                                        app.apply_layout_preset(
+                                            ferrumdb_core::WorkbenchLayoutPreset::Observability,
+                                            cx,
+                                        )
+                                    });
+                                },
+                            ),
+                        )
                     })
                     .separator()
                     .item(
                         PopupMenuItem::new("Alternar Tema Claro/Escuro")
                             .icon(IconName::SunMoon)
                             .on_click(move |_, _, cx| {
-                                w4.update(cx, |app, cx| app.toggle_theme(cx));
+                                w_theme.update(cx, |app, cx| app.toggle_theme(cx));
                             }),
                     )
                 }),
@@ -827,68 +1296,68 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                 .small()
                 .label("Ajuda")
                 .dropdown_menu(move |menu, _, _| {
-                    let h1 = app_help.clone();
-                    let h2 = app_help.clone();
-                    let h3 = app_help.clone();
-                    let h4 = app_help.clone();
-                    let h5 = app_help.clone();
+                    let h_about = app_help.clone();
+                    let h_ctx = app_help.clone();
+                    let h_keys = app_help.clone();
+                    let h_log = app_help.clone();
+                    let h_diag = app_help.clone();
+                    let h_clear = app_help.clone();
+                    let h_reset = app_help.clone();
                     menu.item(
+                        PopupMenuItem::new("Sobre o FerrumDB")
+                            .icon(IconName::Database)
+                            .on_click(move |_, _, cx| {
+                                h_about.update(cx, |app, cx| {
+                                    app.status_message = "FerrumDB v0.1.0 — Cliente SQL multi-banco em Rust + GPUI".to_string();
+                                    cx.notify();
+                                });
+                            }),
+                    )
+                    .item(
+                        PopupMenuItem::new("Ajuda Contextual & Capacidades")
+                            .icon(IconName::Info)
+                            .on_click(move |_, _, cx| {
+                                h_ctx.update(cx, |app, cx| app.open_contextual_help(cx));
+                            }),
+                    )
+                    .separator()
+                    .item(
                         PopupMenuItem::new("Atalhos de Teclado")
                             .icon(IconName::Info)
                             .on_click(move |_, _, cx| {
-                                h1.update(cx, |app, cx| {
+                                h_keys.update(cx, |app, cx| {
                                     app.status_message = "Atalhos: Ctrl+Enter (Executar) | Alt+X (Script) | Ctrl+Shift+F (Formatar) | Ctrl+K (Buscar) | Ctrl+H (Histórico) | Ctrl+B (Snippets)".to_string();
                                     cx.notify();
                                 });
                             }),
                     )
                     .item(
-                        PopupMenuItem::new("Coletar informações de diagnóstico")
-                            .icon(IconName::FileText)
-                            .on_click(move |_, window, cx| {
-                                h3.update(cx, |app, cx| app.collect_diagnostic_info(window, cx));
-                            }),
-                    )
-                    .item({
-                        let he = app_help.clone();
                         PopupMenuItem::new("Log de Erros")
                             .icon(IconName::ShieldAlert)
                             .on_click(move |_, window, cx| {
-                                he.update(cx, |app, cx| app.open_error_log_view(window, cx));
-                            })
-                    })
-                    .item({
-                        let hc = app_help.clone();
-                        PopupMenuItem::new("Ajuda Contextual & Capacidades")
-                            .icon(IconName::Info)
-                            .on_click(move |_, _, cx| {
-                                hc.update(cx, |app, cx| app.open_contextual_help(cx));
-                            })
-                    })
+                                h_log.update(cx, |app, cx| app.open_error_log_view(window, cx));
+                            }),
+                    )
+                    .item(
+                        PopupMenuItem::new("Coletar informações de diagnóstico")
+                            .icon(IconName::FileText)
+                            .on_click(move |_, window, cx| {
+                                h_diag.update(cx, |app, cx| app.collect_diagnostic_info(window, cx));
+                            }),
+                    )
                     .separator()
                     .item(
                         PopupMenuItem::new("Limpar histórico...")
                             .icon(IconName::Trash)
                             .on_click(move |_, _, cx| {
-                                h4.update(cx, |app, cx| app.clear_history(cx));
+                                h_clear.update(cx, |app, cx| app.clear_history(cx));
                             }),
                     )
                     .item(
                         PopupMenuItem::new("Redefinir configurações...")
                             .icon(IconName::Undo2)
                             .on_click(move |_, window, cx| {
-                                h5.update(cx, |app, cx| app.reset_user_settings(window, cx));
-                            }),
-                    )
-                    .separator()
-                    .item(
-                        PopupMenuItem::new("Sobre o FerrumDB")
-                            .icon(IconName::Database)
-                            .on_click(move |_, _, cx| {
-                                h2.update(cx, |app, cx| {
-                                    app.status_message = "FerrumDB v0.1.0 — Cliente SQL multi-banco em Rust + GPUI".to_string();
-                                    cx.notify();
-                                });
+                                h_reset.update(cx, |app, cx| app.reset_user_settings(window, cx));
                             }),
                     )
                 }),

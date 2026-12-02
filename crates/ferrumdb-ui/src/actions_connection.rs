@@ -1476,6 +1476,38 @@ impl FerrumDbApp {
         cx.notify();
     }
 
+    pub fn disconnect_active_project_connections(&mut self, cx: &mut Context<Self>) {
+        let project = self.active_project.clone();
+        let to_disconnect: Vec<ConnectionId> = self
+            .connections
+            .iter()
+            .filter(|c| c.project_name() == project && self.connected_connections.contains(&c.id))
+            .map(|c| c.id)
+            .collect();
+        for id in to_disconnect {
+            self.disconnect_connection(id, cx);
+        }
+        self.status_message = format!("Conexões do projeto '{project}' encerradas.");
+        cx.notify();
+    }
+
+    pub fn toggle_active_read_only(&mut self, cx: &mut Context<Self>) {
+        let active_id = self.active_connection_id;
+        let Some(conn) = self.connections.iter_mut().find(|c| c.id == active_id) else {
+            return;
+        };
+        conn.read_only = !conn.read_only;
+        let is_ro = conn.read_only;
+        let name = conn.name.clone();
+        let _ = self.store.save(&self.connections);
+        self.status_message = if is_ro {
+            format!("Conexão '{name}' definida como somente-leitura.")
+        } else {
+            format!("Modo somente-leitura desativado em '{name}'.")
+        };
+        cx.notify();
+    }
+
     pub fn collapse_all_navigator(&mut self, cx: &mut Context<Self>) {
         self.nav_expanded_connections.clear();
         self.nav_expanded.clear();
