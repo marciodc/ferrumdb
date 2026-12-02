@@ -34,6 +34,7 @@ pub struct QueryResultDelegate {
     zebra_stripes: bool,
     show_row_numbers: bool,
     show_null_badge: bool,
+    row_offset: usize,
     null_label: SharedString,
     cell_previews: Vec<Vec<SharedString>>,
     inline_editor: Entity<InputState>,
@@ -80,6 +81,7 @@ impl QueryResultDelegate {
             zebra_stripes: true,
             show_row_numbers: true,
             show_null_badge: true,
+            row_offset: 0,
             null_label: SharedString::from("[NULL]"),
             cell_previews,
             inline_editor,
@@ -103,6 +105,21 @@ impl QueryResultDelegate {
             self.apply_filter();
         } else {
             self.rebuild_cell_previews();
+        }
+    }
+
+    pub fn append_rows(&mut self, new_rows: Vec<Vec<DbValue>>, truncated: bool) {
+        self.result.truncated = truncated;
+        if new_rows.is_empty() {
+            return;
+        }
+        self.original_rows.extend(new_rows.iter().cloned());
+        if !self.filter_query.is_empty() {
+            self.apply_filter();
+        } else {
+            let new_previews = build_cell_previews(&new_rows);
+            self.result.rows.extend(new_rows);
+            self.cell_previews.extend(new_previews);
         }
     }
 
@@ -449,7 +466,7 @@ fn build_columns(
     let mut vis = Vec::new();
     let scale = (zoom_pct as f32) / 100.0;
     if show_row_numbers && !result.columns.is_empty() {
-        cols.push(Column::new("__row_num__", "").width(px(44. * scale)).fixed_left());
+        cols.push(Column::new("__row_num__", "").width(px(54. * scale)).fixed_left());
         vis.push(None);
     }
     let indices: Vec<usize> = if col_order.len() == result.columns.len() {
@@ -1273,7 +1290,7 @@ impl TableDelegate for QueryResultDelegate {
             let border_color = theme.border;
             let app_weak = self.app.clone();
             let app_ctx = self.app.clone();
-            let row_num = row_ix + 1;
+            let row_num = self.row_offset + row_ix + 1;
             return div()
                 .id(("grid-row-num", row_ix))
                 .size_full()
@@ -1634,6 +1651,14 @@ impl QueryResultDelegate {
 
     pub fn set_zebra_stripes(&mut self, enabled: bool) {
         self.zebra_stripes = enabled;
+    }
+
+    pub fn row_offset(&self) -> usize {
+        self.row_offset
+    }
+
+    pub fn set_row_offset(&mut self, offset: usize) {
+        self.row_offset = offset;
     }
 
     pub fn set_grid_display_prefs(

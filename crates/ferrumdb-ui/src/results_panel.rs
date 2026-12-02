@@ -55,7 +55,7 @@ pub fn render_results_panel(
     pending_changes: usize,
     max_rows: usize,
     max_rows_input: &Entity<InputState>,
-    grid_offset: usize,
+    _grid_offset: usize,
     grid_total_rows: Option<u64>,
     grid_order_by: Option<&(String, bool)>,
     active_schema: Option<&str>,
@@ -240,10 +240,11 @@ pub fn render_results_panel(
     let result_snapshot = table_read.result().clone();
     let total_rows = table_read.total_rows();
     let shown_rows = result_snapshot.row_count();
+    let row_offset = table_read.row_offset();
     let rows_badge = match grid_total_rows {
         Some(total) if shown_rows > 0 => {
-            let start = grid_offset + 1;
-            let end = grid_offset + shown_rows;
+            let start = row_offset + 1;
+            let end = row_offset + shown_rows;
             format!("{start} - {end} de {total}")
         }
         Some(total) => format!("0 de {total}"),

@@ -477,6 +477,18 @@ impl FerrumDbApp {
             });
     }
 
+    fn build_grid_select_sql(&self, tbl: &str, cx: &Context<Self>) -> (String, Option<String>) {
+        let filter_raw = self.result_filter.read(cx).value().trim().to_string();
+        if self.grid_sql_filter_active && !filter_raw.is_empty() {
+            (
+                self.qualified_select_where_sql(tbl, &filter_raw),
+                Some(filter_raw),
+            )
+        } else {
+            (self.qualified_select_sql(tbl), None)
+        }
+    }
+
     pub fn refresh_grid_data(&mut self, cx: &mut Context<Self>) {
         let Some(tbl) = self
             .selected_structure
@@ -487,16 +499,8 @@ impl FerrumDbApp {
             cx.notify();
             return;
         };
-        let filter_raw = self.result_filter.read(cx).value().trim().to_string();
-        let (query, where_opt) = if self.grid_sql_filter_active && !filter_raw.is_empty() {
-            (
-                self.qualified_select_where_sql(&tbl, &filter_raw),
-                Some(filter_raw.as_str()),
-            )
-        } else {
-            (self.qualified_select_sql(&tbl), None)
-        };
-        self.refresh_grid_total_rows(&tbl, where_opt);
+        let (query, where_opt) = self.build_grid_select_sql(&tbl, cx);
+        self.refresh_grid_total_rows(&tbl, where_opt.as_deref());
         self.pending_grid_sql.clear();
         self.pending_new_row = None;
         self.run_internal_grid_query(&query, Some(&tbl), cx);
@@ -1944,9 +1948,46 @@ impl FerrumDbApp {
     }
 
     pub fn grid_next_page(&mut self, cx: &mut Context<Self>) {
-        if self.selected_structure.is_some() {
+        if let Some(tbl) = self
+            .selected_structure
+            .as_ref()
+            .map(|s| s.table_name.clone())
+        {
             self.grid_offset += self.max_rows;
-            self.refresh_grid_data(cx);
+            let (query, _) = self.build_grid_select_sql(&tbl, cx);
+            match self.rt.block_on(self.session.query(&query, Some(self.max_rows))) {
+                Ok(rs) if rs.rows.is_empty() => {
+                    self.grid_offset = self.grid_offset.saturating_sub(self.max_rows);
+                    self.status_message = "Fim dos resultados.".to_string();
+                }
+                Ok(rs) => {
+                    let added = rs.rows.len();
+                    let ms = rs.stats.elapsed_ms;
+                    let empty_cols = self
+                        .result_table
+                        .read(cx)
+                        .delegate()
+                        .result()
+                        .columns
+                        .is_empty();
+                    let row_offset = self.grid_offset;
+                    self.result_table.update(cx, |table, cx| {
+                        if empty_cols {
+                            table.delegate_mut().set_row_offset(row_offset);
+                            table.delegate_mut().set_result(rs);
+                        } else {
+                            table.delegate_mut().append_rows(rs.rows, rs.truncated);
+                        }
+                        table.refresh(cx);
+                    });
+                    self.status_message = format!("+{added} linha(s) carregada(s) em {ms} ms");
+                }
+                Err(err) => {
+                    self.grid_offset = self.grid_offset.saturating_sub(self.max_rows);
+                    self.status_message = format!("Erro: {err}");
+                }
+            }
+            cx.notify();
             return;
         }
         let Some(cursor) = self.active_query_cursor.clone() else {
@@ -1975,23 +2016,31 @@ impl FerrumDbApp {
                 let ms = started.elapsed().as_millis() as u64;
                 self.grid_offset += count;
                 let truncated = count >= page_size;
-                let rs = ferrumdb_core::ResultSet {
-                    columns,
-                    rows,
-                    stats: ferrumdb_core::ExecutionStats {
-                        rows_affected: 0,
-                        elapsed_ms: ms,
-                    },
-                    truncated,
-                };
+                let empty_cols = self
+                    .result_table
+                    .read(cx)
+                    .delegate()
+                    .result()
+                    .columns
+                    .is_empty();
                 self.result_table.update(cx, |table, cx| {
-                    table.delegate_mut().set_result(rs);
+                    if empty_cols {
+                        table.delegate_mut().set_row_offset(0);
+                        table.delegate_mut().set_result(ferrumdb_core::ResultSet {
+                            columns,
+                            rows,
+                            stats: ferrumdb_core::ExecutionStats {
+                                rows_affected: 0,
+                                elapsed_ms: ms,
+                            },
+                            truncated,
+                        });
+                    } else {
+                        table.delegate_mut().append_rows(rows, truncated);
+                    }
                     table.refresh(cx);
                 });
-                self.status_message = format!(
-                    "Próxima página via cursor: {count} linha(s) (offset {}) em {ms} ms",
-                    self.grid_offset
-                );
+                self.status_message = format!("+{count} linha(s) via cursor em {ms} ms");
             }
             Err(err) => {
                 self.status_message = format!("Erro ao ler próxima página do cursor: {err}");
@@ -2130,7 +2179,9 @@ impl FerrumDbApp {
             Ok(rs) => {
                 let rows = rs.row_count();
                 let ms = rs.stats.elapsed_ms;
+                let row_offset = self.grid_offset;
                 self.result_table.update(cx, |table, cx| {
+                    table.delegate_mut().set_row_offset(row_offset);
                     table.delegate_mut().set_result(rs);
                     table.refresh(cx);
                 });
@@ -2870,7 +2921,9 @@ impl FerrumDbApp {
                     "Permissões de '{table_name}': {} registro(s).",
                     rs.row_count()
                 );
+                let row_offset = self.grid_offset;
                 self.result_table.update(cx, |table, cx| {
+                    table.delegate_mut().set_row_offset(row_offset);
                     table.delegate_mut().set_result(rs);
                     table.refresh(cx);
                 });

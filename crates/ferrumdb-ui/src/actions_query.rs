@@ -1918,6 +1918,7 @@ impl FerrumDbApp {
                 None,
             );
             self.result_table.update(cx, |table, cx| {
+                table.delegate_mut().set_row_offset(0);
                 table.delegate_mut().set_result(first_rs);
                 table.refresh(cx);
             });
