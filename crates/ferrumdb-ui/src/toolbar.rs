@@ -350,7 +350,7 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                     let n3 = app_nav.clone();
                     let n_data = app_nav.clone();
                     menu.item(
-                        PopupMenuItem::new("Ir para Objeto... (Ctrl+K)")
+                        PopupMenuItem::new(ferrumdb_core::t(locale, "menu.nav.go_object"))
                             .icon(IconName::Search)
                             .on_click(move |_, window, cx| {
                                 n1.update(cx, |app, cx| app.open_quick_search(window, cx));
@@ -358,7 +358,7 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                     )
                     .separator()
                     .item(
-                        PopupMenuItem::new("Aba Conexões")
+                        PopupMenuItem::new(ferrumdb_core::t(locale, "menu.nav.tab_conns"))
                             .icon(IconName::Database)
                             .on_click(move |_, _, cx| {
                                 n2.update(cx, |app, cx| {
@@ -368,7 +368,7 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                             }),
                     )
                     .item(
-                        PopupMenuItem::new("Aba Projetos")
+                        PopupMenuItem::new(ferrumdb_core::t(locale, "menu.nav.tab_projects"))
                             .icon(IconName::Folder)
                             .on_click(move |_, _, cx| {
                                 n3.update(cx, |app, cx| {
@@ -378,7 +378,7 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                             }),
                     )
                     .separator()
-                    .submenu("Dados", window, cx, move |sub, _, _| {
+                    .submenu(ferrumdb_core::t(locale, "results.tab.data"), window, cx, move |sub, _, _| {
                         let g_first = n_data.clone();
                         let g_prev = n_data.clone();
                         let g_next = n_data.clone();
@@ -386,28 +386,28 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                         let g_page = n_data.clone();
                         let g_all = n_data.clone();
                         sub.item(
-                            PopupMenuItem::new("Primeira linha")
+                            PopupMenuItem::new(ferrumdb_core::t(locale, "menu.nav.first_row"))
                                 .icon(IconName::ChevronsLeft)
                                 .on_click(move |_, _, cx| {
                                     g_first.update(cx, |app, cx| app.grid_row_first(cx));
                                 }),
                         )
                         .item(
-                            PopupMenuItem::new("Linha anterior")
+                            PopupMenuItem::new(ferrumdb_core::t(locale, "menu.nav.prev_row"))
                                 .icon(IconName::ChevronLeft)
                                 .on_click(move |_, _, cx| {
                                     g_prev.update(cx, |app, cx| app.grid_row_step(-1, cx));
                                 }),
                         )
                         .item(
-                            PopupMenuItem::new("Próxima linha")
+                            PopupMenuItem::new(ferrumdb_core::t(locale, "menu.nav.next_row"))
                                 .icon(IconName::ChevronRight)
                                 .on_click(move |_, _, cx| {
                                     g_next.update(cx, |app, cx| app.grid_row_step(1, cx));
                                 }),
                         )
                         .item(
-                            PopupMenuItem::new("Última linha")
+                            PopupMenuItem::new(ferrumdb_core::t(locale, "menu.nav.last_row"))
                                 .icon(IconName::ChevronsRight)
                                 .on_click(move |_, _, cx| {
                                     g_last.update(cx, |app, cx| app.grid_row_last(cx));
@@ -415,14 +415,14 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                         )
                         .separator()
                         .item(
-                            PopupMenuItem::new("Recuperar próxima página")
+                            PopupMenuItem::new(ferrumdb_core::t(locale, "menu.nav.next_page"))
                                 .icon(IconName::ArrowDown)
                                 .on_click(move |_, _, cx| {
                                     g_page.update(cx, |app, cx| app.grid_next_page(cx));
                                 }),
                         )
                         .item(
-                            PopupMenuItem::new("Recuperar todos os dados")
+                            PopupMenuItem::new(ferrumdb_core::t(locale, "menu.nav.fetch_all"))
                                 .icon(IconName::Maximize2)
                                 .on_click(move |_, window, cx| {
                                     g_all.update(cx, |app, cx| app.grid_fetch_all(window, cx));
@@ -440,14 +440,14 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                     let q1 = app_search.clone();
                     let q2 = app_search.clone();
                     menu.item(
-                        PopupMenuItem::new("1 Metadados no banco de dados (Ctrl+K)")
+                        PopupMenuItem::new(ferrumdb_core::t(locale, "menu.search.metadata"))
                             .icon(IconName::Database)
                             .on_click(move |_, window, cx| {
                                 q1.update(cx, |app, cx| app.open_quick_search(window, cx));
                             }),
                     )
                     .item(
-                        PopupMenuItem::new("2 Texto no banco de dados")
+                        PopupMenuItem::new(ferrumdb_core::t(locale, "menu.search.text"))
                             .icon(IconName::Code)
                             .on_click(move |_, window, cx| {
                                 q2.update(cx, |app, cx| {
@@ -1181,7 +1181,7 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                     let w_views = app_win.clone();
                     let w_theme = app_win.clone();
                     menu.item(
-                        PopupMenuItem::new("Navegador de Banco de Dados")
+                        PopupMenuItem::new(ferrumdb_core::t(locale, "menu.window.db_nav"))
                             .icon(IconName::Database)
                             .on_click(move |_, _, cx| {
                                 w_nav.update(cx, |app, cx| {
@@ -1191,7 +1191,7 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                             }),
                     )
                     .item(
-                        PopupMenuItem::new("Explorador de Projetos")
+                        PopupMenuItem::new(ferrumdb_core::t(locale, "menu.window.proj_exp"))
                             .icon(IconName::Folder)
                             .on_click(move |_, _, cx| {
                                 w_proj.update(cx, |app, cx| {
@@ -1201,7 +1201,7 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                             }),
                     )
                     .item(
-                        PopupMenuItem::new("Tarefas")
+                        PopupMenuItem::new(ferrumdb_core::t(locale, "tasks.title"))
                             .icon(IconName::List)
                             .on_click(move |_, window, cx| {
                                 w_tasks.update(cx, |app, cx| {
@@ -1214,14 +1214,14 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                                 });
                             }),
                     )
-                    .submenu("Mostrar Visualização", window, cx, move |sub, _, _| {
+                    .submenu(ferrumdb_core::t(locale, "menu.window.show_view"), window, cx, move |sub, _, _| {
                         let v_hist = w_views.clone();
                         let v_snip = w_views.clone();
                         let v_search = w_views.clone();
                         let v_sess = w_views.clone();
                         let v_dash = w_views.clone();
                         sub.item(
-                            PopupMenuItem::new("Histórico SQL (Ctrl+H)")
+                            PopupMenuItem::new(ferrumdb_core::t(locale, "menu.window.sql_history"))
                                 .icon(IconName::Clock)
                                 .on_click(move |_, window, cx| {
                                     v_hist.update(cx, |app, cx| {
@@ -1230,21 +1230,21 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                                 }),
                         )
                         .item(
-                            PopupMenuItem::new("Snippets / Bookmarks (Ctrl+B)")
+                            PopupMenuItem::new(ferrumdb_core::t(locale, "menu.window.snippets"))
                                 .icon(IconName::Bookmark)
                                 .on_click(move |_, _, cx| {
                                     v_snip.update(cx, |app, cx| app.toggle_snippets_panel(cx));
                                 }),
                         )
                         .item(
-                            PopupMenuItem::new("Buscar Objetos (Ctrl+K)")
+                            PopupMenuItem::new(ferrumdb_core::t(locale, "menu.window.find_objects"))
                                 .icon(IconName::Search)
                                 .on_click(move |_, window, cx| {
                                     v_search.update(cx, |app, cx| app.open_quick_search(window, cx));
                                 }),
                         )
                         .item(
-                            PopupMenuItem::new("Sessões & Locks")
+                            PopupMenuItem::new(ferrumdb_core::t(locale, "menu.window.sessions_locks"))
                                 .icon(IconName::List)
                                 .on_click(move |_, window, cx| {
                                     v_sess.update(cx, |app, cx| {
@@ -1274,7 +1274,7 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                     })
                     .separator()
                     .item(
-                        PopupMenuItem::new("Alternar Tema Claro/Escuro")
+                        PopupMenuItem::new(ferrumdb_core::t(locale, "quick_search.cmd.toggle_theme"))
                             .icon(IconName::SunMoon)
                             .on_click(move |_, _, cx| {
                                 w_theme.update(cx, |app, cx| app.toggle_theme(cx));
@@ -1296,7 +1296,7 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                     let h_clear = app_help.clone();
                     let h_reset = app_help.clone();
                     menu.item(
-                        PopupMenuItem::new("Sobre o FerrumDB")
+                        PopupMenuItem::new(ferrumdb_core::t(locale, "menu.help.about"))
                             .icon(IconName::Database)
                             .on_click(move |_, _, cx| {
                                 h_about.update(cx, |app, cx| {
@@ -1306,7 +1306,7 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                             }),
                     )
                     .item(
-                        PopupMenuItem::new("Ajuda Contextual & Capacidades")
+                        PopupMenuItem::new(ferrumdb_core::t(locale, "menu.help.contextual"))
                             .icon(IconName::Info)
                             .on_click(move |_, _, cx| {
                                 h_ctx.update(cx, |app, cx| app.open_contextual_help(cx));
@@ -1314,7 +1314,7 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                     )
                     .separator()
                     .item(
-                        PopupMenuItem::new("Atalhos de Teclado")
+                        PopupMenuItem::new(ferrumdb_core::t(locale, "menu.help.shortcuts"))
                             .icon(IconName::Info)
                             .on_click(move |_, _, cx| {
                                 h_keys.update(cx, |app, cx| {
@@ -1324,14 +1324,14 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                             }),
                     )
                     .item(
-                        PopupMenuItem::new("Log de Erros")
+                        PopupMenuItem::new(ferrumdb_core::t(locale, "menu.help.error_log"))
                             .icon(IconName::ShieldAlert)
                             .on_click(move |_, window, cx| {
                                 h_log.update(cx, |app, cx| app.open_error_log_view(window, cx));
                             }),
                     )
                     .item(
-                        PopupMenuItem::new("Coletar informações de diagnóstico")
+                        PopupMenuItem::new(ferrumdb_core::t(locale, "menu.help.diagnostics"))
                             .icon(IconName::FileText)
                             .on_click(move |_, window, cx| {
                                 h_diag.update(cx, |app, cx| app.collect_diagnostic_info(window, cx));
@@ -1339,14 +1339,14 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                     )
                     .separator()
                     .item(
-                        PopupMenuItem::new("Limpar histórico...")
+                        PopupMenuItem::new(ferrumdb_core::t(locale, "menu.help.clear_history"))
                             .icon(IconName::Trash)
                             .on_click(move |_, _, cx| {
                                 h_clear.update(cx, |app, cx| app.clear_history(cx));
                             }),
                     )
                     .item(
-                        PopupMenuItem::new("Redefinir configurações...")
+                        PopupMenuItem::new(ferrumdb_core::t(locale, "menu.help.reset_settings"))
                             .icon(IconName::Undo2)
                             .on_click(move |_, window, cx| {
                                 h_reset.update(cx, |app, cx| app.reset_user_settings(window, cx));
