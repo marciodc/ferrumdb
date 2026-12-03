@@ -1730,6 +1730,40 @@ impl Render for FerrumDbApp {
                 {
                     this.copy_selected_grid_row(cx);
                 } else if ctrl_or_cmd
+                    && !event.keystroke.modifiers.shift
+                    && event.keystroke.key.eq_ignore_ascii_case("z")
+                    && this
+                        .result_table
+                        .read(cx)
+                        .focus_handle(cx)
+                        .is_focused(window)
+                    && this
+                        .result_table
+                        .read(cx)
+                        .delegate()
+                        .editing_cell()
+                        .is_none()
+                {
+                    this.undo_grid_edit(cx);
+                } else if ctrl_or_cmd
+                    && ((event.keystroke.modifiers.shift
+                        && event.keystroke.key.eq_ignore_ascii_case("z"))
+                        || (!event.keystroke.modifiers.shift
+                            && event.keystroke.key.eq_ignore_ascii_case("y")))
+                    && this
+                        .result_table
+                        .read(cx)
+                        .focus_handle(cx)
+                        .is_focused(window)
+                    && this
+                        .result_table
+                        .read(cx)
+                        .delegate()
+                        .editing_cell()
+                        .is_none()
+                {
+                    this.redo_grid_edit(cx);
+                } else if ctrl_or_cmd
                     && event.keystroke.modifiers.shift
                     && event.keystroke.key.eq_ignore_ascii_case("c")
                 {
