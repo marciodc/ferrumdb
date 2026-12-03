@@ -372,5 +372,18 @@
   "conn.err.details": "技術的な詳細",
   "conn.err.copy": "エラーをコピー",
   "conn.err.copied": "エラー詳細をコピーしました。",
-  "conn.err.edit": "接続を編集"
+  "conn.err.edit": "接続を編集",
+  "status.prefs_saved": "環境設定を保存しました (max_rows = {max_rows})。",
+  "status.prefs_reset": "ユーザー設定を既定値に戻しました。",
+  "status.no_active_conn": "アクティブな接続が選択されていません。",
+  "status.connecting": "'{name}' に接続中...",
+  "status.disconnected": "接続を閉じました。",
+  "status.reconnected": "再接続しました。",
+  "status.history_cleared": "履歴をクリアしました。",
+  "status.tx_committed": "トランザクションをコミットしました (COMMIT)。",
+  "status.tx_rolled_back": "トランザクションをロールバックしました (ROLLBACK)。",
+  "status.tx_manual_on": "手動モード (Auto-BEGIN) を有効にしました。",
+  "status.tx_auto_on": "自動コミットモードを有効にしました。",
+  "cli.diff.table": "テーブル",
+  "cli.diff.index": "インデックス"
 }

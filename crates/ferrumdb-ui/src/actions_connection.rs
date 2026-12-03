@@ -67,7 +67,7 @@ impl FerrumDbApp {
             self.connection_form.active_tab = tab;
             cx.notify();
         } else {
-            self.status_message = "Nenhuma conexão ativa selecionada.".to_string();
+            self.status_message = ferrumdb_core::t(self.preferences.locale, "status.no_active_conn").to_string();
             self.open_connection_form(cx);
         }
     }
@@ -347,7 +347,11 @@ impl FerrumDbApp {
             tbl.refresh(cx);
         });
         self.preferences.finish_edit();
-        self.status_message = format!("Preferências salvas (max_rows = {}).", self.max_rows);
+        self.status_message = ferrumdb_core::tf(
+            self.preferences.locale,
+            "status.prefs_saved",
+            &[("max_rows", &self.max_rows.to_string())],
+        );
         cx.notify();
     }
 
@@ -497,7 +501,7 @@ impl FerrumDbApp {
         let cfg_dir = ferrumdb_core::default_config_dir();
         let _ = std::fs::remove_file(cfg_dir.join("preferences.json"));
         let _ = std::fs::remove_file(&self.grid_filters_path);
-        self.status_message = "Configurações de usuário redefinidas para o padrão.".to_string();
+        self.status_message = ferrumdb_core::t(self.preferences.locale, "status.prefs_reset").to_string();
         cx.notify();
     }
 
@@ -1674,7 +1678,7 @@ impl FerrumDbApp {
             self.expanded_columns.clear();
             self.nav_objects.clear();
             self.sync_completion_catalog();
-            self.status_message = "Conexão encerrada.".to_string();
+            self.status_message = ferrumdb_core::t(self.preferences.locale, "status.disconnected").to_string();
         }
         cx.notify();
     }
@@ -1714,7 +1718,7 @@ impl FerrumDbApp {
         self.nav_cache.remove(&id);
         self.nav_expanded_connections.remove(&id);
         self.switch_connection(id, window, cx);
-        self.status_message = "Conexão invalidada e reconectada.".to_string();
+        self.status_message = ferrumdb_core::t(self.preferences.locale, "status.reconnected").to_string();
         cx.notify();
     }
 
@@ -2018,7 +2022,11 @@ impl FerrumDbApp {
         }
         self.ssh_tunnels.remove(&id);
         self.connecting_connections.insert(id);
-        self.status_message = format!("Conectando a '{}'...", cfg.name);
+        self.status_message = ferrumdb_core::tf(
+            self.preferences.locale,
+            "status.connecting",
+            &[("name", &cfg.name)],
+        );
         cx.notify();
 
         let conn_name = cfg.name.clone();

@@ -372,5 +372,18 @@
   "conn.err.details": "技术详情",
   "conn.err.copy": "复制错误",
   "conn.err.copied": "错误详情已复制。",
-  "conn.err.edit": "编辑连接"
+  "conn.err.edit": "编辑连接",
+  "status.prefs_saved": "首选项已保存 (max_rows = {max_rows})。",
+  "status.prefs_reset": "用户设置已重置为默认值。",
+  "status.no_active_conn": "未选择活动连接。",
+  "status.connecting": "正在连接到“{name}”...",
+  "status.disconnected": "连接已关闭。",
+  "status.reconnected": "连接已刷新并重新连接。",
+  "status.history_cleared": "历史记录已清除。",
+  "status.tx_committed": "事务已提交 (COMMIT)。",
+  "status.tx_rolled_back": "事务已回滚 (ROLLBACK)。",
+  "status.tx_manual_on": "已启用手动模式 (Auto-BEGIN)。",
+  "status.tx_auto_on": "已启用自动提交模式。",
+  "cli.diff.table": "表",
+  "cli.diff.index": "索引"
 }

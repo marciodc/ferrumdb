@@ -2025,16 +2025,18 @@ impl FerrumDbApp {
     pub fn clear_history(&mut self, cx: &mut Context<Self>) {
         self.history.clear();
         let _ = self.history.save_to_path(&self.history_path);
-        self.status_message = "Histórico limpo.".to_string();
+        self.status_message = ferrumdb_core::t(self.preferences.locale, "status.history_cleared").to_string();
         cx.notify();
     }
 
     pub fn commit_transaction(&mut self, cx: &mut Context<Self>) {
-        self.run_tx_command("COMMIT", "Transação confirmada (COMMIT).", cx);
+        let ok_msg = ferrumdb_core::t(self.preferences.locale, "status.tx_committed").to_string();
+        self.run_tx_command("COMMIT", &ok_msg, cx);
     }
 
     pub fn rollback_transaction(&mut self, cx: &mut Context<Self>) {
-        self.run_tx_command("ROLLBACK", "Transação revertida (ROLLBACK).", cx);
+        let ok_msg = ferrumdb_core::t(self.preferences.locale, "status.tx_rolled_back").to_string();
+        self.run_tx_command("ROLLBACK", &ok_msg, cx);
         self.refresh_tables();
     }
 
@@ -2056,7 +2058,7 @@ impl FerrumDbApp {
                 self.tx_log.push("[TX] BEGIN (modo manual ativado)".to_string());
                 self.record_history(&conn_name, "BEGIN", 0, 0, true, None);
             }
-            self.status_message = "Modo Manual (Auto-BEGIN) ativado.".to_string();
+            self.status_message = ferrumdb_core::t(self.preferences.locale, "status.tx_manual_on").to_string();
         } else {
             let _ = self.rt.block_on(self.session.execute("COMMIT"));
             self.tx_pending_count = 0;
@@ -2064,7 +2066,7 @@ impl FerrumDbApp {
                 self.tx_log.push("[TX] COMMIT (auto-commit ativado)".to_string());
                 self.record_history(&conn_name, "COMMIT", 0, 0, true, None);
             }
-            self.status_message = "Modo Auto-commit ativado.".to_string();
+            self.status_message = ferrumdb_core::t(self.preferences.locale, "status.tx_auto_on").to_string();
         }
         cx.notify();
     }

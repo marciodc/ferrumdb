@@ -272,4 +272,39 @@ mod tests {
             );
         }
     }
+
+    fn extract_placeholders(value: &str) -> BTreeSet<String> {
+        let mut out = BTreeSet::new();
+        let mut rest = value;
+        while let Some(start) = rest.find('{') {
+            if let Some(end) = rest[start + 1..].find('}') {
+                out.insert(rest[start + 1..start + 1 + end].to_string());
+                rest = &rest[start + 1 + end + 1..];
+            } else {
+                break;
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn all_locale_catalogs_preserve_placeholders() {
+        let base = catalog_for(UiLocale::PtBr);
+        for (key, base_val) in base {
+            let expected = extract_placeholders(base_val);
+            for &locale in UiLocale::LANGUAGES {
+                let val = catalog_for(locale)
+                    .get(key)
+                    .expect("key parity already checked");
+                let actual = extract_placeholders(val);
+                assert_eq!(
+                    actual,
+                    expected,
+                    "Placeholders for '{}' in {} differ from pt-BR",
+                    key,
+                    locale.code()
+                );
+            }
+        }
+    }
 }

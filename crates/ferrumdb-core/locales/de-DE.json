@@ -372,5 +372,18 @@
   "conn.err.details": "Technische Details",
   "conn.err.copy": "Fehler kopieren",
   "conn.err.copied": "Fehlerdetails kopiert.",
-  "conn.err.edit": "Verbindung bearbeiten"
+  "conn.err.edit": "Verbindung bearbeiten",
+  "status.prefs_saved": "Einstellungen gespeichert (max_rows = {max_rows}).",
+  "status.prefs_reset": "Benutzereinstellungen auf Standard zurückgesetzt.",
+  "status.no_active_conn": "Keine aktive Verbindung ausgewählt.",
+  "status.connecting": "Verbinde mit '{name}'...",
+  "status.disconnected": "Verbindung geschlossen.",
+  "status.reconnected": "Verbindung ungültig gemacht und neu verbunden.",
+  "status.history_cleared": "Verlauf geleert.",
+  "status.tx_committed": "Transaktion bestätigt (COMMIT).",
+  "status.tx_rolled_back": "Transaktion zurückgesetzt (ROLLBACK).",
+  "status.tx_manual_on": "Manueller Modus (Auto-BEGIN) aktiviert.",
+  "status.tx_auto_on": "Auto-Commit-Modus aktiviert.",
+  "cli.diff.table": "Tabelle",
+  "cli.diff.index": "Index"
 }

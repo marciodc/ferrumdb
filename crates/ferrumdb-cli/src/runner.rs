@@ -792,11 +792,14 @@ fn format_diff_report(diffs: &[TableDiff]) -> String {
     if diffs.is_empty() {
         return "Nenhuma diferença estrutural encontrada.\n".to_string();
     }
+    let locale = ferrumdb_core::UiLocale::detect_system();
+    let table_lbl = ferrumdb_core::t(locale, "cli.diff.table");
+    let index_lbl = ferrumdb_core::t(locale, "cli.diff.index");
     let mut out = String::new();
     for diff in diffs {
         match diff {
-            TableDiff::Added(t) => out.push_str(&format!("+ Tabela: {t}\n")),
-            TableDiff::Removed(t) => out.push_str(&format!("- Tabela: {t}\n")),
+            TableDiff::Added(t) => out.push_str(&format!("+ {table_lbl}: {t}\n")),
+            TableDiff::Removed(t) => out.push_str(&format!("- {table_lbl}: {t}\n")),
             TableDiff::Modified {
                 table,
                 column_diffs,
@@ -804,7 +807,7 @@ fn format_diff_report(diffs: &[TableDiff]) -> String {
                 fk_diffs,
                 ..
             } => {
-                out.push_str(&format!("~ Tabela: {table}\n"));
+                out.push_str(&format!("~ {table_lbl}: {table}\n"));
                 for cd in column_diffs {
                     match cd {
                         ColumnDiff::Added(c) => out.push_str(&format!("  + {c}\n")),
@@ -822,7 +825,7 @@ fn format_diff_report(diffs: &[TableDiff]) -> String {
                     }
                 }
                 for idxd in index_diffs {
-                    out.push_str(&format!("  ~ Índice: {idxd:?}\n"));
+                    out.push_str(&format!("  ~ {index_lbl}: {idxd:?}\n"));
                 }
                 for fkd in fk_diffs {
                     out.push_str(&format!("  ~ FK: {fkd:?}\n"));
