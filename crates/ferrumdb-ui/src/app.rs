@@ -1801,16 +1801,54 @@ impl Render for FerrumDbApp {
                             .when_some(self.background_loading_label.as_ref(), |el, label| {
                                 el.child(
                                     div()
-                                        .text_color(rgb(0x2563eb))
-                                        .child(format!("⟳ {label}")),
+                                        .flex()
+                                        .items_center()
+                                        .gap_1()
+                                        .child(
+                                            div()
+                                                .text_color(rgb(0x2563eb))
+                                                .child(format!("⟳ {label}")),
+                                        )
+                                        .child(
+                                            div()
+                                                .id("status-cancel-bg-btn")
+                                                .px_1()
+                                                .rounded_sm()
+                                                .text_color(rgb(0xdc2626))
+                                                .cursor_pointer()
+                                                .hover(|s| s.bg(rgba(0xdc26261a)))
+                                                .on_click(cx.listener(|this, _, _, cx| {
+                                                    this.cancel_running_task(cx);
+                                                }))
+                                                .child("Cancelar"),
+                                        ),
                                 )
                                 .child("|")
                             })
                             .when(self.query_running, |el| {
                                 el.child(
                                     div()
-                                        .text_color(rgb(0x2563eb))
-                                        .child("Executando..."),
+                                        .flex()
+                                        .items_center()
+                                        .gap_1()
+                                        .child(
+                                            div()
+                                                .text_color(rgb(0x2563eb))
+                                                .child("Executando..."),
+                                        )
+                                        .child(
+                                            div()
+                                                .id("status-cancel-query-btn")
+                                                .px_1()
+                                                .rounded_sm()
+                                                .text_color(rgb(0xdc2626))
+                                                .cursor_pointer()
+                                                .hover(|s| s.bg(rgba(0xdc26261a)))
+                                                .on_click(cx.listener(|this, _, _, cx| {
+                                                    this.cancel_running_query(cx);
+                                                }))
+                                                .child("Cancelar"),
+                                        ),
                                 )
                                 .child("|")
                             })
