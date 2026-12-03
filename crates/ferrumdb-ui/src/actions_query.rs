@@ -2975,61 +2975,67 @@ impl FerrumDbApp {
             }
         };
 
-        let target_session = if target_cfg.id == self.active_connection_id {
-            self.session.clone()
-        } else {
-            let (eff_cfg, _guard) = match ferrumdb_core::open_ssh_tunnel_if_needed(&target_cfg) {
-                Ok(pair) => pair,
-                Err(err) => {
-                    self.transfer_modal.error = Some(err);
-                    cx.notify();
-                    return;
-                }
-            };
-            let reg = &self.registry;
-            match self.rt.block_on(async {
-                let ds = reg.connect(eff_cfg).await?;
-                ds.open_session().await
-            }) {
-                Ok(s) => s,
-                Err(err) => {
-                    self.transfer_modal.error = Some(format!("Falha ao conectar no destino: {err}"));
-                    cx.notify();
-                    return;
-                }
-            }
-        };
+        let same_conn = target_cfg.id == self.active_connection_id;
+        let active_session = self.session.clone();
+        let registry = self.registry.clone();
+        let cancel = self.task_cancel_flag.clone();
+        cancel.store(false, std::sync::atomic::Ordering::Relaxed);
 
-        let source_session = self.session.clone();
-        let cancel = std::sync::atomic::AtomicBool::new(false);
-        let res = self.rt.block_on(async move {
-            ferrumdb_core::execute_data_transfer(
-                source_session.as_ref(),
-                target_session.as_ref(),
-                &plan,
-                &cancel,
-                |_| {},
-            )
-            .await
+        self.background_loading_label = Some("Transferindo dados...".to_string());
+        self.status_message = "Transferência de dados em andamento...".to_string();
+        self.transfer_modal.error = None;
+        cx.notify();
+
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        self.rt.spawn(async move {
+            let res: Result<ferrumdb_core::DataTransferReport, String> = async {
+                let (_guard, target_session) = if same_conn {
+                    (None, active_session.clone())
+                } else {
+                    let (eff_cfg, guard) = ferrumdb_core::open_ssh_tunnel_if_needed(&target_cfg)?;
+                    let ds = registry.connect(eff_cfg).await.map_err(|e| format!("Falha ao conectar no destino: {e}"))?;
+                    let sess = ds.open_session().await.map_err(|e| format!("Falha ao conectar no destino: {e}"))?;
+                    (guard, sess)
+                };
+                ferrumdb_core::execute_data_transfer(
+                    active_session.as_ref(),
+                    target_session.as_ref(),
+                    &plan,
+                    &cancel,
+                    |_| {},
+                )
+                .await
+                .map_err(|e| format!("Erro na transferência: {e}"))
+            }
+            .await;
+            let _ = tx.send(res);
         });
 
-        match res {
-            Ok(report) => {
-                self.transfer_modal.error = None;
-                self.status_message = format!(
-                    "Transferência concluída: {} de {} linha(s) em {} ms.",
-                    report.transferred_rows, report.total_rows, report.elapsed_ms
-                );
-                self.transfer_modal.report = Some(report);
-                if target_cfg.id == self.active_connection_id {
-                    self.refresh_tables();
-                }
+        cx.spawn(async move |this, cx| {
+            if let Ok(res) = rx.await {
+                let _ = this.update(cx, |app, cx| {
+                    app.background_loading_label = None;
+                    match res {
+                        Ok(report) => {
+                            app.transfer_modal.error = None;
+                            app.status_message = format!(
+                                "Transferência concluída: {} de {} linha(s) em {} ms.",
+                                report.transferred_rows, report.total_rows, report.elapsed_ms
+                            );
+                            app.transfer_modal.report = Some(report);
+                            if same_conn {
+                                app.refresh_tables();
+                            }
+                        }
+                        Err(err) => {
+                            app.transfer_modal.error = Some(err);
+                        }
+                    }
+                    cx.notify();
+                });
             }
-            Err(err) => {
-                self.transfer_modal.error = Some(format!("Erro na transferência: {err}"));
-            }
-        }
-        cx.notify();
+        })
+        .detach();
     }
 
     pub fn open_sql_file(&mut self, window: &mut Window, cx: &mut Context<Self>) {
