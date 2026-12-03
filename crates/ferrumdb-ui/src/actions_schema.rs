@@ -5133,6 +5133,8 @@ impl FerrumDbApp {
         self.background_loading_label = Some(format!("Comparando schema com '{label}'..."));
         cx.notify();
 
+        let cancel = self.task_cancel_flag.clone();
+        cancel.store(false, std::sync::atomic::Ordering::Relaxed);
         let (tx, rx) = tokio::sync::oneshot::channel();
         self.rt.spawn(async move {
             let mut reg = ferrumdb_core::DriverRegistry::new();
@@ -5143,6 +5145,9 @@ impl FerrumDbApp {
                 let tables = session.list_tables(None).await?;
                 let mut snaps = Vec::new();
                 for tbl in tables {
+                    if cancel.load(std::sync::atomic::Ordering::Relaxed) {
+                        return Err(ferrumdb_core::DbError::Cancelled);
+                    }
                     let (cols_res, idxs_res, fks_res) = tokio::join!(
                         session.list_columns(None, &tbl.name),
                         session.list_indexes(None, &tbl.name),
@@ -5198,12 +5203,17 @@ impl FerrumDbApp {
         self.background_loading_label = Some(format!("Comparando com '{label}'..."));
         cx.notify();
 
+        let cancel = self.task_cancel_flag.clone();
+        cancel.store(false, std::sync::atomic::Ordering::Relaxed);
         let (tx, rx) = tokio::sync::oneshot::channel();
         self.rt.spawn(async move {
             let res = async {
                 let tables = session.list_tables(Some(&target_schema)).await?;
                 let mut snaps = Vec::new();
                 for tbl in tables {
+                    if cancel.load(std::sync::atomic::Ordering::Relaxed) {
+                        return Err(ferrumdb_core::DbError::Cancelled);
+                    }
                     let (cols_res, idxs_res, fks_res) = tokio::join!(
                         session.list_columns(Some(&target_schema), &tbl.name),
                         session.list_indexes(Some(&target_schema), &tbl.name),
