@@ -343,7 +343,7 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
             Button::new("menu-navegar-btn")
                 .ghost()
                 .small()
-                .label("Navegar")
+                .label(ferrumdb_core::t(locale, "menu.navigate"))
                 .dropdown_menu(move |menu, window, cx| {
                     let n1 = app_nav.clone();
                     let n2 = app_nav.clone();
@@ -435,7 +435,7 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
             Button::new("menu-pesquisar-btn")
                 .ghost()
                 .small()
-                .label("Pesquisar")
+                .label(ferrumdb_core::t(locale, "menu.search"))
                 .dropdown_menu(move |menu, _, _| {
                     let q1 = app_search.clone();
                     let q2 = app_search.clone();
@@ -462,7 +462,7 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
             Button::new("menu-sql-editor-btn")
                 .ghost()
                 .small()
-                .label("Editor SQL")
+                .label(ferrumdb_core::t(locale, "menu.sql_editor"))
                 .dropdown_menu(move |menu, window, cx| {
                     let s1 = app_sql.clone();
                     let s2 = app_sql.clone();
@@ -640,7 +640,7 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
             Button::new("menu-banco-btn")
                 .ghost()
                 .small()
-                .label("Banco de dados")
+                .label(ferrumdb_core::t(locale, "menu.database"))
                 .dropdown_menu(move |menu, window, cx| {
                     let state = app_db.read(cx);
                     let active_conn = state.active_connection().map(|c| {
@@ -1388,6 +1388,7 @@ pub fn render_toolbar(
 
     let tb_sep = || div().w(px(1.)).h(px(16.)).mx_0p5().bg(border_color);
     let app_entity = cx.entity().clone();
+    let locale = app_entity.read(cx).preferences.locale;
 
     div()
         .flex()
@@ -1418,7 +1419,7 @@ pub fn render_toolbar(
                                 .ghost()
                                 .small()
                                 .icon(IconName::Plus)
-                                .tooltip("Nova conexão com banco de dados (Shift+Ctrl+N)")
+                                .tooltip(ferrumdb_core::t(locale, "toolbar.new_conn_tooltip"))
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.open_connection_form(cx);
                                 })),
@@ -1465,7 +1466,7 @@ pub fn render_toolbar(
                         .small()
                         .icon(IconName::Play)
                         .disabled(active_conn_id.is_none() || active_conn_connected)
-                        .tooltip("Conectar ao banco de dados")
+                        .tooltip(ferrumdb_core::t(locale, "toolbar.connect_tooltip"))
                         .on_click(cx.listener(move |this, _, window, cx| {
                             if let Some(id) = active_conn_id {
                                 this.switch_connection(id, window, cx);
@@ -1478,7 +1479,7 @@ pub fn render_toolbar(
                         .small()
                         .icon(IconName::RefreshCw)
                         .disabled(active_conn_id.is_none() || !active_conn_connected)
-                        .tooltip("Invalidar/Reconectar e atualizar schema")
+                        .tooltip(ferrumdb_core::t(locale, "toolbar.reconnect_tooltip"))
                         .on_click(cx.listener(move |this, _, window, cx| {
                             if let Some(id) = active_conn_id {
                                 this.invalidate_reconnect_connection(id, window, cx);
@@ -1491,7 +1492,7 @@ pub fn render_toolbar(
                         .small()
                         .icon(IconName::X)
                         .disabled(active_conn_id.is_none() || !active_conn_connected)
-                        .tooltip("Desconectar do banco de dados")
+                        .tooltip(ferrumdb_core::t(locale, "toolbar.disconnect_tooltip"))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             if let Some(id) = active_conn_id {
                                 this.disconnect_connection(id, cx);
@@ -1629,7 +1630,7 @@ pub fn render_toolbar(
                                 .icon(IconName::Check)
                                 .label("Commit")
                                 .disabled(!auto_begin_tx || !active_conn_connected)
-                                .tooltip("Confirmar transação (Ctrl+4)")
+                                .tooltip(ferrumdb_core::t(locale, "toolbar.commit_tooltip"))
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.commit_transaction(cx);
                                 })),
@@ -1674,7 +1675,7 @@ pub fn render_toolbar(
                                 .icon(IconName::Undo2)
                                 .label("Rollback")
                                 .disabled(!auto_begin_tx || !active_conn_connected)
-                                .tooltip("Reverter transação (Ctrl+8)")
+                                .tooltip(ferrumdb_core::t(locale, "toolbar.rollback_tooltip"))
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.rollback_transaction(cx);
                                 })),
@@ -1771,7 +1772,7 @@ pub fn render_toolbar(
                                 .ghost()
                                 .small()
                                 .icon(IconName::Clock)
-                                .tooltip("Log de transações")
+                                .tooltip(ferrumdb_core::t(locale, "toolbar.tx_log_tooltip"))
                                 .on_click(cx.listener(|this, _, window, cx| {
                                     this.open_workbench_view(
                                         "Log de transações",
@@ -1837,7 +1838,7 @@ pub fn render_toolbar(
                         .small()
                         .icon(IconName::Database)
                         .label(conn_btn_label)
-                        .tooltip("Selecionar conexão ativa");
+                        .tooltip(ferrumdb_core::t(locale, "toolbar.select_conn_tooltip"));
                     if let Some(c) = prod_color {
                         conn_btn = conn_btn.text_color(c);
                     }
@@ -1881,7 +1882,7 @@ pub fn render_toolbar(
                                 .icon(IconName::Table)
                                 .label(schema_btn_label)
                                 .disabled(!active_conn_connected)
-                                .tooltip("Selecionar schema / banco ativo"),
+                                .tooltip(ferrumdb_core::t(locale, "toolbar.select_schema_tooltip")),
                         )
                         .dropdown_menu(move |menu, _, cx| {
                             let state = app_sel_schema.read(cx);
@@ -1891,7 +1892,7 @@ pub fn render_toolbar(
                             let mut m = menu;
                             if schemas.is_empty() {
                                 m = m.item(
-                                    PopupMenuItem::new("Nenhum schema disponível").disabled(true),
+                                    PopupMenuItem::new(ferrumdb_core::t(locale, "toolbar.no_schema")).disabled(true),
                                 );
                             } else {
                                 for sname in schemas {
@@ -1925,7 +1926,7 @@ pub fn render_toolbar(
                                 .ghost()
                                 .small()
                                 .icon(IconName::LayoutDashboard)
-                                .tooltip("Abrir dashboard (Shift+Ctrl+Alt+B)")
+                                .tooltip(ferrumdb_core::t(locale, "toolbar.dashboard_tooltip"))
                                 .on_click(cx.listener(|this, _, window, cx| {
                                     this.open_workbench_view(
                                         "Dashboard",
@@ -2008,7 +2009,7 @@ pub fn render_toolbar(
                                 .ghost()
                                 .small()
                                 .icon(IconName::List)
-                                .tooltip("Gerenciador de Tarefas")
+                                .tooltip(ferrumdb_core::t(locale, "toolbar.tasks_tooltip"))
                                 .on_click(cx.listener(|this, _, window, cx| {
                                     this.open_workbench_view(
                                         "Tarefas",
@@ -2067,7 +2068,7 @@ pub fn render_toolbar(
                                 .ghost()
                                 .small()
                                 .icon(IconName::Search)
-                                .tooltip("Pesquisa Rápida (Ctrl+K)")
+                                .tooltip(ferrumdb_core::t(locale, "toolbar.quick_search_tooltip"))
                                 .on_click(cx.listener(|this, _, window, cx| {
                                     this.open_quick_search(window, cx);
                                 })),
