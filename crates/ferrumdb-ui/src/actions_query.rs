@@ -2787,34 +2787,50 @@ impl FerrumDbApp {
         };
         let raw_bytes = self.import_modal.raw_csv.as_bytes().to_vec();
         let session = self.session.clone();
-        let cancel = std::sync::atomic::AtomicBool::new(false);
+        let cancel = self.task_cancel_flag.clone();
+        cancel.store(false, std::sync::atomic::Ordering::Relaxed);
 
-        let res = self.rt.block_on(async move {
-            ferrumdb_core::import_csv_reader_in_batches(
+        self.background_loading_label = Some("Importando CSV em lotes...".to_string());
+        self.status_message = "Importando CSV em lotes em segundo plano...".to_string();
+        cx.notify();
+
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        self.rt.spawn(async move {
+            let res = ferrumdb_core::import_csv_reader_in_batches(
                 session.as_ref(),
                 std::io::Cursor::new(raw_bytes),
                 &batch_opts,
                 &cancel,
                 |_, _| {},
             )
-            .await
+            .await;
+            let _ = tx.send(res);
         });
 
-        match res {
-            Ok(report) => {
-                self.import_modal.parse_error = None;
-                self.status_message = format!(
-                    "Importação em lotes: {} importada(s), {} ignorada(s), {} erro(s).",
-                    report.imported_rows, report.skipped_rows, report.error_rows
-                );
-                self.import_modal.last_report = Some(report);
-                self.refresh_tables();
+        cx.spawn(async move |this, cx| {
+            if let Ok(res) = rx.await {
+                let _ = this.update(cx, |app, cx| {
+                    app.background_loading_label = None;
+                    match res {
+                        Ok(report) => {
+                            app.import_modal.parse_error = None;
+                            app.status_message = format!(
+                                "Importação em lotes: {} importada(s), {} ignorada(s), {} erro(s).",
+                                report.imported_rows, report.skipped_rows, report.error_rows
+                            );
+                            app.import_modal.last_report = Some(report);
+                            app.refresh_tables();
+                        }
+                        Err(err) => {
+                            app.import_modal.parse_error =
+                                Some(format!("Erro na importação em lotes: {err}"));
+                        }
+                    }
+                    cx.notify();
+                });
             }
-            Err(err) => {
-                self.import_modal.parse_error = Some(format!("Erro na importação em lotes: {err}"));
-            }
-        }
-        cx.notify();
+        })
+        .detach();
     }
 
     pub fn open_transfer_modal(&mut self, window: &mut Window, cx: &mut Context<Self>) {
