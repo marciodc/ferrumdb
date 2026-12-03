@@ -124,5 +124,22 @@
   "nav.folder.erd": "ER-Diagramm",
   "nav.folder.sys_info": "Systeminformationen",
   "nav.folder.databases": "Datenbanken",
-  "nav.empty_project_conns": "Keine Verbindungen in diesem Projekt"
+  "nav.empty_project_conns": "Keine Verbindungen in diesem Projekt",
+  "history.header": "QUERY MANAGER ({count})",
+  "history.filter.all": "Alle",
+  "history.filter.errors": "Fehler",
+  "history.clear": "Leeren",
+  "snippets.header": "SNIPPETS ({count})",
+  "snippets.save_sql": "Aktuelles SQL speichern",
+  "tasks.header": "Aufgaben ({count})",
+  "tasks.save_sql": "Aktuelles SQL speichern",
+  "tasks.empty": "Keine gespeicherten Aufgaben. Namen eingeben und auf 'Aktuelles SQL speichern' klicken, um eine wiederverwendbare Aufgabe zu erstellen (auch per CLI mit --run-task <Name>).",
+  "tasks.never_run": "Nie ausgeführt",
+  "tasks.run": "Ausführen",
+  "tasks.delete_tooltip": "Aufgabe löschen",
+  "tasks.logs_header": "Ausführungsverlauf & Protokolle ({count})",
+  "tasks.logs_empty": "Keine Ausführungen aufgezeichnet.",
+  "tasks.badge.cancelled": "ABGEBROCHEN",
+  "tasks.badge.error": "FEHLER",
+  "tasks.kind.transfer": "Übertragung"
 }

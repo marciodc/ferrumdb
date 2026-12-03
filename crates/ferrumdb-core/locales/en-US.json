@@ -124,5 +124,22 @@
   "nav.folder.erd": "ER Diagram",
   "nav.folder.sys_info": "System Information",
   "nav.folder.databases": "Databases",
-  "nav.empty_project_conns": "No connections in this project"
+  "nav.empty_project_conns": "No connections in this project",
+  "history.header": "QUERY MANAGER ({count})",
+  "history.filter.all": "All",
+  "history.filter.errors": "Errors",
+  "history.clear": "Clear",
+  "snippets.header": "SNIPPETS ({count})",
+  "snippets.save_sql": "Save Current SQL",
+  "tasks.header": "Tasks ({count})",
+  "tasks.save_sql": "Save current SQL",
+  "tasks.empty": "No saved tasks. Enter a name and click 'Save current SQL' to create a reusable task (also runnable via CLI with --run-task <name>).",
+  "tasks.never_run": "Never run",
+  "tasks.run": "Run",
+  "tasks.delete_tooltip": "Delete task",
+  "tasks.logs_header": "Execution history & logs ({count})",
+  "tasks.logs_empty": "No executions recorded.",
+  "tasks.badge.cancelled": "CANCELLED",
+  "tasks.badge.error": "ERROR",
+  "tasks.kind.transfer": "Transfer"
 }

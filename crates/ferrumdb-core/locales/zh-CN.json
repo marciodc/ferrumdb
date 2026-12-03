@@ -124,5 +124,22 @@
   "nav.folder.erd": "ER 图",
   "nav.folder.sys_info": "系统信息",
   "nav.folder.databases": "数据库",
-  "nav.empty_project_conns": "此项目中没有连接"
+  "nav.empty_project_conns": "此项目中没有连接",
+  "history.header": "QUERY MANAGER ({count})",
+  "history.filter.all": "全部",
+  "history.filter.errors": "错误",
+  "history.clear": "清除",
+  "snippets.header": "代码片段 ({count})",
+  "snippets.save_sql": "保存当前 SQL",
+  "tasks.header": "任务 ({count})",
+  "tasks.save_sql": "保存当前 SQL",
+  "tasks.empty": "没有已保存的任务。输入名称并点击“保存当前 SQL”以创建可重用任务（也可通过 CLI 的 --run-task <名称> 运行）。",
+  "tasks.never_run": "从未运行",
+  "tasks.run": "运行",
+  "tasks.delete_tooltip": "删除任务",
+  "tasks.logs_header": "执行历史与日志 ({count})",
+  "tasks.logs_empty": "暂无执行记录。",
+  "tasks.badge.cancelled": "已取消",
+  "tasks.badge.error": "错误",
+  "tasks.kind.transfer": "传输"
 }

@@ -124,5 +124,22 @@
   "nav.folder.erd": "Diagramme ER",
   "nav.folder.sys_info": "Informations système",
   "nav.folder.databases": "Bases de données",
-  "nav.empty_project_conns": "Aucune connexion dans ce projet"
+  "nav.empty_project_conns": "Aucune connexion dans ce projet",
+  "history.header": "QUERY MANAGER ({count})",
+  "history.filter.all": "Tous",
+  "history.filter.errors": "Erreurs",
+  "history.clear": "Effacer",
+  "snippets.header": "SNIPPETS ({count})",
+  "snippets.save_sql": "Enregistrer SQL actuel",
+  "tasks.header": "Tâches ({count})",
+  "tasks.save_sql": "Enregistrer SQL actuel",
+  "tasks.empty": "Aucune tâche enregistrée. Saisissez un nom et cliquez sur « Enregistrer SQL actuel » pour créer une tâche réutilisable (exécutable aussi en CLI avec --run-task <nom>).",
+  "tasks.never_run": "Jamais exécutée",
+  "tasks.run": "Exécuter",
+  "tasks.delete_tooltip": "Supprimer la tâche",
+  "tasks.logs_header": "Historique et journaux d'exécution ({count})",
+  "tasks.logs_empty": "Aucune exécution enregistrée.",
+  "tasks.badge.cancelled": "ANNULÉE",
+  "tasks.badge.error": "ERREUR",
+  "tasks.kind.transfer": "Transfert"
 }

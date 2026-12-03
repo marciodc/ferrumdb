@@ -16,6 +16,7 @@ pub fn render_history_panel(
     cx: &mut Context<FerrumDbApp>,
 ) -> impl IntoElement + use<> {
     let theme = cx.theme();
+    let locale = cx.entity().read(cx).preferences.locale;
     let muted = theme.muted_foreground;
     let bg = theme.background;
     let hover_bg = theme.accent;
@@ -95,16 +96,16 @@ pub fn render_history_panel(
                     div()
                         .text_xs()
                         .text_color(muted)
-                        .child(format!("QUERY MANAGER ({})", history.entries().len())),
+                        .child(ferrumdb_core::tf(locale, "history.header", &[("count", &history.entries().len().to_string())])),
                 )
                 .child(
                     div()
                         .flex()
                         .items_center()
                         .gap_1()
-                        .child(status_btn("qm-all", "Todos", QueryStatusFilter::All))
-                        .child(status_btn("qm-ok", "OK", QueryStatusFilter::SuccessOnly))
-                        .child(status_btn("qm-err", "Erros", QueryStatusFilter::ErrorsOnly))
+                        .child(status_btn("qm-all", ferrumdb_core::t(locale, "history.filter.all"), QueryStatusFilter::All))
+                        .child(status_btn("qm-ok", ferrumdb_core::t(locale, "common.ok"), QueryStatusFilter::SuccessOnly))
+                        .child(status_btn("qm-err", ferrumdb_core::t(locale, "history.filter.errors"), QueryStatusFilter::ErrorsOnly))
                         .child({
                             let btn = Button::new("qm-slow").xsmall().label("≥100ms");
                             if slow_only { btn.primary() } else { btn.outline() }.on_click(
@@ -118,7 +119,7 @@ pub fn render_history_panel(
                         .child(
                             Button::new("clear-history")
                                 .xsmall()
-                                .label("Limpar")
+                                .label(ferrumdb_core::t(locale, "history.clear"))
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.clear_history(cx);
                                 })),

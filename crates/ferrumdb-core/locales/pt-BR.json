@@ -124,5 +124,22 @@
   "nav.folder.erd": "Diagrama ER",
   "nav.folder.sys_info": "Informações do sistema",
   "nav.folder.databases": "Bancos de dados",
-  "nav.empty_project_conns": "Nenhuma conexão neste projeto"
+  "nav.empty_project_conns": "Nenhuma conexão neste projeto",
+  "history.header": "QUERY MANAGER ({count})",
+  "history.filter.all": "Todos",
+  "history.filter.errors": "Erros",
+  "history.clear": "Limpar",
+  "snippets.header": "SNIPPETS ({count})",
+  "snippets.save_sql": "Salvar SQL Atual",
+  "tasks.header": "Tarefas ({count})",
+  "tasks.save_sql": "Salvar SQL atual",
+  "tasks.empty": "Nenhuma tarefa salva. Informe um nome e clique em 'Salvar SQL atual' para criar uma tarefa reutilizável (também executável via CLI com --run-task <nome>).",
+  "tasks.never_run": "Nunca executada",
+  "tasks.run": "Executar",
+  "tasks.delete_tooltip": "Excluir tarefa",
+  "tasks.logs_header": "Histórico e logs de execução ({count})",
+  "tasks.logs_empty": "Nenhuma execução registrada.",
+  "tasks.badge.cancelled": "CANCELADA",
+  "tasks.badge.error": "ERRO",
+  "tasks.kind.transfer": "Transferência"
 }

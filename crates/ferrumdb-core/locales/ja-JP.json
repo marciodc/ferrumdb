@@ -124,5 +124,22 @@
   "nav.folder.erd": "ER 図",
   "nav.folder.sys_info": "システム情報",
   "nav.folder.databases": "データベース",
-  "nav.empty_project_conns": "このプロジェクトに接続がありません"
+  "nav.empty_project_conns": "このプロジェクトに接続がありません",
+  "history.header": "QUERY MANAGER ({count})",
+  "history.filter.all": "すべて",
+  "history.filter.errors": "エラー",
+  "history.clear": "クリア",
+  "snippets.header": "スニペット ({count})",
+  "snippets.save_sql": "現在の SQL を保存",
+  "tasks.header": "タスク ({count})",
+  "tasks.save_sql": "現在の SQL を保存",
+  "tasks.empty": "保存されたタスクはありません。名前を入力して「現在の SQL を保存」をクリックすると再利用可能なタスクを作成できます（CLI で --run-task <名前> でも実行可能）。",
+  "tasks.never_run": "未実行",
+  "tasks.run": "実行",
+  "tasks.delete_tooltip": "タスクを削除",
+  "tasks.logs_header": "実行履歴とログ ({count})",
+  "tasks.logs_empty": "実行履歴はありません。",
+  "tasks.badge.cancelled": "キャンセル済み",
+  "tasks.badge.error": "エラー",
+  "tasks.kind.transfer": "転送"
 }

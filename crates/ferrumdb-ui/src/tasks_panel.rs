@@ -9,10 +9,10 @@ use gpui_kit::component::{Sizable as _, StyledExt as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-fn task_kind_label(kind: &SavedTaskKind) -> &'static str {
+fn task_kind_label(locale: ferrumdb_core::UiLocale, kind: &SavedTaskKind) -> &'static str {
     match kind {
         SavedTaskKind::SqlScript { .. } => "SQL",
-        SavedTaskKind::DataTransfer { .. } => "Transferência",
+        SavedTaskKind::DataTransfer { .. } => ferrumdb_core::t(locale, "tasks.kind.transfer"),
         SavedTaskKind::CsvExport { .. } => "Export CSV",
         SavedTaskKind::CsvImport { .. } => "Import CSV",
     }
@@ -62,6 +62,7 @@ pub fn render_tasks_panel(
     cx: &mut Context<FerrumDbApp>,
 ) -> impl IntoElement + use<> {
     let theme = cx.theme();
+    let locale = cx.entity().read(cx).preferences.locale;
     let border_color = theme.border;
     let sidebar_bg = theme.sidebar;
     let hover_bg = theme.accent;
@@ -98,7 +99,7 @@ pub fn render_tasks_panel(
                             div()
                                 .text_xs()
                                 .font_semibold()
-                                .child(format!("Tarefas ({})", tasks.len())),
+                                .child(ferrumdb_core::tf(locale, "tasks.header", &[("count", &tasks.len().to_string())])),
                         )
                         .child(div().w(px(200.)).child(Input::new(task_name_input).small()))
                         .child(
@@ -106,7 +107,7 @@ pub fn render_tasks_panel(
                                 .ghost()
                                 .small()
                                 .icon(IconName::Save)
-                                .label("Salvar SQL atual")
+                                .label(ferrumdb_core::t(locale, "tasks.save_sql"))
                                 .disabled(task_running)
                                 .on_click(cx.listener(|this, _, window, cx| {
                                     this.save_active_sql_task(window, cx);
@@ -127,7 +128,7 @@ pub fn render_tasks_panel(
                                     .ghost()
                                     .small()
                                     .icon(IconName::X)
-                                    .label("Cancelar")
+                                    .label(ferrumdb_core::t(locale, "common.cancel"))
                                     .on_click(cx.listener(|this, _, _, cx| {
                                         this.cancel_running_task(cx);
                                     })),
@@ -138,7 +139,7 @@ pub fn render_tasks_panel(
                                 .ghost()
                                 .small()
                                 .icon(IconName::RefreshCw)
-                                .label("Atualizar")
+                                .label(ferrumdb_core::t(locale, "common.refresh"))
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.reload_tasks(cx);
                                 })),
@@ -160,7 +161,7 @@ pub fn render_tasks_panel(
                         div()
                             .text_xs()
                             .text_color(muted)
-                            .child("Nenhuma tarefa salva. Informe um nome e clique em 'Salvar SQL atual' para criar uma tarefa reutilizável (também executável via CLI com --run-task <nome>)."),
+                            .child(ferrumdb_core::t(locale, "tasks.empty")),
                     )
                 })
                 .children(tasks.iter().enumerate().map(|(idx, task)| {
@@ -168,7 +169,7 @@ pub fn render_tasks_panel(
                     let id_select = task.id;
                     let id_run = task.id;
                     let id_del = task.id;
-                    let status_text = task.last_status.clone().unwrap_or_else(|| "Nunca executada".to_string());
+                    let status_text = task.last_status.clone().unwrap_or_else(|| ferrumdb_core::t(locale, "tasks.never_run").to_string());
                     div()
                         .id(("task-row", idx))
                         .flex()
@@ -209,7 +210,7 @@ pub fn render_tasks_panel(
                                                 .rounded_sm()
                                                 .border_1()
                                                 .border_color(border_color)
-                                                .child(task_kind_label(&task.kind)),
+                                                .child(task_kind_label(locale, &task.kind)),
                                         )
                                         .child(
                                             div()
@@ -238,7 +239,7 @@ pub fn render_tasks_panel(
                                         .ghost()
                                         .small()
                                         .icon(IconName::Play)
-                                        .label("Executar")
+                                        .label(ferrumdb_core::t(locale, "tasks.run"))
                                         .disabled(task_running)
                                         .on_click(cx.listener(move |this, _, _, cx| {
                                             this.run_saved_task(id_run, cx);
@@ -249,7 +250,7 @@ pub fn render_tasks_panel(
                                         .ghost()
                                         .small()
                                         .icon(IconName::Trash)
-                                        .tooltip("Excluir tarefa")
+                                        .tooltip(ferrumdb_core::t(locale, "tasks.delete_tooltip"))
                                         .disabled(task_running)
                                         .on_click(cx.listener(move |this, _, _, cx| {
                                             this.delete_saved_task(id_del, cx);
@@ -270,23 +271,23 @@ pub fn render_tasks_panel(
                             div()
                                 .text_xs()
                                 .font_semibold()
-                                .child(format!("Histórico e logs de execução ({})", filtered_logs.len())),
+                                .child(ferrumdb_core::tf(locale, "tasks.logs_header", &[("count", &filtered_logs.len().to_string())])),
                         )
                         .when(filtered_logs.is_empty(), |el| {
                             el.child(
                                 div()
                                     .text_xs()
                                     .text_color(muted)
-                                    .child("Nenhuma execução registrada."),
+                                    .child(ferrumdb_core::t(locale, "tasks.logs_empty")),
                             )
                         })
                         .children(filtered_logs.into_iter().map(|log| {
                             let badge = if log.cancelled {
-                                "CANCELADA"
+                                ferrumdb_core::t(locale, "tasks.badge.cancelled")
                             } else if log.success {
-                                "OK"
+                                ferrumdb_core::t(locale, "common.ok")
                             } else {
-                                "ERRO"
+                                ferrumdb_core::t(locale, "tasks.badge.error")
                             };
                             div()
                                 .p_2()

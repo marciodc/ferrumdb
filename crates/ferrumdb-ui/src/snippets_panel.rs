@@ -16,6 +16,7 @@ pub fn render_snippets_panel(
     cx: &mut Context<FerrumDbApp>,
 ) -> impl IntoElement + use<> {
     let theme = cx.theme();
+    let locale = cx.entity().read(cx).preferences.locale;
     let border_color = theme.border;
     let muted = theme.muted_foreground;
     let bg_sidebar = theme.sidebar;
@@ -100,7 +101,7 @@ pub fn render_snippets_panel(
                     div()
                         .text_xs()
                         .text_color(muted)
-                        .child(format!("SNIPPETS ({})", snippets.len())),
+                        .child(ferrumdb_core::tf(locale, "snippets.header", &[("count", &snippets.len().to_string())])),
                 )
                 .child(
                     div()
@@ -111,7 +112,7 @@ pub fn render_snippets_panel(
                         .child(
                             Button::new("save-snippet-panel")
                                 .icon(IconName::Bookmark)
-                                .label("Salvar SQL Atual")
+                                .label(ferrumdb_core::t(locale, "snippets.save_sql"))
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.save_active_sql_as_snippet(cx);
                                 })),
