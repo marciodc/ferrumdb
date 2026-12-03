@@ -111,6 +111,7 @@ pub fn render_structure_panel(
     cx: &mut Context<FerrumDbApp>,
 ) -> impl IntoElement + use<> {
     let theme = cx.theme();
+    let locale = cx.entity().read(cx).preferences.locale;
     let border_color = theme.border;
     let muted = theme.muted_foreground;
     let bg_sidebar = theme.sidebar;
@@ -125,28 +126,28 @@ pub fn render_structure_panel(
             .justify_center()
             .text_sm()
             .text_color(muted)
-            .child("Selecione uma tabela no Navigator para inspecionar colunas, índices e chaves estrangeiras.")
+            .child(ferrumdb_core::t(locale, "struct.empty"))
             .into_any_element();
     };
 
     let nav_items: Vec<_> = [
-        ("Colunas", IconName::Columns3, StructureSection::Columns, rgb(0x0284c7)),
-        ("Constraint", IconName::Check, StructureSection::Constraints, rgb(0x0891b2)),
+        (ferrumdb_core::t(locale, "struct.sec.columns"), IconName::Columns3, StructureSection::Columns, rgb(0x0284c7)),
+        (ferrumdb_core::t(locale, "struct.sec.constraints"), IconName::Check, StructureSection::Constraints, rgb(0x0891b2)),
         (
-            "Chaves estrangeiras",
+            ferrumdb_core::t(locale, "struct.sec.fks"),
             IconName::KeyRound,
             StructureSection::ForeignKeys,
             rgb(0x7c3aed),
         ),
-        ("Índices", IconName::ListFilter, StructureSection::Indexes, rgb(0x059669)),
+        (ferrumdb_core::t(locale, "struct.sec.indexes"), IconName::ListFilter, StructureSection::Indexes, rgb(0x059669)),
         ("Triggers", IconName::Zap, StructureSection::Triggers, rgb(0xea580c)),
-        ("Dependências", IconName::GitBranch, StructureSection::Dependencies, rgb(0x6366f1)),
-        ("Referências", IconName::GitBranch, StructureSection::References, rgb(0x8b5cf6)),
-        ("Partições", IconName::Table, StructureSection::Partitions, rgb(0x0ea5e9)),
-        ("Regras", IconName::FileText, StructureSection::Rules, rgb(0x14b8a6)),
-        ("Políticas (RLS)", IconName::Lock, StructureSection::Policies, rgb(0xec4899)),
-        ("Statistics", IconName::Hash, StructureSection::Statistics, rgb(0x10b981)),
-        ("Permissões", IconName::User, StructureSection::Permissions, rgb(0xf59e0b)),
+        (ferrumdb_core::t(locale, "struct.sec.dependencies"), IconName::GitBranch, StructureSection::Dependencies, rgb(0x6366f1)),
+        (ferrumdb_core::t(locale, "struct.sec.references"), IconName::GitBranch, StructureSection::References, rgb(0x8b5cf6)),
+        (ferrumdb_core::t(locale, "struct.sec.partitions"), IconName::Table, StructureSection::Partitions, rgb(0x0ea5e9)),
+        (ferrumdb_core::t(locale, "struct.sec.rules"), IconName::FileText, StructureSection::Rules, rgb(0x14b8a6)),
+        (ferrumdb_core::t(locale, "struct.sec.policies"), IconName::Lock, StructureSection::Policies, rgb(0xec4899)),
+        (ferrumdb_core::t(locale, "struct.sec.statistics"), IconName::Hash, StructureSection::Statistics, rgb(0x10b981)),
+        (ferrumdb_core::t(locale, "struct.sec.permissions"), IconName::User, StructureSection::Permissions, rgb(0xf59e0b)),
         ("DDL", IconName::Code, StructureSection::Ddl, rgb(0xd97706)),
     ]
     .into_iter()
@@ -1162,7 +1163,7 @@ pub fn render_structure_panel(
                                 .child(
                                     Button::new("copy-table-ddl")
                                         .icon(IconName::Copy)
-                                        .label("Copiar DDL")
+                                        .label(ferrumdb_core::t(locale, "struct.btn.copy_ddl"))
                                         .on_click(cx.listener(move |this, _, _, cx| {
                                             this.copy_text_to_clipboard(
                                                 ddl_copy.clone(),
@@ -1219,7 +1220,7 @@ pub fn render_structure_panel(
                 .child(
                     Button::new("refresh-properties")
                         .icon(IconName::RefreshCw)
-                        .label("Atualizar")
+                        .label(ferrumdb_core::t(locale, "common.refresh"))
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.refresh_active_table_structure(cx);
                         })),
@@ -1229,7 +1230,7 @@ pub fn render_structure_panel(
                         Button::new("add-column-properties")
                             .ghost()
                             .icon(IconName::Plus)
-                            .label("Nova Coluna")
+                            .label(ferrumdb_core::t(locale, "struct.btn.new_col"))
                             .on_click(cx.listener(|this, _, window, cx| {
                                 this.open_add_column_modal(window, cx);
                             })),
@@ -1240,7 +1241,7 @@ pub fn render_structure_panel(
                         Button::new("add-cons-properties")
                             .ghost()
                             .icon(IconName::Plus)
-                            .label("Nova Constraint")
+                            .label(ferrumdb_core::t(locale, "struct.btn.new_cons"))
                             .on_click(cx.listener(|this, _, window, cx| {
                                 this.open_constraint_modal(window, cx);
                             })),
@@ -1251,7 +1252,7 @@ pub fn render_structure_panel(
                         Button::new("add-fk-properties")
                             .ghost()
                             .icon(IconName::Plus)
-                            .label("Nova FK")
+                            .label(ferrumdb_core::t(locale, "struct.btn.new_fk"))
                             .on_click(cx.listener(|this, _, window, cx| {
                                 this.open_fk_modal(window, cx);
                             })),
@@ -1262,7 +1263,7 @@ pub fn render_structure_panel(
                         Button::new("add-idx-properties")
                             .ghost()
                             .icon(IconName::Plus)
-                            .label("Novo Índice")
+                            .label(ferrumdb_core::t(locale, "struct.btn.new_idx"))
                             .on_click(cx.listener(|this, _, window, cx| {
                                 this.open_index_modal(window, cx);
                             })),
@@ -1273,7 +1274,7 @@ pub fn render_structure_panel(
                         Button::new("add-trg-properties")
                             .ghost()
                             .icon(IconName::Plus)
-                            .label("Novo Trigger")
+                            .label(ferrumdb_core::t(locale, "struct.btn.new_trg"))
                             .on_click(cx.listener(|this, _, window, cx| {
                                 this.open_trigger_modal(window, cx);
                             })),

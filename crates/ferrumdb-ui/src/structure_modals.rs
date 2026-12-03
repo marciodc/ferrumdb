@@ -218,6 +218,7 @@ pub fn render_structure_modal(
 ) -> Option<AnyElement> {
     let kind = state.kind?;
     let theme = cx.theme();
+    let locale = cx.entity().read(cx).preferences.locale;
     let bg = theme.background;
     let sidebar_bg = theme.sidebar;
     let border_color = theme.border;
@@ -235,19 +236,19 @@ pub fn render_structure_modal(
     let (title, subtitle) = match kind {
         StructureModalKind::Constraint => (
             "Constraint",
-            format!("Adicionar constraint para a tabela {qualified_display}"),
+            ferrumdb_core::tf(locale, "smodal.sub.cons", &[("table", &qualified_display)]),
         ),
         StructureModalKind::ForeignKey => (
-            "Chave Estrangeira",
-            format!("Adicionar chave estrangeira para a tabela {qualified_display}"),
+            ferrumdb_core::t(locale, "smodal.fk_title"),
+            ferrumdb_core::tf(locale, "smodal.sub.fk", &[("table", &qualified_display)]),
         ),
         StructureModalKind::Index => (
-            "Índice",
-            format!("Adicionar índice para a tabela {qualified_display}"),
+            ferrumdb_core::t(locale, "quick_search.kind.index"),
+            ferrumdb_core::tf(locale, "smodal.sub.idx", &[("table", &qualified_display)]),
         ),
         StructureModalKind::Trigger => (
             "Trigger",
-            format!("Adicionar trigger para a tabela {qualified_display}"),
+            ferrumdb_core::tf(locale, "smodal.sub.trg", &[("table", &qualified_display)]),
         ),
     };
 
@@ -1085,8 +1086,8 @@ pub fn render_structure_modal(
                                     .small()
                                     .icon(IconName::Code)
                                     .disabled(!can_submit)
-                                    .label("Abrir no Editor")
-                                    .tooltip("Gerar SQL e abrir em nova aba do editor")
+                                    .label(ferrumdb_core::t(locale, "smodal.open_editor"))
+                                    .tooltip(ferrumdb_core::t(locale, "smodal.open_editor_tip"))
                                     .on_click(cx.listener(|this, _, window, cx| {
                                         this.open_structure_modal_in_editor(window, cx);
                                     })),
@@ -1100,7 +1101,7 @@ pub fn render_structure_modal(
                                         Button::new("structure-modal-cancel")
                                             .outline()
                                             .small()
-                                            .label("Cancelar")
+                                            .label(ferrumdb_core::t(locale, "common.cancel"))
                                             .on_click(cx.listener(|this, _, _, cx| {
                                                 this.close_structure_modal(cx);
                                             })),
@@ -1110,7 +1111,7 @@ pub fn render_structure_modal(
                                             .primary()
                                             .small()
                                             .disabled(!can_submit)
-                                            .label("OK")
+                                            .label(ferrumdb_core::t(locale, "common.ok"))
                                             .on_click(cx.listener(|this, _, _, cx| {
                                                 this.submit_structure_modal(cx);
                                             })),
