@@ -112,14 +112,15 @@ pub fn render_results_panel(
     let primary = theme.primary;
     let mono_font = theme.mono_font_family.clone();
     let tv = toolbar_visibility;
+    let locale = cx.entity().read(cx).preferences.locale;
 
     let mut visible_tabs: Vec<(&'static str, BottomViewMode)> = vec![
-        ("Propriedades", BottomViewMode::Structure),
-        ("Dados", BottomViewMode::Data),
-        ("Diagrama", BottomViewMode::Erd),
+        (ferrumdb_core::t(locale, "results.tab.properties"), BottomViewMode::Structure),
+        (ferrumdb_core::t(locale, "results.tab.data"), BottomViewMode::Data),
+        (ferrumdb_core::t(locale, "results.tab.diagram"), BottomViewMode::Erd),
     ];
     if bottom_view == BottomViewMode::Output || !sql_output_log.is_empty() {
-        visible_tabs.insert(2, ("Output", BottomViewMode::Output));
+        visible_tabs.insert(2, (ferrumdb_core::t(locale, "editor.btm.output"), BottomViewMode::Output));
     }
     if bottom_view == BottomViewMode::Stats || sql_stats.is_some() {
         let pos = visible_tabs
@@ -127,24 +128,24 @@ pub fn render_results_panel(
             .position(|(_, m)| *m == BottomViewMode::Output)
             .map(|i| i + 1)
             .unwrap_or(2);
-        visible_tabs.insert(pos, ("Estatísticas", BottomViewMode::Stats));
+        visible_tabs.insert(pos, (ferrumdb_core::t(locale, "results.tab.stats"), BottomViewMode::Stats));
     }
     if bottom_view == BottomViewMode::TxLog || !tx_log.is_empty() {
-        visible_tabs.push(("Transações", BottomViewMode::TxLog));
+        visible_tabs.push((ferrumdb_core::t(locale, "results.tab.tx"), BottomViewMode::TxLog));
     }
     for (label, mode) in [
         ("Dashboard", BottomViewMode::Dashboard),
         ("Log", BottomViewMode::ErrorLog),
-        ("Log de execução", BottomViewMode::ExecutionLog),
-        ("Pesquisa", BottomViewMode::SearchResults),
-        ("Comparar", BottomViewMode::Compare),
-        ("Sessões", BottomViewMode::Sessions),
+        (ferrumdb_core::t(locale, "results.tab.exec_log"), BottomViewMode::ExecutionLog),
+        (ferrumdb_core::t(locale, "results.tab.search"), BottomViewMode::SearchResults),
+        (ferrumdb_core::t(locale, "results.tab.compare"), BottomViewMode::Compare),
+        (ferrumdb_core::t(locale, "sessions.title"), BottomViewMode::Sessions),
     ] {
         if bottom_view == mode {
             visible_tabs.push((label, mode));
         }
     }
-    visible_tabs.push(("Tarefas", BottomViewMode::Tasks));
+    visible_tabs.push((ferrumdb_core::t(locale, "tasks.title"), BottomViewMode::Tasks));
 
     let mode_tabs: Vec<_> = visible_tabs
         .into_iter()
@@ -730,7 +731,7 @@ pub fn render_results_panel(
                 .ghost()
                 .small()
                 .icon(IconName::Table)
-                .tooltip("Modo Grade")
+                .tooltip(ferrumdb_core::t(locale, "results.mode.grid"))
                 .on_click(cx.listener(|this, _, _, cx| {
                     this.data_display_mode = DataDisplayMode::Grid;
                     cx.notify();
@@ -741,7 +742,7 @@ pub fn render_results_panel(
                 .ghost()
                 .small()
                 .icon(IconName::List)
-                .tooltip("Modo Registro (Coluna / Valor)")
+                .tooltip(ferrumdb_core::t(locale, "results.mode.record"))
                 .on_click(cx.listener(|this, _, _, cx| {
                     this.data_display_mode = DataDisplayMode::Record;
                     cx.notify();
@@ -752,7 +753,7 @@ pub fn render_results_panel(
                 .ghost()
                 .small()
                 .icon(IconName::FileText)
-                .tooltip("Modo Texto (Tabela ASCII)")
+                .tooltip(ferrumdb_core::t(locale, "results.mode.text"))
                 .on_click(cx.listener(|this, _, _, cx| {
                     this.data_display_mode = DataDisplayMode::Text;
                     cx.notify();
@@ -763,7 +764,7 @@ pub fn render_results_panel(
                 .ghost()
                 .small()
                 .icon(IconName::Sparkles)
-                .tooltip("Análise: Agrupamento, Agregações e Gráfico")
+                .tooltip(ferrumdb_core::t(locale, "results.mode.analyze"))
                 .on_click(cx.listener(|this, _, _, cx| {
                     this.data_display_mode = DataDisplayMode::Analyze;
                     cx.notify();
@@ -1210,7 +1211,7 @@ pub fn render_results_panel(
                                         .size_3p5()
                                         .text_color(rgb(0x0284c7)),
                                 )
-                                .child(div().text_xs().font_semibold().child("Valor")),
+                                .child(div().text_xs().font_semibold().child(ferrumdb_core::t(locale, "results.value.title"))),
                         )
                         .child(
                             div()
@@ -1223,7 +1224,7 @@ pub fn render_results_panel(
                                             .ghost()
                                             .small()
                                             .icon(IconName::Maximize2)
-                                            .tooltip("Expandir em janela maior")
+                                            .tooltip(ferrumdb_core::t(locale, "results.value.expand_tip"))
                                             .on_click(cx.listener(|this, _, window, cx| {
                                                 this.open_selected_value_modal(window, cx);
                                             })),
@@ -1234,7 +1235,7 @@ pub fn render_results_panel(
                                         .ghost()
                                         .small()
                                         .icon(IconName::X)
-                                        .tooltip("Fechar painel Valor")
+                                        .tooltip(ferrumdb_core::t(locale, "results.value.close_tip"))
                                         .on_click(cx.listener(|this, _, _, cx| {
                                             this.value_panel_open = false;
                                             cx.notify();
@@ -1330,7 +1331,7 @@ pub fn render_results_panel(
                         .p_3()
                         .text_xs()
                         .text_color(muted)
-                        .child("Selecione uma célula para visualizar o valor.")
+                        .child(ferrumdb_core::t(locale, "results.value.empty"))
                         .into_any_element(),
                 }),
         )
@@ -1412,7 +1413,7 @@ pub fn render_results_panel(
                     el.child(
                         div()
                             .text_color(muted)
-                            .child("Nenhuma execução SQL registrada ainda."),
+                            .child(ferrumdb_core::t(locale, "results.output.empty")),
                     )
                 })
                 .children(output_lines.into_iter().map(|line| {
@@ -1439,13 +1440,13 @@ pub fn render_results_panel(
                         .py_1p5()
                         .border_b_1()
                         .border_color(border_color)
-                        .child(div().text_xs().font_semibold().child("Log de Erros Recentes"))
+                        .child(div().text_xs().font_semibold().child(ferrumdb_core::t(locale, "results.error_log.title")))
                         .child(
                             Button::new("refresh-error-log")
                                 .ghost()
                                 .xsmall()
                                 .icon(IconName::RefreshCw)
-                                .label("Atualizar")
+                                .label(ferrumdb_core::t(locale, "common.refresh"))
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.refresh_error_log_lines();
                                     cx.notify();
@@ -1466,7 +1467,7 @@ pub fn render_results_panel(
                             el.child(
                                 div()
                                     .text_color(muted)
-                                    .child("Nenhum erro registrado até o momento."),
+                                    .child(ferrumdb_core::t(locale, "results.error_log.empty")),
                             )
                         })
                         .children(log_lines.into_iter().map(|line| {
@@ -1649,7 +1650,7 @@ pub fn render_results_panel(
                             el.child(
                                 div()
                                     .text_color(muted)
-                                    .child("Nenhuma transação registrada ainda."),
+                                    .child(ferrumdb_core::t(locale, "results.tx_log.empty")),
                             )
                         })
                         .children(tx_lines.into_iter().map(|line| {
@@ -1883,7 +1884,7 @@ pub fn render_results_panel(
                                 .child(format!("Túneis SSH ativos ({}):", active_ssh_tunnels.len())),
                         )
                         .when(active_ssh_tunnels.is_empty(), |el| {
-                            el.child(div().text_color(muted).child("Nenhum túnel ativo."))
+                            el.child(div().text_color(muted).child(ferrumdb_core::t(locale, "results.ssh.empty")))
                         })
                         .children(active_ssh_tunnels.iter().map(|(cname, target)| {
                             div()
@@ -1909,7 +1910,7 @@ pub fn render_results_panel(
                                 div()
                                     .text_xs()
                                     .text_color(muted)
-                                    .child("Nenhuma sessão ativa listada (disponível para PostgreSQL e MySQL)."),
+                                    .child(ferrumdb_core::t(locale, "results.sessions.empty")),
                             )
                         })
                         .when(!cols.is_empty(), |el| {
