@@ -1637,6 +1637,7 @@ impl TableDelegate for QueryResultDelegate {
         let app_ref = self.app.clone();
         let app_val = self.app.clone();
         let app_fk = self.app.clone();
+        let app_copy_as = self.app.clone();
         let active_col_name = self
             .active_cell
             .and_then(|(_, c)| self.result.columns.get(c))
@@ -1693,6 +1694,38 @@ impl TableDelegate for QueryResultDelegate {
                         });
                     }),
             )
+            .item({
+                let c1 = app_copy_as.clone();
+                PopupMenuItem::new("Copiar como CSV (Ctrl+Shift+C)")
+                    .icon(IconName::Copy)
+                    .on_click(move |_, _, cx| {
+                        let _ = c1.update(cx, |app, cx| app.export_current_csv(cx));
+                    })
+            })
+            .item({
+                let c2 = app_copy_as.clone();
+                PopupMenuItem::new("Copiar como JSON")
+                    .icon(IconName::Copy)
+                    .on_click(move |_, _, cx| {
+                        let _ = c2.update(cx, |app, cx| app.export_current_json(cx));
+                    })
+            })
+            .item({
+                let c3 = app_copy_as.clone();
+                PopupMenuItem::new("Copiar como Markdown")
+                    .icon(IconName::Copy)
+                    .on_click(move |_, _, cx| {
+                        let _ = c3.update(cx, |app, cx| app.export_current_markdown(cx));
+                    })
+            })
+            .item({
+                let c4 = app_copy_as.clone();
+                PopupMenuItem::new("Copiar como SQL INSERTs")
+                    .icon(IconName::Code)
+                    .on_click(move |_, _, cx| {
+                        let _ = c4.update(cx, |app, cx| app.export_current_sql(cx));
+                    })
+            })
             .separator()
             .item(
                 PopupMenuItem::new("Filtrar por este Valor")
