@@ -568,11 +568,10 @@ impl FerrumDbApp {
         };
         if let Ok(parsed) = self.max_rows_input.read(cx).value().trim().parse::<usize>()
             && parsed >= 1
-            && parsed != self.max_rows
         {
             self.max_rows = parsed;
-            self.grid_offset = 0;
         }
+        self.grid_offset = 0;
         let (query, where_opt) = self.build_grid_select_sql(&tbl, cx);
         self.refresh_grid_total_rows(&tbl, where_opt.as_deref());
         self.pending_grid_sql.clear();
@@ -2277,6 +2276,8 @@ impl FerrumDbApp {
                     table.delegate_mut().set_row_offset(row_offset);
                     table.delegate_mut().set_result(rs);
                     table.delegate_mut().set_has_more(has_more);
+                    table.clear_selection(cx);
+                    table.scroll_to_row(0, cx);
                     table.refresh(cx);
                 });
                 let target = table_label.unwrap_or("consulta");
