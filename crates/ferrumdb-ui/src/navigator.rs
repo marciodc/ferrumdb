@@ -119,6 +119,7 @@ pub fn render_navigator(
     let active_bg = theme.accent;
     let border_color = theme.border;
     let app_entity = cx.entity().clone();
+    let locale = app_entity.read(cx).preferences.locale;
 
     let active_conn_cfg = connections.iter().find(|c| c.id == active_connection);
     let hide_system_schemas = active_conn_cfg
@@ -1612,7 +1613,7 @@ pub fn render_navigator(
                                 .gap_1()
                                 .child(if nav_tables_expanded { "▾" } else { "▸" })
                                 .child(Icon::new(IconName::Table).size_3p5().text_color(rgb(0xd97706)))
-                                .child(format!("Tabelas ({tbl_count})")),
+                                .child(ferrumdb_core::tf(locale, "nav.folder.tables", &[("count", &tbl_count.to_string())])),
                         )
                         .when(nav_tables_expanded, |d| {
                             d.child(div().pl_2().flex().flex_col().children(tbls))
@@ -1633,19 +1634,19 @@ pub fn render_navigator(
                                 }))
                                 .child(if nav_views_expanded { "▾" } else { "▸" })
                                 .child(Icon::new(IconName::Eye).size_3p5().text_color(rgb(0xd97706)))
-                                .child(format!("Views ({view_count})")),
+                                .child(ferrumdb_core::tf(locale, "nav.folder.views", &[("count", &view_count.to_string())])),
                         )
                         .when(nav_views_expanded, |d| {
                             d.child(div().pl_2().flex().flex_col().children(views))
                         })
                         .children(
                             [
-                                (NavObjectKind::Indexes, "Índices", IconName::KeyRound),
-                                (NavObjectKind::Functions, "Funções", IconName::Code),
-                                (NavObjectKind::Sequences, "Sequências", IconName::Hash),
-                                (NavObjectKind::Triggers, "Triggers", IconName::Zap),
-                                (NavObjectKind::Types, "Tipos", IconName::Braces),
-                                (NavObjectKind::Roles, "Usuários/Roles", IconName::Shield),
+                                (NavObjectKind::Indexes, ferrumdb_core::t(locale, "nav.folder.indexes"), IconName::KeyRound),
+                                (NavObjectKind::Functions, ferrumdb_core::t(locale, "nav.folder.functions"), IconName::Code),
+                                (NavObjectKind::Sequences, ferrumdb_core::t(locale, "nav.folder.sequences"), IconName::Hash),
+                                (NavObjectKind::Triggers, ferrumdb_core::t(locale, "nav.folder.triggers"), IconName::Zap),
+                                (NavObjectKind::Types, ferrumdb_core::t(locale, "nav.folder.types"), IconName::Braces),
+                                (NavObjectKind::Roles, ferrumdb_core::t(locale, "nav.folder.roles"), IconName::Shield),
                             ]
                             .into_iter()
                             .filter(|(kind, _, _)| match kind {
@@ -1791,7 +1792,7 @@ pub fn render_navigator(
                                     }))
                                     .child(if schemas_expanded { "▾" } else { "▸" })
                                     .child(Icon::new(IconName::Folder).size_3p5().text_color(rgb(0xd97706)))
-                                    .child("Esquemas"),
+                                    .child(ferrumdb_core::t(locale, "nav.folder.schemas")),
                             )
                             .when(schemas_expanded, |el| {
                                 el.child(div().pl_3().flex().flex_col().children(sch_list))
@@ -1819,7 +1820,7 @@ pub fn render_navigator(
                                     }))
                                     .child(if admin_expanded { "▾" } else { "▸" })
                                     .child(Icon::new(IconName::Settings).size_3p5())
-                                    .child("Administrar"),
+                                    .child(ferrumdb_core::t(locale, "nav.folder.admin")),
                             )
                             .when(admin_expanded, |el| {
                                 el.child(
@@ -1849,7 +1850,7 @@ pub fn render_navigator(
                                                     );
                                                 }))
                                                 .child(Icon::new(IconName::ListFilter).size_3p5().text_color(rgb(0x059669)))
-                                                .child("Gerenciador de Sessões"),
+                                                .child(ferrumdb_core::t(locale, "nav.folder.sessions")),
                                         )
                                         .child(
                                             div()
@@ -1895,7 +1896,7 @@ pub fn render_navigator(
                                                     );
                                                 }))
                                                 .child(Icon::new(IconName::GitBranch).size_3p5())
-                                                .child("Diagrama ER"),
+                                                .child(ferrumdb_core::t(locale, "nav.folder.erd")),
                                         ),
                                 )
                             })
@@ -1930,7 +1931,7 @@ pub fn render_navigator(
                                     }))
                                     .child(if sys_expanded { "▾" } else { "▸" })
                                     .child(Icon::new(IconName::Info).size_3p5())
-                                    .child("Informações do sistema"),
+                                    .child(ferrumdb_core::t(locale, "nav.folder.sys_info")),
                             )
                             .when(sys_expanded, |el| {
                                 el.child(
@@ -2040,7 +2041,7 @@ pub fn render_navigator(
                                         }))
                                         .child(if dbs_expanded { "▾" } else { "▸" })
                                         .child(Icon::new(IconName::Folder).size_3p5().text_color(rgb(0xd97706)))
-                                        .child("Bancos de dados"),
+                                        .child(ferrumdb_core::t(locale, "nav.folder.databases")),
                                 )
                                 .when(dbs_expanded, |d2| {
                                     d2.child(
@@ -2542,7 +2543,7 @@ pub fn render_navigator(
                                         .py_0p5()
                                         .text_sm()
                                         .text_color(muted)
-                                        .child("Nenhuma conexão neste projeto"),
+                                        .child(ferrumdb_core::t(locale, "nav.empty_project_conns")),
                                 )
                             } else {
                                 el.children(proj_conns.into_iter().enumerate().map(|(di, c)| {
@@ -2599,7 +2600,7 @@ pub fn render_navigator(
                                         .py_0p5()
                                         .text_sm()
                                         .text_color(muted)
-                                        .child("Nenhuma conexão neste projeto"),
+                                        .child(ferrumdb_core::t(locale, "nav.empty_project_conns")),
                                 )
                             } else {
                                 el.children(proj_conns.into_iter().enumerate().map(|(di, c)| {
@@ -2837,13 +2838,13 @@ pub fn render_navigator(
                             "nav-tab-connections",
                             SidebarTab::Connections,
                             IconName::Database,
-                            "Conexões",
+                            ferrumdb_core::t(locale, "nav.tab.connections"),
                         ))
                         .child(header_tab(
                             "nav-tab-projects",
                             SidebarTab::Projects,
                             IconName::Folder,
-                            "Projetos",
+                            ferrumdb_core::t(locale, "nav.tab.projects"),
                         )),
                 )
                 .child(
@@ -2857,7 +2858,7 @@ pub fn render_navigator(
                                 .ghost()
                                 .small()
                                 .icon(IconName::Plus)
-                                .tooltip("Nova Conexão")
+                                .tooltip(ferrumdb_core::t(locale, "nav.tooltip.new_conn"))
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.open_connection_form(cx);
                                 })),
@@ -2868,9 +2869,9 @@ pub fn render_navigator(
                                 .small()
                                 .icon(IconName::Database)
                                 .tooltip(if nav_only_connected {
-                                    "Mostrando apenas conexões ativas (clique para mostrar todas)"
+                                    ferrumdb_core::t(locale, "nav.tooltip.only_connected_on")
                                 } else {
-                                    "Filtrar apenas conexões conectadas"
+                                    ferrumdb_core::t(locale, "nav.tooltip.only_connected_off")
                                 })
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.toggle_nav_only_connected(cx);
@@ -2882,9 +2883,9 @@ pub fn render_navigator(
                                 .small()
                                 .icon(IconName::GitBranch)
                                 .tooltip(if nav_link_editor {
-                                    "Link com editor: Ativo"
+                                    ferrumdb_core::t(locale, "nav.tooltip.link_editor_on")
                                 } else {
-                                    "Link com editor: Inativo"
+                                    ferrumdb_core::t(locale, "nav.tooltip.link_editor_off")
                                 })
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.toggle_nav_link_editor(cx);
@@ -2895,7 +2896,7 @@ pub fn render_navigator(
                                 .ghost()
                                 .small()
                                 .icon(IconName::ChevronsLeft)
-                                .tooltip("Recolher Tudo")
+                                .tooltip(ferrumdb_core::t(locale, "nav.tooltip.collapse_all"))
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.collapse_all_navigator(cx);
                                 })),
@@ -2905,7 +2906,7 @@ pub fn render_navigator(
                                 .ghost()
                                 .small()
                                 .icon(IconName::RefreshCw)
-                                .tooltip("Atualizar")
+                                .tooltip(ferrumdb_core::t(locale, "nav.tooltip.refresh"))
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.refresh_schema_action(cx);
                                 })),
@@ -2926,7 +2927,7 @@ pub fn render_navigator(
                             .ghost()
                             .small()
                             .icon(IconName::X)
-                            .tooltip("Limpar filtro")
+                            .tooltip(ferrumdb_core::t(locale, "nav.tooltip.clear_filter"))
                             .on_click(cx.listener(|this, _, window, cx| {
                                 this.clear_table_filter(window, cx);
                             })),
