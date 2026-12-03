@@ -486,10 +486,11 @@ pub fn render_navigator(
                                 },
                             )
                             .when(
-                                !menu_app
-                                    .read(cx)
-                                    .active_connection()
-                                    .is_some_and(|c| c.read_only),
+                                !is_view
+                                    && !menu_app
+                                        .read(cx)
+                                        .active_connection()
+                                        .is_some_and(|c| c.read_only),
                                 |m| {
                                     let a_ren = menu_app.clone();
                                     let t_ren = menu_table.clone();
@@ -522,21 +523,22 @@ pub fn render_navigator(
                                     )
                                 },
                             )
-                            .separator()
-                            .item({
+                            .when(!is_view, |m| {
                                 let a_m1 = menu_app.clone();
                                 let t_m1 = menu_table.clone();
-                                PopupMenuItem::new("Manutenção: ANALYZE")
-                                    .icon(IconName::Sparkles)
-                                    .on_click(move |_, _, cx| {
-                                        a_m1.update(cx, |app, cx| {
-                                            app.run_native_maintenance(
-                                                Some(t_m1.clone()),
-                                                ferrumdb_core::MaintenanceAction::Analyze,
-                                                cx,
-                                            );
-                                        });
-                                    })
+                                m.separator().item(
+                                    PopupMenuItem::new("Manutenção: ANALYZE")
+                                        .icon(IconName::Sparkles)
+                                        .on_click(move |_, _, cx| {
+                                            a_m1.update(cx, |app, cx| {
+                                                app.run_native_maintenance(
+                                                    Some(t_m1.clone()),
+                                                    ferrumdb_core::MaintenanceAction::Analyze,
+                                                    cx,
+                                                );
+                                            });
+                                        }),
+                                )
                             })
                             .when(
                                 !matches!(
