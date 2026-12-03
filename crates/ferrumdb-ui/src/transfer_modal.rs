@@ -53,7 +53,7 @@ pub fn render_transfer_modal(
     cx: &mut Context<FerrumDbApp>,
 ) -> impl IntoElement + use<> {
     let theme = cx.theme();
-    let locale = cx.entity().read(cx).preferences.locale;
+    let locale = crate::app::current_locale(cx);
     let bg = theme.background;
     let border_color = theme.border;
     let subtle = theme.secondary;

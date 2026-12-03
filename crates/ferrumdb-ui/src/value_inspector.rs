@@ -54,7 +54,7 @@ pub fn render_value_inspector(
         })
     };
     let has_active_table = active_table.is_some();
-    let locale = cx.entity().read(cx).preferences.locale;
+    let locale = crate::app::current_locale(cx);
     let calc_summary = compute_column_calc(result, col_ix);
     let header = format!("L{}, {} ({}):", row_ix + 1, col.name, col.native_type);
 

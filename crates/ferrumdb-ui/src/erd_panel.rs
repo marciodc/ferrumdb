@@ -358,7 +358,7 @@ pub fn render_erd_panel(
         all_nodes
     };
     let theme = cx.theme();
-    let locale = cx.entity().read(cx).preferences.locale;
+    let locale = crate::app::current_locale(cx);
     let is_dark = theme.is_dark();
     let muted = theme.muted_foreground;
     let canvas_bg: Rgba = if is_dark {

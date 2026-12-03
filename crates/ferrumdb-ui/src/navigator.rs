@@ -119,7 +119,7 @@ pub fn render_navigator(
     let active_bg = theme.accent;
     let border_color = theme.border;
     let app_entity = cx.entity().clone();
-    let locale = app_entity.read(cx).preferences.locale;
+    let locale = crate::app::current_locale(cx);
 
     let active_conn_cfg = connections.iter().find(|c| c.id == active_connection);
     let hide_system_schemas = active_conn_cfg

@@ -128,7 +128,7 @@ pub fn render_tabs_bar(
     let show_close = true;
 
     let app_entity = cx.entity().clone();
-    let locale = app_entity.read(cx).preferences.locale;
+    let locale = crate::app::current_locale(cx);
     let tab_buttons = tabs.iter().enumerate().map(|(idx, tab)| {
         let is_active = idx == active_ix;
         let is_script = tab.is_script();
@@ -339,7 +339,7 @@ pub fn render_tab_rename_modal(
     cx: &mut Context<FerrumDbApp>,
 ) -> impl IntoElement + use<> {
     let theme = cx.theme();
-    let locale = cx.entity().read(cx).preferences.locale;
+    let locale = crate::app::current_locale(cx);
     let bg = theme.background;
     let border_color = theme.border;
     div()

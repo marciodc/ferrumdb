@@ -16,7 +16,7 @@ pub fn render_history_panel(
     cx: &mut Context<FerrumDbApp>,
 ) -> impl IntoElement + use<> {
     let theme = cx.theme();
-    let locale = cx.entity().read(cx).preferences.locale;
+    let locale = crate::app::current_locale(cx);
     let muted = theme.muted_foreground;
     let bg = theme.background;
     let hover_bg = theme.accent;

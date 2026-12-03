@@ -553,7 +553,7 @@ pub fn render_connection_modal(
     cx: &mut Context<FerrumDbApp>,
 ) -> impl IntoElement + use<> {
     let theme = cx.theme();
-    let locale = cx.entity().read(cx).preferences.locale;
+    let locale = crate::app::current_locale(cx);
     let border_color = theme.border;
     let bg = theme.background;
     let sidebar_bg = theme.sidebar;
@@ -1736,7 +1736,7 @@ pub fn render_password_prompt_modal(
     cx: &Context<FerrumDbApp>,
 ) -> impl IntoElement + use<> {
     let theme = cx.theme();
-    let locale = cx.entity().read(cx).preferences.locale;
+    let locale = crate::app::current_locale(cx);
     let border_color = theme.border;
     let bg = theme.background;
     let fg = theme.foreground;
@@ -1907,7 +1907,7 @@ pub fn render_connection_error_modal(
     cx: &mut Context<FerrumDbApp>,
 ) -> impl IntoElement + use<> {
     let theme = cx.theme();
-    let locale = cx.entity().read(cx).preferences.locale;
+    let locale = crate::app::current_locale(cx);
     let bg = theme.background;
     let sidebar_bg = theme.sidebar;
     let border_color = theme.border;

@@ -214,7 +214,7 @@ pub fn render_param_dialog(
     cx: &mut Context<FerrumDbApp>,
 ) -> impl IntoElement + use<> {
     let theme = cx.theme();
-    let locale = cx.entity().read(cx).preferences.locale;
+    let locale = crate::app::current_locale(cx);
     let bg = theme.background;
     let sidebar_bg = theme.sidebar;
     let border_color = theme.border;

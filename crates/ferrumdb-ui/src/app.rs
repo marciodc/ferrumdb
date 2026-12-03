@@ -838,8 +838,19 @@ impl FerrumDbApp {
     }
 }
 
+pub(crate) struct ActiveUiLocale(pub ferrumdb_core::UiLocale);
+
+impl Global for ActiveUiLocale {}
+
+pub(crate) fn current_locale(cx: &App) -> ferrumdb_core::UiLocale {
+    cx.try_global::<ActiveUiLocale>()
+        .map(|g| g.0)
+        .unwrap_or_default()
+}
+
 impl Render for FerrumDbApp {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        cx.set_global(ActiveUiLocale(self.preferences.locale));
         if self.value_panel_open {
             self.sync_value_panel_editor(window, cx);
         }

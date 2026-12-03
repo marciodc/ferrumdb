@@ -49,7 +49,7 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
     let border_color = theme.border;
     let bg_bar = theme.sidebar;
     let app = cx.entity().clone();
-    let locale = app.read(cx).preferences.locale;
+    let locale = crate::app::current_locale(cx);
 
     let app_file = app.clone();
     let app_edit = app.clone();
@@ -1388,7 +1388,7 @@ pub fn render_toolbar(
 
     let tb_sep = || div().w(px(1.)).h(px(16.)).mx_0p5().bg(border_color);
     let app_entity = cx.entity().clone();
-    let locale = app_entity.read(cx).preferences.locale;
+    let locale = crate::app::current_locale(cx);
 
     div()
         .flex()

@@ -22,7 +22,7 @@ pub fn render_compare_panel(
     cx: &mut Context<FerrumDbApp>,
 ) -> impl IntoElement + use<> {
     let theme = cx.theme();
-    let locale = cx.entity().read(cx).preferences.locale;
+    let locale = crate::app::current_locale(cx);
     let border_color = theme.border;
     let muted = theme.muted_foreground;
     let sidebar_bg = theme.sidebar;

@@ -112,7 +112,7 @@ pub fn render_results_panel(
     let primary = theme.primary;
     let mono_font = theme.mono_font_family.clone();
     let tv = toolbar_visibility;
-    let locale = cx.entity().read(cx).preferences.locale;
+    let locale = crate::app::current_locale(cx);
 
     let mut visible_tabs: Vec<(&'static str, BottomViewMode)> = vec![
         (ferrumdb_core::t(locale, "results.tab.properties"), BottomViewMode::Structure),

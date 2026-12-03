@@ -111,7 +111,7 @@ pub fn render_structure_panel(
     cx: &mut Context<FerrumDbApp>,
 ) -> impl IntoElement + use<> {
     let theme = cx.theme();
-    let locale = cx.entity().read(cx).preferences.locale;
+    let locale = crate::app::current_locale(cx);
     let border_color = theme.border;
     let muted = theme.muted_foreground;
     let bg_sidebar = theme.sidebar;
