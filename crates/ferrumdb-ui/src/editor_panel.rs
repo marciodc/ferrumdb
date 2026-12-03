@@ -32,6 +32,7 @@ pub fn render_editor_panel(
     cx: &mut Context<FerrumDbApp>,
 ) -> impl IntoElement + use<> {
     let theme = cx.theme();
+    let locale = cx.entity().read(cx).preferences.locale;
     let border_color = theme.border;
     let sidebar_bg = theme.sidebar;
     let muted = theme.muted_foreground;
@@ -72,7 +73,7 @@ pub fn render_editor_panel(
                         .child(
                             Button::new("run-sql")
                                 .icon(IconName::Play)
-                                .tooltip("Executar instrução SQL (Ctrl+Enter)")
+                                .tooltip(ferrumdb_core::t(locale, "editor.run_sql"))
                                 .tooltip_placement(Placement::Right)
                                 .on_click(cx.listener(|this, _, window, cx| {
                                     this.run_sql(window, cx);
@@ -82,7 +83,7 @@ pub fn render_editor_panel(
                             Button::new("run-sql-script")
                                 .icon(IconName::ChevronsRight)
                                 .disabled(query_running)
-                                .tooltip("Executar script SQL completo (Alt+X)")
+                                .tooltip(ferrumdb_core::t(locale, "editor.run_script"))
                                 .tooltip_placement(Placement::Right)
                                 .on_click(cx.listener(|this, _, window, cx| {
                                     this.run_sql_script(window, cx);
@@ -92,7 +93,7 @@ pub fn render_editor_panel(
                             Button::new("run-sql-new-tab")
                                 .icon(IconName::ExternalLink)
                                 .disabled(query_running)
-                                .tooltip("Executar instrução em nova aba")
+                                .tooltip(ferrumdb_core::t(locale, "editor.run_new_tab"))
                                 .tooltip_placement(Placement::Right)
                                 .on_click(cx.listener(|this, _, window, cx| {
                                     this.run_sql_in_new_tab(window, cx);
@@ -102,7 +103,7 @@ pub fn render_editor_panel(
                             Button::new("run-sql-from-cursor")
                                 .icon(IconName::FastForward)
                                 .disabled(query_running)
-                                .tooltip("Executar a partir do cursor")
+                                .tooltip(ferrumdb_core::t(locale, "editor.run_from_cursor"))
                                 .tooltip_placement(Placement::Right)
                                 .on_click(cx.listener(|this, _, window, cx| {
                                     this.run_sql_from_cursor(window, cx);
@@ -112,9 +113,9 @@ pub fn render_editor_panel(
                             Button::new("stop-on-error-toggle")
                                 .icon(IconName::Info)
                                 .tooltip(if stop_on_error {
-                                    "Política: Parar no erro (clique para continuar)"
+                                    ferrumdb_core::t(locale, "editor.stop_on_error")
                                 } else {
-                                    "Política: Continuar no erro (clique para parar)"
+                                    ferrumdb_core::t(locale, "editor.continue_on_error")
                                 })
                                 .tooltip_placement(Placement::Right)
                                 .on_click(cx.listener(|this, _, _, cx| {
@@ -124,7 +125,7 @@ pub fn render_editor_panel(
                         .child(
                             Button::new("toggle-sql-outline")
                                 .icon(IconName::List)
-                                .tooltip("Outline do SQL")
+                                .tooltip(ferrumdb_core::t(locale, "editor.outline"))
                                 .tooltip_placement(Placement::Right)
                                 .on_click(cx.listener(|this, _, window, cx| {
                                     this.toggle_editor_side_panel(
@@ -137,7 +138,7 @@ pub fn render_editor_panel(
                         .child(
                             Button::new("toggle-sql-vars")
                                 .icon(IconName::SlidersHorizontal)
-                                .tooltip("Variáveis SQL (:var)")
+                                .tooltip(ferrumdb_core::t(locale, "editor.vars"))
                                 .tooltip_placement(Placement::Right)
                                 .on_click(cx.listener(|this, _, window, cx| {
                                     this.toggle_editor_side_panel(
@@ -151,7 +152,7 @@ pub fn render_editor_panel(
                             Button::new("cancel-sql-run")
                                 .icon(IconName::Square)
                                 .disabled(!query_running)
-                                .tooltip("Cancelar consulta em execução")
+                                .tooltip(ferrumdb_core::t(locale, "editor.cancel_query"))
                                 .tooltip_placement(Placement::Right)
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.cancel_running_query(cx);
@@ -160,7 +161,7 @@ pub fn render_editor_panel(
                         .child(
                             Button::new("explain-sql")
                                 .icon(IconName::Zap)
-                                .tooltip("Explain Plan")
+                                .tooltip(ferrumdb_core::t(locale, "editor.explain"))
                                 .tooltip_placement(Placement::Right)
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.explain_active_sql(cx);
@@ -169,7 +170,7 @@ pub fn render_editor_panel(
                         .child(
                             Button::new("format-sql")
                                 .icon(IconName::Sparkles)
-                                .tooltip("Formatar SQL (Ctrl+Shift+F)")
+                                .tooltip(ferrumdb_core::t(locale, "editor.format_sql"))
                                 .tooltip_placement(Placement::Right)
                                 .on_click(cx.listener(|this, _, window, cx| {
                                     this.format_active_sql(window, cx);
@@ -178,7 +179,7 @@ pub fn render_editor_panel(
                         .child(
                             Button::new("clear-sql")
                                 .icon(IconName::Trash)
-                                .tooltip("Limpar editor atual")
+                                .tooltip(ferrumdb_core::t(locale, "editor.clear_editor"))
                                 .tooltip_placement(Placement::Right)
                                 .on_click(cx.listener(|this, _, window, cx| {
                                     this.clear_active_editor(window, cx);
@@ -187,7 +188,7 @@ pub fn render_editor_panel(
                         .child(
                             Button::new("import-csv")
                                 .icon(IconName::FileUp)
-                                .tooltip("Importar CSV da área de transferência")
+                                .tooltip(ferrumdb_core::t(locale, "editor.import_csv_clip"))
                                 .tooltip_placement(Placement::Right)
                                 .on_click(cx.listener(|this, _, window, cx| {
                                     this.import_csv_from_clipboard(window, cx);
@@ -196,7 +197,7 @@ pub fn render_editor_panel(
                         .child(
                             Button::new("import-csv-file")
                                 .icon(IconName::FileSpreadsheet)
-                                .tooltip("Importar arquivo .csv para SQL")
+                                .tooltip(ferrumdb_core::t(locale, "editor.import_csv_file"))
                                 .tooltip_placement(Placement::Right)
                                 .on_click(cx.listener(|this, _, window, cx| {
                                     this.import_csv_file(window, cx);
@@ -205,7 +206,7 @@ pub fn render_editor_panel(
                         .child(
                             Button::new("open-sql-file")
                                 .icon(IconName::FolderOpen)
-                                .tooltip("Abrir script .sql")
+                                .tooltip(ferrumdb_core::t(locale, "editor.open_sql"))
                                 .tooltip_placement(Placement::Right)
                                 .on_click(cx.listener(|this, _, window, cx| {
                                     this.open_sql_file(window, cx);
@@ -214,7 +215,7 @@ pub fn render_editor_panel(
                         .child(
                             Button::new("save-sql-file")
                                 .icon(IconName::Save)
-                                .tooltip("Salvar script .sql")
+                                .tooltip(ferrumdb_core::t(locale, "editor.save_sql"))
                                 .tooltip_placement(Placement::Right)
                                 .on_click(cx.listener(|this, _, window, cx| {
                                     this.save_sql_file(window, cx);
@@ -223,7 +224,7 @@ pub fn render_editor_panel(
                         .child(
                             Button::new("save-snippet")
                                 .icon(IconName::Bookmark)
-                                .tooltip("Salvar SQL como Snippet")
+                                .tooltip(ferrumdb_core::t(locale, "editor.save_snippet"))
                                 .tooltip_placement(Placement::Right)
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.save_active_sql_as_snippet(cx);
@@ -233,7 +234,7 @@ pub fn render_editor_panel(
                             el.child(
                                 Button::new("commit-tx")
                                     .icon(IconName::Check)
-                                    .tooltip("Commit transação (COMMIT)")
+                                    .tooltip(ferrumdb_core::t(locale, "editor.commit_tx"))
                                     .tooltip_placement(Placement::Right)
                                     .on_click(cx.listener(|this, _, _, cx| {
                                         this.commit_transaction(cx);
@@ -242,7 +243,7 @@ pub fn render_editor_panel(
                             .child(
                                 Button::new("rollback-tx")
                                     .icon(IconName::Undo2)
-                                    .tooltip("Rollback transação (ROLLBACK)")
+                                    .tooltip(ferrumdb_core::t(locale, "editor.rollback_tx"))
                                     .tooltip_placement(Placement::Right)
                                     .on_click(cx.listener(|this, _, _, cx| {
                                         this.rollback_transaction(cx);
@@ -285,7 +286,7 @@ pub fn render_editor_panel(
                                                 Button::new("sql-find-next")
                                                     .ghost()
                                                     .small()
-                                                    .label("Próximo")
+                                                    .label(ferrumdb_core::t(locale, "editor.find_next"))
                                                     .on_click(cx.listener(|this, _, _, cx| {
                                                         this.sql_find_next(cx);
                                                     })),
@@ -295,9 +296,9 @@ pub fn render_editor_panel(
                                                     .ghost()
                                                     .small()
                                                     .label(if sql_find_replace_open {
-                                                        "Ocultar Substituir"
+                                                        ferrumdb_core::t(locale, "editor.hide_replace")
                                                     } else {
-                                                        "Substituir…"
+                                                        ferrumdb_core::t(locale, "editor.show_replace")
                                                     })
                                                     .on_click(cx.listener(|this, _, window, cx| {
                                                         this.open_sql_find(!this.sql_find_replace_open, window, cx);
@@ -324,7 +325,7 @@ pub fn render_editor_panel(
                                                     Button::new("sql-replace-one")
                                                         .ghost()
                                                         .small()
-                                                        .label("Substituir")
+                                                        .label(ferrumdb_core::t(locale, "editor.replace"))
                                                         .on_click(cx.listener(|this, _, window, cx| {
                                                             this.sql_replace_one(window, cx);
                                                         })),
@@ -333,7 +334,7 @@ pub fn render_editor_panel(
                                                     Button::new("sql-replace-all")
                                                         .ghost()
                                                         .small()
-                                                        .label("Substituir Tudo")
+                                                        .label(ferrumdb_core::t(locale, "editor.replace_all"))
                                                         .on_click(cx.listener(|this, _, window, cx| {
                                                             this.sql_replace_all(window, cx);
                                                         })),
@@ -921,7 +922,7 @@ pub fn render_editor_panel(
                                                     .p_2()
                                                     .text_xs()
                                                     .text_color(muted)
-                                                    .child("Nenhuma instrução SQL no editor."),
+                                                    .child(ferrumdb_core::t(locale, "editor.outline_empty")),
                                             )
                                         })
                                         .children(outline_items.into_iter().enumerate().map(
@@ -1004,7 +1005,7 @@ pub fn render_editor_panel(
                                             Button::new("vars-refresh")
                                                 .outline()
                                                 .xsmall()
-                                                .label("Detectar")
+                                                .label(ferrumdb_core::t(locale, "editor.vars_detect"))
                                                 .on_click(cx.listener(|this, _, window, cx| {
                                                     this.refresh_editor_var_inputs(window, cx);
                                                     cx.notify();
@@ -1014,7 +1015,7 @@ pub fn render_editor_panel(
                                             Button::new("vars-clear")
                                                 .outline()
                                                 .xsmall()
-                                                .label("Limpar")
+                                                .label(ferrumdb_core::t(locale, "history.clear"))
                                                 .on_click(cx.listener(|this, _, window, cx| {
                                                     this.clear_editor_variables(window, cx);
                                                 })),
@@ -1023,7 +1024,7 @@ pub fn render_editor_panel(
                                             Button::new("vars-apply")
                                                 .primary()
                                                 .xsmall()
-                                                .label("Aplicar")
+                                                .label(ferrumdb_core::t(locale, "common.apply"))
                                                 .on_click(cx.listener(|this, _, _, cx| {
                                                     this.apply_editor_variables(cx);
                                                 })),
@@ -1050,8 +1051,8 @@ pub fn render_editor_panel(
                                 .ghost()
                                 .xsmall()
                                 .icon(IconName::Terminal)
-                                .label("Saída")
-                                .tooltip("Mostrar saída do servidor")
+                                .label(ferrumdb_core::t(locale, "editor.btm.output"))
+                                .tooltip(ferrumdb_core::t(locale, "editor.btm.output_tip"))
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.sql_results_visible = true;
                                     this.set_bottom_view(crate::app::BottomViewMode::Output, cx);
@@ -1064,8 +1065,8 @@ pub fn render_editor_panel(
                                 .ghost()
                                 .xsmall()
                                 .icon(IconName::Clock)
-                                .label("Log")
-                                .tooltip("Mostrar log de execução")
+                                .label(ferrumdb_core::t(locale, "editor.btm.log"))
+                                .tooltip(ferrumdb_core::t(locale, "editor.btm.log_tip"))
                                 .on_click(cx.listener(|this, _, window, cx| {
                                     this.toggle_history_panel(window, cx);
                                 })),
@@ -1077,8 +1078,8 @@ pub fn render_editor_panel(
                                 .ghost()
                                 .xsmall()
                                 .icon(IconName::SlidersHorizontal)
-                                .label("Variáveis")
-                                .tooltip("Mostrar variáveis SQL")
+                                .label(ferrumdb_core::t(locale, "editor.btm.vars"))
+                                .tooltip(ferrumdb_core::t(locale, "editor.btm.vars_tip"))
                                 .on_click(cx.listener(|this, _, window, cx| {
                                     this.toggle_editor_side_panel(
                                         EditorSidePanel::Variables,
@@ -1094,8 +1095,8 @@ pub fn render_editor_panel(
                                 .ghost()
                                 .xsmall()
                                 .icon(IconName::List)
-                                .label("Estrutura")
-                                .tooltip("Mostrar estrutura (Outline)")
+                                .label(ferrumdb_core::t(locale, "editor.btm.structure"))
+                                .tooltip(ferrumdb_core::t(locale, "editor.btm.structure_tip"))
                                 .on_click(cx.listener(|this, _, window, cx| {
                                     this.toggle_editor_side_panel(
                                         EditorSidePanel::Outline,
