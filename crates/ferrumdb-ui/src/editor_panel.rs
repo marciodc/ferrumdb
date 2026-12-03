@@ -362,7 +362,7 @@ pub fn render_editor_panel(
                                     "Executar",
                                     window,
                                     cx,
-                                    move |sub, _, _| {
+                                    move |sub, _, cx| {
                                         let s1 = e_exec.clone();
                                         let s2 = e_exec.clone();
                                         let s3 = e_exec.clone();
@@ -373,22 +373,23 @@ pub fn render_editor_panel(
                                         let s8 = e_exec.clone();
                                         let s9 = e_exec.clone();
                                         let s10 = e_exec.clone();
+                                        let l = crate::app::current_locale(cx);
                                         sub.item(
-                                            PopupMenuItem::new("Executar instrução (Ctrl+Enter)")
+                                            PopupMenuItem::new(ferrumdb_core::t(l, "editor.ctx.exec_stmt"))
                                                 .icon(IconName::Play)
                                                 .on_click(move |_, window, cx| {
                                                     s1.update(cx, |app, cx| app.run_sql(window, cx));
                                                 }),
                                         )
                                         .item(
-                                            PopupMenuItem::new("Executar script completo (Alt+X)")
+                                            PopupMenuItem::new(ferrumdb_core::t(l, "editor.ctx.exec_script"))
                                                 .icon(IconName::ChevronsRight)
                                                 .on_click(move |_, window, cx| {
                                                     s2.update(cx, |app, cx| app.run_sql_script(window, cx));
                                                 }),
                                         )
                                         .item(
-                                            PopupMenuItem::new("Executar em nova aba")
+                                            PopupMenuItem::new(ferrumdb_core::t(l, "editor.ctx.exec_new_tab"))
                                                 .icon(IconName::ExternalLink)
                                                 .on_click(move |_, window, cx| {
                                                     s4.update(cx, |app, cx| app.run_sql_in_new_tab(window, cx));
@@ -396,7 +397,7 @@ pub fn render_editor_panel(
                                         )
                                         .item({
                                             let s_sep = e_exec.clone();
-                                            PopupMenuItem::new("Executar instruções em abas separadas")
+                                            PopupMenuItem::new(ferrumdb_core::t(l, "editor.ctx.exec_separate_tabs"))
                                                 .on_click(move |_, window, cx| {
                                                     s_sep.update(cx, |app, cx| {
                                                         app.run_sql_script_separate_tabs(window, cx);
@@ -404,7 +405,7 @@ pub fn render_editor_panel(
                                                 })
                                         })
                                         .item(
-                                            PopupMenuItem::new("Executar a partir do cursor")
+                                            PopupMenuItem::new(ferrumdb_core::t(l, "editor.ctx.exec_from_cursor"))
                                                 .icon(IconName::FastForward)
                                                 .on_click(move |_, window, cx| {
                                                     s5.update(cx, |app, cx| app.run_sql_from_cursor(window, cx));
@@ -412,7 +413,7 @@ pub fn render_editor_panel(
                                         )
                                         .item({
                                             let s_cnt = e_exec.clone();
-                                            PopupMenuItem::new("Selecionar número de linhas (COUNT)")
+                                            PopupMenuItem::new(ferrumdb_core::t(l, "editor.ctx.count_rows"))
                                                 .icon(IconName::Hash)
                                                 .on_click(move |_, window, cx| {
                                                     s_cnt.update(cx, |app, cx| {
@@ -422,22 +423,22 @@ pub fn render_editor_panel(
                                         })
                                         .separator()
                                         .item(
-                                            PopupMenuItem::new("Consulta seguinte")
+                                            PopupMenuItem::new(ferrumdb_core::t(l, "editor.ctx.next_stmt"))
                                                 .on_click(move |_, window, cx| {
                                                     s6.update(cx, |app, cx| app.jump_to_next_statement(window, cx));
                                                 }),
                                         )
                                         .item(
-                                            PopupMenuItem::new("Consulta anterior")
+                                            PopupMenuItem::new(ferrumdb_core::t(l, "editor.ctx.prev_stmt"))
                                                 .on_click(move |_, window, cx| {
                                                     s7.update(cx, |app, cx| app.jump_to_prev_statement(window, cx));
                                                 }),
                                         )
                                         .item(
                                             PopupMenuItem::new(if stop_on_error {
-                                                "✓ Parar no erro"
+                                                ferrumdb_core::t(l, "editor.ctx.stop_on_error_on")
                                             } else {
-                                                "Parar no erro"
+                                                ferrumdb_core::t(l, "editor.ctx.stop_on_error")
                                             })
                                             .on_click(move |_, _, cx| {
                                                 s8.update(cx, |app, cx| app.toggle_stop_on_error(cx));
@@ -445,21 +446,21 @@ pub fn render_editor_panel(
                                         )
                                         .separator()
                                         .item(
-                                            PopupMenuItem::new("Explain Plan (Ctrl+Shift+E)")
+                                            PopupMenuItem::new(ferrumdb_core::t(l, "editor.ctx.explain"))
                                                 .icon(IconName::Zap)
                                                 .on_click(move |_, _, cx| {
                                                     s3.update(cx, |app, cx| app.explain_active_sql(cx));
                                                 }),
                                         )
                                         .item(
-                                            PopupMenuItem::new("Validar Sintaxe SQL")
+                                            PopupMenuItem::new(ferrumdb_core::t(l, "editor.ctx.validate_sql"))
                                                 .icon(IconName::Check)
                                                 .on_click(move |_, _, cx| {
                                                     s9.update(cx, |app, cx| app.validate_active_sql_diagnostics(cx));
                                                 }),
                                         )
                                         .item(
-                                            PopupMenuItem::new("Ir para Definição do Objeto")
+                                            PopupMenuItem::new(ferrumdb_core::t(l, "editor.ctx.goto_def"))
                                                 .icon(IconName::Table)
                                                 .on_click(move |_, _, cx| {
                                                     s10.update(cx, |app, cx| app.go_to_sql_object_definition(cx));
@@ -523,12 +524,15 @@ pub fn render_editor_panel(
                                     "Formatar",
                                     window,
                                     cx,
-                                    move |sub, _, _| {
+                                    move |sub, _, cx| {
                                         let m1 = e_fmt.clone();
                                         let m2 = e_fmt.clone();
                                         let m3 = e_fmt.clone();
                                         sub.item(
-                                            PopupMenuItem::new("Formatar SQL (Ctrl+Shift+F)")
+                                            PopupMenuItem::new(ferrumdb_core::t(
+                                                crate::app::current_locale(cx),
+                                                "menu.edit.format_sql",
+                                            ))
                                                 .icon(IconName::Sparkles)
                                                 .on_click(move |_, window, cx| {
                                                     m1.update(cx, |app, cx| {
@@ -537,7 +541,10 @@ pub fn render_editor_panel(
                                                 }),
                                         )
                                         .item(
-                                            PopupMenuItem::new("Comentar / Descomentar (Ctrl+/)")
+                                            PopupMenuItem::new(ferrumdb_core::t(
+                                                crate::app::current_locale(cx),
+                                                "editor.ctx.toggle_comment",
+                                            ))
                                                 .on_click(move |_, window, cx| {
                                                     m2.update(cx, |app, cx| {
                                                         app.toggle_comment_active_sql(window, cx);
@@ -546,7 +553,10 @@ pub fn render_editor_panel(
                                         )
                                         .item({
                                             let m_blk = e_fmt.clone();
-                                            PopupMenuItem::new("Alternar comentário de bloco /* ... */")
+                                            PopupMenuItem::new(ferrumdb_core::t(
+                                                crate::app::current_locale(cx),
+                                                "editor.ctx.toggle_block_comment",
+                                            ))
                                                 .on_click(move |_, window, cx| {
                                                     m_blk.update(cx, |app, cx| {
                                                         app.toggle_block_comment_active_sql(
@@ -556,7 +566,10 @@ pub fn render_editor_panel(
                                                 })
                                         })
                                         .item(
-                                            PopupMenuItem::new("Alternar Maiúsculas/Minúsculas (Ctrl+Shift+U)")
+                                            PopupMenuItem::new(ferrumdb_core::t(
+                                                crate::app::current_locale(cx),
+                                                "editor.ctx.toggle_case",
+                                            ))
                                                 .on_click(move |_, window, cx| {
                                                     m3.update(cx, |app, cx| {
                                                         app.toggle_case_active_sql(window, cx);
@@ -566,7 +579,10 @@ pub fn render_editor_panel(
                                         .separator()
                                         .item({
                                             let m_list = e_fmt.clone();
-                                            PopupMenuItem::new("Transformar em lista delimitada")
+                                            PopupMenuItem::new(ferrumdb_core::t(
+                                                crate::app::current_locale(cx),
+                                                "editor.ctx.delimited_list",
+                                            ))
                                                 .on_click(move |_, window, cx| {
                                                     m_list.update(cx, |app, cx| {
                                                         app.morph_sql_delimited_list(window, cx);
@@ -575,7 +591,10 @@ pub fn render_editor_panel(
                                         })
                                         .item({
                                             let m_trim = e_fmt.clone();
-                                            PopupMenuItem::new("Remover espaços extras")
+                                            PopupMenuItem::new(ferrumdb_core::t(
+                                                crate::app::current_locale(cx),
+                                                "editor.ctx.trim_ws",
+                                            ))
                                                 .on_click(move |_, window, cx| {
                                                     m_trim.update(cx, |app, cx| {
                                                         app.trim_sql_whitespace(window, cx);
@@ -661,10 +680,14 @@ pub fn render_editor_panel(
                                 )
                                 .submenu_with_icon(
                                     Some(Icon::new(IconName::Database)),
-                                    "Contexto (Conexão / Schema)",
+                                    ferrumdb_core::t(
+                                        crate::app::current_locale(cx),
+                                        "editor.ctx.context_menu",
+                                    ),
                                     window,
                                     cx,
                                     move |sub, _, cx| {
+                                        let l = crate::app::current_locale(cx);
                                         let (conns, active_conn_id, schemas, active_schema) = {
                                             let app = e_ctx.read(cx);
                                             (
@@ -684,7 +707,11 @@ pub fn render_editor_panel(
                                         for (cid, cname) in conns {
                                             let e = e_ctx.clone();
                                             m = m.item(
-                                                PopupMenuItem::new(format!("Conexão: {cname}"))
+                                                PopupMenuItem::new(ferrumdb_core::tf(
+                                                    l,
+                                                    "editor.ctx.conn_item",
+                                                    &[("name", cname.as_str())],
+                                                ))
                                                     .checked(cid == active_conn_id)
                                                     .on_click(move |_, window, cx| {
                                                         e.update(cx, |app, cx| {
@@ -701,7 +728,11 @@ pub fn render_editor_panel(
                                                 let is_cur = active_schema.as_deref() == Some(sname.as_str());
                                                 let s_clone = sname.clone();
                                                 m = m.item(
-                                                    PopupMenuItem::new(format!("Schema: {sname}"))
+                                                    PopupMenuItem::new(ferrumdb_core::tf(
+                                                        l,
+                                                        "editor.ctx.schema_item",
+                                                        &[("name", sname.as_str())],
+                                                    ))
                                                         .checked(is_cur)
                                                         .on_click(move |_, _, cx| {
                                                             let target = s_clone.clone();
@@ -717,10 +748,14 @@ pub fn render_editor_panel(
                                 )
                                 .submenu_with_icon(
                                     Some(Icon::new(IconName::LayoutDashboard)),
-                                    "Painéis",
+                                    ferrumdb_core::t(
+                                        crate::app::current_locale(cx),
+                                        "grid.panels",
+                                    ),
                                     window,
                                     cx,
-                                    move |sub, _, _| {
+                                    move |sub, _, cx| {
+                                        let l = crate::app::current_locale(cx);
                                         let p1 = e_pan.clone();
                                         let p2 = e_pan.clone();
                                         let p3 = e_pan.clone();
@@ -728,7 +763,7 @@ pub fn render_editor_panel(
                                         let p5 = e_pan.clone();
                                         let p6 = e_pan.clone();
                                         sub.item(
-                                            PopupMenuItem::new("Localizar / Substituir (Ctrl+F)")
+                                            PopupMenuItem::new(ferrumdb_core::t(l, "editor.ctx.find_replace"))
                                                 .icon(IconName::Search)
                                                 .on_click(move |_, window, cx| {
                                                     p1.update(cx, |app, cx| {
@@ -737,14 +772,14 @@ pub fn render_editor_panel(
                                                 }),
                                         )
                                         .item(
-                                            PopupMenuItem::new("Histórico SQL (Ctrl+Shift+H)")
+                                            PopupMenuItem::new(ferrumdb_core::t(l, "editor.ctx.sql_history"))
                                                 .icon(IconName::Clock)
                                                 .on_click(move |_, window, cx| {
                                                     p2.update(cx, |app, cx| app.toggle_history_panel(window, cx));
                                                 }),
                                         )
                                         .item(
-                                            PopupMenuItem::new("Snippets / Bookmarks (Ctrl+B)")
+                                            PopupMenuItem::new(ferrumdb_core::t(l, "menu.window.snippets"))
                                                 .icon(IconName::Bookmark)
                                                 .on_click(move |_, _, cx| {
                                                     p3.update(cx, |app, cx| app.toggle_snippets_panel(cx));
@@ -752,7 +787,7 @@ pub fn render_editor_panel(
                                         )
                                         .separator()
                                         .item(
-                                            PopupMenuItem::new("Alternar Resultados (F7)")
+                                            PopupMenuItem::new(ferrumdb_core::t(l, "editor.ctx.toggle_results"))
                                                 .on_click(move |_, _, cx| {
                                                     p4.update(cx, |app, cx| {
                                                         app.sql_results_visible = !app.sql_results_visible;
@@ -761,7 +796,7 @@ pub fn render_editor_panel(
                                                 }),
                                         )
                                         .item(
-                                            PopupMenuItem::new("Alternar Estrutura (Outline)")
+                                            PopupMenuItem::new(ferrumdb_core::t(l, "editor.ctx.toggle_outline"))
                                                 .on_click(move |_, window, cx| {
                                                     p5.update(cx, |app, cx| {
                                                         app.toggle_editor_side_panel(
@@ -773,7 +808,7 @@ pub fn render_editor_panel(
                                                 }),
                                         )
                                         .item(
-                                            PopupMenuItem::new("Alternar Variáveis")
+                                            PopupMenuItem::new(ferrumdb_core::t(l, "editor.ctx.toggle_vars"))
                                                 .on_click(move |_, window, cx| {
                                                     p6.update(cx, |app, cx| {
                                                         app.toggle_editor_side_panel(
@@ -788,9 +823,13 @@ pub fn render_editor_panel(
                                 )
                                 .separator()
                                 .item(
-                                    PopupMenuItem::new("Copiar SQL como código fonte (Shift+Ctrl+C)")
+                                    PopupMenuItem::new(ferrumdb_core::t(
+                                        crate::app::current_locale(cx),
+                                        "editor.ctx.copy_as_src",
+                                    ))
                                         .icon(IconName::Code)
                                         .on_click(move |_, _, cx| {
+                                            let l = crate::app::current_locale(cx);
                                             e_src.update(cx, |app, cx| {
                                                 let sql = app
                                                     .tabs
@@ -801,7 +840,7 @@ pub fn render_editor_panel(
                                                 let escaped = format!("{sql:?}");
                                                 app.copy_text_to_clipboard(
                                                     escaped,
-                                                    "SQL copiado como string de código fonte",
+                                                    ferrumdb_core::t(l, "editor.ctx.copied_as_src"),
                                                     cx,
                                                 );
                                             });
@@ -891,9 +930,9 @@ pub fn render_editor_panel(
                                     .border_color(border_color)
                                     .child(div().text_xs().font_semibold().child(
                                         if side_panel == EditorSidePanel::Outline {
-                                            "Outline SQL"
+                                            ferrumdb_core::t(locale, "editor.outline_title")
                                         } else {
-                                            "Variáveis (:var)"
+                                            ferrumdb_core::t(locale, "editor.vars_title")
                                         },
                                     ))
                                     .child(
@@ -974,7 +1013,7 @@ pub fn render_editor_panel(
                                         .when(editor_var_inputs.is_empty(), |l| {
                                             l.child(
                                                 div().text_xs().text_color(muted).child(
-                                                    "Nenhuma variável (:nome, ${nome}, @nome) encontrada.",
+                                                    ferrumdb_core::t(locale, "editor.vars_empty"),
                                                 ),
                                             )
                                         })

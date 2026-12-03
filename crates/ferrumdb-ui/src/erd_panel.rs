@@ -793,10 +793,13 @@ pub fn render_erd_panel(
                                 .text_xs()
                                 .font_semibold()
                                 .text_color(muted)
-                                .child(format!(
-                                    "ENTIDADES ({})  •  RELACIONAMENTOS ({})  •  Clique em uma coluna para destacar relação; arraste o cabeçalho",
-                                    nodes.len(),
-                                    relation_count
+                                .child(ferrumdb_core::tf(
+                                    crate::app::current_locale(cx),
+                                    "erd.banner",
+                                    &[
+                                        ("entities", &nodes.len().to_string()),
+                                        ("relations", &relation_count.to_string()),
+                                    ],
                                 )),
                         )
                         .child(

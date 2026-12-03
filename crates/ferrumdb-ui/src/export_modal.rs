@@ -167,7 +167,12 @@ pub fn render_export_modal(
                                     .gap_2()
                                     .child(div().text_xs().child(ferrumdb_core::t(locale, "export.delimiter")))
                                     .child(div().flex().gap_1().children(
-                                        [(',', "Vírgula (,)"), (';', "Ponto e vírgula (;)"), ('\t', "Tab (\\t)"), ('|', "Pipe (|)") ]
+                                        [
+                                            (',', ferrumdb_core::t(locale, "export.delim_comma")),
+                                            (';', ferrumdb_core::t(locale, "export.delim_semicolon")),
+                                            ('\t', ferrumdb_core::t(locale, "export.delim_tab")),
+                                            ('|', ferrumdb_core::t(locale, "export.delim_pipe")),
+                                        ]
                                             .into_iter()
                                             .enumerate()
                                             .map(|(i, (ch, lbl))| {
@@ -251,7 +256,11 @@ pub fn render_export_modal(
                                     .child(div().text_xs().child(ferrumdb_core::t(locale, "export.include_header")))
                                     .child({
                                         let btn = Button::new("exp-header-toggle").xsmall().label(
-                                            if state.include_header { "✓ Sim" } else { "Não" },
+                                            if state.include_header {
+                                                ferrumdb_core::t(locale, "export.yes_checked")
+                                            } else {
+                                                ferrumdb_core::t(locale, "export.no")
+                                            },
                                         );
                                         if state.include_header {
                                             btn.primary()

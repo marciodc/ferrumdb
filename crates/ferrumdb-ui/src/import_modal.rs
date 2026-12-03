@@ -181,9 +181,9 @@ pub fn render_import_modal(
                         .child({
                             let btn = Button::new("imp-has-header").xsmall().label(
                                 if state.has_header {
-                                    "✓ 1ª linha é cabeçalho"
+                                    ferrumdb_core::t(locale, "import.header_yes")
                                 } else {
-                                    "Sem cabeçalho"
+                                    ferrumdb_core::t(locale, "import.header_no")
                                 },
                             );
                             if state.has_header {
@@ -416,12 +416,15 @@ pub fn render_import_modal(
                             .border_color(color)
                             .text_xs()
                             .text_color(color)
-                            .child(format!(
-                                "Relatório: {} importada(s), {} ignorada(s), {} erro(s){}",
-                                report.imported_rows,
-                                report.skipped_rows,
-                                report.error_rows,
-                                detail
+                            .child(ferrumdb_core::tf(
+                                locale,
+                                "import.report",
+                                &[
+                                    ("imported", &report.imported_rows.to_string()),
+                                    ("skipped", &report.skipped_rows.to_string()),
+                                    ("errors", &report.error_rows.to_string()),
+                                    ("detail", &detail),
+                                ],
                             )),
                     )
                 })
@@ -439,9 +442,9 @@ pub fn render_import_modal(
                                 .outline()
                                 .small()
                                 .label(if state.use_transaction {
-                                    "✓ Transação"
+                                    ferrumdb_core::t(locale, "transfer.tx_on")
                                 } else {
-                                    "Sem transação"
+                                    ferrumdb_core::t(locale, "transfer.tx_off")
                                 })
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.import_modal.use_transaction =

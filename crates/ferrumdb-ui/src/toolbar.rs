@@ -1269,9 +1269,10 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                             PopupMenuItem::new(ferrumdb_core::t(locale, "menu.window.sessions_locks"))
                                 .icon(IconName::List)
                                 .on_click(move |_, window, cx| {
+                                    let l = crate::app::current_locale(cx);
                                     v_sess.update(cx, |app, cx| {
                                         app.open_workbench_view(
-                                            "Sessões & Locks",
+                                            ferrumdb_core::t(l, "menu.window.sessions_locks"),
                                             BottomViewMode::Sessions,
                                             window,
                                             cx,
@@ -1321,8 +1322,10 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                         PopupMenuItem::new(ferrumdb_core::t(locale, "menu.help.about"))
                             .icon(IconName::Database)
                             .on_click(move |_, _, cx| {
+                                let l = crate::app::current_locale(cx);
                                 h_about.update(cx, |app, cx| {
-                                    app.status_message = "FerrumDB v0.1.0 — Cliente SQL multi-banco em Rust + GPUI".to_string();
+                                    app.status_message =
+                                        ferrumdb_core::t(l, "toolbar.about_status").to_string();
                                     cx.notify();
                                 });
                             }),
@@ -1339,8 +1342,10 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                         PopupMenuItem::new(ferrumdb_core::t(locale, "menu.help.shortcuts"))
                             .icon(IconName::Info)
                             .on_click(move |_, _, cx| {
+                                let l = crate::app::current_locale(cx);
                                 h_keys.update(cx, |app, cx| {
-                                    app.status_message = "Atalhos: Ctrl+Enter (Executar) | Alt+X (Script) | Ctrl+Shift+F (Formatar) | Ctrl+K (Buscar) | Ctrl+H (Histórico) | Ctrl+B (Snippets)".to_string();
+                                    app.status_message =
+                                        ferrumdb_core::t(l, "toolbar.shortcuts_status").to_string();
                                     cx.notify();
                                 });
                             }),

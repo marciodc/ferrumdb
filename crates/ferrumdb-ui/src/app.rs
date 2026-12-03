@@ -410,12 +410,20 @@ impl FerrumDbApp {
             (loaded_tabs, active, next_num)
         };
 
-        let cell_edit_input =
-            cx.new(|cx| InputState::new(window, cx).placeholder("Editar célula (ou NULL)..."));
-        let task_name_input =
-            cx.new(|cx| InputState::new(window, cx).placeholder("Nome da tarefa..."));
-        let dashboard_widget_title_input =
-            cx.new(|cx| InputState::new(window, cx).placeholder("Título do widget..."));
+        let preferences = PreferencesState::new(100, window, cx);
+        let init_locale = preferences.locale;
+        let cell_edit_input = cx.new(|cx| {
+            InputState::new(window, cx)
+                .placeholder(ferrumdb_core::t(init_locale, "app.placeholder.cell_edit"))
+        });
+        let task_name_input = cx.new(|cx| {
+            InputState::new(window, cx)
+                .placeholder(ferrumdb_core::t(init_locale, "app.placeholder.task_name"))
+        });
+        let dashboard_widget_title_input = cx.new(|cx| {
+            InputState::new(window, cx)
+                .placeholder(ferrumdb_core::t(init_locale, "app.placeholder.widget_title"))
+        });
         let dashboard_widget_sql_input =
             cx.new(|cx| InputState::new(window, cx).placeholder("SELECT COUNT(*) FROM ..."));
         let task_store = ferrumdb_core::TaskStore::new(
@@ -516,17 +524,22 @@ impl FerrumDbApp {
         .detach();
 
         let connection_form = ConnectionFormState::new(window, cx);
-        let table_filter =
-            cx.new(|cx| InputState::new(window, cx).placeholder("Filtrar tabelas..."));
-        let result_filter = cx.new(|cx| {
-            InputState::new(window, cx).placeholder(
-                "Insira uma expressão SQL WHERE (ex: cnpj = '123') ou texto para filtrar...",
-            )
+        let table_filter = cx.new(|cx| {
+            InputState::new(window, cx)
+                .placeholder(ferrumdb_core::t(init_locale, "app.placeholder.filter_tables"))
         });
-        let history_filter =
-            cx.new(|cx| InputState::new(window, cx).placeholder("Filtrar histórico..."));
-        let snippets_filter =
-            cx.new(|cx| InputState::new(window, cx).placeholder("Filtrar snippets..."));
+        let result_filter = cx.new(|cx| {
+            InputState::new(window, cx)
+                .placeholder(ferrumdb_core::t(init_locale, "app.placeholder.result_filter"))
+        });
+        let history_filter = cx.new(|cx| {
+            InputState::new(window, cx)
+                .placeholder(ferrumdb_core::t(init_locale, "app.placeholder.history_filter"))
+        });
+        let snippets_filter = cx.new(|cx| {
+            InputState::new(window, cx)
+                .placeholder(ferrumdb_core::t(init_locale, "app.placeholder.snippets_filter"))
+        });
         let max_rows_input = cx.new(|cx| {
             let mut input = InputState::new(window, cx).placeholder("100");
             input.set_value("100", window, cx);
@@ -534,26 +547,43 @@ impl FerrumDbApp {
         });
         let quick_search_input = cx.new(|cx| {
             InputState::new(window, cx)
-                .placeholder("Buscar tabelas, views, índices, funções ou conexões...")
+                .placeholder(ferrumdb_core::t(init_locale, "app.placeholder.quick_search"))
         });
-        let project_name_input =
-            cx.new(|cx| InputState::new(window, cx).placeholder("Nome do projeto (ex: RW3)"));
-        let password_prompt_input =
-            cx.new(|cx| InputState::new(window, cx).placeholder("Senha da conexão").masked(true));
-        let sql_find_input =
-            cx.new(|cx| InputState::new(window, cx).placeholder("Localizar no SQL..."));
-        let sql_replace_input =
-            cx.new(|cx| InputState::new(window, cx).placeholder("Substituir por..."));
-        let alter_col_name_input =
-            cx.new(|cx| InputState::new(window, cx).placeholder("Nova coluna"));
-        let alter_col_type_input =
-            cx.new(|cx| InputState::new(window, cx).placeholder("Tipo (ex: TEXT, INTEGER)"));
-        let alter_col_default_input =
-            cx.new(|cx| InputState::new(window, cx).placeholder("Opcional (ex: 0, 'ativo', now())"));
+        let project_name_input = cx.new(|cx| {
+            InputState::new(window, cx)
+                .placeholder(ferrumdb_core::t(init_locale, "app.placeholder.project_name"))
+        });
+        let password_prompt_input = cx.new(|cx| {
+            InputState::new(window, cx)
+                .placeholder(ferrumdb_core::t(init_locale, "app.placeholder.conn_password"))
+                .masked(true)
+        });
+        let sql_find_input = cx.new(|cx| {
+            InputState::new(window, cx)
+                .placeholder(ferrumdb_core::t(init_locale, "app.placeholder.sql_find"))
+        });
+        let sql_replace_input = cx.new(|cx| {
+            InputState::new(window, cx)
+                .placeholder(ferrumdb_core::t(init_locale, "app.placeholder.sql_replace"))
+        });
+        let alter_col_name_input = cx.new(|cx| {
+            InputState::new(window, cx)
+                .placeholder(ferrumdb_core::t(init_locale, "app.placeholder.alter_col_name"))
+        });
+        let alter_col_type_input = cx.new(|cx| {
+            InputState::new(window, cx)
+                .placeholder(ferrumdb_core::t(init_locale, "app.placeholder.alter_col_type"))
+        });
+        let alter_col_default_input = cx.new(|cx| {
+            InputState::new(window, cx)
+                .placeholder(ferrumdb_core::t(init_locale, "app.placeholder.alter_col_default"))
+        });
         let value_modal_editor = cx.new(|cx| EditorState::new(window, cx).language("plaintext"));
         let value_panel_editor = cx.new(|cx| EditorState::new(window, cx).language("plaintext"));
-        let create_table_name =
-            cx.new(|cx| InputState::new(window, cx).placeholder("nome_da_tabela"));
+        let create_table_name = cx.new(|cx| {
+            InputState::new(window, cx)
+                .placeholder(ferrumdb_core::t(init_locale, "app.placeholder.table_name"))
+        });
         let max_rows_focus = max_rows_input.read(cx).focus_handle(cx);
         cx.on_blur(&max_rows_focus, window, |this, window, cx| {
             this.apply_max_rows_from_input(window, cx);
@@ -568,21 +598,28 @@ impl FerrumDbApp {
             .ok()
             .and_then(|s| serde_json::from_str(&s).ok())
             .unwrap_or_default();
-        let bookmark_name_input =
-            cx.new(|cx| InputState::new(window, cx).placeholder("Nome do bookmark"));
-        let table_rename_input =
-            cx.new(|cx| InputState::new(window, cx).placeholder("Novo nome da tabela"));
+        let bookmark_name_input = cx.new(|cx| {
+            InputState::new(window, cx)
+                .placeholder(ferrumdb_core::t(init_locale, "app.placeholder.bookmark_name"))
+        });
+        let table_rename_input = cx.new(|cx| {
+            InputState::new(window, cx)
+                .placeholder(ferrumdb_core::t(init_locale, "app.placeholder.table_rename"))
+        });
         let grid_filters_path = config_dir().join("grid_filters.json");
         let saved_grid_filters: HashMap<String, String> =
             std::fs::read_to_string(&grid_filters_path)
                 .ok()
                 .and_then(|s| serde_json::from_str(&s).ok())
                 .unwrap_or_default();
-        let goto_grid_input =
-            cx.new(|cx| InputState::new(window, cx).placeholder("Número da linha ou nome da coluna"));
-        let tab_rename_input =
-            cx.new(|cx| InputState::new(window, cx).placeholder("Nome do script"));
-        let preferences = PreferencesState::new(100, window, cx);
+        let goto_grid_input = cx.new(|cx| {
+            InputState::new(window, cx)
+                .placeholder(ferrumdb_core::t(init_locale, "app.placeholder.goto_grid"))
+        });
+        let tab_rename_input = cx.new(|cx| {
+            InputState::new(window, cx)
+                .placeholder(ferrumdb_core::t(init_locale, "app.placeholder.tab_rename"))
+        });
         let initial_stop_on_error = preferences.script_stop_on_error;
         let initial_autocomplete = preferences.sql_autocomplete;
         if let Ok(mut cat) = completion_catalog.write() {
@@ -798,9 +835,7 @@ impl FerrumDbApp {
             sql_word_wrap: true,
             preferences,
             pending_restore_tables: saved_open_tables,
-            status_message:
-                "Nenhuma conexão ativa. Clique em '+' para conectar ou criar o banco de exemplo."
-                    .to_string(),
+            status_message: ferrumdb_core::t(init_locale, "app.status.no_active_conn").to_string(),
         };
         if let Some(conn_id) = first_connection_id {
             app.switch_connection(conn_id, window, cx);
@@ -872,7 +907,9 @@ impl Render for FerrumDbApp {
         let active_auto_tx = active_conn.is_some_and(|c| c.auto_begin_transaction);
         let conn_short_label = active_conn
             .map(|c| c.name.clone())
-            .unwrap_or_else(|| "Sem conexão".to_string());
+            .unwrap_or_else(|| {
+                ferrumdb_core::t(self.preferences.locale, "app.no_connection").to_string()
+            });
         let schema_label = match (
             self.active_schema.as_deref(),
             active_conn.and_then(|c| c.database.as_deref()),

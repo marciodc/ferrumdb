@@ -254,23 +254,30 @@ pub fn render_dashboard_panel(
                 ))
                 .child(kpi_card(
                     ferrumdb_core::t(locale, "dash.card.constraints"),
-                    format!("{} índices", m.total_indexes),
-                    format!("{} chaves estrangeiras", m.total_fks),
+                    ferrumdb_core::tf(locale, "dash.indexes_count", &[("count", &m.total_indexes.to_string())]),
+                    ferrumdb_core::tf(locale, "dash.fks_count", &[("count", &m.total_fks.to_string())]),
                     border_color,
                     bg_card,
                     muted,
                 ))
                 .child(kpi_card(
                     ferrumdb_core::t(locale, "dash.card.sql_session"),
-                    format!("{} queries", m.queries_run),
-                    format!("{}% sucesso • {} ms médio", m.success_rate_pct, m.avg_elapsed_ms),
+                    ferrumdb_core::tf(locale, "dash.queries_count", &[("count", &m.queries_run.to_string())]),
+                    ferrumdb_core::tf(
+                        locale,
+                        "dash.session_stats",
+                        &[
+                            ("pct", &m.success_rate_pct.to_string()),
+                            ("ms", &m.avg_elapsed_ms.to_string()),
+                        ],
+                    ),
                     border_color,
                     bg_card,
                     muted,
                 ))
                 .child(kpi_card(
                     ferrumdb_core::t(locale, "dash.card.active_sessions"),
-                    format!("{} sessão(ões)", m.active_sessions_count),
+                    ferrumdb_core::tf(locale, "dash.sessions_count", &[("count", &m.active_sessions_count.to_string())]),
                     m.total_size_bytes
                         .map(|b| ferrumdb_core::tf(locale, "dash.total_size", &[("size", &format_table_size(b))]))
                         .unwrap_or_else(|| ferrumdb_core::t(locale, "dash.size_unavailable").to_string()),

@@ -292,13 +292,16 @@ pub fn render_transfer_modal(
                             .border_color(color)
                             .text_xs()
                             .text_color(color)
-                            .child(format!(
-                                "Transferência: {} de {} linha(s) em {} ms, {} erro(s){}",
-                                rep.transferred_rows,
-                                rep.total_rows,
-                                rep.elapsed_ms,
-                                rep.error_rows,
-                                detail
+                            .child(ferrumdb_core::tf(
+                                locale,
+                                "transfer.report",
+                                &[
+                                    ("transferred", &rep.transferred_rows.to_string()),
+                                    ("total", &rep.total_rows.to_string()),
+                                    ("ms", &rep.elapsed_ms.to_string()),
+                                    ("errors", &rep.error_rows.to_string()),
+                                    ("detail", &detail),
+                                ],
                             )),
                     )
                 })
@@ -323,9 +326,9 @@ pub fn render_transfer_modal(
                                 .outline()
                                 .small()
                                 .label(if state.use_transaction {
-                                    "✓ Transação"
+                                    ferrumdb_core::t(locale, "transfer.tx_on")
                                 } else {
-                                    "Sem transação"
+                                    ferrumdb_core::t(locale, "transfer.tx_off")
                                 })
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.transfer_modal.use_transaction =

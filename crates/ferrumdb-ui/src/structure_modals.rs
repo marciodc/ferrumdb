@@ -82,13 +82,25 @@ impl StructureModalState {
             fk_name_input: cx.new(|cx| InputState::new(window, cx).placeholder("Nome da FK")),
             fk_local_col: String::new(),
             fk_ref_table_input: cx.new(|cx| InputState::new(window, cx).placeholder("Tabela referenciada")),
-            fk_ref_col_input: cx.new(|cx| InputState::new(window, cx).placeholder("Coluna referenciada (ex: id)")),
+            fk_ref_col_input: cx.new(|cx| {
+                let l = crate::app::current_locale(cx);
+                InputState::new(window, cx)
+                    .placeholder(ferrumdb_core::t(l, "struct_modal.ref_col_placeholder"))
+            }),
             fk_on_delete: "NO ACTION",
             fk_on_update: "NO ACTION",
-            idx_name_input: cx.new(|cx| InputState::new(window, cx).placeholder("Nome do índice")),
+            idx_name_input: cx.new(|cx| {
+                let l = crate::app::current_locale(cx);
+                InputState::new(window, cx)
+                    .placeholder(ferrumdb_core::t(l, "struct_modal.idx_name_placeholder"))
+            }),
             idx_unique: false,
             idx_selected_cols: Vec::new(),
-            trg_name_input: cx.new(|cx| InputState::new(window, cx).placeholder("Nome do trigger")),
+            trg_name_input: cx.new(|cx| {
+                let l = crate::app::current_locale(cx);
+                InputState::new(window, cx)
+                    .placeholder(ferrumdb_core::t(l, "struct_modal.trg_name_placeholder"))
+            }),
             trg_timing: "AFTER",
             trg_insert: true,
             trg_update: false,
@@ -408,7 +420,9 @@ pub fn render_structure_modal(
                             .flex()
                             .items_center()
                             .gap_3()
-                            .child(div().w(px(80.)).text_xs().text_color(muted).child("Expressão:"))
+                            .child(div().w(px(80.)).text_xs().text_color(muted).child(
+                                ferrumdb_core::t(crate::app::current_locale(cx), "struct_modal.expr_label"),
+                            ))
                             .child(
                                 div()
                                     .flex_1()
@@ -754,7 +768,9 @@ pub fn render_structure_modal(
                             cx.notify();
                         }))
                         .child(render_checkbox(state.idx_unique, border_color))
-                        .child(div().text_xs().child("Índice Único (UNIQUE)")),
+                        .child(div().text_xs().child(
+                            ferrumdb_core::t(crate::app::current_locale(cx), "struct_modal.idx_unique_label"),
+                        )),
                 )
                 .child(
                     div()
@@ -947,7 +963,9 @@ pub fn render_structure_modal(
                     .flex()
                     .flex_col()
                     .gap_1()
-                    .child(div().text_xs().text_color(muted).child("Ação / Corpo:"))
+                    .child(div().text_xs().text_color(muted).child(
+                        ferrumdb_core::t(crate::app::current_locale(cx), "struct_modal.trg_body_label"),
+                    ))
                     .child(
                         div()
                             .w_full()
@@ -962,20 +980,23 @@ pub fn render_structure_modal(
             .into_any_element(),
     };
 
+    let sm_locale = crate::app::current_locale(cx);
     let warning_msg = state.error.clone().or_else(|| {
         if !can_submit {
             match kind {
                 StructureModalKind::Constraint => Some(if state.cons_kind == ConstraintKind::Check {
-                    "Informe a expressão CHECK".to_string()
+                    ferrumdb_core::t(sm_locale, "struct_modal.warn_check_expr").to_string()
                 } else {
-                    "Selecione pelo menos uma coluna".to_string()
+                    ferrumdb_core::t(sm_locale, "struct_modal.warn_select_col").to_string()
                 }),
-                StructureModalKind::Index => Some("Selecione pelo menos uma coluna".to_string()),
+                StructureModalKind::Index => {
+                    Some(ferrumdb_core::t(sm_locale, "struct_modal.warn_select_col").to_string())
+                }
                 StructureModalKind::ForeignKey => {
-                    Some("Selecione a coluna local e informe tabela/coluna referenciada".to_string())
+                    Some(ferrumdb_core::t(sm_locale, "struct_modal.warn_fk_cols").to_string())
                 }
                 StructureModalKind::Trigger => {
-                    Some("Selecione ao menos um evento e informe o corpo/função".to_string())
+                    Some(ferrumdb_core::t(sm_locale, "struct_modal.warn_trigger").to_string())
                 }
             }
         } else {

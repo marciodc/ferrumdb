@@ -895,57 +895,67 @@ impl TableDelegate for QueryResultDelegate {
                                 ))
                                 .separator()
                                 .item(
-                                    PopupMenuItem::new("Remover todos os filtros/ordenamentos")
-                                        .icon(IconName::X)
-                                        .on_click({
-                                            let c_app = clear_app.clone();
-                                            move |_, window, cx| {
-                                                let _ = c_app.update(cx, |app, cx| {
-                                                    app.grid_order_by = None;
-                                                    app.result_filter.update(cx, |i, cx| {
-                                                        i.set_value(String::new(), window, cx);
-                                                    });
-                                                    app.apply_grid_filter(window, cx);
+                                    PopupMenuItem::new(ferrumdb_core::t(
+                                        crate::app::current_locale(sub_cx),
+                                        "grid.clear_filters_sort",
+                                    ))
+                                    .icon(IconName::X)
+                                    .on_click({
+                                        let c_app = clear_app.clone();
+                                        move |_, window, cx| {
+                                            let _ = c_app.update(cx, |app, cx| {
+                                                app.grid_order_by = None;
+                                                app.result_filter.update(cx, |i, cx| {
+                                                    i.set_value(String::new(), window, cx);
                                                 });
-                                            }
-                                        }),
+                                                app.apply_grid_filter(window, cx);
+                                            });
+                                        }
+                                    }),
                                 )
                                 .separator()
                                 .item(
-                                    PopupMenuItem::new("Salvar configurações de filtro")
-                                        .icon(IconName::Save)
-                                        .on_click({
-                                            let s_app = clear_app.clone();
-                                            move |_, _, cx| {
-                                                let _ = s_app.update(cx, |app, cx| {
-                                                    app.save_grid_filter_preset(cx);
-                                                });
-                                            }
-                                        }),
+                                    PopupMenuItem::new(ferrumdb_core::t(
+                                        crate::app::current_locale(sub_cx),
+                                        "grid.save_filter_preset",
+                                    ))
+                                    .icon(IconName::Save)
+                                    .on_click({
+                                        let s_app = clear_app.clone();
+                                        move |_, _, cx| {
+                                            let _ = s_app.update(cx, |app, cx| {
+                                                app.save_grid_filter_preset(cx);
+                                            });
+                                        }
+                                    }),
                                 )
                                 .item(
-                                    PopupMenuItem::new("Redefinir filtro padrão")
-                                        .on_click(move |_, window, cx| {
-                                            let _ = clear_app.update(cx, |app, cx| {
-                                                app.reset_grid_filter_preset(window, cx);
-                                            });
-                                        }),
+                                    PopupMenuItem::new(ferrumdb_core::t(
+                                        crate::app::current_locale(sub_cx),
+                                        "grid.reset_filter_preset",
+                                    ))
+                                    .on_click(move |_, window, cx| {
+                                        let _ = clear_app.update(cx, |app, cx| {
+                                            app.reset_grid_filter_preset(window, cx);
+                                        });
+                                    }),
                                 )
                         },
                     )
                     .submenu_with_icon(
                         Some(Icon::new(IconName::ArrowUp)),
-                        "Ordenar",
+                        ferrumdb_core::t(crate::app::current_locale(cx), "grid.sort"),
                         window,
                         cx,
-                        move |sub, _, _| {
+                        move |sub, _, cx| {
+                            let l = crate::app::current_locale(cx);
                             let s1 = app_sort.clone();
                             let s2 = app_sort.clone();
                             let s3 = app_sort.clone();
                             let n1 = c_sort.clone();
                             let n2 = c_sort.clone();
                             sub.item(
-                                PopupMenuItem::new("Ordenar Crescente (ASC)")
+                                PopupMenuItem::new(ferrumdb_core::t(l, "grid.sort_asc"))
                                     .icon(IconName::ArrowUp)
                                     .on_click(move |_, _, cx| {
                                         let _ = s1.update(cx, |app, cx| {
@@ -955,7 +965,7 @@ impl TableDelegate for QueryResultDelegate {
                                     }),
                             )
                             .item(
-                                PopupMenuItem::new("Ordenar Decrescente (DESC)")
+                                PopupMenuItem::new(ferrumdb_core::t(l, "grid.sort_desc"))
                                     .icon(IconName::ArrowDown)
                                     .on_click(move |_, _, cx| {
                                         let _ = s2.update(cx, |app, cx| {
@@ -965,7 +975,7 @@ impl TableDelegate for QueryResultDelegate {
                                     }),
                             )
                             .item(
-                                PopupMenuItem::new("Remover Ordenação")
+                                PopupMenuItem::new(ferrumdb_core::t(l, "grid.sort_clear"))
                                     .icon(IconName::X)
                                     .on_click(move |_, _, cx| {
                                         let _ = s3.update(cx, |app, cx| {
@@ -978,30 +988,31 @@ impl TableDelegate for QueryResultDelegate {
                     )
                     .submenu_with_icon(
                         Some(Icon::new(IconName::ChevronRight)),
-                        "Navegar",
+                        ferrumdb_core::t(crate::app::current_locale(cx), "grid.navigate"),
                         window,
                         cx,
-                        move |sub, _, _| {
+                        move |sub, _, cx| {
+                            let l = crate::app::current_locale(cx);
                             let n0 = app_nav.clone();
                             let n1 = app_nav.clone();
                             let n2 = app_nav.clone();
                             let n3 = app_nav.clone();
                             sub.item(
-                                PopupMenuItem::new("Primeira Página")
+                                PopupMenuItem::new(ferrumdb_core::t(l, "grid.first_page"))
                                     .icon(IconName::ChevronsLeft)
                                     .on_click(move |_, _, cx| {
                                         let _ = n0.update(cx, |app, cx| app.grid_first_page(cx));
                                     }),
                             )
                             .item(
-                                PopupMenuItem::new("Página Anterior")
+                                PopupMenuItem::new(ferrumdb_core::t(l, "grid.prev_page"))
                                     .icon(IconName::ChevronLeft)
                                     .on_click(move |_, _, cx| {
                                         let _ = n1.update(cx, |app, cx| app.grid_prev_page(cx));
                                     }),
                             )
                             .item(
-                                PopupMenuItem::new("Próxima Página")
+                                PopupMenuItem::new(ferrumdb_core::t(l, "grid.next_page"))
                                     .icon(IconName::ChevronRight)
                                     .on_click(move |_, _, cx| {
                                         let _ = n2.update(cx, |app, cx| app.grid_next_page(cx));
@@ -1009,7 +1020,7 @@ impl TableDelegate for QueryResultDelegate {
                             )
                             .separator()
                             .item(
-                                PopupMenuItem::new("Diagrama ER")
+                                PopupMenuItem::new(ferrumdb_core::t(l, "menu.db.er_diagram"))
                                     .icon(IconName::GitBranch)
                                     .on_click(move |_, _, cx| {
                                         let _ = n3.update(cx, |app, cx| {
@@ -1021,16 +1032,17 @@ impl TableDelegate for QueryResultDelegate {
                     )
                     .submenu_with_icon(
                         Some(Icon::new(IconName::Pencil)),
-                        "Editar",
+                        ferrumdb_core::t(crate::app::current_locale(cx), "grid.edit_menu"),
                         window,
                         cx,
-                        move |sub, _, _| {
+                        move |sub, _, cx| {
+                            let l = crate::app::current_locale(cx);
                             let e1 = app_edit.clone();
                             let e2 = app_edit.clone();
                             let e3 = app_edit.clone();
                             let e4 = app_edit.clone();
                             sub.item(
-                                PopupMenuItem::new("Editar Valor (F2)")
+                                PopupMenuItem::new(ferrumdb_core::t(l, "grid.edit_value"))
                                     .icon(IconName::Pencil)
                                     .on_click(move |_, window, cx| {
                                         let _ = e1.update(cx, |app, cx| {
@@ -1039,14 +1051,14 @@ impl TableDelegate for QueryResultDelegate {
                                     }),
                             )
                             .item(
-                                PopupMenuItem::new("Definir Célula como NULL")
+                                PopupMenuItem::new(ferrumdb_core::t(l, "grid.set_cell_null"))
                                     .icon(IconName::X)
                                     .on_click(move |_, _, cx| {
                                         let _ = e2.update(cx, |app, cx| app.set_selected_cell_null(cx));
                                     }),
                             )
                             .item(
-                                PopupMenuItem::new("Duplicar Linha")
+                                PopupMenuItem::new(ferrumdb_core::t(l, "grid.dup_row"))
                                     .icon(IconName::Plus)
                                     .on_click(move |_, window, cx| {
                                         let _ = e3.update(cx, |app, cx| {
@@ -1055,7 +1067,7 @@ impl TableDelegate for QueryResultDelegate {
                                     }),
                             )
                             .item(
-                                PopupMenuItem::new("Excluir Linha")
+                                PopupMenuItem::new(ferrumdb_core::t(l, "grid.del_row"))
                                     .icon(IconName::Trash)
                                     .on_click(move |_, _, cx| {
                                         let _ = e4.update(cx, |app, cx| {
@@ -1067,15 +1079,16 @@ impl TableDelegate for QueryResultDelegate {
                     )
                     .submenu_with_icon(
                         Some(Icon::new(IconName::LayoutDashboard)),
-                        "Painéis",
+                        ferrumdb_core::t(crate::app::current_locale(cx), "grid.panels"),
                         window,
                         cx,
-                        move |sub, _, _| {
+                        move |sub, _, cx| {
+                            let l = crate::app::current_locale(cx);
                             let p1 = app_pan.clone();
                             let p2 = app_pan.clone();
                             let p3 = app_pan.clone();
                             sub.item(
-                                PopupMenuItem::new("Registro (Form)")
+                                PopupMenuItem::new(ferrumdb_core::t(l, "grid.panel_record"))
                                     .on_click(move |_, _, cx| {
                                         let _ = p1.update(cx, |app, cx| {
                                             app.data_display_mode = crate::app::DataDisplayMode::Record;
@@ -1084,7 +1097,7 @@ impl TableDelegate for QueryResultDelegate {
                                     }),
                             )
                             .item(
-                                PopupMenuItem::new("Propriedades da Tabela")
+                                PopupMenuItem::new(ferrumdb_core::t(l, "grid.panel_table_props"))
                                     .on_click(move |_, _, cx| {
                                         let _ = p2.update(cx, |app, cx| {
                                             app.set_bottom_view(crate::app::BottomViewMode::Structure, cx);
@@ -1092,7 +1105,7 @@ impl TableDelegate for QueryResultDelegate {
                                     }),
                             )
                             .item(
-                                PopupMenuItem::new("Output SQL")
+                                PopupMenuItem::new(ferrumdb_core::t(l, "grid.panel_sql_output"))
                                     .on_click(move |_, _, cx| {
                                         let _ = p3.update(cx, |app, cx| {
                                             app.set_bottom_view(crate::app::BottomViewMode::Output, cx);
@@ -1104,16 +1117,17 @@ impl TableDelegate for QueryResultDelegate {
                     .separator()
                     .submenu_with_icon(
                         Some(Icon::new(IconName::Upload)),
-                        "Exportar dados",
+                        ferrumdb_core::t(crate::app::current_locale(cx), "grid.export_data"),
                         window,
                         cx,
-                        move |sub, _, _| {
+                        move |sub, _, cx| {
+                            let l = crate::app::current_locale(cx);
                             let e1 = app_exp.clone();
                             let e2 = app_exp.clone();
                             let e3 = app_exp.clone();
                             let e4 = app_exp.clone();
                             sub.item(
-                                PopupMenuItem::new("Exportar para arquivo (Configurar)...")
+                                PopupMenuItem::new(ferrumdb_core::t(l, "grid.export_file_cfg"))
                                     .icon(IconName::Download)
                                     .on_click(move |_, _, cx| {
                                         let _ = e4.update(cx, |app, cx| {
@@ -1123,19 +1137,19 @@ impl TableDelegate for QueryResultDelegate {
                             )
                             .separator()
                             .item(
-                                PopupMenuItem::new("Copiar como CSV")
+                                PopupMenuItem::new(ferrumdb_core::t(l, "grid.copy_csv"))
                                     .on_click(move |_, _, cx| {
                                         let _ = e1.update(cx, |app, cx| app.export_current_csv(cx));
                                     }),
                             )
                             .item(
-                                PopupMenuItem::new("Copiar como JSON")
+                                PopupMenuItem::new(ferrumdb_core::t(l, "grid.copy_json"))
                                     .on_click(move |_, _, cx| {
                                         let _ = e2.update(cx, |app, cx| app.export_current_json(cx));
                                     }),
                             )
                             .item(
-                                PopupMenuItem::new("Copiar como SQL INSERTs")
+                                PopupMenuItem::new(ferrumdb_core::t(l, "grid.copy_sql_inserts"))
                                     .on_click(move |_, _, cx| {
                                         let _ = e3.update(cx, |app, cx| app.export_current_sql(cx));
                                     }),
@@ -1144,16 +1158,17 @@ impl TableDelegate for QueryResultDelegate {
                     )
                     .submenu_with_icon(
                         Some(Icon::new(IconName::Code)),
-                        "Gerar SQL",
+                        ferrumdb_core::t(crate::app::current_locale(cx), "grid.gen_sql"),
                         window,
                         cx,
-                        move |sub, _, _| {
+                        move |sub, _, cx| {
+                            let l = crate::app::current_locale(cx);
                             let g1 = app_sql.clone();
                             let g2 = app_sql.clone();
                             let n1 = c_sql.clone();
                             let n2 = c_sql.clone();
                             sub.item(
-                                PopupMenuItem::new("SELECT desta coluna")
+                                PopupMenuItem::new(ferrumdb_core::t(l, "grid.gen_select_col"))
                                     .on_click(move |_, window, cx| {
                                         let _ = g1.update(cx, |app, cx| {
                                             let tbl = app
@@ -1167,7 +1182,7 @@ impl TableDelegate for QueryResultDelegate {
                                     }),
                             )
                             .item(
-                                PopupMenuItem::new("SELECT DISTINCT desta coluna")
+                                PopupMenuItem::new(ferrumdb_core::t(l, "grid.gen_select_distinct_col"))
                                     .on_click(move |_, window, cx| {
                                         let _ = g2.update(cx, |app, cx| {
                                             let tbl = app
@@ -1183,7 +1198,10 @@ impl TableDelegate for QueryResultDelegate {
                         },
                     )
                     .item(
-                        PopupMenuItem::new("Alternar painéis de resultados (F7)")
+                        PopupMenuItem::new(ferrumdb_core::t(
+                            crate::app::current_locale(cx),
+                            "grid.toggle_results",
+                        ))
                             .on_click(move |_, _, cx| {
                                 let _ = app_tog.update(cx, |app, cx| {
                                     app.sql_results_visible = !app.sql_results_visible;
@@ -1194,9 +1212,17 @@ impl TableDelegate for QueryResultDelegate {
                     .separator()
                     .item(
                         PopupMenuItem::new(if is_pinned {
-                            format!("Desafixar coluna \"{c_pin}\"")
+                            ferrumdb_core::tf(
+                                crate::app::current_locale(cx),
+                                "grid.unpin_col",
+                                &[("name", c_pin.as_str())],
+                            )
                         } else {
-                            format!("Fixar coluna \"{c_pin}\"")
+                            ferrumdb_core::tf(
+                                crate::app::current_locale(cx),
+                                "grid.pin_col",
+                                &[("name", c_pin.as_str())],
+                            )
                         })
                         .on_click(move |_, _, cx| {
                             tbl_pin.update(cx, |state, cx| {
@@ -1208,7 +1234,10 @@ impl TableDelegate for QueryResultDelegate {
                     .item({
                         let tbl_ml = tbl_fit_s.clone();
                         let c_ml = c_hide.clone();
-                        PopupMenuItem::new("Mover coluna para esquerda")
+                        PopupMenuItem::new(ferrumdb_core::t(
+                            crate::app::current_locale(cx),
+                            "grid.move_col_left",
+                        ))
                             .on_click(move |_, _, cx| {
                                 tbl_ml.update(cx, |state, cx| {
                                     state.delegate_mut().move_column_left_by_name(&c_ml);
@@ -1219,7 +1248,10 @@ impl TableDelegate for QueryResultDelegate {
                     .item({
                         let tbl_mr = tbl_fit_s.clone();
                         let c_mr = c_hide.clone();
-                        PopupMenuItem::new("Mover coluna para direita")
+                        PopupMenuItem::new(ferrumdb_core::t(
+                            crate::app::current_locale(cx),
+                            "grid.move_col_right",
+                        ))
                             .on_click(move |_, _, cx| {
                                 tbl_mr.update(cx, |state, cx| {
                                     state.delegate_mut().move_column_right_by_name(&c_mr);
@@ -1229,7 +1261,10 @@ impl TableDelegate for QueryResultDelegate {
                     })
                     .item({
                         let tbl_zi = tbl_fit_s.clone();
-                        PopupMenuItem::new("Ampliar grade (Zoom +)")
+                        PopupMenuItem::new(ferrumdb_core::t(
+                            crate::app::current_locale(cx),
+                            "grid.zoom_in",
+                        ))
                             .on_click(move |_, _, cx| {
                                 tbl_zi.update(cx, |state, cx| {
                                     state.delegate_mut().zoom_in();
@@ -1239,7 +1274,10 @@ impl TableDelegate for QueryResultDelegate {
                     })
                     .item({
                         let tbl_zo = tbl_fit_s.clone();
-                        PopupMenuItem::new("Reduzir grade (Zoom -)")
+                        PopupMenuItem::new(ferrumdb_core::t(
+                            crate::app::current_locale(cx),
+                            "grid.zoom_out",
+                        ))
                             .on_click(move |_, _, cx| {
                                 tbl_zo.update(cx, |state, cx| {
                                     state.delegate_mut().zoom_out();
@@ -1248,7 +1286,10 @@ impl TableDelegate for QueryResultDelegate {
                             })
                     })
                     .item(
-                        PopupMenuItem::new("Largura das colunas: ajustar à tela")
+                        PopupMenuItem::new(ferrumdb_core::t(
+                            crate::app::current_locale(cx),
+                            "grid.fit_screen",
+                        ))
                             .on_click(move |_, _, cx| {
                                 tbl_fit_s.update(cx, |state, cx| {
                                     state.delegate_mut().fit_columns_to_screen();
@@ -1257,7 +1298,10 @@ impl TableDelegate for QueryResultDelegate {
                             }),
                     )
                     .item(
-                        PopupMenuItem::new("Largura das colunas: ajustar aos valores")
+                        PopupMenuItem::new(ferrumdb_core::t(
+                            crate::app::current_locale(cx),
+                            "grid.fit_values",
+                        ))
                             .on_click(move |_, _, cx| {
                                 tbl_fit_v.update(cx, |state, cx| {
                                     state.delegate_mut().fit_columns_to_values();
@@ -1266,7 +1310,10 @@ impl TableDelegate for QueryResultDelegate {
                             }),
                     )
                     .item(
-                        PopupMenuItem::new("Ocultar colunas sem dados")
+                        PopupMenuItem::new(ferrumdb_core::t(
+                            crate::app::current_locale(cx),
+                            "grid.hide_empty_cols",
+                        ))
                             .on_click(move |_, _, cx| {
                                 tbl_hide_emp.update(cx, |state, cx| {
                                     state.delegate_mut().hide_empty_columns();
@@ -1275,7 +1322,11 @@ impl TableDelegate for QueryResultDelegate {
                             }),
                     )
                     .item(
-                        PopupMenuItem::new(format!("Ocultar coluna \"{c_hide}\""))
+                        PopupMenuItem::new(ferrumdb_core::tf(
+                            crate::app::current_locale(cx),
+                            "grid.hide_col",
+                            &[("name", c_hide.as_str())],
+                        ))
                             .on_click(move |_, _, cx| {
                                 tbl_hide.update(cx, |state, cx| {
                                     state.delegate_mut().hide_column(&c_hide);
@@ -1285,7 +1336,10 @@ impl TableDelegate for QueryResultDelegate {
                     );
                 if has_hidden {
                     m = m.item(
-                        PopupMenuItem::new("Mostrar todas as colunas ocultas")
+                        PopupMenuItem::new(ferrumdb_core::t(
+                            crate::app::current_locale(cx),
+                            "grid.show_all_cols",
+                        ))
                             .on_click(move |_, _, cx| {
                                 tbl_show_all.update(cx, |state, cx| {
                                     state.delegate_mut().show_all_columns();
@@ -1295,7 +1349,10 @@ impl TableDelegate for QueryResultDelegate {
                     );
                 }
                 m.separator().item(
-                    PopupMenuItem::new("Atualizar (F5)")
+                    PopupMenuItem::new(ferrumdb_core::t(
+                        crate::app::current_locale(cx),
+                        "grid.refresh",
+                    ))
                         .icon(IconName::RefreshCw)
                         .on_click(move |_, _, cx| {
                             let _ = app_ref.update(cx, |app, cx| {
@@ -1377,7 +1434,8 @@ impl TableDelegate for QueryResultDelegate {
                         });
                     });
                 })
-                .context_menu(move |menu, _, _| {
+                .context_menu(move |menu, _, cx| {
+                    let l = crate::app::current_locale(cx);
                     let a_copy = app_ctx.clone();
                     let a_copy_row = app_ctx.clone();
                     let a_sel = app_ctx.clone();
@@ -1385,20 +1443,21 @@ impl TableDelegate for QueryResultDelegate {
                     let a_del = app_ctx.clone();
                     let a_ref = app_ctx.clone();
                     menu.item(
-                        PopupMenuItem::new("Copiar número de linha(s)")
+                        PopupMenuItem::new(ferrumdb_core::t(l, "grid.copy_row_nums"))
                             .icon(IconName::Copy)
                             .on_click(move |_, _, cx| {
+                                let l = crate::app::current_locale(cx);
                                 let _ = a_copy.update(cx, |app, cx| {
                                     app.copy_text_to_clipboard(
                                         row_num.to_string(),
-                                        "Número da linha copiado",
+                                        ferrumdb_core::t(l, "grid.row_num_copied"),
                                         cx,
                                     );
                                 });
                             }),
                     )
                     .item(
-                        PopupMenuItem::new("Copiar Linha (Ctrl+C)")
+                        PopupMenuItem::new(ferrumdb_core::t(l, "grid.copy_row"))
                             .icon(IconName::Copy)
                             .on_click(move |_, _, cx| {
                                 let _ = a_copy_row.update(cx, |app, cx| {
@@ -1407,7 +1466,7 @@ impl TableDelegate for QueryResultDelegate {
                             }),
                     )
                     .item(
-                        PopupMenuItem::new("Selecionar Tudo (Ctrl+A)")
+                        PopupMenuItem::new(ferrumdb_core::t(l, "grid.select_all"))
                             .icon(IconName::Check)
                             .on_click(move |_, _, cx| {
                                 let _ = a_sel.update(cx, |app, cx| app.toggle_select_all_grid(cx));
@@ -1415,7 +1474,7 @@ impl TableDelegate for QueryResultDelegate {
                     )
                     .separator()
                     .item(
-                        PopupMenuItem::new("Duplicar Linha")
+                        PopupMenuItem::new(ferrumdb_core::t(l, "grid.dup_row"))
                             .icon(IconName::Plus)
                             .on_click(move |_, window, cx| {
                                 let _ = a_dup.update(cx, |app, cx| {
@@ -1424,7 +1483,7 @@ impl TableDelegate for QueryResultDelegate {
                             }),
                     )
                     .item(
-                        PopupMenuItem::new("Excluir Linha")
+                        PopupMenuItem::new(ferrumdb_core::t(l, "grid.del_row"))
                             .icon(IconName::Trash)
                             .on_click(move |_, _, cx| {
                                 let _ = a_del.update(cx, |app, cx| {
@@ -1434,7 +1493,7 @@ impl TableDelegate for QueryResultDelegate {
                     )
                     .separator()
                     .item(
-                        PopupMenuItem::new("Atualizar (F5)")
+                        PopupMenuItem::new(ferrumdb_core::t(l, "grid.refresh"))
                             .icon(IconName::RefreshCw)
                             .on_click(move |_, _, cx| {
                                 let _ = a_ref.update(cx, |app, cx| app.refresh_grid_data(cx));
@@ -1666,9 +1725,10 @@ impl TableDelegate for QueryResultDelegate {
         let row_num = self.row_offset + row_ix + 1;
         let app_copy_num = self.app.clone();
 
+        let l = crate::app::current_locale(cx);
         let mut m = menu
             .item(
-                PopupMenuItem::new("Copiar Valor da Célula")
+                PopupMenuItem::new(ferrumdb_core::t(l, "grid.copy_cell_value"))
                     .icon(IconName::Copy)
                     .on_click(move |_, _, cx| {
                         let _ = app_copy_cell.update(cx, |app, cx| {
@@ -1677,7 +1737,7 @@ impl TableDelegate for QueryResultDelegate {
                     }),
             )
             .item(
-                PopupMenuItem::new("Copiar Linha (Ctrl+C)")
+                PopupMenuItem::new(ferrumdb_core::t(l, "grid.copy_row"))
                     .icon(IconName::Copy)
                     .on_click(move |_, _, cx| {
                         let _ = app_copy_row.update(cx, |app, cx| {
@@ -1686,13 +1746,18 @@ impl TableDelegate for QueryResultDelegate {
                     }),
             )
             .item(
-                PopupMenuItem::new(format!("Copiar Número da Linha ({row_num})"))
+                PopupMenuItem::new(ferrumdb_core::tf(
+                    l,
+                    "grid.copy_row_num",
+                    &[("row", &row_num.to_string())],
+                ))
                     .icon(IconName::Copy)
                     .on_click(move |_, _, cx| {
+                        let l = crate::app::current_locale(cx);
                         let _ = app_copy_num.update(cx, |app, cx| {
                             app.copy_text_to_clipboard(
                                 row_num.to_string(),
-                                "Número da linha copiado",
+                                ferrumdb_core::t(l, "grid.row_num_copied"),
                                 cx,
                             );
                         });
@@ -1700,7 +1765,7 @@ impl TableDelegate for QueryResultDelegate {
             )
             .item({
                 let c1 = app_copy_as.clone();
-                PopupMenuItem::new("Copiar como CSV (Ctrl+Shift+C)")
+                PopupMenuItem::new(ferrumdb_core::t(l, "grid.copy_csv_shortcut"))
                     .icon(IconName::Copy)
                     .on_click(move |_, _, cx| {
                         let _ = c1.update(cx, |app, cx| app.export_current_csv(cx));
@@ -1708,7 +1773,7 @@ impl TableDelegate for QueryResultDelegate {
             })
             .item({
                 let c2 = app_copy_as.clone();
-                PopupMenuItem::new("Copiar como JSON")
+                PopupMenuItem::new(ferrumdb_core::t(l, "grid.copy_json"))
                     .icon(IconName::Copy)
                     .on_click(move |_, _, cx| {
                         let _ = c2.update(cx, |app, cx| app.export_current_json(cx));
@@ -1716,7 +1781,7 @@ impl TableDelegate for QueryResultDelegate {
             })
             .item({
                 let c3 = app_copy_as.clone();
-                PopupMenuItem::new("Copiar como Markdown")
+                PopupMenuItem::new(ferrumdb_core::t(l, "grid.copy_markdown"))
                     .icon(IconName::Copy)
                     .on_click(move |_, _, cx| {
                         let _ = c3.update(cx, |app, cx| app.export_current_markdown(cx));
@@ -1724,7 +1789,7 @@ impl TableDelegate for QueryResultDelegate {
             })
             .item({
                 let c4 = app_copy_as.clone();
-                PopupMenuItem::new("Copiar como SQL INSERTs")
+                PopupMenuItem::new(ferrumdb_core::t(l, "grid.copy_sql_inserts"))
                     .icon(IconName::Code)
                     .on_click(move |_, _, cx| {
                         let _ = c4.update(cx, |app, cx| app.export_current_sql(cx));
@@ -1732,7 +1797,7 @@ impl TableDelegate for QueryResultDelegate {
             })
             .separator()
             .item(
-                PopupMenuItem::new("Filtrar por este Valor")
+                PopupMenuItem::new(ferrumdb_core::t(l, "grid.filter_by_value"))
                     .icon(IconName::Search)
                     .on_click(move |_, window, cx| {
                         let _ = app_filter.update(cx, |app, cx| {
@@ -1742,7 +1807,7 @@ impl TableDelegate for QueryResultDelegate {
             )
             .item({
                 let app_grp = self.app.clone();
-                PopupMenuItem::new("Agrupar / Analisar por Coluna")
+                PopupMenuItem::new(ferrumdb_core::t(l, "grid.group_by_col"))
                     .icon(IconName::ListFilter)
                     .on_click(move |_, _, cx| {
                         let _ = app_grp.update(cx, |app, cx| {
@@ -1751,7 +1816,7 @@ impl TableDelegate for QueryResultDelegate {
                     })
             })
             .item(
-                PopupMenuItem::new("Abrir Valor (Modal / LOB)")
+                PopupMenuItem::new(ferrumdb_core::t(l, "grid.open_value_modal"))
                     .icon(IconName::Maximize2)
                     .on_click(move |_, window, cx| {
                         let _ = app_val.update(cx, |app, cx| {
@@ -1761,7 +1826,11 @@ impl TableDelegate for QueryResultDelegate {
             )
             .when_some(fk_target, |m, ref_tbl| {
                 m.item(
-                    PopupMenuItem::new(format!("Ir para FK → {ref_tbl}"))
+                    PopupMenuItem::new(ferrumdb_core::tf(
+                        l,
+                        "grid.goto_fk",
+                        &[("table", ref_tbl.as_str())],
+                    ))
                         .icon(IconName::ExternalLink)
                         .on_click(move |_, window, cx| {
                             let _ = app_fk.update(cx, |app, cx| {
@@ -1774,7 +1843,7 @@ impl TableDelegate for QueryResultDelegate {
             m = m
                 .separator()
                 .item(
-                    PopupMenuItem::new("Editar Célula (F2)")
+                    PopupMenuItem::new(ferrumdb_core::t(l, "grid.edit_cell"))
                         .icon(IconName::Pencil)
                         .on_click(move |_, window, cx| {
                             let _ = app_edit.update(cx, |app, cx| {
@@ -1783,7 +1852,7 @@ impl TableDelegate for QueryResultDelegate {
                         }),
                 )
                 .item(
-                    PopupMenuItem::new("Definir como NULL")
+                    PopupMenuItem::new(ferrumdb_core::t(l, "grid.set_null"))
                         .icon(IconName::X)
                         .on_click(move |_, _, cx| {
                             let _ = app_null.update(cx, |app, cx| {
@@ -1792,7 +1861,7 @@ impl TableDelegate for QueryResultDelegate {
                         }),
                 )
                 .item(
-                    PopupMenuItem::new("Duplicar Linha")
+                    PopupMenuItem::new(ferrumdb_core::t(l, "grid.dup_row"))
                         .icon(IconName::Plus)
                         .on_click(move |_, window, cx| {
                             let _ = app_dup.update(cx, |app, cx| {
@@ -1801,7 +1870,7 @@ impl TableDelegate for QueryResultDelegate {
                         }),
                 )
                 .item(
-                    PopupMenuItem::new("Excluir Linha")
+                    PopupMenuItem::new(ferrumdb_core::t(l, "grid.del_row"))
                         .icon(IconName::Trash)
                         .on_click(move |_, _, cx| {
                             let _ = app_del.update(cx, |app, cx| {
@@ -1811,7 +1880,7 @@ impl TableDelegate for QueryResultDelegate {
                 );
         }
         m.separator().item(
-            PopupMenuItem::new("Atualizar (F5)")
+            PopupMenuItem::new(ferrumdb_core::t(l, "grid.refresh"))
                 .icon(IconName::RefreshCw)
                 .on_click(move |_, _, cx| {
                     let _ = app_ref.update(cx, |app, cx| {

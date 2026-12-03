@@ -215,12 +215,17 @@ pub fn render_compare_panel(
                             div().text_xs().text_color(muted).child(line)
                         })
                         .collect();
+                    let cmp_locale = crate::app::current_locale(cx);
                     for idxd in index_diffs {
                         col_rows.push(
                             div()
                                 .text_xs()
                                 .text_color(muted)
-                                .child(format!("  ~ Índice: {idxd:?}")),
+                                .child(ferrumdb_core::tf(
+                                    cmp_locale,
+                                    "compare.diff_index",
+                                    &[("diff", &format!("{idxd:?}"))],
+                                )),
                         );
                     }
                     for fkd in fk_diffs {
@@ -228,7 +233,11 @@ pub fn render_compare_panel(
                             div()
                                 .text_xs()
                                 .text_color(muted)
-                                .child(format!("  ~ FK: {fkd:?}")),
+                                .child(ferrumdb_core::tf(
+                                    cmp_locale,
+                                    "compare.diff_fk",
+                                    &[("diff", &format!("{fkd:?}"))],
+                                )),
                         );
                     }
                     if let Some((l_c, r_c)) = comment_changed {
@@ -236,7 +245,14 @@ pub fn render_compare_panel(
                             div()
                                 .text_xs()
                                 .text_color(muted)
-                                .child(format!("  ~ Comentário: {l_c:?} -> {r_c:?}")),
+                                .child(ferrumdb_core::tf(
+                                    cmp_locale,
+                                    "compare.diff_comment",
+                                    &[
+                                        ("left", &format!("{l_c:?}")),
+                                        ("right", &format!("{r_c:?}")),
+                                    ],
+                                )),
                         );
                     }
                     div()
