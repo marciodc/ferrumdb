@@ -546,7 +546,27 @@ pub fn render_navigator(
                             .when(!is_view, |m| {
                                 let a_m1 = menu_app.clone();
                                 let t_m1 = menu_table.clone();
-                                m.separator().item(
+                                let a_tr = menu_app.clone();
+                                let t_tr = menu_table.clone();
+                                let block_export = menu_app
+                                    .read(cx)
+                                    .active_connection()
+                                    .is_some_and(|c| c.block_export);
+                                m.separator()
+                                    .when(!block_export, |m| {
+                                        m.item(
+                                            PopupMenuItem::new("Transferir Dados...")
+                                                .icon(IconName::ArrowRightLeft)
+                                                .on_click(move |_, window, cx| {
+                                                    a_tr.update(cx, |app, cx| {
+                                                        app.open_transfer_modal_for_table(
+                                                            &t_tr, window, cx,
+                                                        );
+                                                    });
+                                                }),
+                                        )
+                                    })
+                                    .item(
                                     PopupMenuItem::new("Manutenção: ANALYZE")
                                         .icon(IconName::Sparkles)
                                         .on_click(move |_, _, cx| {

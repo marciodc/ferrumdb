@@ -2837,6 +2837,46 @@ impl FerrumDbApp {
         .detach();
     }
 
+    pub fn open_transfer_modal_for_table(
+        &mut self,
+        table_name: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.open_transfer_modal(window, cx);
+        if self
+            .selected_structure
+            .as_ref()
+            .is_none_or(|s| s.table_name != table_name)
+        {
+            let q = format!("SELECT * FROM {}", self.qualified_table_ident(table_name));
+            let target_tbl = format!("{table_name}_copy");
+            let schema = self.active_schema.clone();
+            if let Ok(cols) = self
+                .rt
+                .block_on(self.session.list_columns(schema.as_deref(), table_name))
+            {
+                self.transfer_modal.columns = cols
+                    .into_iter()
+                    .map(|c| ferrumdb_core::TransferColumnMapping {
+                        source_name: c.name.clone(),
+                        target_name: c.name,
+                        target_type: c.type_name,
+                        include: true,
+                        is_key: c.is_primary_key,
+                    })
+                    .collect();
+            }
+            self.transfer_modal.source_query_input.update(cx, |i, cx| {
+                i.set_value(q, window, cx);
+            });
+            self.transfer_modal.target_table_input.update(cx, |i, cx| {
+                i.set_value(target_tbl, window, cx);
+            });
+            cx.notify();
+        }
+    }
+
     pub fn open_transfer_modal(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.transfer_modal.use_transaction = self.preferences.transfer_use_transaction;
         let (default_query, default_target, cols) = if let Some(st) = self.selected_structure.as_ref()
