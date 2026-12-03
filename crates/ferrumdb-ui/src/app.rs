@@ -455,7 +455,7 @@ impl FerrumDbApp {
                     !del.is_loading_more()
                         && del.has_more_pages()
                         && !del.result().rows.is_empty()
-                        && *row_ix + 1 >= del.result().rows.len()
+                        && *row_ix + 5 >= del.result().rows.len()
                 };
                 table.update(cx, |tbl, cx| {
                     tbl.delegate_mut().set_active_selection(Some(*row_ix), None);
@@ -477,7 +477,7 @@ impl FerrumDbApp {
                         !del.is_loading_more()
                             && del.has_more_pages()
                             && !del.result().rows.is_empty()
-                            && *row_ix + 1 >= del.result().rows.len(),
+                            && *row_ix + 5 >= del.result().rows.len(),
                     )
                 };
                 table.update(cx, |tbl, cx| {

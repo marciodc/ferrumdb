@@ -1816,7 +1816,7 @@ impl TableDelegate for QueryResultDelegate {
         if self.loading_more
             || !self.has_more_pages
             || self.result.rows.is_empty()
-            || visible_range.end < self.result.rows.len()
+            || visible_range.end < self.result.rows.len().saturating_sub(5)
         {
             return;
         }

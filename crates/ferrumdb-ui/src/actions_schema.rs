@@ -2049,6 +2049,7 @@ impl FerrumDbApp {
                             table.delegate_mut().append_rows(rs.rows, has_more);
                         }
                         table.refresh(cx);
+                        cx.notify();
                     });
                     self.status_message = format!("+{added} linha(s) carregada(s) em {ms} ms");
                 }
