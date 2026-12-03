@@ -1446,19 +1446,20 @@ pub fn render_toolbar(
                                     this.open_connection_form(cx);
                                 })),
                         )
-                        .dropdown_menu(move |menu, _, _| {
+                        .dropdown_menu(move |menu, _, cx| {
+                            let l = crate::app::current_locale(cx);
                             let c1 = app_nc.clone();
                             let c2 = app_nc.clone();
                             let c3 = app_nc.clone();
                             menu.item(
-                                PopupMenuItem::new("Nova conexão com banco de dados")
+                                PopupMenuItem::new(ferrumdb_core::t(l, "toolbar.new_conn_item"))
                                     .icon(IconName::Database)
                                     .on_click(move |_, _, cx| {
                                         c1.update(cx, |app, cx| app.open_connection_form(cx));
                                     }),
                             )
                             .item(
-                                PopupMenuItem::new("Nova conexão com URL")
+                                PopupMenuItem::new(ferrumdb_core::t(l, "menu.db.new_conn_url"))
                                     .icon(IconName::Globe)
                                     .on_click(move |_, _, cx| {
                                         c2.update(cx, |app, cx| app.open_connection_form(cx));
@@ -1466,7 +1467,7 @@ pub fn render_toolbar(
                             )
                             .separator()
                             .item(
-                                PopupMenuItem::new("Gerenciador de driver")
+                                PopupMenuItem::new(ferrumdb_core::t(l, "menu.db.driver_mgr"))
                                     .icon(IconName::Settings)
                                     .on_click(move |_, window, cx| {
                                         c3.update(cx, |app, cx| {
@@ -1526,16 +1527,20 @@ pub fn render_toolbar(
                 .child({
                     let app_sql = app_entity.clone();
                     let default_tooltip = match default_sql_command {
-                        SqlOpenMode::OpenScript => "Abrir script SQL (F3)",
+                        SqlOpenMode::OpenScript => {
+                            ferrumdb_core::t(locale, "toolbar.sql_open_script_tooltip")
+                        }
                         SqlOpenMode::RecentScript => {
                             if sql_editor_open {
-                                "Script SQL recente (ou ocultar/alternar)"
+                                ferrumdb_core::t(locale, "toolbar.sql_recent_toggle_tooltip")
                             } else {
-                                "Script SQL recente"
+                                ferrumdb_core::t(locale, "menu.sql.recent_script")
                             }
                         }
-                        SqlOpenMode::NewScript => "Novo script SQL (Ctrl+])",
-                        SqlOpenMode::Console => "Abrir console SQL",
+                        SqlOpenMode::NewScript => {
+                            ferrumdb_core::t(locale, "toolbar.sql_new_script_tooltip")
+                        }
+                        SqlOpenMode::Console => ferrumdb_core::t(locale, "menu.sql.open_console"),
                     };
                     DropdownButton::new("sql-dropdown-toolbar")
                         .ghost()
@@ -1552,17 +1557,14 @@ pub fn render_toolbar(
                                 })),
                         )
                         .dropdown_menu(move |menu, window, cx| {
+                            let l = crate::app::current_locale(cx);
                             let e_scripts = app_sql.clone();
                             let e_search = app_sql.clone();
                             let e_def = app_sql.clone();
-                            add_sql_open_menu_items(
-                                menu,
-                                app_sql.clone(),
-                                crate::app::current_locale(cx),
-                            )
+                            add_sql_open_menu_items(menu, app_sql.clone(), l)
                                 .separator()
                                 .item(
-                                    PopupMenuItem::new("Exibir scripts")
+                                    PopupMenuItem::new(ferrumdb_core::t(l, "toolbar.show_scripts"))
                                         .icon(IconName::Folder)
                                         .on_click(move |_, _, cx| {
                                             e_scripts.update(cx, |app, cx| {
@@ -1571,7 +1573,7 @@ pub fn render_toolbar(
                                         }),
                                 )
                                 .item(
-                                    PopupMenuItem::new("Quick Search")
+                                    PopupMenuItem::new(ferrumdb_core::t(l, "toolbar.quick_search"))
                                         .icon(IconName::Search)
                                         .on_click(move |_, window, cx| {
                                             e_search.update(cx, |app, cx| {
@@ -1580,13 +1582,21 @@ pub fn render_toolbar(
                                         }),
                                 )
                                 .separator()
-                                .submenu("Comando padrão", window, cx, move |sub, _, _| {
-                                    let d1 = e_def.clone();
-                                    let d2 = e_def.clone();
-                                    let d3 = e_def.clone();
-                                    let d4 = e_def.clone();
-                                    sub.item(
-                                        PopupMenuItem::new("Abrir script SQL")
+                                .submenu(
+                                    ferrumdb_core::t(l, "toolbar.default_command"),
+                                    window,
+                                    cx,
+                                    move |sub, _, cx| {
+                                        let sub_l = crate::app::current_locale(cx);
+                                        let d1 = e_def.clone();
+                                        let d2 = e_def.clone();
+                                        let d3 = e_def.clone();
+                                        let d4 = e_def.clone();
+                                        sub.item(
+                                            PopupMenuItem::new(ferrumdb_core::t(
+                                                sub_l,
+                                                "menu.sql.open_script",
+                                            ))
                                             .checked(
                                                 default_sql_command == SqlOpenMode::OpenScript,
                                             )
@@ -1598,9 +1608,12 @@ pub fn render_toolbar(
                                                     );
                                                 });
                                             }),
-                                    )
-                                    .item(
-                                        PopupMenuItem::new("Script SQL recente")
+                                        )
+                                        .item(
+                                            PopupMenuItem::new(ferrumdb_core::t(
+                                                sub_l,
+                                                "menu.sql.recent_script",
+                                            ))
                                             .checked(
                                                 default_sql_command == SqlOpenMode::RecentScript,
                                             )
@@ -1612,9 +1625,12 @@ pub fn render_toolbar(
                                                     );
                                                 });
                                             }),
-                                    )
-                                    .item(
-                                        PopupMenuItem::new("Novo script SQL")
+                                        )
+                                        .item(
+                                            PopupMenuItem::new(ferrumdb_core::t(
+                                                sub_l,
+                                                "menu.sql.new_script",
+                                            ))
                                             .checked(
                                                 default_sql_command == SqlOpenMode::NewScript,
                                             )
@@ -1626,9 +1642,12 @@ pub fn render_toolbar(
                                                     );
                                                 });
                                             }),
-                                    )
-                                    .item(
-                                        PopupMenuItem::new("Abrir console SQL")
+                                        )
+                                        .item(
+                                            PopupMenuItem::new(ferrumdb_core::t(
+                                                sub_l,
+                                                "menu.sql.open_console",
+                                            ))
                                             .checked(default_sql_command == SqlOpenMode::Console)
                                             .on_click(move |_, _, cx| {
                                                 d4.update(cx, |app, cx| {
@@ -1638,8 +1657,9 @@ pub fn render_toolbar(
                                                     );
                                                 });
                                             }),
-                                    )
-                                })
+                                        )
+                                    },
+                                )
                         })
                 })
                 .child(tb_sep())
@@ -1661,11 +1681,12 @@ pub fn render_toolbar(
                                     this.commit_transaction(cx);
                                 })),
                         )
-                        .dropdown_menu(move |menu, _, _| {
+                        .dropdown_menu(move |menu, _, cx| {
+                            let l = crate::app::current_locale(cx);
                             let c1 = app_cm.clone();
                             let c2 = app_cm.clone();
                             menu.item(
-                                PopupMenuItem::new("Commit (Ctrl+4)")
+                                PopupMenuItem::new(ferrumdb_core::t(l, "menu.db.commit"))
                                     .icon(IconName::Check)
                                     .disabled(!auto_begin_tx || !active_conn_connected)
                                     .on_click(move |_, _, cx| {
@@ -1674,12 +1695,12 @@ pub fn render_toolbar(
                             )
                             .separator()
                             .item(
-                                PopupMenuItem::new("Log de transações")
+                                PopupMenuItem::new(ferrumdb_core::t(l, "menu.db.tx_log"))
                                     .icon(IconName::FileText)
                                     .on_click(move |_, window, cx| {
                                         c2.update(cx, |app, cx| {
                                             app.open_workbench_view(
-                                                "Log de transações",
+                                                ferrumdb_core::t(l, "menu.db.tx_log"),
                                                 BottomViewMode::TxLog,
                                                 window,
                                                 cx,
@@ -1706,11 +1727,12 @@ pub fn render_toolbar(
                                     this.rollback_transaction(cx);
                                 })),
                         )
-                        .dropdown_menu(move |menu, _, _| {
+                        .dropdown_menu(move |menu, _, cx| {
+                            let l = crate::app::current_locale(cx);
                             let r1 = app_rb.clone();
                             let r2 = app_rb.clone();
                             menu.item(
-                                PopupMenuItem::new("Rollback (Ctrl+8)")
+                                PopupMenuItem::new(ferrumdb_core::t(l, "menu.db.rollback"))
                                     .icon(IconName::Undo2)
                                     .disabled(!auto_begin_tx || !active_conn_connected)
                                     .on_click(move |_, _, cx| {
@@ -1719,12 +1741,12 @@ pub fn render_toolbar(
                             )
                             .separator()
                             .item(
-                                PopupMenuItem::new("Log de transações")
+                                PopupMenuItem::new(ferrumdb_core::t(l, "menu.db.tx_log"))
                                     .icon(IconName::FileText)
                                     .on_click(move |_, window, cx| {
                                         r2.update(cx, |app, cx| {
                                             app.open_workbench_view(
-                                                "Log de transações",
+                                                ferrumdb_core::t(l, "menu.db.tx_log"),
                                                 BottomViewMode::TxLog,
                                                 window,
                                                 cx,
@@ -1743,21 +1765,26 @@ pub fn render_toolbar(
                             Button::new("toggle-auto-commit")
                                 .outline()
                                 .small()
-                                .label(if auto_begin_tx { "Manual" } else { "Auto" })
-                                .tooltip(if auto_begin_tx {
-                                    "Transação manual ativa — clique para voltar ao Auto-commit"
+                                .label(if auto_begin_tx {
+                                    ferrumdb_core::t(locale, "toolbar.tx_manual_label")
                                 } else {
-                                    "Auto-commit ativo — clique para alternar para transação Manual"
+                                    ferrumdb_core::t(locale, "toolbar.tx_auto_label")
+                                })
+                                .tooltip(if auto_begin_tx {
+                                    ferrumdb_core::t(locale, "toolbar.tx_manual_tooltip")
+                                } else {
+                                    ferrumdb_core::t(locale, "toolbar.tx_auto_tooltip")
                                 })
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.toggle_auto_commit(cx);
                                 })),
                         )
-                        .dropdown_menu(move |menu, _, _| {
+                        .dropdown_menu(move |menu, _, cx| {
+                            let l = crate::app::current_locale(cx);
                             let tm1 = app_txm.clone();
                             let tm2 = app_txm.clone();
                             menu.item(
-                                PopupMenuItem::new("Auto-commit")
+                                PopupMenuItem::new(ferrumdb_core::t(l, "menu.db.auto_commit"))
                                     .checked(!auto_begin_tx)
                                     .on_click(move |_, _, cx| {
                                         tm1.update(cx, |app, cx| {
@@ -1771,7 +1798,7 @@ pub fn render_toolbar(
                                     }),
                             )
                             .item(
-                                PopupMenuItem::new("Commit manual")
+                                PopupMenuItem::new(ferrumdb_core::t(l, "menu.db.manual_commit"))
                                     .checked(auto_begin_tx)
                                     .on_click(move |_, _, cx| {
                                         tm2.update(cx, |app, cx| {
@@ -1800,24 +1827,26 @@ pub fn render_toolbar(
                                 .icon(IconName::Clock)
                                 .tooltip(ferrumdb_core::t(locale, "toolbar.tx_log_tooltip"))
                                 .on_click(cx.listener(|this, _, window, cx| {
+                                    let l = crate::app::current_locale(cx);
                                     this.open_workbench_view(
-                                        "Log de transações",
+                                        ferrumdb_core::t(l, "menu.db.tx_log"),
                                         BottomViewMode::TxLog,
                                         window,
                                         cx,
                                     );
                                 })),
                         )
-                        .dropdown_menu(move |menu, _, _| {
+                        .dropdown_menu(move |menu, _, cx| {
+                            let l = crate::app::current_locale(cx);
                             let t1 = app_txl.clone();
                             let t2 = app_txl.clone();
                             menu.item(
-                                PopupMenuItem::new("Log de transações")
+                                PopupMenuItem::new(ferrumdb_core::t(l, "menu.db.tx_log"))
                                     .icon(IconName::FileText)
                                     .on_click(move |_, window, cx| {
                                         t1.update(cx, |app, cx| {
                                             app.open_workbench_view(
-                                                "Log de transações",
+                                                ferrumdb_core::t(l, "menu.db.tx_log"),
                                                 BottomViewMode::TxLog,
                                                 window,
                                                 cx,
@@ -1826,7 +1855,7 @@ pub fn render_toolbar(
                                     }),
                             )
                             .item(
-                                PopupMenuItem::new("Log de execução")
+                                PopupMenuItem::new(ferrumdb_core::t(l, "menu.sql.show_exec_log"))
                                     .icon(IconName::Clock)
                                     .on_click(move |_, window, cx| {
                                         t2.update(cx, |app, cx| {
@@ -1842,9 +1871,9 @@ pub fn render_toolbar(
                         .icon(IconName::Lock)
                         .disabled(active_conn_id.is_none())
                         .tooltip(if is_read_only {
-                            "Modo somente-leitura ativo (clique para desativar)"
+                            ferrumdb_core::t(locale, "toolbar.read_only_on_tooltip")
                         } else {
-                            "Ativar modo somente-leitura"
+                            ferrumdb_core::t(locale, "toolbar.read_only_off_tooltip")
                         });
                     if is_read_only {
                         btn.primary()
@@ -1962,13 +1991,14 @@ pub fn render_toolbar(
                                     );
                                 })),
                         )
-                        .dropdown_menu(move |menu, _, _| {
+                        .dropdown_menu(move |menu, _, cx| {
+                            let l = crate::app::current_locale(cx);
                             let d1 = app_dash.clone();
                             let d2 = app_dash.clone();
                             let d3 = app_dash.clone();
                             let d4 = app_dash.clone();
                             menu.item(
-                                PopupMenuItem::new("Abrir dashboard")
+                                PopupMenuItem::new(ferrumdb_core::t(l, "toolbar.open_dashboard"))
                                     .icon(IconName::LayoutDashboard)
                                     .on_click(move |_, window, cx| {
                                         d1.update(cx, |app, cx| {
@@ -1982,12 +2012,12 @@ pub fn render_toolbar(
                                     }),
                             )
                             .item(
-                                PopupMenuItem::new("Diagrama ER")
+                                PopupMenuItem::new(ferrumdb_core::t(l, "menu.db.er_diagram"))
                                     .icon(IconName::GitBranch)
                                     .on_click(move |_, window, cx| {
                                         d2.update(cx, |app, cx| {
                                             app.open_workbench_view(
-                                                "Diagrama ER",
+                                                ferrumdb_core::t(l, "menu.db.er_diagram"),
                                                 BottomViewMode::Erd,
                                                 window,
                                                 cx,
@@ -1996,12 +2026,12 @@ pub fn render_toolbar(
                                     }),
                             )
                             .item(
-                                PopupMenuItem::new("Comparar Schemas")
+                                PopupMenuItem::new(ferrumdb_core::t(l, "menu.db.compare_schemas"))
                                     .icon(IconName::GitBranch)
                                     .on_click(move |_, window, cx| {
                                         d3.update(cx, |app, cx| {
                                             app.open_workbench_view(
-                                                "Comparar Schemas",
+                                                ferrumdb_core::t(l, "menu.db.compare_schemas"),
                                                 BottomViewMode::Compare,
                                                 window,
                                                 cx,
@@ -2010,12 +2040,12 @@ pub fn render_toolbar(
                                     }),
                             )
                             .item(
-                                PopupMenuItem::new("Sessões & Locks")
+                                PopupMenuItem::new(ferrumdb_core::t(l, "menu.window.sessions_locks"))
                                     .icon(IconName::List)
                                     .on_click(move |_, window, cx| {
                                         d4.update(cx, |app, cx| {
                                             app.open_workbench_view(
-                                                "Sessões & Locks",
+                                                ferrumdb_core::t(l, "menu.window.sessions_locks"),
                                                 BottomViewMode::Sessions,
                                                 window,
                                                 cx,
@@ -2037,25 +2067,27 @@ pub fn render_toolbar(
                                 .icon(IconName::List)
                                 .tooltip(ferrumdb_core::t(locale, "toolbar.tasks_tooltip"))
                                 .on_click(cx.listener(|this, _, window, cx| {
+                                    let l = crate::app::current_locale(cx);
                                     this.open_workbench_view(
-                                        "Tarefas",
+                                        ferrumdb_core::t(l, "tasks.title"),
                                         BottomViewMode::Tasks,
                                         window,
                                         cx,
                                     );
                                 })),
                         )
-                        .dropdown_menu(move |menu, _, _| {
+                        .dropdown_menu(move |menu, _, cx| {
+                            let l = crate::app::current_locale(cx);
                             let tk1 = app_tasks.clone();
                             let tk2 = app_tasks.clone();
                             let tk3 = app_tasks.clone();
                             menu.item(
-                                PopupMenuItem::new("Gerenciador de Tarefas")
+                                PopupMenuItem::new(ferrumdb_core::t(l, "menu.db.task_mgr"))
                                     .icon(IconName::List)
                                     .on_click(move |_, window, cx| {
                                         tk1.update(cx, |app, cx| {
                                             app.open_workbench_view(
-                                                "Tarefas",
+                                                ferrumdb_core::t(l, "tasks.title"),
                                                 BottomViewMode::Tasks,
                                                 window,
                                                 cx,
@@ -2064,7 +2096,7 @@ pub fn render_toolbar(
                                     }),
                             )
                             .item(
-                                PopupMenuItem::new("Log de execução")
+                                PopupMenuItem::new(ferrumdb_core::t(l, "menu.sql.show_exec_log"))
                                     .icon(IconName::Clock)
                                     .on_click(move |_, window, cx| {
                                         tk2.update(cx, |app, cx| {
@@ -2073,7 +2105,7 @@ pub fn render_toolbar(
                                     }),
                             )
                             .item(
-                                PopupMenuItem::new("Log de Erros")
+                                PopupMenuItem::new(ferrumdb_core::t(l, "menu.help.error_log"))
                                     .icon(IconName::ShieldAlert)
                                     .on_click(move |_, window, cx| {
                                         tk3.update(cx, |app, cx| {
@@ -2099,11 +2131,12 @@ pub fn render_toolbar(
                                     this.open_quick_search(window, cx);
                                 })),
                         )
-                        .dropdown_menu(move |menu, _, _| {
+                        .dropdown_menu(move |menu, _, cx| {
+                            let l = crate::app::current_locale(cx);
                             let s1 = app_srch.clone();
                             let s2 = app_srch.clone();
                             menu.item(
-                                PopupMenuItem::new("1 Metadados no banco de dados")
+                                PopupMenuItem::new(ferrumdb_core::t(l, "toolbar.search_meta_item"))
                                     .icon(IconName::Database)
                                     .on_click(move |_, window, cx| {
                                         s1.update(cx, |app, cx| {
@@ -2112,12 +2145,16 @@ pub fn render_toolbar(
                                     }),
                             )
                             .item(
-                                PopupMenuItem::new("2 Texto no banco de dados")
+                                PopupMenuItem::new(ferrumdb_core::t(l, "menu.search.text"))
                                     .icon(IconName::Code)
                                     .on_click(move |_, window, cx| {
                                         s2.update(cx, |app, cx| {
                                             app.open_quick_search(window, cx);
-                                            app.status_message = "Digite o texto para buscar nas tabelas do banco.".to_string();
+                                            app.status_message = ferrumdb_core::t(
+                                                l,
+                                                "toolbar.search_text_hint",
+                                            )
+                                            .to_string();
                                         });
                                     }),
                             )
@@ -2135,9 +2172,9 @@ pub fn render_toolbar(
                         .small()
                         .icon(IconName::Bookmark)
                         .tooltip(if snippets_open {
-                            "Ocultar Snippets"
+                            ferrumdb_core::t(locale, "toolbar.hide_snippets")
                         } else {
-                            "Mostrar Snippets"
+                            ferrumdb_core::t(locale, "toolbar.show_snippets")
                         })
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.toggle_snippets_panel(cx);
@@ -2149,9 +2186,9 @@ pub fn render_toolbar(
                         .small()
                         .icon(IconName::Clock)
                         .tooltip(if history_open {
-                            "Abrir Log de execução"
+                            ferrumdb_core::t(locale, "toolbar.open_exec_log")
                         } else {
-                            "Abrir Log de execução (Ctrl+H)"
+                            ferrumdb_core::t(locale, "toolbar.open_exec_log_shortcut")
                         })
                         .on_click(cx.listener(|this, _, window, cx| {
                             this.toggle_history_panel(window, cx);
@@ -2167,9 +2204,9 @@ pub fn render_toolbar(
                             IconName::Moon
                         })
                         .tooltip(if is_dark {
-                            "Alternar para Tema Claro"
+                            ferrumdb_core::t(locale, "toolbar.switch_light_theme")
                         } else {
-                            "Alternar para Tema Escuro"
+                            ferrumdb_core::t(locale, "toolbar.switch_dark_theme")
                         })
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.toggle_theme(cx);
