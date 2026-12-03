@@ -358,6 +358,7 @@ pub fn render_erd_panel(
         all_nodes
     };
     let theme = cx.theme();
+    let locale = cx.entity().read(cx).preferences.locale;
     let is_dark = theme.is_dark();
     let muted = theme.muted_foreground;
     let canvas_bg: Rgba = if is_dark {
@@ -380,7 +381,7 @@ pub fn render_erd_panel(
             .justify_center()
             .text_sm()
             .text_color(muted)
-            .child("Nenhuma tabela encontrada no schema atual.")
+            .child(ferrumdb_core::t(locale, "erd.empty"))
             .into_any_element();
     }
 
@@ -808,7 +809,7 @@ pub fn render_erd_panel(
                                         .ghost()
                                         .small()
                                         .label("-")
-                                        .tooltip("Diminuir zoom")
+                                        .tooltip(ferrumdb_core::t(locale, "erd.zoom_out"))
                                         .on_click(cx.listener(|this, _, _, cx| {
                                             this.erd_zoom_pct =
                                                 this.erd_zoom_pct.saturating_sub(20).max(60);
@@ -820,7 +821,7 @@ pub fn render_erd_panel(
                                         .ghost()
                                         .small()
                                         .label(format!("{zoom_pct}%"))
-                                        .tooltip("Redefinir zoom para 100%")
+                                        .tooltip(ferrumdb_core::t(locale, "erd.zoom_reset"))
                                         .on_click(cx.listener(|this, _, _, cx| {
                                             this.erd_zoom_pct = 100;
                                             cx.notify();
@@ -831,7 +832,7 @@ pub fn render_erd_panel(
                                         .ghost()
                                         .small()
                                         .label("+")
-                                        .tooltip("Aumentar zoom")
+                                        .tooltip(ferrumdb_core::t(locale, "erd.zoom_in"))
                                         .on_click(cx.listener(|this, _, _, cx| {
                                             this.erd_zoom_pct = (this.erd_zoom_pct + 20).min(160);
                                             cx.notify();
@@ -842,11 +843,11 @@ pub fn render_erd_panel(
                                     |el| {
                                         let is_focused = erd_focus_table.is_some();
                                         let label = if let Some(f) = erd_focus_table {
-                                            format!("Foco: {f}")
+                                            ferrumdb_core::tf(locale, "erd.focus_current", &[("name", f)])
                                         } else if let Some(sel) = selected_table_name {
-                                            format!("Focar: {sel}")
+                                            ferrumdb_core::tf(locale, "erd.focus_target", &[("name", sel)])
                                         } else {
-                                            "Focar Tabela".to_string()
+                                            ferrumdb_core::t(locale, "erd.focus_table").to_string()
                                         };
                                         let target = selected_table_name.map(str::to_string);
                                         el.child(
@@ -854,7 +855,7 @@ pub fn render_erd_panel(
                                                 .ghost()
                                                 .small()
                                                 .label(label)
-                                                .tooltip("Alternar entre tabela focada (+ vizinhas FK) e schema inteiro")
+                                                .tooltip(ferrumdb_core::t(locale, "erd.focus_toggle_tooltip"))
                                                 .on_click(cx.listener(move |this, _, _, cx| {
                                                     if is_focused {
                                                         this.erd_focus_table = None;
@@ -871,8 +872,8 @@ pub fn render_erd_panel(
                                         Button::new("erd-mark-fk-src")
                                             .ghost()
                                             .small()
-                                            .label(format!("Origem FK: {st}.{sc}"))
-                                            .tooltip("Marcar coluna selecionada como origem da FK")
+                                            .label(ferrumdb_core::tf(locale, "erd.fk_source", &[("table", st), ("column", sc)]))
+                                            .tooltip(ferrumdb_core::t(locale, "erd.fk_source_tooltip"))
                                             .on_click(cx.listener(|this, _, _, cx| {
                                                 this.mark_erd_fk_source(cx);
                                             })),
@@ -883,8 +884,12 @@ pub fn render_erd_panel(
                                                 .ghost()
                                                 .small()
                                                 .icon(IconName::Plus)
-                                                .label(format!("Criar FK {ft}.{fc} → {st}.{sc}"))
-                                                .tooltip("Executar ALTER TABLE ADD CONSTRAINT FOREIGN KEY")
+                                                .label(ferrumdb_core::tf(
+                                                    locale,
+                                                    "erd.fk_create",
+                                                    &[("from_table", ft), ("from_col", fc), ("to_table", st), ("to_col", sc)],
+                                                ))
+                                                .tooltip(ferrumdb_core::t(locale, "erd.fk_create_tooltip"))
                                                 .on_click(cx.listener(|this, _, _, cx| {
                                                     this.create_erd_fk_relation(cx);
                                                 })),
@@ -897,8 +902,8 @@ pub fn render_erd_panel(
                                     Button::new("erd-reset-layout")
                                         .ghost()
                                         .small()
-                                        .label("Organizar")
-                                        .tooltip("Restaurar posições automáticas")
+                                        .label(ferrumdb_core::t(locale, "erd.arrange"))
+                                        .tooltip(ferrumdb_core::t(locale, "erd.arrange_tooltip"))
                                         .on_click(cx.listener(|this, _, _, cx| {
                                             this.erd_positions.clear();
                                             this.erd_drag = None;
@@ -910,8 +915,8 @@ pub fn render_erd_panel(
                                 .child(
                                     Button::new("export-erd-svg")
                                         .icon(IconName::FileText)
-                                        .label("Exportar SVG")
-                                        .tooltip("Salvar diagrama ER em arquivo SVG")
+                                        .label(ferrumdb_core::t(locale, "erd.export_svg"))
+                                        .tooltip(ferrumdb_core::t(locale, "erd.export_svg_tooltip"))
                                         .on_click(cx.listener(|this, _, window, cx| {
                                             this.export_erd_svg(window, cx);
                                         })),
@@ -919,8 +924,8 @@ pub fn render_erd_panel(
                                 .child(
                                     Button::new("export-schema-ddl")
                                         .icon(IconName::Code)
-                                        .label("Exportar DDL")
-                                        .tooltip("Gerar script DDL completo do schema em nova aba")
+                                        .label(ferrumdb_core::t(locale, "erd.export_ddl"))
+                                        .tooltip(ferrumdb_core::t(locale, "erd.export_ddl_tooltip"))
                                         .on_click(cx.listener(|this, _, window, cx| {
                                             this.open_full_schema_ddl(window, cx);
                                         })),
@@ -928,8 +933,8 @@ pub fn render_erd_panel(
                                 .child(
                                     Button::new("copy-erd-mermaid")
                                         .icon(IconName::Copy)
-                                        .label("Copiar Mermaid")
-                                        .tooltip("Copiar diagrama ER em sintaxe Mermaid")
+                                        .label(ferrumdb_core::t(locale, "erd.copy_mermaid"))
+                                        .tooltip(ferrumdb_core::t(locale, "erd.copy_mermaid_tooltip"))
                                         .on_click(cx.listener(|this, _, _, cx| {
                                             this.copy_erd_mermaid(cx);
                                         })),

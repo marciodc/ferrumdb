@@ -109,14 +109,14 @@ impl ValueModalViewMode {
         ValueModalViewMode::DateTime,
     ];
 
-    pub fn label(&self) -> &'static str {
+    pub fn label(&self, locale: ferrumdb_core::UiLocale) -> &'static str {
         match self {
-            ValueModalViewMode::Text => "Texto",
+            ValueModalViewMode::Text => ferrumdb_core::t(locale, "vm.mode.text"),
             ValueModalViewMode::Json => "JSON",
-            ValueModalViewMode::JsonTree => "Árvore JSON",
+            ValueModalViewMode::JsonTree => ferrumdb_core::t(locale, "vm.mode.json_tree"),
             ValueModalViewMode::Xml => "XML",
-            ValueModalViewMode::Hex => "Hex/Binário",
-            ValueModalViewMode::DateTime => "Data/Hora",
+            ValueModalViewMode::Hex => ferrumdb_core::t(locale, "vm.mode.hex"),
+            ValueModalViewMode::DateTime => ferrumdb_core::t(locale, "vm.mode.datetime"),
         }
     }
 }
@@ -175,6 +175,7 @@ pub fn render_value_modal(
     cx: &mut Context<FerrumDbApp>,
 ) -> impl IntoElement + use<> {
     let theme = cx.theme();
+    let locale = cx.entity().read(cx).preferences.locale;
     let bg = theme.background;
     let sidebar_bg = theme.sidebar;
     let border_color = theme.border;
@@ -227,7 +228,7 @@ pub fn render_value_modal(
                                         let active = view_mode == m;
                                         let btn = Button::new(("vm-mode", i))
                                             .xsmall()
-                                            .label(m.label());
+                                            .label(m.label(locale));
                                         if active { btn.primary() } else { btn.outline() }.on_click(
                                             cx.listener(move |this, _, window, cx| {
                                                 this.set_value_modal_view_mode(m, window, cx);
@@ -277,7 +278,7 @@ pub fn render_value_modal(
                                         .ghost()
                                         .small()
                                         .icon(IconName::Braces)
-                                        .label("Formatar JSON")
+                                        .label(ferrumdb_core::t(locale, "vm.pretty_json"))
                                         .on_click(cx.listener(|this, _, window, cx| {
                                             this.format_value_modal_json(window, cx);
                                         })),
@@ -287,7 +288,7 @@ pub fn render_value_modal(
                                         .ghost()
                                         .small()
                                         .icon(IconName::Copy)
-                                        .label("Copiar")
+                                        .label(ferrumdb_core::t(locale, "vm.copy"))
                                         .on_click(cx.listener(|this, _, _, cx| {
                                             this.copy_value_modal(cx);
                                         })),
@@ -298,7 +299,7 @@ pub fn render_value_modal(
                                         .small()
                                         .icon(IconName::Upload)
                                         .disabled(!can_apply)
-                                        .label("Carregar arquivo...")
+                                        .label(ferrumdb_core::t(locale, "vm.load_file"))
                                         .on_click(cx.listener(|this, _, window, cx| {
                                             this.load_value_modal_from_file(window, cx);
                                         })),
@@ -308,7 +309,7 @@ pub fn render_value_modal(
                                         .ghost()
                                         .small()
                                         .icon(IconName::Download)
-                                        .label("Salvar em arquivo...")
+                                        .label(ferrumdb_core::t(locale, "vm.save_file"))
                                         .on_click(cx.listener(|this, _, window, cx| {
                                             this.save_value_modal_to_file(window, cx);
                                         })),
@@ -318,7 +319,7 @@ pub fn render_value_modal(
                                         .ghost()
                                         .small()
                                         .disabled(!can_apply)
-                                        .label("Definir NULL")
+                                        .label(ferrumdb_core::t(locale, "vm.set_null"))
                                         .on_click(cx.listener(|this, _, window, cx| {
                                             this.set_value_modal_null(window, cx);
                                         })),
@@ -333,7 +334,7 @@ pub fn render_value_modal(
                                     Button::new("value-modal-cancel")
                                         .ghost()
                                         .small()
-                                        .label("Fechar")
+                                        .label(ferrumdb_core::t(locale, "common.close"))
                                         .on_click(cx.listener(|this, _, _, cx| {
                                             this.close_value_modal(cx);
                                         })),
@@ -342,7 +343,7 @@ pub fn render_value_modal(
                                     Button::new("value-modal-apply")
                                         .small()
                                         .icon(IconName::Check)
-                                        .label("Aplicar no Grid")
+                                        .label(ferrumdb_core::t(locale, "vm.apply"))
                                         .disabled(!can_apply)
                                         .on_click(cx.listener(|this, _, window, cx| {
                                             this.apply_value_modal(window, cx);
