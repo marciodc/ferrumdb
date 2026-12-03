@@ -2329,11 +2329,11 @@ impl FerrumDbApp {
         cx.notify();
     }
 
-    fn stream_export_to_path(
-        &self,
-        out_path: &std::path::Path,
-        cx: &App,
-    ) -> Result<u64, String> {
+    fn start_stream_export_async(
+        &mut self,
+        out_path: std::path::PathBuf,
+        cx: &mut Context<Self>,
+    ) {
         let query_sql = if let Some(structure) = self.selected_structure.as_ref() {
             format!("SELECT * FROM {}", self.qualified_table_ident(&structure.table_name))
         } else {
@@ -2345,15 +2345,24 @@ impl FerrumDbApp {
                 .unwrap_or_default();
             let trimmed = tab_sql.trim().trim_end_matches(';').trim().to_string();
             if trimmed.is_empty() {
-                return Err("Nenhuma tabela selecionada ou consulta SQL ativa para exportar.".to_string());
+                self.status_message =
+                    "Nenhuma tabela selecionada ou consulta SQL ativa para exportar.".to_string();
+                cx.notify();
+                return;
             }
             trimmed
         };
         if let Some(parent) = out_path.parent() {
             let _ = std::fs::create_dir_all(parent);
         }
-        let file = std::fs::File::create(out_path)
-            .map_err(|e| format!("Erro ao criar arquivo {}: {e}", out_path.display()))?;
+        let file = match std::fs::File::create(&out_path) {
+            Ok(f) => f,
+            Err(e) => {
+                self.status_message = format!("Erro ao criar arquivo {}: {e}", out_path.display());
+                cx.notify();
+                return;
+            }
+        };
         let mut writer = std::io::BufWriter::new(file);
         let csv_opts = ferrumdb_core::CsvExportOptions {
             delimiter: self.export_modal.delimiter,
@@ -2363,26 +2372,60 @@ impl FerrumDbApp {
             encoding: self.export_modal.encoding,
         };
         let format = self.export_modal.format;
+        let label = format.label();
         let table_name = self.export_modal.table_name.clone();
         let session = self.session.clone();
-        let cancel = std::sync::atomic::AtomicBool::new(false);
-        self.rt.block_on(async move {
-            let mut cursor = session
-                .open_cursor(&query_sql, 500)
+        let cancel = self.task_cancel_flag.clone();
+        cancel.store(false, std::sync::atomic::Ordering::Relaxed);
+
+        self.export_modal.open = false;
+        self.background_loading_label = Some(format!("Exportando {label} via stream..."));
+        self.status_message = format!("Exportando {label} para {}...", out_path.display());
+        cx.notify();
+
+        let (tx, rx) = tokio::sync::oneshot::channel::<Result<u64, String>>();
+        self.rt.spawn(async move {
+            let res = async {
+                let mut cursor = session
+                    .open_cursor(&query_sql, 500)
+                    .await
+                    .map_err(|e| e.to_string())?;
+                ferrumdb_core::export_cursor_to_writer(
+                    cursor.as_mut(),
+                    format,
+                    &table_name,
+                    &csv_opts,
+                    &mut writer,
+                    500,
+                    &cancel,
+                )
                 .await
-                .map_err(|e| e.to_string())?;
-            ferrumdb_core::export_cursor_to_writer(
-                cursor.as_mut(),
-                format,
-                &table_name,
-                &csv_opts,
-                &mut writer,
-                500,
-                &cancel,
-            )
-            .await
-            .map_err(|e| e.to_string())
+                .map_err(|e| e.to_string())
+            }
+            .await;
+            let _ = tx.send(res);
+        });
+
+        cx.spawn(async move |this, cx| {
+            if let Ok(result) = rx.await {
+                let _ = this.update(cx, |app, cx| {
+                    app.background_loading_label = None;
+                    match result {
+                        Ok(rows) => {
+                            app.status_message = format!(
+                                "{label} exportado via stream ({rows} linhas) em {}",
+                                out_path.display()
+                            );
+                        }
+                        Err(err) => {
+                            app.status_message = format!("Erro ao exportar {label}: {err}");
+                        }
+                    }
+                    cx.notify();
+                });
+            }
         })
+        .detach();
     }
 
     pub fn export_modal_save_file(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -2420,20 +2463,7 @@ impl FerrumDbApp {
                 cx.notify();
                 return;
             };
-            let label = self.export_modal.format.label();
-            match self.stream_export_to_path(&out_path, cx) {
-                Ok(rows) => {
-                    self.export_modal.open = false;
-                    self.status_message = format!(
-                        "{label} exportado via stream ({rows} linhas) em {}",
-                        out_path.display()
-                    );
-                }
-                Err(err) => {
-                    self.status_message = format!("Erro ao exportar {label}: {err}");
-                }
-            }
-            cx.notify();
+            self.start_stream_export_async(out_path, cx);
             return;
         }
         let text = match self.build_export_payload(cx) {
