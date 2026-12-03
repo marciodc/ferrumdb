@@ -1634,6 +1634,16 @@ impl Render for FerrumDbApp {
                     this.open_sql_script(window, cx);
                     return;
                 }
+                if !ctrl_or_cmd && !event.keystroke.modifiers.alt && event.keystroke.key == "f5" {
+                    if this.result_table.read(cx).focus_handle(cx).is_focused(window)
+                        || (this.selected_structure.is_some() && !this.sql_editor_open)
+                    {
+                        this.refresh_grid_data(cx);
+                    } else {
+                        this.refresh_schema_action(cx);
+                    }
+                    return;
+                }
                 if !ctrl_or_cmd
                     && !event.keystroke.modifiers.alt
                     && matches!(
