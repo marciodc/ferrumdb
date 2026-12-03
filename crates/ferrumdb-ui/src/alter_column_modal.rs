@@ -80,19 +80,20 @@ pub fn render_alter_column_modal(
     cx: &mut Context<FerrumDbApp>,
 ) -> impl IntoElement + use<> {
     let theme = cx.theme();
+    let locale = cx.entity().read(cx).preferences.locale;
     let bg = theme.background;
     let sidebar_bg = theme.sidebar;
     let border_color = theme.border;
     let hover_bg = theme.accent;
     let title = if is_edit {
-        format!("Alterar Coluna — {table_name}")
+        ferrumdb_core::tf(locale, "col_modal.title_edit", &[("table", table_name)])
     } else {
-        format!("Nova Coluna — {table_name}")
+        ferrumdb_core::tf(locale, "col_modal.title_new", &[("table", table_name)])
     };
     let submit_label = if is_edit {
-        "Aplicar Alterações"
+        ferrumdb_core::t(locale, "col_modal.submit_edit")
     } else {
-        "Adicionar Coluna"
+        ferrumdb_core::t(locale, "col_modal.submit_new")
     };
     let type_options = data_types_for_driver(driver);
 
@@ -158,7 +159,7 @@ pub fn render_alter_column_modal(
                                 .flex()
                                 .items_center()
                                 .gap_2()
-                                .child(div().w(px(110.)).text_xs().font_semibold().child("Nome:"))
+                                .child(div().w(px(110.)).text_xs().font_semibold().child(ferrumdb_core::t(locale, "col_modal.name")))
                                 .child(div().flex_1().child(Input::new(name_input).small())),
                         )
                         .child(
@@ -176,7 +177,7 @@ pub fn render_alter_column_modal(
                                                 .w(px(110.))
                                                 .text_xs()
                                                 .font_semibold()
-                                                .child("Tipo de dados:"),
+                                                .child(ferrumdb_core::t(locale, "col_modal.data_type")),
                                         )
                                         .child(
                                             div()
@@ -194,7 +195,7 @@ pub fn render_alter_column_modal(
                                                         .ghost()
                                                         .small()
                                                         .icon(IconName::ChevronDown)
-                                                        .tooltip("Selecionar tipo de dados")
+                                                        .tooltip(ferrumdb_core::t(locale, "col_modal.select_type_tip"))
                                                         .on_click(cx.listener(|this, _, _, cx| {
                                                             cx.stop_propagation();
                                                             this.alter_col_type_dropdown_open =
@@ -267,7 +268,7 @@ pub fn render_alter_column_modal(
                                         .w(px(110.))
                                         .text_xs()
                                         .font_semibold()
-                                        .child("Valor padrão:"),
+                                        .child(ferrumdb_core::t(locale, "col_modal.default_val")),
                                 )
                                 .child(div().flex_1().child(Input::new(default_input).small())),
                         )
@@ -281,7 +282,7 @@ pub fn render_alter_column_modal(
                                         .w(px(110.))
                                         .text_xs()
                                         .font_semibold()
-                                        .child("Não nulo:"),
+                                        .child(ferrumdb_core::t(locale, "col_modal.not_null")),
                                 )
                                 .child(
                                     Button::new("alter-col-nullable-toggle")
@@ -315,7 +316,7 @@ pub fn render_alter_column_modal(
                             Button::new("cancel-alter-col")
                                 .ghost()
                                 .small()
-                                .label("Cancelar")
+                                .label(ferrumdb_core::t(locale, "common.cancel"))
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.close_alter_column_modal(cx);
                                 })),
