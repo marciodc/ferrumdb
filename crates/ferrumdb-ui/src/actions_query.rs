@@ -2046,41 +2046,59 @@ impl FerrumDbApp {
         else {
             return;
         };
+        let conn_name = conn.name.clone();
         conn.auto_begin_transaction = !conn.auto_begin_transaction;
         let manual = conn.auto_begin_transaction;
         let _ = self.store.save(&self.connections);
         if manual {
             let _ = self.rt.block_on(self.session.execute("BEGIN"));
-            self.tx_log.push("[TX] BEGIN (modo manual ativado)".to_string());
+            if self.preferences.qm_log_transactions {
+                self.tx_log.push("[TX] BEGIN (modo manual ativado)".to_string());
+                self.record_history(&conn_name, "BEGIN", 0, 0, true, None);
+            }
             self.status_message = "Modo Manual (Auto-BEGIN) ativado.".to_string();
         } else {
             let _ = self.rt.block_on(self.session.execute("COMMIT"));
             self.tx_pending_count = 0;
-            self.tx_log.push("[TX] COMMIT (auto-commit ativado)".to_string());
+            if self.preferences.qm_log_transactions {
+                self.tx_log.push("[TX] COMMIT (auto-commit ativado)".to_string());
+                self.record_history(&conn_name, "COMMIT", 0, 0, true, None);
+            }
             self.status_message = "Modo Auto-commit ativado.".to_string();
         }
         cx.notify();
     }
 
     fn run_tx_command(&mut self, sql: &str, ok_msg: &str, cx: &mut Context<Self>) {
-        let auto_begin = self
+        let (conn_name, auto_begin) = self
             .active_connection()
-            .is_some_and(|c| c.auto_begin_transaction);
+            .map(|c| (c.name.clone(), c.auto_begin_transaction))
+            .unwrap_or_else(|| ("default".to_string(), false));
         match self.rt.block_on(self.session.execute(sql)) {
             Ok(_) => {
                 self.tx_pending_count = 0;
-                self.tx_log.push(format!("[TX] {sql} — {ok_msg}"));
+                if self.preferences.qm_log_transactions {
+                    self.tx_log.push(format!("[TX] {sql} — {ok_msg}"));
+                    self.record_history(&conn_name, sql, 0, 0, true, None);
+                }
                 if auto_begin {
                     let _ = self.rt.block_on(self.session.execute("BEGIN"));
-                    self.tx_log.push("[TX] BEGIN (nova transação)".to_string());
+                    if self.preferences.qm_log_transactions {
+                        self.tx_log.push("[TX] BEGIN (nova transação)".to_string());
+                        self.record_history(&conn_name, "BEGIN", 0, 0, true, None);
+                    }
                     self.status_message = format!("{ok_msg} Nova transação iniciada.");
                 } else {
                     self.status_message = ok_msg.to_string();
                 }
             }
             Err(err) => {
-                self.tx_log.push(format!("[TX ERRO] {sql}: {err}"));
-                self.status_message = format!("Erro em {sql}: {err}");
+                let err_msg = err.to_string();
+                self.tx_log.push(format!("[TX ERRO] {sql}: {err_msg}"));
+                if self.preferences.qm_log_transactions {
+                    self.record_history(&conn_name, sql, 0, 0, false, Some(err_msg.clone()));
+                }
+                self.status_message = format!("Erro em {sql}: {err_msg}");
             }
         }
         cx.notify();
