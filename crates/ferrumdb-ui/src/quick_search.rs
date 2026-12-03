@@ -21,13 +21,13 @@ pub enum QuickCommand {
 
 impl QuickCommand {
     pub const ALL: &'static [(QuickCommand, &'static str)] = &[
-        (QuickCommand::NewSqlTab, "Nova Aba SQL"),
-        (QuickCommand::OpenPreferences, "Preferências"),
-        (QuickCommand::OpenTransfer, "Transferir Dados (Banco → Banco)"),
-        (QuickCommand::OpenCompare, "Comparar Esquemas (Diff)"),
-        (QuickCommand::ExportData, "Exportar Dados..."),
-        (QuickCommand::ImportCsv, "Importar CSV..."),
-        (QuickCommand::ToggleTheme, "Alternar Tema Claro/Escuro"),
+        (QuickCommand::NewSqlTab, "quick_search.cmd.new_sql_tab"),
+        (QuickCommand::OpenPreferences, "quick_search.cmd.preferences"),
+        (QuickCommand::OpenTransfer, "quick_search.cmd.transfer"),
+        (QuickCommand::OpenCompare, "quick_search.cmd.compare"),
+        (QuickCommand::ExportData, "quick_search.cmd.export"),
+        (QuickCommand::ImportCsv, "quick_search.cmd.import_csv"),
+        (QuickCommand::ToggleTheme, "quick_search.cmd.toggle_theme"),
     ];
 }
 
@@ -53,6 +53,7 @@ pub fn render_quick_search_modal(
     cx: &mut Context<FerrumDbApp>,
 ) -> impl IntoElement + use<> {
     let theme = cx.theme();
+    let locale = cx.entity().read(cx).preferences.locale;
     let bg = theme.background;
     let sidebar_bg = theme.sidebar;
     let border_color = theme.border;
@@ -64,7 +65,11 @@ pub fn render_quick_search_modal(
 
     for tbl in tables {
         if needle.is_empty() || tbl.name.to_lowercase().contains(&needle) {
-            let kind = if tbl.is_view { "View" } else { "Tabela" };
+            let kind = if tbl.is_view {
+                ferrumdb_core::t(locale, "quick_search.kind.view")
+            } else {
+                ferrumdb_core::t(locale, "quick_search.kind.table")
+            };
             let icon = if tbl.is_view {
                 IconName::Eye
             } else {
@@ -79,15 +84,16 @@ pub fn render_quick_search_modal(
         }
     }
 
-    for (kind, label, icon) in [
-        (NavObjectKind::Indexes, "Índice", IconName::Hash),
-        (NavObjectKind::Functions, "Função", IconName::Code),
-        (NavObjectKind::Sequences, "Sequência", IconName::List),
-        (NavObjectKind::Triggers, "Trigger", IconName::Zap),
-        (NavObjectKind::Types, "Tipo", IconName::Braces),
-        (NavObjectKind::Roles, "Role/Usuário", IconName::Shield),
+    for (kind, label_key, icon) in [
+        (NavObjectKind::Indexes, "quick_search.kind.index", IconName::Hash),
+        (NavObjectKind::Functions, "quick_search.kind.function", IconName::Code),
+        (NavObjectKind::Sequences, "quick_search.kind.sequence", IconName::List),
+        (NavObjectKind::Triggers, "quick_search.kind.trigger", IconName::Zap),
+        (NavObjectKind::Types, "quick_search.kind.type", IconName::Braces),
+        (NavObjectKind::Roles, "quick_search.kind.role", IconName::Shield),
     ] {
         if let Some(items) = nav_objects.get(&kind) {
+            let label = ferrumdb_core::t(locale, label_key);
             for name in items {
                 if needle.is_empty() || name.to_lowercase().contains(&needle) {
                     matches.push((
@@ -105,7 +111,7 @@ pub fn render_quick_search_modal(
         if needle.is_empty() || conn.name.to_lowercase().contains(&needle) {
             matches.push((
                 IconName::Database,
-                "Conexão",
+                ferrumdb_core::t(locale, "quick_search.kind.connection"),
                 conn.name.clone(),
                 QuickSearchTarget::Connection(conn.id),
             ));
@@ -116,19 +122,21 @@ pub fn render_quick_search_modal(
         if needle.is_empty() || snip.title.to_lowercase().contains(&needle) {
             matches.push((
                 IconName::FileCode,
-                "Snippet/Script",
+                ferrumdb_core::t(locale, "quick_search.kind.snippet"),
                 snip.title.clone(),
                 QuickSearchTarget::Snippet(snip.sql.clone()),
             ));
         }
     }
 
-    for (cmd, label) in QuickCommand::ALL {
+    let cmd_kind = ferrumdb_core::t(locale, "quick_search.kind.command");
+    for (cmd, label_key) in QuickCommand::ALL {
+        let label = ferrumdb_core::t(locale, label_key);
         if needle.is_empty() || label.to_lowercase().contains(&needle) {
             matches.push((
                 IconName::Terminal,
-                "Comando",
-                (*label).to_string(),
+                cmd_kind,
+                label.to_string(),
                 QuickSearchTarget::Command(*cmd),
             ));
         }
@@ -202,7 +210,7 @@ pub fn render_quick_search_modal(
                                     .p_4()
                                     .text_xs()
                                     .text_color(muted)
-                                    .child("Nenhum objeto encontrado."),
+                                    .child(ferrumdb_core::t(locale, "quick_search.empty")),
                             )
                         })
                         .children(matches.into_iter().enumerate().map(

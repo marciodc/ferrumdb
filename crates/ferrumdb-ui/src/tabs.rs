@@ -128,6 +128,7 @@ pub fn render_tabs_bar(
     let show_close = true;
 
     let app_entity = cx.entity().clone();
+    let locale = app_entity.read(cx).preferences.locale;
     let tab_buttons = tabs.iter().enumerate().map(|(idx, tab)| {
         let is_active = idx == active_ix;
         let is_script = tab.is_script();
@@ -184,21 +185,21 @@ pub fn render_tabs_bar(
                 let a_dup = menu_app.clone();
                 let mut m = menu
                     .item(
-                        PopupMenuItem::new("Fechar")
+                        PopupMenuItem::new(ferrumdb_core::t(locale, "tabs.close"))
                             .icon(IconName::X)
                             .on_click(move |_, window, cx| {
                                 a_close.update(cx, |app, cx| app.close_tab(idx, window, cx));
                             }),
                     )
                     .item(
-                        PopupMenuItem::new("Fechar Outras")
+                        PopupMenuItem::new(ferrumdb_core::t(locale, "tabs.close_others"))
                             .icon(IconName::X)
                             .on_click(move |_, window, cx| {
                                 a_others.update(cx, |app, cx| app.close_other_tabs(idx, window, cx));
                             }),
                     )
                     .item(
-                        PopupMenuItem::new("Fechar à Direita")
+                        PopupMenuItem::new(ferrumdb_core::t(locale, "tabs.close_right"))
                             .icon(IconName::ChevronRight)
                             .on_click(move |_, window, cx| {
                                 a_right.update(cx, |app, cx| app.close_tabs_to_right(idx, window, cx));
@@ -206,21 +207,21 @@ pub fn render_tabs_bar(
                     )
                     .item({
                         let a_reopen = menu_app.clone();
-                        PopupMenuItem::new("Reabrir Aba Fechada")
+                        PopupMenuItem::new(ferrumdb_core::t(locale, "tabs.reopen_closed"))
                             .icon(IconName::Undo2)
                             .on_click(move |_, window, cx| {
                                 a_reopen.update(cx, |app, cx| app.reopen_last_closed_tab(window, cx));
                             })
                     })
                     .item(
-                        PopupMenuItem::new("Fechar à Esquerda")
+                        PopupMenuItem::new(ferrumdb_core::t(locale, "tabs.close_left"))
                             .icon(IconName::ChevronLeft)
                             .on_click(move |_, window, cx| {
                                 a_left.update(cx, |app, cx| app.close_tabs_to_left(idx, window, cx));
                             }),
                     )
                     .item(
-                        PopupMenuItem::new("Fechar Todas")
+                        PopupMenuItem::new(ferrumdb_core::t(locale, "tabs.close_all"))
                             .icon(IconName::Trash)
                             .on_click(move |_, _, cx| {
                                 a_all.update(cx, |app, cx| app.close_all_tabs(cx));
@@ -234,9 +235,9 @@ pub fn render_tabs_bar(
                         .separator()
                         .item(
                             PopupMenuItem::new(if is_pinned {
-                                "Desafixar Aba"
+                                ferrumdb_core::t(locale, "tabs.unpin")
                             } else {
-                                "Fixar Aba"
+                                ferrumdb_core::t(locale, "tabs.pin")
                             })
                             .icon(IconName::Bookmark)
                             .on_click(move |_, _, cx| {
@@ -246,7 +247,7 @@ pub fn render_tabs_bar(
                             }),
                         )
                         .item(
-                            PopupMenuItem::new("Renomear Script...")
+                            PopupMenuItem::new(ferrumdb_core::t(locale, "tabs.rename"))
                                 .icon(IconName::Pencil)
                                 .on_click(move |_, window, cx| {
                                     a_ren.update(cx, |app, cx| {
@@ -255,7 +256,7 @@ pub fn render_tabs_bar(
                                 }),
                         )
                         .item(
-                            PopupMenuItem::new("Duplicar Aba")
+                            PopupMenuItem::new(ferrumdb_core::t(locale, "tabs.duplicate"))
                                 .icon(IconName::Copy)
                                 .on_click(move |_, window, cx| {
                                     a_dup.update(cx, |app, cx| {
@@ -265,7 +266,7 @@ pub fn render_tabs_bar(
                                 }),
                         )
                         .item(
-                            PopupMenuItem::new("Vincular à Conexão Atual")
+                            PopupMenuItem::new(ferrumdb_core::t(locale, "tabs.bind_connection"))
                                 .icon(IconName::Database)
                                 .on_click(move |_, window, cx| {
                                     a_bind.update(cx, |app, cx| {
@@ -278,9 +279,9 @@ pub fn render_tabs_bar(
                     let a_pin = menu_app.clone();
                     m = m.separator().item(
                         PopupMenuItem::new(if is_pinned {
-                            "Desafixar Aba"
+                            ferrumdb_core::t(locale, "tabs.unpin")
                         } else {
-                            "Fixar Aba"
+                            ferrumdb_core::t(locale, "tabs.pin")
                         })
                         .icon(IconName::Bookmark)
                         .on_click(move |_, _, cx| {
@@ -325,7 +326,7 @@ pub fn render_tabs_bar(
                     .ghost()
                     .small()
                     .icon(IconName::Plus)
-                    .tooltip("Novo script SQL")
+                    .tooltip(ferrumdb_core::t(locale, "tabs.new_script_tooltip"))
                     .on_click(cx.listener(|this, _, window, cx| {
                         this.new_tab(window, cx);
                     })),
@@ -338,6 +339,7 @@ pub fn render_tab_rename_modal(
     cx: &mut Context<FerrumDbApp>,
 ) -> impl IntoElement + use<> {
     let theme = cx.theme();
+    let locale = cx.entity().read(cx).preferences.locale;
     let bg = theme.background;
     let border_color = theme.border;
     div()
@@ -365,7 +367,7 @@ pub fn render_tab_rename_modal(
                 .flex_col()
                 .gap_3()
                 .on_click(|_, _, cx| cx.stop_propagation())
-                .child(div().text_sm().font_semibold().child("Renomear Script SQL"))
+                .child(div().text_sm().font_semibold().child(ferrumdb_core::t(locale, "tabs.rename_title")))
                 .child(Input::new(name_input).small())
                 .child(
                     div()
@@ -376,7 +378,7 @@ pub fn render_tab_rename_modal(
                             Button::new("tab-rename-cancel")
                                 .outline()
                                 .small()
-                                .label("Cancelar")
+                                .label(ferrumdb_core::t(locale, "common.cancel"))
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.close_rename_tab(cx);
                                 })),
@@ -385,7 +387,7 @@ pub fn render_tab_rename_modal(
                             Button::new("tab-rename-save")
                                 .primary()
                                 .small()
-                                .label("Renomear")
+                                .label(ferrumdb_core::t(locale, "tabs.rename_confirm"))
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.submit_rename_tab(cx);
                                 })),

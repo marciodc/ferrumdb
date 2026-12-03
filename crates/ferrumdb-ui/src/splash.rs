@@ -39,6 +39,7 @@ impl SplashScreen {
 impl Render for SplashScreen {
     fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
         let error = self.error.clone();
+        let locale = ferrumdb_core::UiLocale::detect_system();
         div()
             .size_full()
             .bg(rgb(0x101827))
@@ -74,7 +75,7 @@ impl Render for SplashScreen {
                                 div()
                                     .text_sm()
                                     .text_color(rgb(0x94a3b8))
-                                    .child("Seu espaço de trabalho para bancos de dados"),
+                                    .child(ferrumdb_core::t(locale, "splash.tagline")),
                             ),
                     ),
             )
@@ -95,7 +96,7 @@ impl Render for SplashScreen {
                                 rgb(0xcbd5e1)
                             })
                             .child(
-                                error.unwrap_or_else(|| "Carregando espaço de trabalho...".into()),
+                                error.unwrap_or_else(|| ferrumdb_core::t(locale, "splash.loading").into()),
                             ),
                     ),
             )
