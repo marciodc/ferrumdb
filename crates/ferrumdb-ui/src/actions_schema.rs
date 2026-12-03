@@ -1012,6 +1012,15 @@ impl FerrumDbApp {
         self.apply_cell_value(row_ix, col_ix, ferrumdb_core::DbValue::Null, cx);
     }
 
+    pub fn analyze_by_selected_grid_column(&mut self, cx: &mut Context<Self>) {
+        if let Some((_, col_ix)) = self.selected_data_cell(cx) {
+            self.analyze_group_col = col_ix;
+        }
+        self.data_display_mode = crate::app::DataDisplayMode::Analyze;
+        self.bottom_view = BottomViewMode::Data;
+        cx.notify();
+    }
+
     pub fn set_selected_cell_default(&mut self, cx: &mut Context<Self>) {
         let Some((row_ix, col_ix)) = self.selected_data_cell(cx) else {
             self.status_message = "Selecione uma célula no grid.".to_string();

@@ -1740,6 +1740,16 @@ impl TableDelegate for QueryResultDelegate {
                         });
                     }),
             )
+            .item({
+                let app_grp = self.app.clone();
+                PopupMenuItem::new("Agrupar / Analisar por Coluna")
+                    .icon(IconName::ListFilter)
+                    .on_click(move |_, _, cx| {
+                        let _ = app_grp.update(cx, |app, cx| {
+                            app.analyze_by_selected_grid_column(cx);
+                        });
+                    })
+            })
             .item(
                 PopupMenuItem::new("Abrir Valor (Modal / LOB)")
                     .icon(IconName::Maximize2)
