@@ -22,6 +22,7 @@ pub fn render_compare_panel(
     cx: &mut Context<FerrumDbApp>,
 ) -> impl IntoElement + use<> {
     let theme = cx.theme();
+    let locale = cx.entity().read(cx).preferences.locale;
     let border_color = theme.border;
     let muted = theme.muted_foreground;
     let sidebar_bg = theme.sidebar;
@@ -35,7 +36,7 @@ pub fn render_compare_panel(
             Button::new(("cmp-conn", idx))
                 .icon(IconName::Database)
                 .label(format!("vs {name}"))
-                .tooltip(format!("Comparar schema de '{name}' contra a conexão ativa"))
+                .tooltip(ferrumdb_core::tf(locale, "cmp.vs_conn_tooltip", &[("name", name)]))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.compare_against_connection(target_id, cx);
                 }))
@@ -52,7 +53,7 @@ pub fn render_compare_panel(
             Button::new(("cmp-local-schema", idx))
                 .icon(IconName::Folder)
                 .label(format!("vs schema {}", sch.name))
-                .tooltip(format!("Comparar schema '{}' com o schema ativo", sch.name))
+                .tooltip(ferrumdb_core::tf(locale, "cmp.vs_schema_tooltip", &[("name", &sch.name)]))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.compare_against_local_schema(sch_name.clone(), cx);
                 }))
@@ -76,8 +77,8 @@ pub fn render_compare_panel(
                 .child(
                     Button::new("capture-baseline")
                         .icon(IconName::Camera)
-                        .label("Capturar Baseline")
-                        .tooltip("Salvar snapshot do schema atual como baseline")
+                        .label(ferrumdb_core::t(locale, "cmp.capture_baseline"))
+                        .tooltip(ferrumdb_core::t(locale, "cmp.capture_baseline_tooltip"))
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.capture_compare_baseline(cx);
                         })),
@@ -85,8 +86,8 @@ pub fn render_compare_panel(
                 .child(
                     Button::new("run-compare")
                         .icon(IconName::RefreshCw)
-                        .label("Comparar")
-                        .tooltip("Comparar schema atual contra o baseline salvo")
+                        .label(ferrumdb_core::t(locale, "cmp.run"))
+                        .tooltip(ferrumdb_core::t(locale, "cmp.run_tooltip"))
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.run_compare_against_baseline(cx);
                         })),
@@ -94,7 +95,7 @@ pub fn render_compare_panel(
                 .child(
                     Button::new("copy-compare")
                         .icon(IconName::Copy)
-                        .tooltip("Copiar relatório de diferenças")
+                        .tooltip(ferrumdb_core::t(locale, "cmp.copy_tooltip"))
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.copy_compare_summary(cx);
                         })),
@@ -102,8 +103,8 @@ pub fn render_compare_panel(
                 .child(
                     Button::new("gen-diff-sql")
                         .icon(IconName::Code)
-                        .label("Gerar SQL Diff")
-                        .tooltip("Abrir script SQL de migração em nova aba")
+                        .label(ferrumdb_core::t(locale, "cmp.gen_sql"))
+                        .tooltip(ferrumdb_core::t(locale, "cmp.gen_sql_tooltip"))
                         .on_click(cx.listener(|this, _, window, cx| {
                             this.open_compare_diff_sql(window, cx);
                         })),
@@ -113,8 +114,8 @@ pub fn render_compare_panel(
                         Button::new("apply-diff-steps")
                             .primary()
                             .xsmall()
-                            .label("Aplicar Selecionados (Tx)")
-                            .tooltip("Executa os passos selecionados em transação")
+                            .label(ferrumdb_core::t(locale, "cmp.apply_steps"))
+                            .tooltip(ferrumdb_core::t(locale, "cmp.apply_steps_tooltip"))
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.apply_selected_compare_steps(cx);
                             })),
@@ -132,7 +133,7 @@ pub fn render_compare_panel(
                 .text_color(muted)
                 .child(format!(
                     "Baseline: {}  |  Atual: {}",
-                    baseline_label.unwrap_or("não capturado"),
+                    baseline_label.unwrap_or_else(|| ferrumdb_core::t(locale, "cmp.not_captured")),
                     target_label.unwrap_or("-")
                 )),
         );
@@ -146,7 +147,7 @@ pub fn render_compare_panel(
             .p_4()
             .text_sm()
             .text_color(muted)
-            .child("Clique em \"Capturar Baseline\", faça alterações de DDL ou troque de conexão e clique em \"Comparar\".")
+            .child(ferrumdb_core::t(locale, "cmp.empty_hint"))
             .into_any_element()
     } else if diffs.is_empty() {
         div()
@@ -157,7 +158,7 @@ pub fn render_compare_panel(
             .p_4()
             .text_sm()
             .text_color(muted)
-            .child("Nenhuma diferença estrutural encontrada entre o baseline e o schema atual.")
+            .child(ferrumdb_core::t(locale, "cmp.no_diffs"))
             .into_any_element()
     } else {
         let items: Vec<_> = diffs
@@ -325,7 +326,7 @@ pub fn render_compare_panel(
                             .pt_2()
                             .text_xs()
                             .font_semibold()
-                            .child("Plano de Migração (ordenado por dependência)"),
+                            .child(ferrumdb_core::t(locale, "cmp.migration_plan")),
                     )
                     .children(step_items)
                 }),

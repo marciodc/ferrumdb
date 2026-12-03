@@ -54,6 +54,7 @@ pub fn render_value_inspector(
         })
     };
     let has_active_table = active_table.is_some();
+    let locale = cx.entity().read(cx).preferences.locale;
     let calc_summary = compute_column_calc(result, col_ix);
     let header = format!("L{}, {} ({}):", row_ix + 1, col.name, col.native_type);
 
@@ -125,7 +126,7 @@ pub fn render_value_inspector(
                             .ghost()
                             .small()
                             .icon(IconName::ArrowUp)
-                            .tooltip("Ordenar coluna ASC no servidor")
+                            .tooltip(ferrumdb_core::t(locale, "inspector.sort_asc"))
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 this.set_grid_order_by(col_name_asc.clone(), true, cx);
                             })),
@@ -135,7 +136,7 @@ pub fn render_value_inspector(
                             .ghost()
                             .small()
                             .icon(IconName::ArrowDown)
-                            .tooltip("Ordenar coluna DESC no servidor")
+                            .tooltip(ferrumdb_core::t(locale, "inspector.sort_desc"))
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 this.set_grid_order_by(col_name_desc.clone(), false, cx);
                             })),
@@ -145,7 +146,7 @@ pub fn render_value_inspector(
                             .ghost()
                             .small()
                             .icon(IconName::Search)
-                            .tooltip("Filtrar tabela por este valor (WHERE)")
+                            .tooltip(ferrumdb_core::t(locale, "inspector.filter_cell"))
                             .on_click(cx.listener(move |this, _, window, cx| {
                                 if has_active_table {
                                     this.filter_grid_by_cell_sql(
@@ -161,7 +162,7 @@ pub fn render_value_inspector(
                     )
                     .when_some(fk_target, |el, (to_table, to_column)| {
                         let fk_lit = fk_sql_literal.clone();
-                        let tip = format!("Ir para registro referenciado em {to_table}.{to_column}");
+                        let tip = ferrumdb_core::tf(locale, "inspector.fk_nav", &[("table", &to_table), ("column", &to_column)]);
                         el.child(
                             Button::new("fk-navigate")
                                 .ghost()
@@ -183,7 +184,7 @@ pub fn render_value_inspector(
                     .child(
                         Button::new("gen-select-where")
                             .icon(IconName::Play)
-                            .tooltip("Gerar SELECT WHERE com este valor")
+                            .tooltip(ferrumdb_core::t(locale, "inspector.gen_select"))
                             .on_click(cx.listener(move |this, _, window, cx| {
                                 this.load_sql_into_active_tab(
                                     select_where_template.clone(),
@@ -197,7 +198,7 @@ pub fn render_value_inspector(
                             .ghost()
                             .small()
                             .icon(IconName::Maximize2)
-                            .tooltip("Abrir visualizador/editor de valor (JSON/Texto/Hex)")
+                            .tooltip(ferrumdb_core::t(locale, "inspector.open_modal"))
                             .on_click(cx.listener(|this, _, window, cx| {
                                 this.open_selected_value_modal(window, cx);
                             })),
@@ -205,11 +206,11 @@ pub fn render_value_inspector(
                     .child(
                         Button::new("copy-cell-value")
                             .icon(IconName::Copy)
-                            .tooltip("Copiar Valor")
+                            .tooltip(ferrumdb_core::t(locale, "inspector.copy_value"))
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 this.copy_text_to_clipboard(
                                     copy_text.clone(),
-                                    "Valor copiado",
+                                    ferrumdb_core::t(locale, "inspector.copied_value"),
                                     cx,
                                 );
                             })),
@@ -217,11 +218,11 @@ pub fn render_value_inspector(
                     .child(
                         Button::new("copy-row-json")
                             .icon(IconName::Braces)
-                            .tooltip("Copiar Linha como JSON")
+                            .tooltip(ferrumdb_core::t(locale, "inspector.copy_row_json"))
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 this.copy_text_to_clipboard(
                                     row_json.clone(),
-                                    "Linha JSON copiada",
+                                    ferrumdb_core::t(locale, "inspector.copied_row_json"),
                                     cx,
                                 );
                             })),
@@ -229,7 +230,7 @@ pub fn render_value_inspector(
                     .child(
                         Button::new("gen-update-sql")
                             .icon(IconName::Pencil)
-                            .tooltip("Gerar UPDATE para esta célula")
+                            .tooltip(ferrumdb_core::t(locale, "inspector.gen_update"))
                             .on_click(cx.listener(move |this, _, window, cx| {
                                 this.load_sql_into_active_tab(
                                     update_template.clone(),
@@ -241,7 +242,7 @@ pub fn render_value_inspector(
                     .child(
                         Button::new("gen-delete-sql")
                             .icon(IconName::Code)
-                            .tooltip("Gerar DELETE para esta linha")
+                            .tooltip(ferrumdb_core::t(locale, "inspector.gen_delete"))
                             .on_click(cx.listener(move |this, _, window, cx| {
                                 this.load_sql_into_active_tab(
                                     delete_template.clone(),

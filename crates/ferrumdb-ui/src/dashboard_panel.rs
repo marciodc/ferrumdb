@@ -41,6 +41,7 @@ pub fn render_dashboard_panel(
     cx: &mut Context<FerrumDbApp>,
 ) -> impl IntoElement + use<> {
     let theme = cx.theme();
+    let locale = cx.entity().read(cx).preferences.locale;
     let border_color = theme.border;
     let muted = theme.muted_foreground;
     let bg_card = theme.sidebar;
@@ -54,7 +55,7 @@ pub fn render_dashboard_panel(
             .justify_center()
             .text_sm()
             .text_color(muted)
-            .child("Carregando métricas do banco...")
+            .child(ferrumdb_core::t(locale, "dash.loading"))
             .into_any_element();
     };
 
@@ -82,7 +83,7 @@ pub fn render_dashboard_panel(
                 .text_xs()
                 .child(div().w_40().truncate().child(name.clone()))
                 .child(div().h_3().w(bar_w).rounded_sm().bg(accent))
-                .child(div().text_color(muted).child(format!("{col_count} colunas")))
+                .child(div().text_color(muted).child(ferrumdb_core::tf(locale, "dash.cols_count", &[("count", &col_count.to_string())])))
         })
         .collect();
 
@@ -104,7 +105,7 @@ pub fn render_dashboard_panel(
                         .text_xs()
                         .font_semibold()
                         .text_color(muted)
-                        .child("DASHBOARD DO BANCO"),
+                        .child(ferrumdb_core::t(locale, "dash.title")),
                 )
                 .child(
                     div()
@@ -114,8 +115,8 @@ pub fn render_dashboard_panel(
                         .child(
                             Button::new("refresh-dashboard")
                                 .icon(IconName::RefreshCw)
-                                .label("Atualizar")
-                                .tooltip("Recalcular métricas do banco e da sessão")
+                                .label(ferrumdb_core::t(locale, "common.refresh"))
+                                .tooltip(ferrumdb_core::t(locale, "dash.refresh_tooltip"))
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.refresh_dashboard_action(cx);
                                 })),
@@ -123,8 +124,8 @@ pub fn render_dashboard_panel(
                         .child(
                             Button::new("copy-dashboard-summary")
                                 .icon(IconName::Copy)
-                                .label("Copiar Resumo")
-                                .tooltip("Copiar resumo das métricas em Markdown")
+                                .label(ferrumdb_core::t(locale, "dash.copy_summary"))
+                                .tooltip(ferrumdb_core::t(locale, "dash.copy_summary_tooltip"))
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.copy_dashboard_summary(cx);
                                 })),
@@ -136,7 +137,7 @@ pub fn render_dashboard_panel(
                                     .small()
                                     .selected(refresh_secs == secs)
                                     .label(label)
-                                    .tooltip("Intervalo de atualização automática")
+                                    .tooltip(ferrumdb_core::t(locale, "dash.auto_refresh_tooltip"))
                                     .on_click(cx.listener(move |this, _, _, cx| {
                                         this.set_dashboard_refresh(secs, cx);
                                     }))
@@ -155,7 +156,7 @@ pub fn render_dashboard_panel(
                 .border_1()
                 .border_color(border_color)
                 .bg(bg_card)
-                .child(div().text_xs().font_semibold().child("Novo Widget SQL:"))
+                .child(div().text_xs().font_semibold().child(ferrumdb_core::t(locale, "dash.new_widget")))
                 .child(div().w(px(160.)).child(Input::new(widget_title_input).small()))
                 .child(div().flex_1().min_w(px(220.)).child(Input::new(widget_sql_input).small()))
                 .child(
@@ -163,7 +164,7 @@ pub fn render_dashboard_panel(
                         .ghost()
                         .small()
                         .icon(IconName::Plus)
-                        .label("Adicionar")
+                        .label(ferrumdb_core::t(locale, "dash.add_widget"))
                         .on_click(cx.listener(|this, _, window, cx| {
                             this.add_dashboard_widget(window, cx);
                         })),
@@ -220,7 +221,7 @@ pub fn render_dashboard_panel(
                                             .ghost()
                                             .small()
                                             .icon(IconName::X)
-                                            .tooltip("Remover widget")
+                                            .tooltip(ferrumdb_core::t(locale, "dash.remove_widget_tooltip"))
                                             .on_click(cx.listener(move |this, _, _, cx| {
                                                 this.remove_dashboard_widget(id_rm.clone(), cx);
                                             })),
@@ -236,7 +237,7 @@ pub fn render_dashboard_panel(
                 .flex_wrap()
                 .gap_3()
                 .child(kpi_card(
-                    "Motor / Versão",
+                    ferrumdb_core::t(locale, "dash.card.engine"),
                     m.driver_name.clone(),
                     m.server_version.clone(),
                     border_color,
@@ -244,7 +245,7 @@ pub fn render_dashboard_panel(
                     muted,
                 ))
                 .child(kpi_card(
-                    "Objetos no Schema",
+                    ferrumdb_core::t(locale, "dash.card.objects"),
                     format!("{} tabelas • {} views", m.total_tables, m.total_views),
                     format!("{} colunas no total", m.total_columns),
                     border_color,
@@ -252,7 +253,7 @@ pub fn render_dashboard_panel(
                     muted,
                 ))
                 .child(kpi_card(
-                    "Restrições & Índices",
+                    ferrumdb_core::t(locale, "dash.card.constraints"),
                     format!("{} índices", m.total_indexes),
                     format!("{} chaves estrangeiras", m.total_fks),
                     border_color,
@@ -260,7 +261,7 @@ pub fn render_dashboard_panel(
                     muted,
                 ))
                 .child(kpi_card(
-                    "Sessão SQL",
+                    ferrumdb_core::t(locale, "dash.card.sql_session"),
                     format!("{} queries", m.queries_run),
                     format!("{}% sucesso • {} ms médio", m.success_rate_pct, m.avg_elapsed_ms),
                     border_color,
@@ -268,11 +269,11 @@ pub fn render_dashboard_panel(
                     muted,
                 ))
                 .child(kpi_card(
-                    "Sessões Ativas",
+                    ferrumdb_core::t(locale, "dash.card.active_sessions"),
                     format!("{} sessão(ões)", m.active_sessions_count),
                     m.total_size_bytes
-                        .map(|b| format!("Tamanho total: {}", format_table_size(b)))
-                        .unwrap_or_else(|| "Tamanho do banco indisponível".to_string()),
+                        .map(|b| ferrumdb_core::tf(locale, "dash.total_size", &[("size", &format_table_size(b))]))
+                        .unwrap_or_else(|| ferrumdb_core::t(locale, "dash.size_unavailable").to_string()),
                     border_color,
                     bg_card,
                     muted,
@@ -319,7 +320,7 @@ pub fn render_dashboard_panel(
                             .border_color(border_color)
                             .text_xs()
                             .font_semibold()
-                            .child("Tamanho das Maiores Tabelas"),
+                            .child(ferrumdb_core::t(locale, "dash.top_tables")),
                     )
                     .child(div().p_2().flex().flex_col().gap_1().children(size_rows)),
             )
@@ -338,7 +339,7 @@ pub fn render_dashboard_panel(
                         .border_color(border_color)
                         .text_xs()
                         .font_semibold()
-                        .child("Distribuição de Colunas por Tabela"),
+                        .child(ferrumdb_core::t(locale, "dash.col_dist")),
                 )
                 .child(div().p_2().flex().flex_col().gap_1().children(bar_rows)),
         ),
