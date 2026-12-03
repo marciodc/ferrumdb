@@ -266,8 +266,12 @@ pub fn render_navigator(
                                 "Editor SQL",
                                 window,
                                 cx,
-                                move |sub, _, _| {
-                                    crate::toolbar::add_sql_open_menu_items(sub, e7.clone())
+                                move |sub, _, cx| {
+                                    crate::toolbar::add_sql_open_menu_items(
+                                        sub,
+                                        e7.clone(),
+                                        crate::app::current_locale(cx),
+                                    )
                                 },
                             )
                             .item(
@@ -2987,7 +2991,13 @@ fn add_dbeaver_node_submenus(
         "Editor SQL",
         window,
         cx,
-        move |sub, _, _| crate::toolbar::add_sql_open_menu_items(sub, e_sql.clone()),
+        move |sub, _, cx| {
+            crate::toolbar::add_sql_open_menu_items(
+                sub,
+                e_sql.clone(),
+                crate::app::current_locale(cx),
+            )
+        },
     )
     .submenu_with_icon(
         Some(Icon::new(IconName::Plus)),

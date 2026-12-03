@@ -8,34 +8,38 @@ use gpui_kit::component::menu::{DropdownMenu as _, PopupMenu, PopupMenuItem};
 use gpui_kit::*;
 
 /// Adds the 4 DBeaver-style SQL editor open items to a popup menu.
-pub fn add_sql_open_menu_items(menu: PopupMenu, app: Entity<FerrumDbApp>) -> PopupMenu {
+pub fn add_sql_open_menu_items(
+    menu: PopupMenu,
+    app: Entity<FerrumDbApp>,
+    locale: ferrumdb_core::UiLocale,
+) -> PopupMenu {
     let e1 = app.clone();
     let e2 = app.clone();
     let e3 = app.clone();
     let e4 = app;
     menu.item(
-        PopupMenuItem::new("Abrir script SQL")
+        PopupMenuItem::new(ferrumdb_core::t(locale, "menu.sql.open_script"))
             .icon(IconName::FileText)
             .on_click(move |_, window, cx| {
                 e1.update(cx, |app, cx| app.open_sql_script(window, cx));
             }),
     )
     .item(
-        PopupMenuItem::new("Script SQL recente")
+        PopupMenuItem::new(ferrumdb_core::t(locale, "menu.sql.recent_script"))
             .icon(IconName::Clock)
             .on_click(move |_, window, cx| {
                 e2.update(cx, |app, cx| app.open_recent_sql_script(window, cx));
             }),
     )
     .item(
-        PopupMenuItem::new("Novo script SQL")
+        PopupMenuItem::new(ferrumdb_core::t(locale, "menu.sql.new_script"))
             .icon(IconName::Plus)
             .on_click(move |_, window, cx| {
                 e3.update(cx, |app, cx| app.new_sql_script(window, cx));
             }),
     )
     .item(
-        PopupMenuItem::new("Abrir console SQL")
+        PopupMenuItem::new(ferrumdb_core::t(locale, "menu.sql.open_console"))
             .icon(IconName::Terminal)
             .on_click(move |_, window, cx| {
                 e4.update(cx, |app, cx| app.open_sql_console(window, cx));
@@ -477,17 +481,18 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                     let s_panels = app_sql.clone();
                     let s_layout = app_sql.clone();
                     let s_ctx = app_sql.clone();
-                    add_sql_open_menu_items(menu, app_sql.clone())
+                    let sql_locale = crate::app::current_locale(cx);
+                    add_sql_open_menu_items(menu, app_sql.clone(), sql_locale)
                         .separator()
                         .item(
-                            PopupMenuItem::new("Executar instrução SQL (Ctrl+Enter)")
+                            PopupMenuItem::new(ferrumdb_core::t(sql_locale, "menu.sql.exec_stmt"))
                                 .icon(IconName::Play)
                                 .on_click(move |_, window, cx| {
                                     s1.update(cx, |app, cx| app.run_sql(window, cx));
                                 }),
                         )
                         .item(
-                            PopupMenuItem::new("Executar instrução em nova aba")
+                            PopupMenuItem::new(ferrumdb_core::t(sql_locale, "menu.sql.exec_new_tab"))
                                 .icon(IconName::Plus)
                                 .on_click(move |_, window, cx| {
                                     s_new_tab.update(cx, |app, cx| {
@@ -496,14 +501,14 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                                 }),
                         )
                         .item(
-                            PopupMenuItem::new("Executar script completo (Alt+X)")
+                            PopupMenuItem::new(ferrumdb_core::t(sql_locale, "menu.sql.exec_script"))
                                 .icon(IconName::ChevronsRight)
                                 .on_click(move |_, window, cx| {
                                     s2.update(cx, |app, cx| app.run_sql_script(window, cx));
                                 }),
                         )
                         .item(
-                            PopupMenuItem::new("Executar script a partir do cursor")
+                            PopupMenuItem::new(ferrumdb_core::t(sql_locale, "menu.sql.exec_from_cursor"))
                                 .on_click(move |_, window, cx| {
                                     s_from_cur.update(cx, |app, cx| {
                                         app.run_sql_from_cursor(window, cx);
@@ -511,7 +516,7 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                                 }),
                         )
                         .item(
-                            PopupMenuItem::new("Executar script em abas separadas")
+                            PopupMenuItem::new(ferrumdb_core::t(sql_locale, "menu.sql.exec_separate_tabs"))
                                 .on_click(move |_, window, cx| {
                                     s_sep_tabs.update(cx, |app, cx| {
                                         app.run_sql_script_separate_tabs(window, cx);
@@ -519,21 +524,21 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                                 }),
                         )
                         .item(
-                            PopupMenuItem::new("Cancelar execução")
+                            PopupMenuItem::new(ferrumdb_core::t(sql_locale, "menu.sql.cancel"))
                                 .icon(IconName::X)
                                 .on_click(move |_, _, cx| {
                                     s_cancel.update(cx, |app, cx| app.cancel_running_query(cx));
                                 }),
                         )
                         .item(
-                            PopupMenuItem::new("Explicar plano de execução (EXPLAIN)")
+                            PopupMenuItem::new(ferrumdb_core::t(sql_locale, "menu.sql.explain"))
                                 .icon(IconName::Search)
                                 .on_click(move |_, _, cx| {
                                     s4.update(cx, |app, cx| app.explain_active_sql(cx));
                                 }),
                         )
                         .item(
-                            PopupMenuItem::new("Formatar SQL (Ctrl+Shift+F)")
+                            PopupMenuItem::new(ferrumdb_core::t(sql_locale, "menu.sql.format"))
                                 .icon(IconName::Sparkles)
                                 .on_click(move |_, window, cx| {
                                     s3.update(cx, |app, cx| app.format_active_sql(window, cx));
@@ -541,19 +546,20 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                         )
                         .separator()
                         .item(
-                            PopupMenuItem::new("Salvar arquivo SQL (Ctrl+S)")
+                            PopupMenuItem::new(ferrumdb_core::t(sql_locale, "menu.sql.save_file"))
                                 .icon(IconName::Save)
                                 .on_click(move |_, window, cx| {
                                     s6.update(cx, |app, cx| app.save_sql_file(window, cx));
                                 }),
                         )
-                        .submenu("Painéis extras", window, cx, move |sub, _, _| {
+                        .submenu(ferrumdb_core::t(sql_locale, "menu.sql.extra_panels"), window, cx, move |sub, _, cx| {
+                            let sub_locale = crate::app::current_locale(cx);
                             let p1 = s_panels.clone();
                             let p2 = s_panels.clone();
                             let p3 = s_panels.clone();
                             let p4 = s_panels.clone();
                             sub.item(
-                                PopupMenuItem::new("Mostrar saída")
+                                PopupMenuItem::new(ferrumdb_core::t(sub_locale, "menu.sql.show_output"))
                                     .icon(IconName::Terminal)
                                     .on_click(move |_, _, cx| {
                                         p1.update(cx, |app, cx| {
@@ -563,14 +569,14 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                                     }),
                             )
                             .item(
-                                PopupMenuItem::new("Mostrar log de execução")
+                                PopupMenuItem::new(ferrumdb_core::t(sub_locale, "menu.sql.show_exec_log"))
                                     .icon(IconName::Clock)
                                     .on_click(move |_, window, cx| {
                                         p2.update(cx, |app, cx| app.toggle_history_panel(window, cx));
                                     }),
                             )
                             .item(
-                                PopupMenuItem::new("Mostrar variáveis")
+                                PopupMenuItem::new(ferrumdb_core::t(sub_locale, "menu.sql.show_vars"))
                                     .icon(IconName::SlidersHorizontal)
                                     .on_click(move |_, window, cx| {
                                         p3.update(cx, |app, cx| {
@@ -583,7 +589,7 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                                     }),
                             )
                             .item(
-                                PopupMenuItem::new("Mostrar estrutura")
+                                PopupMenuItem::new(ferrumdb_core::t(sub_locale, "menu.sql.show_outline"))
                                     .icon(IconName::List)
                                     .on_click(move |_, window, cx| {
                                         p4.update(cx, |app, cx| {
@@ -596,10 +602,11 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                                     }),
                             )
                         })
-                        .submenu("Layout", window, cx, move |sub, _, _| {
+                        .submenu(ferrumdb_core::t(sql_locale, "menu.sql.layout"), window, cx, move |sub, _, cx| {
+                            let sub_locale = crate::app::current_locale(cx);
                             let l1 = s_layout.clone();
                             sub.item(
-                                PopupMenuItem::new("Alternar painel de resultados")
+                                PopupMenuItem::new(ferrumdb_core::t(sub_locale, "menu.sql.toggle_results"))
                                     .icon(IconName::LayoutDashboard)
                                     .on_click(move |_, _, cx| {
                                         l1.update(cx, |app, cx| {
@@ -609,10 +616,11 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                                     }),
                             )
                         })
-                        .submenu("Contexto", window, cx, move |sub, _, _| {
+                        .submenu(ferrumdb_core::t(sql_locale, "menu.sql.context"), window, cx, move |sub, _, cx| {
+                            let sub_locale = crate::app::current_locale(cx);
                             let c1 = s_ctx.clone();
                             sub.item(
-                                PopupMenuItem::new("Atualizar schema atual")
+                                PopupMenuItem::new(ferrumdb_core::t(sub_locale, "menu.sql.refresh_schema"))
                                     .icon(IconName::RefreshCw)
                                     .on_click(move |_, _, cx| {
                                         c1.update(cx, |app, cx| app.refresh_schema_action(cx));
@@ -621,12 +629,12 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                         })
                         .separator()
                         .item(
-                            PopupMenuItem::new("Salvar SQL como Tarefa...")
+                            PopupMenuItem::new(ferrumdb_core::t(sql_locale, "menu.sql.save_as_task"))
                                 .icon(IconName::List)
                                 .on_click(move |_, window, cx| {
                                     s5.update(cx, |app, cx| {
                                         app.open_workbench_view(
-                                            "Tarefas",
+                                            ferrumdb_core::t(sql_locale, "tasks.title"),
                                             BottomViewMode::Tasks,
                                             window,
                                             cx,
@@ -667,23 +675,24 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                     let d_new_url = app_db.clone();
                     let d_drivers = app_db.clone();
 
+                    let db_locale = crate::app::current_locale(cx);
                     let mut m = menu
                         .item(
-                            PopupMenuItem::new("Nova conexão com banco de dados (Shift+Ctrl+N)")
+                            PopupMenuItem::new(ferrumdb_core::t(db_locale, "menu.db.new_conn"))
                                 .icon(IconName::Database)
                                 .on_click(move |_, _, cx| {
                                     d_new_conn.update(cx, |app, cx| app.open_connection_form(cx));
                                 }),
                         )
                         .item(
-                            PopupMenuItem::new("Nova conexão com URL")
+                            PopupMenuItem::new(ferrumdb_core::t(db_locale, "menu.db.new_conn_url"))
                                 .icon(IconName::Globe)
                                 .on_click(move |_, _, cx| {
                                     d_new_url.update(cx, |app, cx| app.open_connection_form(cx));
                                 }),
                         )
                         .item(
-                            PopupMenuItem::new("Gerenciador de driver")
+                            PopupMenuItem::new(ferrumdb_core::t(db_locale, "menu.db.driver_mgr"))
                                 .icon(IconName::Settings)
                                 .on_click(move |_, window, cx| {
                                     d_drivers.update(cx, |app, cx| {
@@ -725,7 +734,7 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
 
                         m = m
                             .item(
-                                PopupMenuItem::new("Conectar")
+                                PopupMenuItem::new(ferrumdb_core::t(db_locale, "menu.db.connect"))
                                     .icon(IconName::Play)
                                     .disabled(is_connected)
                                     .on_click(move |_, window, cx| {
@@ -735,7 +744,7 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                                     }),
                             )
                             .item(
-                                PopupMenuItem::new("Invalidar/Reconectar")
+                                PopupMenuItem::new(ferrumdb_core::t(db_locale, "menu.db.reconnect"))
                                     .icon(IconName::RefreshCw)
                                     .disabled(!is_connected)
                                     .on_click(move |_, window, cx| {
@@ -747,17 +756,21 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                                     }),
                             )
                             .item(
-                                PopupMenuItem::new(format!("Desconectar ({conn_name})"))
-                                    .icon(IconName::X)
-                                    .disabled(!is_connected)
-                                    .on_click(move |_, _, cx| {
-                                        d_disc.update(cx, |app, cx| {
-                                            app.disconnect_connection(conn_id, cx);
-                                        });
-                                    }),
+                                PopupMenuItem::new(ferrumdb_core::tf(
+                                    db_locale,
+                                    "menu.db.disconnect",
+                                    &[("name", conn_name.as_str())],
+                                ))
+                                .icon(IconName::X)
+                                .disabled(!is_connected)
+                                .on_click(move |_, _, cx| {
+                                    d_disc.update(cx, |app, cx| {
+                                        app.disconnect_connection(conn_id, cx);
+                                    });
+                                }),
                             )
                             .item(
-                                PopupMenuItem::new("Desconectar de todos")
+                                PopupMenuItem::new(ferrumdb_core::t(db_locale, "menu.db.disconnect_all"))
                                     .disabled(!is_connected)
                                     .on_click(move |_, _, cx| {
                                         d_disc_all.update(cx, |app, cx| {
@@ -766,7 +779,7 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                                     }),
                             )
                             .item(
-                                PopupMenuItem::new("Desconectar de outros")
+                                PopupMenuItem::new(ferrumdb_core::t(db_locale, "menu.db.disconnect_other"))
                                     .disabled(!is_connected)
                                     .on_click(move |_, _, cx| {
                                         d_disc_other.update(cx, |app, cx| {
@@ -775,7 +788,7 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                                     }),
                             )
                             .item(
-                                PopupMenuItem::new("Desconectar do projeto")
+                                PopupMenuItem::new(ferrumdb_core::t(db_locale, "menu.db.disconnect_project"))
                                     .on_click(move |_, _, cx| {
                                         d_disc_proj.update(cx, |app, cx| {
                                             app.disconnect_active_project_connections(cx);
@@ -787,7 +800,7 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                             m = m
                                 .separator()
                                 .item(
-                                    PopupMenuItem::new("Commit (Ctrl+4)")
+                                    PopupMenuItem::new(ferrumdb_core::t(db_locale, "menu.db.commit"))
                                         .icon(IconName::Check)
                                         .disabled(!is_connected)
                                         .on_click(move |_, _, cx| {
@@ -797,7 +810,7 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                                         }),
                                 )
                                 .item(
-                                    PopupMenuItem::new("Rollback (Ctrl+8)")
+                                    PopupMenuItem::new(ferrumdb_core::t(db_locale, "menu.db.rollback"))
                                         .icon(IconName::Undo)
                                         .disabled(!is_connected)
                                         .on_click(move |_, _, cx| {
@@ -806,11 +819,12 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                                             });
                                         }),
                                 )
-                                .submenu("Modo de transação", window, cx, move |sub, _, _| {
+                                .submenu(ferrumdb_core::t(db_locale, "menu.db.tx_mode"), window, cx, move |sub, _, cx| {
+                                    let sub_locale = crate::app::current_locale(cx);
                                     let tm1 = d_tx_mode.clone();
                                     let tm2 = d_tx_mode.clone();
                                     sub.item(
-                                        PopupMenuItem::new("Auto-commit")
+                                        PopupMenuItem::new(ferrumdb_core::t(sub_locale, "menu.db.auto_commit"))
                                             .checked(auto_commit)
                                             .on_click(move |_, _, cx| {
                                                 tm1.update(cx, |app, cx| {
@@ -824,7 +838,7 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                                             }),
                                     )
                                     .item(
-                                        PopupMenuItem::new("Commit manual")
+                                        PopupMenuItem::new(ferrumdb_core::t(sub_locale, "menu.db.manual_commit"))
                                             .checked(!auto_commit)
                                             .on_click(move |_, _, cx| {
                                                 tm2.update(cx, |app, cx| {
@@ -839,12 +853,12 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                                     )
                                 })
                                 .item(
-                                    PopupMenuItem::new("Log de transações")
+                                    PopupMenuItem::new(ferrumdb_core::t(db_locale, "menu.db.tx_log"))
                                         .icon(IconName::FileText)
                                         .on_click(move |_, window, cx| {
                                             d_tx_log.update(cx, |app, cx| {
                                                 app.open_workbench_view(
-                                                    "Log de transações",
+                                                    ferrumdb_core::t(db_locale, "menu.db.tx_log"),
                                                     BottomViewMode::TxLog,
                                                     window,
                                                     cx,
@@ -853,11 +867,11 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                                         }),
                                 )
                                 .item(
-                                    PopupMenuItem::new("Transações pendentes").on_click(
+                                    PopupMenuItem::new(ferrumdb_core::t(db_locale, "menu.db.tx_pending")).on_click(
                                         move |_, window, cx| {
                                             d_tx_pend.update(cx, |app, cx| {
                                                 app.open_workbench_view(
-                                                    "Log de transações",
+                                                    ferrumdb_core::t(db_locale, "menu.db.tx_log"),
                                                     BottomViewMode::TxLog,
                                                     window,
                                                     cx,
@@ -868,9 +882,10 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                                 );
                         }
 
+                        let conn_name_tools = conn_name.clone();
                         m = m
                             .item(
-                                PopupMenuItem::new("Somente-leitura")
+                                PopupMenuItem::new(ferrumdb_core::t(db_locale, "menu.db.read_only"))
                                     .icon(IconName::Lock)
                                     .checked(read_only)
                                     .on_click(move |_, _, cx| {
@@ -881,7 +896,7 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                             )
                             .separator()
                             .item(
-                                PopupMenuItem::new("Abrir dashboard (Shift+Ctrl+Alt+B)")
+                                PopupMenuItem::new(ferrumdb_core::t(db_locale, "menu.db.open_dashboard"))
                                     .icon(IconName::LayoutDashboard)
                                     .on_click(move |_, window, cx| {
                                         d_dash.update(cx, |app, cx| {
@@ -894,7 +909,8 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                                         });
                                     }),
                             )
-                            .submenu("Ferramentas", window, cx, move |sub, _, _| {
+                            .submenu(ferrumdb_core::t(db_locale, "menu.db.tools"), window, cx, move |sub, _, cx| {
+                                let sub_locale = crate::app::current_locale(cx);
                                 let t_erd = d_tools.clone();
                                 let t_cmp = d_tools.clone();
                                 let t_sess = d_tools.clone();
@@ -908,12 +924,12 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
 
                                 let mut sm = sub
                                     .item(
-                                        PopupMenuItem::new("Diagrama ER")
+                                        PopupMenuItem::new(ferrumdb_core::t(sub_locale, "menu.db.er_diagram"))
                                             .icon(IconName::GitBranch)
                                             .on_click(move |_, window, cx| {
                                                 t_erd.update(cx, |app, cx| {
                                                     app.open_workbench_view(
-                                                        "Diagrama ER",
+                                                        ferrumdb_core::t(sub_locale, "menu.db.er_diagram"),
                                                         BottomViewMode::Erd,
                                                         window,
                                                         cx,
@@ -922,12 +938,12 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                                             }),
                                     )
                                     .item(
-                                        PopupMenuItem::new("Comparar Schemas")
+                                        PopupMenuItem::new(ferrumdb_core::t(sub_locale, "menu.db.compare_schemas"))
                                             .icon(IconName::GitBranch)
                                             .on_click(move |_, window, cx| {
                                                 t_cmp.update(cx, |app, cx| {
                                                     app.open_workbench_view(
-                                                        "Comparar Schemas",
+                                                        ferrumdb_core::t(sub_locale, "menu.db.compare_schemas"),
                                                         BottomViewMode::Compare,
                                                         window,
                                                         cx,
@@ -937,12 +953,12 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                                     );
                                 if caps.supports_sessions_view {
                                     sm = sm.item(
-                                        PopupMenuItem::new("Sessões, Locks & Túneis SSH")
+                                        PopupMenuItem::new(ferrumdb_core::t(sub_locale, "menu.db.sessions_tunnels"))
                                             .icon(IconName::List)
                                             .on_click(move |_, window, cx| {
                                                 t_sess.update(cx, |app, cx| {
                                                     app.open_workbench_view(
-                                                        "Sessões & Locks",
+                                                        ferrumdb_core::t(sub_locale, "menu.window.sessions_locks"),
                                                         BottomViewMode::Sessions,
                                                         window,
                                                         cx,
@@ -954,7 +970,7 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                                 if caps.supports_ddl {
                                     sm = sm
                                         .item(
-                                            PopupMenuItem::new("Exportar DDL Completo do Schema")
+                                            PopupMenuItem::new(ferrumdb_core::t(sub_locale, "menu.db.export_full_ddl"))
                                                 .icon(IconName::Code)
                                                 .on_click(move |_, window, cx| {
                                                     t_ddl.update(cx, |app, cx| {
@@ -963,7 +979,7 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                                                 }),
                                         )
                                         .item(
-                                            PopupMenuItem::new("Nova Tabela...")
+                                            PopupMenuItem::new(ferrumdb_core::t(sub_locale, "menu.db.new_table"))
                                                 .icon(IconName::Table)
                                                 .disabled(read_only || block_ddl || !is_connected)
                                                 .on_click(move |_, window, cx| {
@@ -975,7 +991,7 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                                 }
                                 sm = sm
                                     .item(
-                                        PopupMenuItem::new("Atualizar Schema")
+                                        PopupMenuItem::new(ferrumdb_core::t(sub_locale, "menu.db.refresh_schema"))
                                             .icon(IconName::RefreshCw)
                                             .disabled(!is_connected)
                                             .on_click(move |_, _, cx| {
@@ -986,8 +1002,10 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                                     )
                                     .separator()
                                     .item(
-                                        PopupMenuItem::new(format!(
-                                            "Propriedades da Conexão ({conn_name})..."
+                                        PopupMenuItem::new(ferrumdb_core::tf(
+                                            sub_locale,
+                                            "menu.db.conn_props",
+                                            &[("name", conn_name_tools.as_str())],
                                         ))
                                         .icon(IconName::Settings)
                                         .on_click(move |_, window, cx| {
@@ -1001,9 +1019,10 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                                         }),
                                     )
                                     .item(
-                                        PopupMenuItem::new(format!(
-                                            "Propriedades do Driver ({})...",
-                                            driver.display_name()
+                                        PopupMenuItem::new(ferrumdb_core::tf(
+                                            sub_locale,
+                                            "menu.db.driver_props",
+                                            &[("driver", driver.display_name())],
                                         ))
                                         .icon(IconName::Info)
                                         .on_click(move |_, window, cx| {
@@ -1018,7 +1037,7 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                                     );
                                 if caps.supports_ssl {
                                     sm = sm.item(
-                                        PopupMenuItem::new("Rede & Segurança: SSL/TLS...")
+                                        PopupMenuItem::new(ferrumdb_core::t(sub_locale, "menu.db.net_ssl"))
                                             .icon(IconName::Lock)
                                             .on_click(move |_, window, cx| {
                                                 t_ssl.update(cx, |app, cx| {
@@ -1033,7 +1052,7 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                                 }
                                 if caps.supports_ssh {
                                     sm = sm.item(
-                                        PopupMenuItem::new("Rede & Segurança: Túnel SSH...")
+                                        PopupMenuItem::new(ferrumdb_core::t(sub_locale, "menu.db.net_ssh"))
                                             .icon(IconName::Globe)
                                             .on_click(move |_, window, cx| {
                                                 t_ssh.update(cx, |app, cx| {
@@ -1051,7 +1070,7 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                                     let t_analyze = d_tools.clone();
                                     let tbl_analyze = active_table.clone();
                                     sm = sm.item(
-                                        PopupMenuItem::new("Manutenção: ANALYZE")
+                                        PopupMenuItem::new(ferrumdb_core::t(sub_locale, "menu.db.maint_analyze"))
                                             .icon(IconName::Sparkles)
                                             .on_click(move |_, _, cx| {
                                                 let tbl = tbl_analyze.clone();
@@ -1075,7 +1094,7 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                                         let tbl_reidx = active_table.clone();
                                         sm = sm
                                             .item(
-                                                PopupMenuItem::new("Manutenção: VACUUM")
+                                                PopupMenuItem::new(ferrumdb_core::t(sub_locale, "menu.db.maint_vacuum"))
                                                     .icon(IconName::Sparkles)
                                                     .on_click(move |_, _, cx| {
                                                         let tbl = tbl_vac.clone();
@@ -1089,7 +1108,7 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                                                     }),
                                             )
                                             .item(
-                                                PopupMenuItem::new("Manutenção: REINDEX")
+                                                PopupMenuItem::new(ferrumdb_core::t(sub_locale, "menu.db.maint_reindex"))
                                                     .icon(IconName::RefreshCw)
                                                     .on_click(move |_, _, cx| {
                                                         let tbl = tbl_reidx.clone();
@@ -1108,7 +1127,7 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                                         let t_opt = d_tools.clone();
                                         let tbl_opt = active_table.clone();
                                         sm = sm.item(
-                                            PopupMenuItem::new("Manutenção: OPTIMIZE TABLE")
+                                            PopupMenuItem::new(ferrumdb_core::t(sub_locale, "menu.db.maint_optimize"))
                                                 .icon(IconName::Sparkles)
                                                 .on_click(move |_, _, cx| {
                                                     let tbl = tbl_opt.clone();
@@ -1131,8 +1150,10 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                                     {
                                         let t_grants = d_tools.clone();
                                         sm = sm.item(
-                                            PopupMenuItem::new(format!(
-                                                "Permissões / Grants ({tbl_grants})"
+                                            PopupMenuItem::new(ferrumdb_core::tf(
+                                                sub_locale,
+                                                "menu.db.grants",
+                                                &[("table", tbl_grants.as_str())],
                                             ))
                                             .icon(IconName::ShieldAlert)
                                             .on_click(move |_, _, cx| {
@@ -1146,15 +1167,16 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                                 }
                                 sm
                             })
-                            .submenu("Tarefas", window, cx, move |sub, _, _| {
+                            .submenu(ferrumdb_core::t(db_locale, "tasks.title"), window, cx, move |sub, _, cx| {
+                                let sub_locale = crate::app::current_locale(cx);
                                 let tk1 = d_tasks.clone();
                                 sub.item(
-                                    PopupMenuItem::new("Gerenciador de Tarefas")
+                                    PopupMenuItem::new(ferrumdb_core::t(sub_locale, "menu.db.task_mgr"))
                                         .icon(IconName::List)
                                         .on_click(move |_, window, cx| {
                                             tk1.update(cx, |app, cx| {
                                                 app.open_workbench_view(
-                                                    "Tarefas",
+                                                    ferrumdb_core::t(sub_locale, "tasks.title"),
                                                     BottomViewMode::Tasks,
                                                     window,
                                                     cx,
@@ -1533,7 +1555,11 @@ pub fn render_toolbar(
                             let e_scripts = app_sql.clone();
                             let e_search = app_sql.clone();
                             let e_def = app_sql.clone();
-                            add_sql_open_menu_items(menu, app_sql.clone())
+                            add_sql_open_menu_items(
+                                menu,
+                                app_sql.clone(),
+                                crate::app::current_locale(cx),
+                            )
                                 .separator()
                                 .item(
                                     PopupMenuItem::new("Exibir scripts")
