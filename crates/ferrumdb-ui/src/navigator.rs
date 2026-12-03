@@ -670,7 +670,7 @@ pub fn render_navigator(
                                         cx.notify();
                                     }))
                                     .child(if cols_open { "▾" } else { "▸" })
-                                    .child(Icon::new(IconName::Columns3).size_3p5())
+                                    .child(Icon::new(IconName::Columns3).size_3p5().text_color(rgb(0x0284c7)))
                                     .child(format!("Colunas ({col_count})")),
                             )
                             .when(cols_open, |d| {
@@ -788,7 +788,7 @@ pub fn render_navigator(
                                         cx.notify();
                                     }))
                                     .child(if fks_open { "▾" } else { "▸" })
-                                    .child(Icon::new(IconName::GitBranch).size_3p5())
+                                    .child(Icon::new(IconName::GitBranch).size_3p5().text_color(rgb(0x7c3aed)))
                                     .child(format!("Chaves Estrangeiras ({fk_count})")),
                             )
                             .when(fks_open, |d| {
@@ -909,7 +909,7 @@ pub fn render_navigator(
                                                 cx.notify();
                                             }))
                                             .child(if cons_open { "▾" } else { "▸" })
-                                            .child(Icon::new(IconName::Check).size_3p5())
+                                            .child(Icon::new(IconName::Check).size_3p5().text_color(rgb(0x0891b2)))
                                             .child(format!("Constraints ({cons_count})")),
                                     )
                                     .when(cons_open, |d| {
@@ -959,7 +959,7 @@ pub fn render_navigator(
                                                 cx.notify();
                                             }))
                                             .child(if trig_open { "▾" } else { "▸" })
-                                            .child(Icon::new(IconName::Zap).size_3p5())
+                                            .child(Icon::new(IconName::Zap).size_3p5().text_color(rgb(0xea580c)))
                                             .child(format!("Triggers ({trig_count})")),
                                     )
                                     .when(trig_open, |d| {
@@ -1641,15 +1641,15 @@ pub fn render_navigator(
                         })
                         .children(
                             [
-                                (NavObjectKind::Indexes, ferrumdb_core::t(locale, "nav.folder.indexes"), IconName::KeyRound),
-                                (NavObjectKind::Functions, ferrumdb_core::t(locale, "nav.folder.functions"), IconName::Code),
-                                (NavObjectKind::Sequences, ferrumdb_core::t(locale, "nav.folder.sequences"), IconName::Hash),
-                                (NavObjectKind::Triggers, ferrumdb_core::t(locale, "nav.folder.triggers"), IconName::Zap),
-                                (NavObjectKind::Types, ferrumdb_core::t(locale, "nav.folder.types"), IconName::Braces),
-                                (NavObjectKind::Roles, ferrumdb_core::t(locale, "nav.folder.roles"), IconName::Shield),
+                                (NavObjectKind::Indexes, ferrumdb_core::t(locale, "nav.folder.indexes"), IconName::KeyRound, rgb(0x059669)),
+                                (NavObjectKind::Functions, ferrumdb_core::t(locale, "nav.folder.functions"), IconName::Code, rgb(0x2563eb)),
+                                (NavObjectKind::Sequences, ferrumdb_core::t(locale, "nav.folder.sequences"), IconName::Hash, rgb(0x7c3aed)),
+                                (NavObjectKind::Triggers, ferrumdb_core::t(locale, "nav.folder.triggers"), IconName::Zap, rgb(0xea580c)),
+                                (NavObjectKind::Types, ferrumdb_core::t(locale, "nav.folder.types"), IconName::Braces, rgb(0x0891b2)),
+                                (NavObjectKind::Roles, ferrumdb_core::t(locale, "nav.folder.roles"), IconName::Shield, rgb(0xd97706)),
                             ]
                             .into_iter()
-                            .filter(|(kind, _, _)| match kind {
+                            .filter(|(kind, _, _, _)| match kind {
                                 NavObjectKind::Indexes | NavObjectKind::Triggers => true,
                                 NavObjectKind::Functions | NavObjectKind::Roles => {
                                     !matches!(conn.driver, DriverKind::Sqlite)
@@ -1664,7 +1664,7 @@ pub fn render_navigator(
                                     matches!(conn.driver, DriverKind::PostgreSql)
                                 }
                             })
-                            .map(|(kind, label, icon)| {
+                            .map(|(kind, label, icon, icon_color)| {
                                 let expanded = nav_expanded.contains(&kind);
                                 let items = active_objs.get(&kind).cloned().unwrap_or_default();
                                 let count_suffix = if expanded {
@@ -1689,7 +1689,7 @@ pub fn render_navigator(
                                                 this.toggle_nav_object_folder(kind, cx);
                                             }))
                                             .child(if expanded { "▾" } else { "▸" })
-                                            .child(Icon::new(icon).size_3p5())
+                                            .child(Icon::new(icon).size_3p5().text_color(icon_color))
                                             .child(format!("{label}{count_suffix}")),
                                     )
                                     .when(expanded, |d| {
@@ -1819,7 +1819,7 @@ pub fn render_navigator(
                                         cx.notify();
                                     }))
                                     .child(if admin_expanded { "▾" } else { "▸" })
-                                    .child(Icon::new(IconName::Settings).size_3p5())
+                                    .child(Icon::new(IconName::Settings).size_3p5().text_color(rgb(0x64748b)))
                                     .child(ferrumdb_core::t(locale, "nav.folder.admin")),
                             )
                             .when(admin_expanded, |el| {
@@ -1872,7 +1872,7 @@ pub fn render_navigator(
                                                         cx,
                                                     );
                                                 }))
-                                                .child(Icon::new(IconName::Table).size_3p5())
+                                                .child(Icon::new(IconName::Table).size_3p5().text_color(rgb(0x0284c7)))
                                                 .child("Dashboard"),
                                         )
                                         .child(
@@ -1895,7 +1895,7 @@ pub fn render_navigator(
                                                         cx,
                                                     );
                                                 }))
-                                                .child(Icon::new(IconName::GitBranch).size_3p5())
+                                                .child(Icon::new(IconName::GitBranch).size_3p5().text_color(rgb(0x7c3aed)))
                                                 .child(ferrumdb_core::t(locale, "nav.folder.erd")),
                                         ),
                                 )
@@ -1930,7 +1930,7 @@ pub fn render_navigator(
                                         cx.notify();
                                     }))
                                     .child(if sys_expanded { "▾" } else { "▸" })
-                                    .child(Icon::new(IconName::Info).size_3p5())
+                                    .child(Icon::new(IconName::Info).size_3p5().text_color(rgb(0x0284c7)))
                                     .child(ferrumdb_core::t(locale, "nav.folder.sys_info")),
                             )
                             .when(sys_expanded, |el| {
@@ -1960,7 +1960,7 @@ pub fn render_navigator(
                                                         cx,
                                                     );
                                                 }))
-                                                .child(Icon::new(IconName::Info).size_3p5())
+                                                .child(Icon::new(IconName::Info).size_3p5().text_color(rgb(0x0284c7)))
                                                 .child("Versão do Servidor"),
                                         )
                                         .child(
@@ -2006,7 +2006,7 @@ pub fn render_navigator(
                                                         cx,
                                                     );
                                                 }))
-                                                .child(Icon::new(IconName::Settings).size_3p5())
+                                                .child(Icon::new(IconName::Settings).size_3p5().text_color(rgb(0x64748b)))
                                                 .child("Variáveis do Servidor"),
                                         ),
                                 )
