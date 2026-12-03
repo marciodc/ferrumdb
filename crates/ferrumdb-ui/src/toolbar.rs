@@ -88,21 +88,21 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                     let a_transfer = app_file.clone();
                     let a_bkp = app_file.clone();
                     menu.item(
-                        PopupMenuItem::new("Novo Projeto...")
+                        PopupMenuItem::new(ferrumdb_core::t(locale, "menu.file.new_project"))
                             .icon(IconName::Folder)
                             .on_click(move |_, window, cx| {
                                 a_proj.update(cx, |app, cx| app.open_project_modal(window, cx));
                             }),
                     )
                     .item(
-                        PopupMenuItem::new("Nova Conexão...")
+                        PopupMenuItem::new(ferrumdb_core::t(locale, "menu.file.new_conn"))
                             .icon(IconName::Database)
                             .on_click(move |_, _, cx| {
                                 a_conn.update(cx, |app, cx| app.open_connection_form(cx));
                             }),
                     )
                     .item(
-                        PopupMenuItem::new("Novo Script SQL")
+                        PopupMenuItem::new(ferrumdb_core::t(locale, "menu.file.new_sql"))
                             .icon(IconName::FileText)
                             .on_click(move |_, window, cx| {
                                 a_new_sql.update(cx, |app, cx| app.new_sql_script(window, cx));
@@ -110,16 +110,16 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                     )
                     .separator()
                     .item(
-                        PopupMenuItem::new("Abrir Script SQL...")
+                        PopupMenuItem::new(ferrumdb_core::t(locale, "menu.file.open_sql"))
                             .icon(IconName::FolderOpen)
                             .on_click(move |_, window, cx| {
                                 a_open_sql.update(cx, |app, cx| app.open_sql_script(window, cx));
                             }),
                     )
-                    .submenu("Editores recentes", window, cx, move |sub, _, _| {
+                    .submenu(ferrumdb_core::t(locale, "menu.file.recent_editors"), window, cx, move |sub, _, _| {
                         let r1 = a_reopen.clone();
                         sub.item(
-                            PopupMenuItem::new("Reabrir Aba Fechada")
+                            PopupMenuItem::new(ferrumdb_core::t(locale, "tabs.reopen_closed"))
                                 .icon(IconName::Undo2)
                                 .on_click(move |_, window, cx| {
                                     r1.update(cx, |app, cx| {
@@ -129,7 +129,7 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                         )
                     })
                     .item(
-                        PopupMenuItem::new("Fechar (Ctrl+W)")
+                        PopupMenuItem::new(ferrumdb_core::t(locale, "menu.file.close"))
                             .icon(IconName::X)
                             .on_click(move |_, window, cx| {
                                 a_close.update(cx, |app, cx| {
@@ -138,21 +138,21 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                             }),
                     )
                     .item(
-                        PopupMenuItem::new("Fechar Tudo")
+                        PopupMenuItem::new(ferrumdb_core::t(locale, "menu.file.close_all"))
                             .on_click(move |_, _, cx| {
                                 a_close_all.update(cx, |app, cx| app.close_all_tabs(cx));
                             }),
                     )
                     .separator()
                     .item(
-                        PopupMenuItem::new("Salvar (Ctrl+S)")
+                        PopupMenuItem::new(ferrumdb_core::t(locale, "menu.file.save"))
                             .icon(IconName::Save)
                             .on_click(move |_, window, cx| {
                                 a_save.update(cx, |app, cx| app.save_sql_file(window, cx));
                             }),
                     )
                     .item(
-                        PopupMenuItem::new("Atualizar (F5)")
+                        PopupMenuItem::new(ferrumdb_core::t(locale, "menu.file.refresh"))
                             .icon(IconName::RefreshCw)
                             .on_click(move |_, _, cx| {
                                 a_refresh.update(cx, |app, cx| app.refresh_grid_data(cx));
@@ -160,24 +160,24 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                     )
                     .separator()
                     .item(
-                        PopupMenuItem::new("Importar CSV...")
+                        PopupMenuItem::new(ferrumdb_core::t(locale, "menu.file.import_csv"))
                             .icon(IconName::FileSpreadsheet)
                             .on_click(move |_, window, cx| {
                                 a_import.update(cx, |app, cx| app.import_csv_file(window, cx));
                             }),
                     )
-                    .submenu("Exportar", window, cx, move |sub, _, _| {
+                    .submenu(ferrumdb_core::t(locale, "menu.file.export"), window, cx, move |sub, _, _| {
                         let ex1 = a_transfer.clone();
                         let ex2 = a_bkp.clone();
                         sub.item(
-                            PopupMenuItem::new("Transferir Dados (Banco → Banco)...")
+                            PopupMenuItem::new(ferrumdb_core::t(locale, "quick_search.cmd.transfer"))
                                 .icon(IconName::Database)
                                 .on_click(move |_, window, cx| {
                                     ex1.update(cx, |app, cx| app.open_transfer_modal(window, cx));
                                 }),
                         )
                         .item(
-                            PopupMenuItem::new("Backup do Workspace (JSON)")
+                            PopupMenuItem::new(ferrumdb_core::t(locale, "menu.file.backup_ws"))
                                 .icon(IconName::Save)
                                 .on_click(move |_, _, cx| {
                                     ex2.update(cx, |app, cx| {
@@ -188,7 +188,7 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                     })
                     .separator()
                     .item(
-                        PopupMenuItem::new("Sair").on_click(move |_, _, cx| {
+                        PopupMenuItem::new(ferrumdb_core::t(locale, "menu.file.quit")).on_click(move |_, _, cx| {
                             cx.quit();
                         }),
                     )
@@ -210,7 +210,7 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                     let e_data = app_edit.clone();
                     let e_prefs = app_edit.clone();
                     menu.item(
-                        PopupMenuItem::new("Localizar / Substituir (Ctrl+F / Ctrl+H)")
+                        PopupMenuItem::new(ferrumdb_core::t(locale, "menu.edit.find_replace"))
                             .icon(IconName::Search)
                             .on_click(move |_, window, cx| {
                                 e_find.update(cx, |app, cx| app.open_sql_find(false, window, cx));
@@ -218,7 +218,7 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                     )
                     .separator()
                     .item(
-                        PopupMenuItem::new("Comentar / Descomentar linhas (Ctrl+/)")
+                        PopupMenuItem::new(ferrumdb_core::t(locale, "menu.edit.toggle_comment"))
                             .on_click(move |_, window, cx| {
                                 e_comment.update(cx, |app, cx| {
                                     app.toggle_comment_active_sql(window, cx)
@@ -226,7 +226,7 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                             }),
                     )
                     .item(
-                        PopupMenuItem::new("Alternar Maiúsculas/Minúsculas (Ctrl+Shift+U)")
+                        PopupMenuItem::new(ferrumdb_core::t(locale, "menu.edit.toggle_case"))
                             .on_click(move |_, window, cx| {
                                 e_case.update(cx, |app, cx| {
                                     app.toggle_case_active_sql(window, cx)
@@ -234,14 +234,14 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                             }),
                     )
                     .item(
-                        PopupMenuItem::new("Formatar SQL (Ctrl+Shift+F)")
+                        PopupMenuItem::new(ferrumdb_core::t(locale, "menu.edit.format_sql"))
                             .icon(IconName::Sparkles)
                             .on_click(move |_, window, cx| {
                                 e_fmt.update(cx, |app, cx| app.format_active_sql(window, cx));
                             }),
                     )
                     .item(
-                        PopupMenuItem::new("Salvar como Snippet")
+                        PopupMenuItem::new(ferrumdb_core::t(locale, "menu.edit.save_snippet"))
                             .icon(IconName::Bookmark)
                             .on_click(move |_, _, cx| {
                                 e_snip.update(cx, |app, cx| app.save_active_sql_as_snippet(cx));
@@ -249,20 +249,20 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                     )
                     .separator()
                     .item(
-                        PopupMenuItem::new("Copiar Resultado como CSV (Ctrl+Shift+C)")
+                        PopupMenuItem::new(ferrumdb_core::t(locale, "menu.edit.copy_csv"))
                             .icon(IconName::FileSpreadsheet)
                             .on_click(move |_, _, cx| {
                                 e_csv.update(cx, |app, cx| app.export_current_csv(cx));
                             }),
                     )
                     .item(
-                        PopupMenuItem::new("Copiar Resultado como JSON")
+                        PopupMenuItem::new(ferrumdb_core::t(locale, "menu.edit.copy_json"))
                             .icon(IconName::Braces)
                             .on_click(move |_, _, cx| {
                                 e_json.update(cx, |app, cx| app.export_current_json(cx));
                             }),
                     )
-                    .submenu("Editor de Dados", window, cx, move |sub, _, _| {
+                    .submenu(ferrumdb_core::t(locale, "menu.edit.data_editor"), window, cx, move |sub, _, _| {
                         let d_edit = e_data.clone();
                         let d_add = e_data.clone();
                         let d_dup = e_data.clone();
@@ -271,7 +271,7 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                         let d_reject = e_data.clone();
                         let d_sql = e_data.clone();
                         sub.item(
-                            PopupMenuItem::new("Editar célula (F2)")
+                            PopupMenuItem::new(ferrumdb_core::t(locale, "menu.edit.cell"))
                                 .icon(IconName::Pencil)
                                 .on_click(move |_, window, cx| {
                                     d_edit.update(cx, |app, cx| {
@@ -280,14 +280,14 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                                 }),
                         )
                         .item(
-                            PopupMenuItem::new("Adicionar linha")
+                            PopupMenuItem::new(ferrumdb_core::t(locale, "menu.edit.add_row"))
                                 .icon(IconName::Plus)
                                 .on_click(move |_, window, cx| {
                                     d_add.update(cx, |app, cx| app.add_grid_row(window, cx));
                                 }),
                         )
                         .item(
-                            PopupMenuItem::new("Duplicar linha")
+                            PopupMenuItem::new(ferrumdb_core::t(locale, "menu.edit.dup_row"))
                                 .icon(IconName::Copy)
                                 .on_click(move |_, window, cx| {
                                     d_dup.update(cx, |app, cx| {
@@ -296,7 +296,7 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                                 }),
                         )
                         .item(
-                            PopupMenuItem::new("Apagar linha")
+                            PopupMenuItem::new(ferrumdb_core::t(locale, "menu.edit.del_row"))
                                 .icon(IconName::Trash)
                                 .on_click(move |_, _, cx| {
                                     d_del.update(cx, |app, cx| app.delete_selected_grid_row(cx));
@@ -304,7 +304,7 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                         )
                         .separator()
                         .item(
-                            PopupMenuItem::new("Aplicar alterações")
+                            PopupMenuItem::new(ferrumdb_core::t(locale, "menu.edit.apply_changes"))
                                 .icon(IconName::Check)
                                 .on_click(move |_, window, cx| {
                                     d_apply.update(cx, |app, cx| {
@@ -313,14 +313,14 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                                 }),
                         )
                         .item(
-                            PopupMenuItem::new("Rejeitar alterações")
+                            PopupMenuItem::new(ferrumdb_core::t(locale, "menu.edit.reject_changes"))
                                 .icon(IconName::X)
                                 .on_click(move |_, _, cx| {
                                     d_reject.update(cx, |app, cx| app.discard_grid_changes(cx));
                                 }),
                         )
                         .item(
-                            PopupMenuItem::new("Gerar SQL das alterações")
+                            PopupMenuItem::new(ferrumdb_core::t(locale, "menu.edit.gen_changes_sql"))
                                 .icon(IconName::Code)
                                 .on_click(move |_, window, cx| {
                                     d_sql.update(cx, |app, cx| {
@@ -331,7 +331,7 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                     })
                     .separator()
                     .item(
-                        PopupMenuItem::new("Preferências...")
+                        PopupMenuItem::new(ferrumdb_core::t(locale, "menu.edit.preferences"))
                             .icon(IconName::Settings)
                             .on_click(move |_, window, cx| {
                                 e_prefs.update(cx, |app, cx| app.open_preferences_modal(window, cx));
