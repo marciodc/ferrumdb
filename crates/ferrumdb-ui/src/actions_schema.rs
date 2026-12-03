@@ -984,6 +984,9 @@ impl FerrumDbApp {
 
     fn selected_data_cell(&self, cx: &App) -> Option<(usize, usize)> {
         let tbl = self.result_table.read(cx);
+        if let Some(cell) = tbl.delegate().active_cell() {
+            return Some(cell);
+        }
         let (r, c) = tbl.selected_cell()?;
         let real_c = tbl.delegate().real_col_ix(c)?;
         Some((r, real_c))

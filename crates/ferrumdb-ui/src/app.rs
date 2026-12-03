@@ -493,6 +493,20 @@ impl FerrumDbApp {
                     table.update(cx, |tbl, _| tbl.delegate_mut().set_loading_more(false));
                 }
             }
+            TableEvent::RightClickedCell(row_ix, col_ix) => {
+                let real_col = table.read(cx).delegate().real_col_ix(*col_ix);
+                table.update(cx, |tbl, cx| {
+                    tbl.delegate_mut()
+                        .set_active_selection(Some(*row_ix), real_col.map(|c| (*row_ix, c)));
+                    cx.notify();
+                });
+            }
+            TableEvent::RightClickedRow(Some(row_ix)) => {
+                table.update(cx, |tbl, cx| {
+                    tbl.delegate_mut().set_active_selection(Some(*row_ix), None);
+                    cx.notify();
+                });
+            }
             _ => {}
         })
         .detach();

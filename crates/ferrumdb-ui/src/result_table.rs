@@ -136,6 +136,10 @@ impl QueryResultDelegate {
         }
     }
 
+    pub fn active_cell(&self) -> Option<(usize, usize)> {
+        self.active_cell
+    }
+
     pub fn set_active_selection(&mut self, row: Option<usize>, cell: Option<(usize, usize)>) {
         self.active_row = row;
         self.active_cell = cell;
