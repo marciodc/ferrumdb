@@ -3,6 +3,7 @@ use gpui_kit::assets::IconName;
 use gpui_kit::component::Sizable as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Input, InputState};
+use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
 use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::{ActiveTheme as _, Icon, StyledExt as _};
 use gpui_kit::prelude::FluentBuilder as _;
@@ -1585,13 +1586,12 @@ pub fn render_preferences_modal(
                                                 .child(
                                                     div()
                                                         .flex()
-                                                        .flex_col()
-                                                        .gap_1p5()
+                                                        .items_center()
+                                                        .justify_between()
                                                         .child(
                                                             div()
                                                                 .flex()
-                                                                .items_center()
-                                                                .justify_between()
+                                                                .flex_col()
                                                                 .child(div().text_xs().child(ferrumdb_core::t(loc, "prefs.language")))
                                                                 .child(
                                                                     div()
@@ -1600,24 +1600,32 @@ pub fn render_preferences_modal(
                                                                         .child(ferrumdb_core::t(loc, "prefs.language_hint")),
                                                                 ),
                                                         )
-                                                        .child(
-                                                            div()
-                                                                .flex()
-                                                                .flex_wrap()
-                                                                .gap_1()
-                                                                .children(ferrumdb_core::UiLocale::ALL.iter().copied().enumerate().map(|(ix, opt)| {
-                                                                    let active = state.locale == opt;
-                                                                    let label = opt.label();
-                                                                    let btn = Button::new(("pref-ui-locale", ix))
-                                                                        .xsmall()
-                                                                        .label(label)
-                                                                        .on_click(cx.listener(move |this, _, _, cx| {
-                                                                            this.preferences.locale = opt;
-                                                                            cx.notify();
-                                                                        }));
-                                                                    if active { btn.primary() } else { btn.outline() }
-                                                                })),
-                                                        ),
+                                                        .child({
+                                                            let app_loc = cx.entity().clone();
+                                                            let current_locale = state.locale;
+                                                            Button::new("pref-ui-locale")
+                                                                .outline()
+                                                                .xsmall()
+                                                                .label(current_locale.label())
+                                                                .icon(IconName::ChevronDown)
+                                                                .dropdown_menu(move |mut menu, _, _| {
+                                                                    for &opt in ferrumdb_core::UiLocale::ALL {
+                                                                        let is_cur = current_locale == opt;
+                                                                        let app_set = app_loc.clone();
+                                                                        menu = menu.item(
+                                                                            PopupMenuItem::new(opt.label())
+                                                                                .checked(is_cur)
+                                                                                .on_click(move |_, _, cx| {
+                                                                                    app_set.update(cx, |app, cx| {
+                                                                                        app.preferences.locale = opt;
+                                                                                        cx.notify();
+                                                                                    });
+                                                                                }),
+                                                                        );
+                                                                    }
+                                                                    menu
+                                                                })
+                                                        }),
                                                 )
                                                 .child(
                                                     pref_check_row(
