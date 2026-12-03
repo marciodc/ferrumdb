@@ -1628,6 +1628,21 @@ pub fn render_navigator(
                                 (NavObjectKind::Roles, "Usuários/Roles", IconName::Shield),
                             ]
                             .into_iter()
+                            .filter(|(kind, _, _)| match kind {
+                                NavObjectKind::Indexes | NavObjectKind::Triggers => true,
+                                NavObjectKind::Functions | NavObjectKind::Roles => {
+                                    !matches!(conn.driver, DriverKind::Sqlite)
+                                }
+                                NavObjectKind::Sequences => {
+                                    matches!(
+                                        conn.driver,
+                                        DriverKind::PostgreSql | DriverKind::MariaDb
+                                    )
+                                }
+                                NavObjectKind::Types => {
+                                    matches!(conn.driver, DriverKind::PostgreSql)
+                                }
+                            })
                             .map(|(kind, label, icon)| {
                                 let expanded = nav_expanded.contains(&kind);
                                 let items = active_objs.get(&kind).cloned().unwrap_or_default();
