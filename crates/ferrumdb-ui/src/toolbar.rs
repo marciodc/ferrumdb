@@ -49,6 +49,7 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
     let border_color = theme.border;
     let bg_bar = theme.sidebar;
     let app = cx.entity().clone();
+    let locale = app.read(cx).preferences.locale;
 
     let app_file = app.clone();
     let app_edit = app.clone();
@@ -72,7 +73,7 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
             Button::new("menu-arquivo-btn")
                 .ghost()
                 .small()
-                .label("Arquivo")
+                .label(ferrumdb_core::t(locale, "menu.file"))
                 .dropdown_menu(move |menu, window, cx| {
                     let a_proj = app_file.clone();
                     let a_conn = app_file.clone();
@@ -197,7 +198,7 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
             Button::new("menu-editar-btn")
                 .ghost()
                 .small()
-                .label("Editar")
+                .label(ferrumdb_core::t(locale, "menu.edit"))
                 .dropdown_menu(move |menu, window, cx| {
                     let e_find = app_edit.clone();
                     let e_comment = app_edit.clone();
@@ -1172,7 +1173,7 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
             Button::new("menu-janela-btn")
                 .ghost()
                 .small()
-                .label("Janela")
+                .label(ferrumdb_core::t(locale, "menu.window"))
                 .dropdown_menu(move |menu, window, cx| {
                     let w_nav = app_win.clone();
                     let w_proj = app_win.clone();
@@ -1285,7 +1286,7 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
             Button::new("menu-ajuda-btn")
                 .ghost()
                 .small()
-                .label("Ajuda")
+                .label(ferrumdb_core::t(locale, "menu.help"))
                 .dropdown_menu(move |menu, _, _| {
                     let h_about = app_help.clone();
                     let h_ctx = app_help.clone();

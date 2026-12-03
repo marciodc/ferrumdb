@@ -92,6 +92,7 @@ impl FerrumDbApp {
         self.preferences.refresh_after_update = true;
         self.preferences.automatic_row_count = true;
         self.preferences.show_errors_in_dialog = false;
+        self.preferences.locale = ferrumdb_core::UiLocale::System;
         self.preferences.preferred_ip_stack = "Auto".to_string();
         self.preferences.ssl_debug_logging = false;
         self.preferences.confirm_close_dirty_tab = true;

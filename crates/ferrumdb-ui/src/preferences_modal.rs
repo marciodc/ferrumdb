@@ -293,7 +293,7 @@ impl PreferenceValues {
             show_errors_in_dialog: false,
             csv_delimiter_comma: true,
             cancel_timeout_secs: 30,
-            locale: ferrumdb_core::UiLocale::PtBr,
+            locale: ferrumdb_core::UiLocale::System,
             max_rows_use_sql: true,
             auto_fetch_next_segment: false,
             reread_on_scrolling: false,
@@ -1359,26 +1359,27 @@ pub fn render_preferences_modal(
     let section = state.section;
 
     let search_q = state.search_input.read(cx).value().trim().to_ascii_lowercase();
+    let loc = state.locale;
     let categories: &[(&str, &str, PreferencesSection, bool, &str)] = &[
-        ("prefs-general", "Geral", PreferencesSection::General, false, "geral idioma historico ip ssl tls rede avancado"),
-        ("prefs-access", "Acessibilidade", PreferencesSection::Accessibility, false, "acessibilidade contraste fonte teclado"),
-        ("prefs-confirm", "Confirmações", PreferencesSection::Confirmations, false, "confirmacoes fechar aba drop truncate producao"),
-        ("prefs-errlogs", "Logs e Notificações", PreferencesSection::ErrorLogs, false, "logs erros notificacoes debug"),
+        ("prefs-general", ferrumdb_core::t(loc, "prefs.sec.general"), PreferencesSection::General, false, "geral general idioma language historico ip ssl tls rede avancado"),
+        ("prefs-access", "Acessibilidade", PreferencesSection::Accessibility, false, "acessibilidade accessibility contraste fonte teclado"),
+        ("prefs-confirm", "Confirmações", PreferencesSection::Confirmations, false, "confirmacoes confirmations fechar aba drop truncate producao"),
+        ("prefs-errlogs", ferrumdb_core::t(loc, "prefs.sec.error_logs"), PreferencesSection::ErrorLogs, false, "logs erros errors notificacoes debug"),
         ("prefs-workspace", "Área de Trabalho", PreferencesSection::Workspace, false, "workspace area trabalho auto save abas"),
-        ("prefs-safety", "Segurança", PreferencesSection::Safety, false, "segurança producao confirmar drop truncate"),
-        ("prefs-shortcuts", "Atalhos", PreferencesSection::Shortcuts, false, "atalhos teclado ctrl alt"),
-        ("prefs-connections", "Conexões e Transações", PreferencesSection::Connections, true, "conexoes transacoes auto-commit isolamento timeout reconexao csv"),
-        ("prefs-client-id", "Identificação do Cliente", PreferencesSection::ClientIdentification, true, "cliente aplicacao usuario os"),
-        ("prefs-conn-types", "Tipos de Conexão", PreferencesSection::ConnectionTypes, true, "tipos conexao desenvolvimento teste producao"),
-        ("prefs-drivers", "Drivers", PreferencesSection::Drivers, true, "drivers postgres mysql sqlite capacidades"),
-        ("prefs-network", "Perfis de Rede", PreferencesSection::Network, true, "rede ssl tls ssh proxy ip keepalive"),
-        ("prefs-err-timeout", "Erros e Timeouts", PreferencesSection::ErrorsTimeouts, true, "erros timeouts conexao cancelamento reconexao"),
-        ("prefs-metadata", "Metadados", PreferencesSection::Metadata, true, "metadados cache schema"),
-        ("prefs-navigator", "Navegador", PreferencesSection::Navigator, true, "navegador arvore tamanho ordenacao schema"),
-        ("prefs-editor", "Editor SQL", PreferencesSection::SqlEditor, true, "editor sql fonte autocomplete formatar"),
+        ("prefs-safety", ferrumdb_core::t(loc, "prefs.sec.safety"), PreferencesSection::Safety, false, "segurança safety producao confirmar drop truncate"),
+        ("prefs-shortcuts", ferrumdb_core::t(loc, "prefs.sec.shortcuts"), PreferencesSection::Shortcuts, false, "atalhos shortcuts teclado ctrl alt"),
+        ("prefs-connections", ferrumdb_core::t(loc, "prefs.sec.connections"), PreferencesSection::Connections, true, "conexoes connections transacoes auto-commit isolamento timeout reconexao csv"),
+        ("prefs-client-id", "Identificação do Cliente", PreferencesSection::ClientIdentification, true, "cliente client aplicacao usuario os"),
+        ("prefs-conn-types", "Tipos de Conexão", PreferencesSection::ConnectionTypes, true, "tipos conexao connection types desenvolvimento teste producao"),
+        ("prefs-drivers", ferrumdb_core::t(loc, "prefs.sec.drivers"), PreferencesSection::Drivers, true, "drivers postgres mysql sqlite capacidades"),
+        ("prefs-network", ferrumdb_core::t(loc, "prefs.sec.network"), PreferencesSection::Network, true, "rede network ssl tls ssh proxy ip keepalive"),
+        ("prefs-err-timeout", "Erros e Timeouts", PreferencesSection::ErrorsTimeouts, true, "erros errors timeouts conexao cancelamento reconexao"),
+        ("prefs-metadata", "Metadados", PreferencesSection::Metadata, true, "metadados metadata cache schema"),
+        ("prefs-navigator", ferrumdb_core::t(loc, "prefs.sec.navigator"), PreferencesSection::Navigator, true, "navegador navigator arvore tamanho ordenacao schema"),
+        ("prefs-editor", ferrumdb_core::t(loc, "prefs.sec.sql_editor"), PreferencesSection::SqlEditor, true, "editor sql fonte autocomplete formatar"),
         ("prefs-erd", "Editor de Diagrama", PreferencesSection::ErdEditor, true, "diagrama erd entidades tipos grade linhas"),
-        ("prefs-qm", "Gerenciador de Consulta", PreferencesSection::QueryManager, true, "gerenciador consulta historico log diagnostico select"),
-        ("prefs-transfer", "Transferência de Dados", PreferencesSection::DataTransfer, true, "transferencia dados batch lote transacao csv"),
+        ("prefs-qm", ferrumdb_core::t(loc, "prefs.sec.query_manager"), PreferencesSection::QueryManager, true, "gerenciador consulta query manager historico log diagnostico select"),
+        ("prefs-transfer", "Transferência de Dados", PreferencesSection::DataTransfer, true, "transferencia transfer dados batch lote transacao csv"),
     ];
     let matches_filter = |label: &str, target: PreferencesSection, keywords: &str| {
         search_q.is_empty()
@@ -1508,7 +1509,7 @@ pub fn render_preferences_modal(
                                 .items_center()
                                 .gap_2()
                                 .child(Icon::new(IconName::Settings).size_4())
-                                .child(div().text_sm().font_semibold().child("Preferências")),
+                                .child(div().text_sm().font_semibold().child(ferrumdb_core::t(loc, "prefs.title"))),
                         )
                         .child(
                             Button::new("prefs-close")
@@ -1584,25 +1585,38 @@ pub fn render_preferences_modal(
                                                 .child(
                                                     div()
                                                         .flex()
-                                                        .items_center()
-                                                        .justify_between()
-                                                        .child(div().text_xs().child("Idioma da interface (i18n)"))
+                                                        .flex_col()
+                                                        .gap_1p5()
                                                         .child(
-                                                            pref_toggle_btn(
-                                                                "pref-ui-locale",
-                                                                state.locale == ferrumdb_core::UiLocale::PtBr,
-                                                                "Português (BR)",
-                                                                "English (US)",
-                                                            )
-                                                            .on_click(cx.listener(|this, _, _, cx| {
-                                                                this.preferences.locale =
-                                                                    if this.preferences.locale == ferrumdb_core::UiLocale::PtBr {
-                                                                        ferrumdb_core::UiLocale::EnUs
-                                                                    } else {
-                                                                        ferrumdb_core::UiLocale::PtBr
-                                                                    };
-                                                                cx.notify();
-                                                            })),
+                                                            div()
+                                                                .flex()
+                                                                .items_center()
+                                                                .justify_between()
+                                                                .child(div().text_xs().child(ferrumdb_core::t(loc, "prefs.language")))
+                                                                .child(
+                                                                    div()
+                                                                        .text_xs()
+                                                                        .text_color(muted)
+                                                                        .child(ferrumdb_core::t(loc, "prefs.language_hint")),
+                                                                ),
+                                                        )
+                                                        .child(
+                                                            div()
+                                                                .flex()
+                                                                .flex_wrap()
+                                                                .gap_1()
+                                                                .children(ferrumdb_core::UiLocale::ALL.iter().copied().enumerate().map(|(ix, opt)| {
+                                                                    let active = state.locale == opt;
+                                                                    let label = opt.label();
+                                                                    let btn = Button::new(("pref-ui-locale", ix))
+                                                                        .xsmall()
+                                                                        .label(label)
+                                                                        .on_click(cx.listener(move |this, _, _, cx| {
+                                                                            this.preferences.locale = opt;
+                                                                            cx.notify();
+                                                                        }));
+                                                                    if active { btn.primary() } else { btn.outline() }
+                                                                })),
                                                         ),
                                                 )
                                                 .child(
@@ -2798,7 +2812,7 @@ pub fn render_preferences_modal(
                             Button::new("prefs-defaults")
                                 .outline()
                                 .small()
-                                .label("Restaurar Padrões")
+                                .label(ferrumdb_core::t(loc, "prefs.reset_defaults"))
                                 .on_click(cx.listener(|this, _, window, cx| {
                                     this.restore_preferences_defaults(window, cx);
                                 })),
@@ -2807,7 +2821,7 @@ pub fn render_preferences_modal(
                             Button::new("prefs-cancel")
                                 .outline()
                                 .small()
-                                .label("Cancelar")
+                                .label(ferrumdb_core::t(loc, "prefs.cancel"))
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.close_preferences_modal(cx);
                                 })),
@@ -2816,7 +2830,7 @@ pub fn render_preferences_modal(
                             Button::new("prefs-save")
                                 .primary()
                                 .small()
-                                .label("Aplicar e Fechar")
+                                .label(ferrumdb_core::t(loc, "prefs.save"))
                                 .on_click(cx.listener(|this, _, window, cx| {
                                     this.save_preferences_modal(window, cx);
                                 })),

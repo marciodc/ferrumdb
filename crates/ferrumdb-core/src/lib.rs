@@ -52,7 +52,7 @@ pub use extensions::{
     OptionalModuleEntry, ToolExtension, ValueViewerExtension,
 };
 pub use history::{QueryHistory, QueryHistoryEntry, QueryHistoryFilter, QueryStatusFilter};
-pub use i18n::{UiLocale, translate};
+pub use i18n::{UiLocale, t, tf, translate};
 pub use import::{
     CsvBatchImportOptions, CsvImportOptions, CsvImportReport, ImportColumnMapping,
     csv_to_sql_script, csv_to_sql_script_with_options, import_csv_reader_in_batches,
