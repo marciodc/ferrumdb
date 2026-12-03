@@ -1820,6 +1820,7 @@ impl TableDelegate for QueryResultDelegate {
         if self.loading_more
             || !self.has_more_pages
             || self.result.rows.is_empty()
+            || visible_range.start == 0
             || visible_range.end < self.result.rows.len().saturating_sub(5)
         {
             return;

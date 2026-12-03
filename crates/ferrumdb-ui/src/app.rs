@@ -452,10 +452,12 @@ impl FerrumDbApp {
             TableEvent::SelectRow(row_ix) => {
                 let should_load = {
                     let del = table.read(cx).delegate();
+                    let len = del.result().rows.len();
+                    let threshold = if len >= 20 { 5 } else { 1 };
                     !del.is_loading_more()
                         && del.has_more_pages()
-                        && !del.result().rows.is_empty()
-                        && *row_ix + 5 >= del.result().rows.len()
+                        && len > 0
+                        && *row_ix + threshold >= len
                 };
                 table.update(cx, |tbl, cx| {
                     tbl.delegate_mut().set_active_selection(Some(*row_ix), None);
@@ -472,12 +474,14 @@ impl FerrumDbApp {
             TableEvent::SelectCell(row_ix, col_ix) => {
                 let (real_col, should_load) = {
                     let del = table.read(cx).delegate();
+                    let len = del.result().rows.len();
+                    let threshold = if len >= 20 { 5 } else { 1 };
                     (
                         del.real_col_ix(*col_ix),
                         !del.is_loading_more()
                             && del.has_more_pages()
-                            && !del.result().rows.is_empty()
-                            && *row_ix + 5 >= del.result().rows.len(),
+                            && len > 0
+                            && *row_ix + threshold >= len,
                     )
                 };
                 table.update(cx, |tbl, cx| {
