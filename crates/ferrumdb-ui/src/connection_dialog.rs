@@ -553,6 +553,7 @@ pub fn render_connection_modal(
     cx: &mut Context<FerrumDbApp>,
 ) -> impl IntoElement + use<> {
     let theme = cx.theme();
+    let locale = cx.entity().read(cx).preferences.locale;
     let border_color = theme.border;
     let bg = theme.background;
     let sidebar_bg = theme.sidebar;
@@ -577,13 +578,10 @@ pub fn render_connection_modal(
     } else if show_wizard_step1 {
         "Conectar a um banco de dados".to_string()
     } else if is_sqlite {
-        format!("Conectar a um banco de dados - {}", form.driver.display_name())
+        ferrumdb_core::tf(locale, "conn.title_prefix", &[("target", form.driver.display_name())])
     } else {
-        format!(
-            "Conectar a um banco de dados - {}@{}",
-            form.driver.display_name(),
-            host_preview
-        )
+        let target = format!("{}@{}", form.driver.display_name(), host_preview);
+        ferrumdb_core::tf(locale, "conn.title_prefix", &[("target", &target)])
     };
     let is_read_only = form.read_only;
     let block_ddl = form.block_ddl;
@@ -757,9 +755,9 @@ pub fn render_connection_modal(
                                     div()
                                         .flex()
                                         .items_center()
-                                        .child(render_tab_btn("conn-tab-main", ConnectionModalTab::Main, "Principal", cx))
-                                        .child(render_tab_btn("conn-tab-general", ConnectionModalTab::General, "Avançado", cx))
-                                        .child(render_tab_btn("conn-tab-props", ConnectionModalTab::DriverProperties, "Propriedades do driver", cx)),
+                                        .child(render_tab_btn("conn-tab-main", ConnectionModalTab::Main, ferrumdb_core::t(locale, "conn.tab.main"), cx))
+                                        .child(render_tab_btn("conn-tab-general", ConnectionModalTab::General, ferrumdb_core::t(locale, "conn.tab.advanced"), cx))
+                                        .child(render_tab_btn("conn-tab-props", ConnectionModalTab::DriverProperties, ferrumdb_core::t(locale, "conn.tab.driver_props"), cx)),
                                 )
                                 .child(
                                     div()
@@ -1553,7 +1551,7 @@ pub fn render_connection_modal(
                                 .when(!show_wizard_step1, |l| {
                                     l.child(
                                         Button::new("test-connection")
-                                            .label("Testar conexão...")
+                                            .label(ferrumdb_core::t(locale, "conn.btn.test"))
                                             .on_click(cx.listener(|this, _, _, cx| {
                                                 this.test_connection_from_form(cx);
                                             })),
@@ -1563,8 +1561,8 @@ pub fn render_connection_modal(
                                     l.child(
                                         Button::new("create-demo-connection")
                                             .icon(IconName::Database)
-                                            .label("Banco Demo")
-                                            .tooltip("Criar conexão de exemplo em memória (SQLite)")
+                                            .label(ferrumdb_core::t(locale, "conn.btn.demo"))
+                                            .tooltip(ferrumdb_core::t(locale, "conn.btn.demo_tip"))
                                             .on_click(cx.listener(|this, _, window, cx| {
                                                 this.create_demo_connection(window, cx);
                                             })),
@@ -1580,7 +1578,7 @@ pub fn render_connection_modal(
                                     r.child(
                                         Button::new("wizard-back")
                                             .outline()
-                                            .label("< Voltar")
+                                            .label(ferrumdb_core::t(locale, "conn.btn.back"))
                                             .when(show_wizard_step1, |b| b.disabled(true))
                                             .on_click(cx.listener(|this, _, _, cx| {
                                                 this.set_form_wizard_step(0, cx);
@@ -1589,7 +1587,7 @@ pub fn render_connection_modal(
                                     .child(
                                         Button::new("wizard-next")
                                             .outline()
-                                            .label("Avançar >")
+                                            .label(ferrumdb_core::t(locale, "conn.btn.next"))
                                             .when(!show_wizard_step1, |b| b.disabled(true))
                                             .on_click(cx.listener(|this, _, _, cx| {
                                                 this.set_form_wizard_step(1, cx);
@@ -1599,7 +1597,7 @@ pub fn render_connection_modal(
                                 .child(
                                     Button::new("cancel-connection")
                                         .outline()
-                                        .label("Cancelar")
+                                        .label(ferrumdb_core::t(locale, "common.cancel"))
                                         .on_click(cx.listener(|this, _, _, cx| {
                                             this.close_connection_form(cx);
                                         })),
@@ -1608,9 +1606,9 @@ pub fn render_connection_modal(
                                     Button::new("create-connection")
                                         .primary()
                                         .label(if form.editing_id.is_some() {
-                                            "Salvar"
+                                            ferrumdb_core::t(locale, "common.save")
                                         } else {
-                                            "Concluir"
+                                            ferrumdb_core::t(locale, "conn.btn.finish")
                                         })
                                         .on_click(cx.listener(|this, _, window, cx| {
                                             this.create_connection_from_form(window, cx);
@@ -1738,6 +1736,7 @@ pub fn render_password_prompt_modal(
     cx: &Context<FerrumDbApp>,
 ) -> impl IntoElement + use<> {
     let theme = cx.theme();
+    let locale = cx.entity().read(cx).preferences.locale;
     let border_color = theme.border;
     let bg = theme.background;
     let fg = theme.foreground;
@@ -1784,7 +1783,7 @@ pub fn render_password_prompt_modal(
                             div()
                                 .text_base()
                                 .font_semibold()
-                                .child("Autenticação da Conexão"),
+                                .child(ferrumdb_core::t(locale, "conn.pwd.title")),
                         )
                         .child(
                             div()
@@ -1807,7 +1806,7 @@ pub fn render_password_prompt_modal(
                             div()
                                 .text_xs()
                                 .text_color(muted)
-                                .child(format!("Informe a senha para '{conn_name}':")),
+                                .child(ferrumdb_core::tf(locale, "conn.pwd.prompt", &[("name", conn_name)])),
                         )
                         .child(Input::new(input)),
                 )
@@ -1822,7 +1821,7 @@ pub fn render_password_prompt_modal(
                         .border_color(border_color)
                         .child(
                             Button::new("cancel-password-prompt")
-                                .label("Cancelar")
+                                .label(ferrumdb_core::t(locale, "common.cancel"))
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.close_password_prompt(cx);
                                 })),
@@ -1830,7 +1829,7 @@ pub fn render_password_prompt_modal(
                         .child(
                             Button::new("submit-password-prompt")
                                 .primary()
-                                .label("Conectar")
+                                .label(ferrumdb_core::t(locale, "conn.pwd.connect"))
                                 .on_click(cx.listener(|this, _, window, cx| {
                                     this.submit_password_prompt(window, cx);
                                 })),
@@ -1908,6 +1907,7 @@ pub fn render_connection_error_modal(
     cx: &mut Context<FerrumDbApp>,
 ) -> impl IntoElement + use<> {
     let theme = cx.theme();
+    let locale = cx.entity().read(cx).preferences.locale;
     let bg = theme.background;
     let sidebar_bg = theme.sidebar;
     let border_color = theme.border;
@@ -1972,7 +1972,7 @@ pub fn render_connection_error_modal(
                                                 .text_color(rgb(0xdc2626)),
                                         ),
                                 )
-                                .child(div().text_sm().font_semibold().child("Falha na Conexão")),
+                                .child(div().text_sm().font_semibold().child(ferrumdb_core::t(locale, "conn.err.title"))),
                         )
                         .child(
                             Button::new("conn-error-close-x")
@@ -2000,7 +2000,7 @@ pub fn render_connection_error_modal(
                             div()
                                 .flex()
                                 .gap_2()
-                                .child(div().w(px(72.)).text_color(muted).child("Conexão:"))
+                                .child(div().w(px(72.)).text_color(muted).child(ferrumdb_core::t(locale, "conn.err.connection")))
                                 .child(
                                     div()
                                         .font_semibold()
@@ -2011,14 +2011,14 @@ pub fn render_connection_error_modal(
                             div()
                                 .flex()
                                 .gap_2()
-                                .child(div().w(px(72.)).text_color(muted).child("Destino:"))
+                                .child(div().w(px(72.)).text_color(muted).child(ferrumdb_core::t(locale, "conn.err.target")))
                                 .child(div().child(info.target.clone())),
                         )
                         .child(
                             div()
                                 .flex()
                                 .gap_2()
-                                .child(div().w(px(72.)).text_color(muted).child("Motivo:"))
+                                .child(div().w(px(72.)).text_color(muted).child(ferrumdb_core::t(locale, "conn.err.reason")))
                                 .child(
                                     div()
                                         .flex_1()
@@ -2038,7 +2038,7 @@ pub fn render_connection_error_modal(
                                 .text_xs()
                                 .font_semibold()
                                 .text_color(muted)
-                                .child("Detalhes técnicos"),
+                                .child(ferrumdb_core::t(locale, "conn.err.details")),
                         )
                         .child(
                             div()
@@ -2066,11 +2066,11 @@ pub fn render_connection_error_modal(
                                 .outline()
                                 .small()
                                 .icon(IconName::Copy)
-                                .label("Copiar erro")
+                                .label(ferrumdb_core::t(locale, "conn.err.copy"))
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     this.copy_text_to_clipboard(
                                         copy_report.clone(),
-                                        "Detalhes do erro copiados.",
+                                        ferrumdb_core::t(locale, "conn.err.copied"),
                                         cx,
                                     );
                                 })),
@@ -2085,7 +2085,7 @@ pub fn render_connection_error_modal(
                                         .outline()
                                         .small()
                                         .icon(IconName::Pencil)
-                                        .label("Editar conexão")
+                                        .label(ferrumdb_core::t(locale, "conn.err.edit"))
                                         .on_click(cx.listener(move |this, _, window, cx| {
                                             this.connection_error_modal = None;
                                             this.edit_connection(conn_id, window, cx);
@@ -2095,7 +2095,7 @@ pub fn render_connection_error_modal(
                                     Button::new("conn-error-close")
                                         .primary()
                                         .small()
-                                        .label("Fechar")
+                                        .label(ferrumdb_core::t(locale, "common.close"))
                                         .on_click(cx.listener(|this, _, _, cx| {
                                             this.connection_error_modal = None;
                                             cx.notify();
