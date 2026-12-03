@@ -3501,6 +3501,51 @@ impl FerrumDbApp {
         cx.notify();
     }
 
+    pub fn drop_view(&mut self, view_name: &str, cx: &mut Context<Self>) {
+        if self.active_connection().is_some_and(|c| c.read_only) {
+            self.status_message = "Conexão em modo somente leitura: DROP VIEW bloqueado.".to_string();
+            cx.notify();
+            return;
+        }
+        let qualified = self.qualified_table_ident(view_name);
+        let sql = format!("DROP VIEW {qualified};");
+        let conn = self.active_connection();
+        let conn_name = conn
+            .map(|c| c.name.as_str())
+            .unwrap_or("conexão ativa");
+        let is_prod = conn.is_some_and(|c| {
+            c.is_production || c.connection_type == ferrumdb_core::ConnectionType::Prod
+        });
+        let prod_tag = if is_prod { " [PRODUÇÃO]" } else { "" };
+        self.action_confirm_modal = Some(crate::actions_query::ActionConfirmModalState {
+            title: format!("Confirmar DROP VIEW{prod_tag}"),
+            subtitle: format!(
+                "A view '{view_name}' em '{conn_name}' será excluída permanentemente."
+            ),
+            detail: sql,
+            confirm_label: "Excluir view".to_string(),
+            action: crate::actions_query::PendingConfirmAction::DropView {
+                view_name: view_name.to_string(),
+            },
+        });
+        cx.notify();
+    }
+
+    pub(crate) fn drop_view_confirmed(&mut self, view_name: &str, cx: &mut Context<Self>) {
+        let qualified = self.qualified_table_ident(view_name);
+        let sql = format!("DROP VIEW {qualified};");
+        match self.rt.block_on(self.session.execute(&sql)) {
+            Ok(_) => {
+                self.status_message = format!("View '{view_name}' excluída.");
+                self.refresh_tables();
+            }
+            Err(err) => {
+                self.status_message = format!("Erro ao excluir view '{view_name}': {err}");
+            }
+        }
+        cx.notify();
+    }
+
     pub fn open_create_table_modal(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.active_connection().is_some_and(|c| c.read_only) {
             self.status_message = "Conexão em modo somente leitura: criação bloqueada.".to_string();

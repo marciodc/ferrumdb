@@ -523,6 +523,26 @@ pub fn render_navigator(
                                     )
                                 },
                             )
+                            .when(
+                                is_view
+                                    && !menu_app
+                                        .read(cx)
+                                        .active_connection()
+                                        .is_some_and(|c| c.read_only),
+                                |m| {
+                                    let a_dv = menu_app.clone();
+                                    let v_dv = menu_table.clone();
+                                    m.item(
+                                        PopupMenuItem::new("Excluir View (DROP VIEW)")
+                                            .icon(IconName::Trash)
+                                            .on_click(move |_, _, cx| {
+                                                a_dv.update(cx, |app, cx| {
+                                                    app.drop_view(&v_dv, cx);
+                                                });
+                                            }),
+                                    )
+                                },
+                            )
                             .when(!is_view, |m| {
                                 let a_m1 = menu_app.clone();
                                 let t_m1 = menu_table.clone();

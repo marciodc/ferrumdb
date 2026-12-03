@@ -41,6 +41,7 @@ pub enum PendingConfirmAction {
     OverwriteExportFile,
     TruncateTable { table_name: String },
     DropTable { table_name: String },
+    DropView { view_name: String },
 }
 
 #[derive(Debug, Clone)]
@@ -1541,6 +1542,9 @@ impl FerrumDbApp {
             }
             PendingConfirmAction::DropTable { table_name } => {
                 self.drop_table_confirmed(&table_name, cx);
+            }
+            PendingConfirmAction::DropView { view_name } => {
+                self.drop_view_confirmed(&view_name, cx);
             }
         }
     }
