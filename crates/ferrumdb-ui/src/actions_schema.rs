@@ -288,6 +288,11 @@ impl FerrumDbApp {
         });
         self.grid_offset = 0;
         self.grid_order_by = None;
+        let default_max_rows = self.preferences.loaded_max_rows(cx).max(1);
+        self.max_rows = default_max_rows;
+        self.max_rows_input.update(cx, |input, cx| {
+            input.set_value(default_max_rows.to_string(), window, cx);
+        });
         self.bottom_view = BottomViewMode::Data;
         self.load_table_preview_async(table_name, query, cx);
         self.persist_workspace(cx);
@@ -561,6 +566,13 @@ impl FerrumDbApp {
             cx.notify();
             return;
         };
+        if let Ok(parsed) = self.max_rows_input.read(cx).value().trim().parse::<usize>()
+            && parsed >= 1
+            && parsed != self.max_rows
+        {
+            self.max_rows = parsed;
+            self.grid_offset = 0;
+        }
         let (query, where_opt) = self.build_grid_select_sql(&tbl, cx);
         self.refresh_grid_total_rows(&tbl, where_opt.as_deref());
         self.pending_grid_sql.clear();
