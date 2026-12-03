@@ -61,6 +61,7 @@ pub fn render_import_modal(
     cx: &mut Context<FerrumDbApp>,
 ) -> impl IntoElement + use<> {
     let theme = cx.theme();
+    let locale = cx.entity().read(cx).preferences.locale;
     let card_bg = theme.background;
     let border_color = theme.border;
     let muted = theme.muted_foreground;
@@ -126,7 +127,7 @@ pub fn render_import_modal(
                                     div()
                                         .text_base()
                                         .font_semibold()
-                                        .child("Importar CSV"),
+                                        .child(ferrumdb_core::t(locale, "import.title")),
                                 )
                                 .child(div().text_xs().text_color(muted).child(format!(
                                     "{total_data_rows} linhas de dados · {} colunas",
@@ -154,7 +155,7 @@ pub fn render_import_modal(
                                 .flex()
                                 .items_center()
                                 .gap_1p5()
-                                .child(div().text_xs().font_semibold().child("Tabela:"))
+                                .child(div().text_xs().font_semibold().child(ferrumdb_core::t(locale, "import.table")))
                                 .child(div().w(px(180.)).child(Input::new(&state.table_input).xsmall())),
                         )
                         .child(
@@ -162,7 +163,7 @@ pub fn render_import_modal(
                                 .flex()
                                 .items_center()
                                 .gap_1()
-                                .child(div().text_xs().font_semibold().child("Delimitador:"))
+                                .child(div().text_xs().font_semibold().child(ferrumdb_core::t(locale, "import.delimiter")))
                                 .children(
                                     [(',', ","), (';', ";"), ('\t', "Tab"), ('|', "|")]
                                         .into_iter()
@@ -229,7 +230,7 @@ pub fn render_import_modal(
                     div()
                         .text_xs()
                         .font_semibold()
-                        .child("Mapeamento de Colunas"),
+                        .child(ferrumdb_core::t(locale, "import.col_mapping")),
                 )
                 .child(
                     div()
@@ -259,10 +260,10 @@ pub fn render_import_modal(
                                         .text_xs()
                                         .font_semibold()
                                         .text_color(muted)
-                                        .child(div().w(px(56.)).child("Incluir"))
-                                        .child(div().w(px(170.)).child("Origem"))
-                                        .child(div().flex_1().child("Coluna Destino"))
-                                        .child(div().w(px(110.)).child("Tipo SQL")),
+                                        .child(div().w(px(56.)).child(ferrumdb_core::t(locale, "import.include")))
+                                        .child(div().w(px(170.)).child(ferrumdb_core::t(locale, "import.source")))
+                                        .child(div().flex_1().child(ferrumdb_core::t(locale, "import.target_col")))
+                                        .child(div().w(px(110.)).child(ferrumdb_core::t(locale, "import.sql_type"))),
                                 )
                                 .children(state.columns.iter().enumerate().map(|(i, col)| {
                                     let include = col.include;
@@ -329,7 +330,7 @@ pub fn render_import_modal(
                     div()
                         .text_xs()
                         .font_semibold()
-                        .child("Preview dos Dados (primeiras 6 linhas)"),
+                        .child(ferrumdb_core::t(locale, "import.preview_rows")),
                 )
                 .child(
                     div()
@@ -452,7 +453,7 @@ pub fn render_import_modal(
                             Button::new("imp-cancel")
                                 .outline()
                                 .small()
-                                .label("Cancelar")
+                                .label(ferrumdb_core::t(locale, "common.cancel"))
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.close_import_modal(cx);
                                 })),
@@ -461,7 +462,7 @@ pub fn render_import_modal(
                             Button::new("imp-generate")
                                 .outline()
                                 .small()
-                                .label("Gerar Script SQL")
+                                .label(ferrumdb_core::t(locale, "import.gen_sql"))
                                 .on_click(cx.listener(|this, _, window, cx| {
                                     this.submit_import_modal(window, cx);
                                 })),
@@ -470,7 +471,7 @@ pub fn render_import_modal(
                             Button::new("imp-run-batches")
                                 .primary()
                                 .small()
-                                .label("Importar em Lotes")
+                                .label(ferrumdb_core::t(locale, "import.run_batches"))
                                 .on_click(cx.listener(|this, _, window, cx| {
                                     this.execute_import_batches_modal(window, cx);
                                 })),

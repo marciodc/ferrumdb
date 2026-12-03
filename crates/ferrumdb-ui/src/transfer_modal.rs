@@ -53,6 +53,7 @@ pub fn render_transfer_modal(
     cx: &mut Context<FerrumDbApp>,
 ) -> impl IntoElement + use<> {
     let theme = cx.theme();
+    let locale = cx.entity().read(cx).preferences.locale;
     let bg = theme.background;
     let border_color = theme.border;
     let subtle = theme.secondary;
@@ -103,7 +104,7 @@ pub fn render_transfer_modal(
                                     div()
                                         .text_base()
                                         .font_semibold()
-                                        .child("Transferência de Dados (Banco → Banco)"),
+                                        .child(ferrumdb_core::t(locale, "transfer.title")),
                                 ),
                         )
                         .child(
@@ -121,7 +122,7 @@ pub fn render_transfer_modal(
                         .flex()
                         .flex_col()
                         .gap_2()
-                        .child(div().text_xs().font_semibold().child("Consulta / Tabela de Origem"))
+                        .child(div().text_xs().font_semibold().child(ferrumdb_core::t(locale, "transfer.source")))
                         .child(Input::new(&state.source_query_input).xsmall()),
                 )
                 .child(
@@ -129,7 +130,7 @@ pub fn render_transfer_modal(
                         .flex()
                         .flex_col()
                         .gap_1()
-                        .child(div().text_xs().font_semibold().child("Conexão de Destino"))
+                        .child(div().text_xs().font_semibold().child(ferrumdb_core::t(locale, "transfer.target_conn")))
                         .child(
                             div().flex().flex_wrap().gap_1().children(
                                 connections.iter().enumerate().map(|(i, (id, name, drv))| {
@@ -160,7 +161,7 @@ pub fn render_transfer_modal(
                                 .flex()
                                 .flex_col()
                                 .gap_1()
-                                .child(div().text_xs().font_semibold().child("Tabela de Destino"))
+                                .child(div().text_xs().font_semibold().child(ferrumdb_core::t(locale, "transfer.target_table")))
                                 .child(Input::new(&state.target_table_input).xsmall()),
                         )
                         .child(
@@ -168,7 +169,7 @@ pub fn render_transfer_modal(
                                 .flex()
                                 .flex_col()
                                 .gap_1()
-                                .child(div().text_xs().font_semibold().child("Modo"))
+                                .child(div().text_xs().font_semibold().child(ferrumdb_core::t(locale, "transfer.mode")))
                                 .child(
                                     div().flex().flex_wrap().gap_1().children(
                                         TransferMode::ALL.iter().enumerate().map(|(i, mode)| {
@@ -315,7 +316,7 @@ pub fn render_transfer_modal(
                                 .flex_1()
                                 .text_xs()
                                 .text_color(muted)
-                                .child("Streaming em lotes de 500 linhas"),
+                                .child(ferrumdb_core::t(locale, "transfer.streaming")),
                         )
                         .child(
                             Button::new("tr-tx-toggle")
@@ -336,7 +337,7 @@ pub fn render_transfer_modal(
                             Button::new("tr-preview")
                                 .outline()
                                 .small()
-                                .label("Preview SQL")
+                                .label(ferrumdb_core::t(locale, "transfer.preview_sql"))
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.preview_transfer_modal(cx);
                                 })),
@@ -345,7 +346,7 @@ pub fn render_transfer_modal(
                             Button::new("tr-cancel")
                                 .outline()
                                 .small()
-                                .label("Fechar")
+                                .label(ferrumdb_core::t(locale, "common.close"))
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.close_transfer_modal(cx);
                                 })),
@@ -354,7 +355,7 @@ pub fn render_transfer_modal(
                             Button::new("tr-execute")
                                 .primary()
                                 .small()
-                                .label("Transferir")
+                                .label(ferrumdb_core::t(locale, "transfer.run"))
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.execute_transfer_modal(cx);
                                 })),

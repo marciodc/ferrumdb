@@ -48,6 +48,7 @@ pub fn render_export_modal(
     cx: &mut Context<FerrumDbApp>,
 ) -> impl IntoElement + use<> {
     let theme = cx.theme();
+    let locale = cx.entity().read(cx).preferences.locale;
     let card_bg = theme.background;
     let border_color = theme.border;
     let muted = theme.muted_foreground;
@@ -57,7 +58,7 @@ pub fn render_export_modal(
         .target_path
         .as_ref()
         .map(|p| p.display().to_string())
-        .unwrap_or_else(|| "Nenhum arquivo selecionado (será solicitado ao exportar)".to_string());
+        .unwrap_or_else(|| ferrumdb_core::t(locale, "export.no_file").to_string());
 
     div()
         .id("export-modal-backdrop")
@@ -103,7 +104,7 @@ pub fn render_export_modal(
                                     div()
                                         .text_base()
                                         .font_semibold()
-                                        .child("Exportar Dados"),
+                                        .child(ferrumdb_core::t(locale, "export.title")),
                                 )
                                 .child(
                                     div()
@@ -127,7 +128,7 @@ pub fn render_export_modal(
                         .flex()
                         .flex_col()
                         .gap_1()
-                        .child(div().text_xs().font_semibold().child("Formato de saída"))
+                        .child(div().text_xs().font_semibold().child(ferrumdb_core::t(locale, "export.output_format")))
                         .child(
                             div()
                                 .flex()
@@ -164,7 +165,7 @@ pub fn render_export_modal(
                                     .items_center()
                                     .justify_between()
                                     .gap_2()
-                                    .child(div().text_xs().child("Delimitador"))
+                                    .child(div().text_xs().child(ferrumdb_core::t(locale, "export.delimiter")))
                                     .child(div().flex().gap_1().children(
                                         [(',', "Vírgula (,)"), (';', "Ponto e vírgula (;)"), ('\t', "Tab (\\t)"), ('|', "Pipe (|)") ]
                                             .into_iter()
@@ -187,7 +188,7 @@ pub fn render_export_modal(
                                     .items_center()
                                     .justify_between()
                                     .gap_2()
-                                    .child(div().text_xs().child("Caractere de aspas"))
+                                    .child(div().text_xs().child(ferrumdb_core::t(locale, "export.quote_char")))
                                     .child(div().flex().gap_1().children(
                                         [('"', "Aspas duplas (\")"), ('\'', "Aspas simples (')")]
                                             .into_iter()
@@ -210,7 +211,7 @@ pub fn render_export_modal(
                                     .items_center()
                                     .justify_between()
                                     .gap_2()
-                                    .child(div().text_xs().child("Representação de NULL"))
+                                    .child(div().text_xs().child(ferrumdb_core::t(locale, "export.null_repr")))
                                     .child(
                                         div()
                                             .flex()
@@ -232,7 +233,7 @@ pub fn render_export_modal(
                                                 Button::new("exp-null-preset-empty")
                                                     .outline()
                                                     .xsmall()
-                                                    .label("Vazio")
+                                                    .label(ferrumdb_core::t(locale, "export.empty_val"))
                                                     .on_click(cx.listener(|this, _, window, cx| {
                                                         this.export_modal.null_input.update(cx, |st, cx| {
                                                             st.set_value(String::new(), window, cx);
@@ -247,7 +248,7 @@ pub fn render_export_modal(
                                     .items_center()
                                     .justify_between()
                                     .gap_2()
-                                    .child(div().text_xs().child("Incluir cabeçalho"))
+                                    .child(div().text_xs().child(ferrumdb_core::t(locale, "export.include_header")))
                                     .child({
                                         let btn = Button::new("exp-header-toggle").xsmall().label(
                                             if state.include_header { "✓ Sim" } else { "Não" },
@@ -272,7 +273,7 @@ pub fn render_export_modal(
                         .items_center()
                         .justify_between()
                         .gap_2()
-                        .child(div().text_xs().font_semibold().child("Encoding"))
+                        .child(div().text_xs().font_semibold().child(ferrumdb_core::t(locale, "export.encoding")))
                         .child(div().flex().gap_1().children(
                             ExportEncoding::ALL.iter().enumerate().map(|(i, enc)| {
                                 let e = *enc;
@@ -293,7 +294,7 @@ pub fn render_export_modal(
                         .items_center()
                         .justify_between()
                         .gap_2()
-                        .child(div().text_xs().font_semibold().child("Fonte dos dados"))
+                        .child(div().text_xs().font_semibold().child(ferrumdb_core::t(locale, "export.data_source")))
                         .child({
                             let btn = Button::new("exp-stream-toggle").xsmall().label(
                                 if state.stream_from_db {
@@ -318,7 +319,7 @@ pub fn render_export_modal(
                         .flex()
                         .flex_col()
                         .gap_1()
-                        .child(div().text_xs().font_semibold().child("Arquivo de destino"))
+                        .child(div().text_xs().font_semibold().child(ferrumdb_core::t(locale, "export.target_file")))
                         .child(
                             div()
                                 .flex()
@@ -341,7 +342,7 @@ pub fn render_export_modal(
                                     Button::new("exp-choose-path")
                                         .outline()
                                         .small()
-                                        .label("Escolher arquivo...")
+                                        .label(ferrumdb_core::t(locale, "export.choose_file"))
                                         .on_click(cx.listener(|this, _, window, cx| {
                                             this.choose_export_target_path(window, cx);
                                         })),
@@ -361,7 +362,7 @@ pub fn render_export_modal(
                             Button::new("exp-cancel")
                                 .outline()
                                 .small()
-                                .label("Cancelar")
+                                .label(ferrumdb_core::t(locale, "common.cancel"))
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.close_export_modal(cx);
                                 })),
@@ -370,7 +371,7 @@ pub fn render_export_modal(
                             Button::new("exp-copy-clip")
                                 .outline()
                                 .small()
-                                .label("Copiar para Clipboard")
+                                .label(ferrumdb_core::t(locale, "export.copy_clipboard"))
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.export_modal_copy_clipboard(cx);
                                 })),
@@ -379,7 +380,7 @@ pub fn render_export_modal(
                             Button::new("exp-save-file")
                                 .primary()
                                 .small()
-                                .label("Exportar Arquivo")
+                                .label(ferrumdb_core::t(locale, "export.export_file"))
                                 .on_click(cx.listener(|this, _, window, cx| {
                                     this.export_modal_save_file(window, cx);
                                 })),

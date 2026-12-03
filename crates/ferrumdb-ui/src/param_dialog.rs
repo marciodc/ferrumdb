@@ -214,6 +214,7 @@ pub fn render_param_dialog(
     cx: &mut Context<FerrumDbApp>,
 ) -> impl IntoElement + use<> {
     let theme = cx.theme();
+    let locale = cx.entity().read(cx).preferences.locale;
     let bg = theme.background;
     let sidebar_bg = theme.sidebar;
     let border_color = theme.border;
@@ -253,7 +254,7 @@ pub fn render_param_dialog(
                         .bg(sidebar_bg)
                         .border_b_1()
                         .border_color(border_color)
-                        .child(div().text_xs().font_semibold().child("Parâmetros SQL"))
+                        .child(div().text_xs().font_semibold().child(ferrumdb_core::t(locale, "param.title")))
                         .child(
                             Button::new("close-param-modal")
                                 .ghost()
@@ -304,7 +305,7 @@ pub fn render_param_dialog(
                             Button::new("cancel-param-modal")
                                 .ghost()
                                 .small()
-                                .label("Cancelar")
+                                .label(ferrumdb_core::t(locale, "common.cancel"))
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.close_param_modal(cx);
                                 })),
@@ -313,7 +314,7 @@ pub fn render_param_dialog(
                             Button::new("submit-param-modal")
                                 .small()
                                 .icon(IconName::Play)
-                                .label("Executar")
+                                .label(ferrumdb_core::t(locale, "param.execute"))
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.submit_param_modal(cx);
                                 })),
