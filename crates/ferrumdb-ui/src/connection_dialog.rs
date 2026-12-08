@@ -119,60 +119,112 @@ impl ConnectionFormState {
             ask_password: false,
             ssh_enabled: false,
             prop_entries: Vec::new(),
-            name_input: cx.new(|cx| InputState::new(window, cx).placeholder("Nome da conexão")),
-            description_input: cx
-                .new(|cx| InputState::new(window, cx).placeholder("Descrição (opcional)")),
+            name_input: cx.new(|cx| {
+                let l = crate::app::current_locale(cx);
+                InputState::new(window, cx).placeholder(ferrumdb_core::t(l, "conn.ph.name"))
+            }),
+            description_input: cx.new(|cx| {
+                let l = crate::app::current_locale(cx);
+                InputState::new(window, cx).placeholder(ferrumdb_core::t(l, "conn.ph.desc"))
+            }),
             url_input: cx.new(|cx| {
-                InputState::new(window, cx)
-                    .placeholder("URL PostgreSQL (opcional: postgres://user:pass@host:5432/db)")
+                let l = crate::app::current_locale(cx);
+                InputState::new(window, cx).placeholder(ferrumdb_core::t(l, "conn.ph.url"))
             }),
-            path_input: cx
-                .new(|cx| InputState::new(window, cx).placeholder("Arquivo .db ou :memory:")),
-            host_input: cx.new(|cx| InputState::new(window, cx).placeholder("Host (localhost)")),
-            port_input: cx.new(|cx| InputState::new(window, cx).placeholder("Porta (5432)")),
+            path_input: cx.new(|cx| {
+                let l = crate::app::current_locale(cx);
+                InputState::new(window, cx).placeholder(ferrumdb_core::t(l, "conn.ph.path"))
+            }),
+            host_input: cx.new(|cx| {
+                let l = crate::app::current_locale(cx);
+                InputState::new(window, cx).placeholder(ferrumdb_core::t(l, "conn.ph.host"))
+            }),
+            port_input: cx.new(|cx| {
+                let l = crate::app::current_locale(cx);
+                InputState::new(window, cx).placeholder(ferrumdb_core::t(l, "conn.ph.port"))
+            }),
             database_input: cx.new(|cx| InputState::new(window, cx).placeholder("Database")),
-            user_input: cx.new(|cx| InputState::new(window, cx).placeholder("Usuário")),
-            password_input: cx.new(|cx| InputState::new(window, cx).placeholder("Senha").masked(true)),
-            prop_key_input: cx
-                .new(|cx| InputState::new(window, cx).placeholder("Propriedade (ex: application_name)")),
-            prop_val_input: cx.new(|cx| InputState::new(window, cx).placeholder("Valor")),
-            bootstrap_input: cx.new(|cx| {
-                InputState::new(window, cx)
-                    .placeholder("Queries de inicialização (separadas por ';')")
+            user_input: cx.new(|cx| {
+                let l = crate::app::current_locale(cx);
+                InputState::new(window, cx).placeholder(ferrumdb_core::t(l, "conn.ph.user"))
             }),
-            keep_alive_input: cx
-                .new(|cx| InputState::new(window, cx).placeholder("Keep-alive em seg (opcional)")),
-            max_rows_override_input: cx
-                .new(|cx| InputState::new(window, cx).placeholder("Herdado (global)")),
-            ssl_ca_input: cx
-                .new(|cx| InputState::new(window, cx).placeholder("Caminho Certificado CA (opcional)")),
-            ssl_cert_input: cx
-                .new(|cx| InputState::new(window, cx).placeholder("Caminho Certificado Cliente (opcional)")),
-            ssl_key_input: cx
-                .new(|cx| InputState::new(window, cx).placeholder("Caminho Chave Privada (opcional)")),
-            ssh_host_input: cx.new(|cx| InputState::new(window, cx).placeholder("SSH Host")),
-            ssh_port_input: cx.new(|cx| InputState::new(window, cx).placeholder("SSH Porta (22)")),
-            ssh_user_input: cx.new(|cx| InputState::new(window, cx).placeholder("SSH Usuário")),
-            ssh_key_input: cx.new(|cx| {
-                InputState::new(window, cx).placeholder("Caminho chave privada (opcional)")
-            }),
-            ssh_passphrase_input: cx.new(|cx| {
+            password_input: cx.new(|cx| {
+                let l = crate::app::current_locale(cx);
                 InputState::new(window, cx)
-                    .placeholder("Senha/Passphrase SSH (opcional)")
+                    .placeholder(ferrumdb_core::t(l, "conn.ph.password"))
                     .masked(true)
             }),
-            ssh_local_port_input: cx
-                .new(|cx| InputState::new(window, cx).placeholder("Porta local (automática)")),
+            prop_key_input: cx.new(|cx| {
+                let l = crate::app::current_locale(cx);
+                InputState::new(window, cx).placeholder(ferrumdb_core::t(l, "conn.ph.prop_key"))
+            }),
+            prop_val_input: cx.new(|cx| {
+                let l = crate::app::current_locale(cx);
+                InputState::new(window, cx).placeholder(ferrumdb_core::t(l, "conn.ph.prop_val"))
+            }),
+            bootstrap_input: cx.new(|cx| {
+                let l = crate::app::current_locale(cx);
+                InputState::new(window, cx).placeholder(ferrumdb_core::t(l, "conn.ph.bootstrap"))
+            }),
+            keep_alive_input: cx.new(|cx| {
+                let l = crate::app::current_locale(cx);
+                InputState::new(window, cx).placeholder(ferrumdb_core::t(l, "conn.ph.keep_alive"))
+            }),
+            max_rows_override_input: cx.new(|cx| {
+                let l = crate::app::current_locale(cx);
+                InputState::new(window, cx).placeholder(ferrumdb_core::t(l, "conn.ph.max_rows"))
+            }),
+            ssl_ca_input: cx.new(|cx| {
+                let l = crate::app::current_locale(cx);
+                InputState::new(window, cx).placeholder(ferrumdb_core::t(l, "conn.ph.ssl_ca"))
+            }),
+            ssl_cert_input: cx.new(|cx| {
+                let l = crate::app::current_locale(cx);
+                InputState::new(window, cx).placeholder(ferrumdb_core::t(l, "conn.ph.ssl_cert"))
+            }),
+            ssl_key_input: cx.new(|cx| {
+                let l = crate::app::current_locale(cx);
+                InputState::new(window, cx).placeholder(ferrumdb_core::t(l, "conn.ph.ssl_key"))
+            }),
+            ssh_host_input: cx.new(|cx| InputState::new(window, cx).placeholder("SSH Host")),
+            ssh_port_input: cx.new(|cx| {
+                let l = crate::app::current_locale(cx);
+                InputState::new(window, cx).placeholder(ferrumdb_core::t(l, "conn.ph.ssh_port"))
+            }),
+            ssh_user_input: cx.new(|cx| {
+                let l = crate::app::current_locale(cx);
+                InputState::new(window, cx).placeholder(ferrumdb_core::t(l, "conn.ph.ssh_user"))
+            }),
+            ssh_key_input: cx.new(|cx| {
+                let l = crate::app::current_locale(cx);
+                InputState::new(window, cx).placeholder(ferrumdb_core::t(l, "conn.ph.ssh_key"))
+            }),
+            ssh_passphrase_input: cx.new(|cx| {
+                let l = crate::app::current_locale(cx);
+                InputState::new(window, cx)
+                    .placeholder(ferrumdb_core::t(l, "conn.ph.ssh_passphrase"))
+                    .masked(true)
+            }),
+            ssh_local_port_input: cx.new(|cx| {
+                let l = crate::app::current_locale(cx);
+                InputState::new(window, cx).placeholder(ferrumdb_core::t(l, "conn.ph.ssh_local_port"))
+            }),
             filter_include_input: cx.new(|cx| {
-                InputState::new(window, cx).placeholder("Incluir padrões (ex: public, app_*)")
+                let l = crate::app::current_locale(cx);
+                InputState::new(window, cx).placeholder(ferrumdb_core::t(l, "conn.ph.filter_include"))
             }),
             filter_exclude_input: cx.new(|cx| {
-                InputState::new(window, cx).placeholder("Excluir padrões (ex: tmp_*, pg_*)")
+                let l = crate::app::current_locale(cx);
+                InputState::new(window, cx).placeholder(ferrumdb_core::t(l, "conn.ph.filter_exclude"))
             }),
-            connect_timeout_input: cx
-                .new(|cx| InputState::new(window, cx).placeholder("Timeout de conexão (seg)")),
-            query_timeout_input: cx
-                .new(|cx| InputState::new(window, cx).placeholder("Timeout de query (seg)")),
+            connect_timeout_input: cx.new(|cx| {
+                let l = crate::app::current_locale(cx);
+                InputState::new(window, cx).placeholder(ferrumdb_core::t(l, "conn.ph.connect_timeout"))
+            }),
+            query_timeout_input: cx.new(|cx| {
+                let l = crate::app::current_locale(cx);
+                InputState::new(window, cx).placeholder(ferrumdb_core::t(l, "conn.ph.query_timeout"))
+            }),
             test_status: None,
         }
     }
@@ -203,7 +255,10 @@ fn render_network_profiles_bar(
                     div()
                         .text_xs()
                         .text_color(muted)
-                        .child("Perfis de Rede Reutilizáveis:"),
+                        .child(ferrumdb_core::t(
+                            crate::app::current_locale(cx),
+                            "conn.net_profiles.title",
+                        )),
                 )
                 .child(
                     div()
@@ -301,6 +356,7 @@ fn render_driver_wizard_step(
     cx: &mut Context<FerrumDbApp>,
 ) -> Div {
     let theme = cx.theme();
+    let locale = crate::app::current_locale(cx);
     let border_color = theme.border;
     let sidebar_bg = theme.sidebar;
     let hover_bg = theme.accent;
@@ -355,12 +411,12 @@ fn render_driver_wizard_step(
                 .flex()
                 .flex_col()
                 .gap_0p5()
-                .child(div().text_sm().font_semibold().child("Selecione seu banco de dados"))
+                .child(div().text_sm().font_semibold().child(ferrumdb_core::t(locale, "conn.wiz.title")))
                 .child(
                     div()
                         .text_xs()
                         .text_color(muted)
-                        .child("Criar uma nova conexão de banco de dados. Selecione seu banco de dados na lista abaixo."),
+                        .child(ferrumdb_core::t(locale, "conn.wiz.subtitle")),
                 ),
         )
         .child(
@@ -376,21 +432,23 @@ fn render_driver_wizard_step(
                         .items_center()
                         .gap_1p5()
                         .text_xs()
-                        .child(div().text_color(muted).child("Ordenar por:"))
+                        .child(div().text_color(muted).child(ferrumdb_core::t(locale, "conn.wiz.sort_by")))
                         .child({
-                            let b = Button::new("conn-sort-title").xsmall().label("Título").on_click(
-                                cx.listener(|this, _, _, cx| {
+                            let b = Button::new("conn-sort-title")
+                                .xsmall()
+                                .label(ferrumdb_core::t(locale, "conn.wiz.sort_title"))
+                                .on_click(cx.listener(|this, _, _, cx| {
                                     this.set_form_driver_sort(true, cx);
-                                }),
-                            );
+                                }));
                             if sort_by_title { b.primary() } else { b.outline() }
                         })
                         .child({
-                            let b = Button::new("conn-sort-score").xsmall().label("Pontuação").on_click(
-                                cx.listener(|this, _, _, cx| {
+                            let b = Button::new("conn-sort-score")
+                                .xsmall()
+                                .label(ferrumdb_core::t(locale, "conn.wiz.sort_score"))
+                                .on_click(cx.listener(|this, _, _, cx| {
                                     this.set_form_driver_sort(false, cx);
-                                }),
-                            );
+                                }));
                             if !sort_by_title { b.primary() } else { b.outline() }
                         }),
                 ),
@@ -574,9 +632,9 @@ pub fn render_connection_modal(
         }
     };
     let modal_title = if form.editing_id.is_some() {
-        format!("Configuração da conexão - {}", form.driver.display_name())
+        ferrumdb_core::tf(locale, "conn.edit_title", &[("driver", form.driver.display_name())])
     } else if show_wizard_step1 {
-        "Conectar a um banco de dados".to_string()
+        ferrumdb_core::t(locale, "conn.wiz.connect_title").to_string()
     } else if is_sqlite {
         ferrumdb_core::tf(locale, "conn.title_prefix", &[("target", form.driver.display_name())])
     } else {
@@ -727,7 +785,11 @@ pub fn render_connection_modal(
                                             div()
                                                 .text_xs()
                                                 .text_color(muted)
-                                                .child(format!("Driver padrão {drv_name}")),
+                                                .child(ferrumdb_core::tf(
+                                                    locale,
+                                                    "conn.default_driver",
+                                                    &[("driver", &drv_name)],
+                                                )),
                                         ),
                                 )
                                 .child(
@@ -790,11 +852,11 @@ pub fn render_connection_modal(
                                             .border_b_1()
                                             .border_color(border_color)
                                             .children([
-                                                ("Geral", ConnectionModalTab::General),
-                                                ("Inicialização", ConnectionModalTab::Initialization),
-                                                ("Metadados", ConnectionModalTab::Metadata),
-                                                ("Erros e timeouts", ConnectionModalTab::ErrorsTimeouts),
-                                                ("Tipos de conexão", ConnectionModalTab::ConnectionTypes),
+                                                (ferrumdb_core::t(locale, "conn.tab.general"), ConnectionModalTab::General),
+                                                (ferrumdb_core::t(locale, "conn.tab.init"), ConnectionModalTab::Initialization),
+                                                (ferrumdb_core::t(locale, "conn.tab.metadata"), ConnectionModalTab::Metadata),
+                                                (ferrumdb_core::t(locale, "conn.tab.errors_timeouts"), ConnectionModalTab::ErrorsTimeouts),
+                                                (ferrumdb_core::t(locale, "conn.tab.conn_types"), ConnectionModalTab::ConnectionTypes),
                                             ].into_iter().enumerate().map(|(ix, (lbl, t))| {
                                                 let b = Button::new(("adv-subtab", ix)).xsmall().label(lbl).on_click(
                                                     cx.listener(move |this, _, _, cx| {
@@ -807,7 +869,7 @@ pub fn render_connection_modal(
                                 })
                 .when(active_tab == ConnectionModalTab::Main, |el| {
                     el.when(is_sqlite, |el| {
-                        el.child(div().text_xs().font_semibold().child("Arquivo SQLite"))
+                        el.child(div().text_xs().font_semibold().child(ferrumdb_core::t(locale, "conn.sqlite_file")))
                             .child(
                                 div()
                                     .flex()
@@ -817,7 +879,7 @@ pub fn render_connection_modal(
                                     .child(
                                         Button::new("browse-sqlite-file")
                                             .icon(IconName::FolderOpen)
-                                            .label("Procurar...")
+                                            .label(ferrumdb_core::t(locale, "conn.browse"))
                                             .on_click(cx.listener(|this, _, window, cx| {
                                                 this.browse_sqlite_file(window, cx);
                                             })),
@@ -829,18 +891,18 @@ pub fn render_connection_modal(
                                     .items_center()
                                     .gap_2()
                                     .pt_2()
-                                    .child(div().w(px(130.)).text_xs().text_color(muted).child("Nome da conexão:"))
+                                    .child(div().w(px(130.)).text_xs().text_color(muted).child(ferrumdb_core::t(locale, "conn.lbl.name")))
                                     .child(div().flex_1().child(Input::new(&form.name_input))),
                             )
                     })
                     .when(!is_sqlite, |el| {
-                        el.child(div().text_xs().font_semibold().child("Servidor"))
+                        el.child(div().text_xs().font_semibold().child(ferrumdb_core::t(locale, "conn.lbl.server")))
                             .child(
                                 div()
                                     .flex()
                                     .items_center()
                                     .gap_2()
-                                    .child(div().w(px(130.)).text_xs().text_color(muted).child("Conectar usando:"))
+                                    .child(div().w(px(130.)).text_xs().text_color(muted).child(ferrumdb_core::t(locale, "conn.lbl.connect_by")))
                                     .child({
                                         let b = Button::new("conn-mode-host").xsmall().label("Host").on_click(
                                             cx.listener(|this, _, _, cx| {
@@ -898,13 +960,13 @@ pub fn render_connection_modal(
                                             })),
                                     ),
                             )
-                            .child(div().text_xs().font_semibold().pt_2().child("Autenticação"))
+                            .child(div().text_xs().font_semibold().pt_2().child(ferrumdb_core::t(locale, "conn.lbl.auth")))
                             .child(
                                 div()
                                     .flex()
                                     .items_center()
                                     .gap_2()
-                                    .child(div().w(px(130.)).text_xs().text_color(muted).child("Nome de usuário:"))
+                                    .child(div().w(px(130.)).text_xs().text_color(muted).child(ferrumdb_core::t(locale, "conn.lbl.username")))
                                     .child(div().flex_1().child(Input::new(&form.user_input))),
                             )
                             .child(
@@ -912,7 +974,7 @@ pub fn render_connection_modal(
                                     .flex()
                                     .items_center()
                                     .gap_2()
-                                    .child(div().w(px(130.)).text_xs().text_color(muted).child("Senha:"))
+                                    .child(div().w(px(130.)).text_xs().text_color(muted).child(ferrumdb_core::t(locale, "conn.lbl.password")))
                                     .when(!form.ask_password, |el| {
                                         el.child(div().flex_1().child(Input::new(&form.password_input)))
                                     })
@@ -922,16 +984,16 @@ pub fn render_connection_modal(
                                                 .flex_1()
                                                 .text_xs()
                                                 .text_color(muted)
-                                                .child("A senha será solicitada ao conectar."),
+                                                .child(ferrumdb_core::t(locale, "conn.lbl.ask_password")),
                                         )
                                     })
                                     .child(
                                         Button::new("toggle-ask-password")
                                             .xsmall()
                                             .label(if !form.ask_password {
-                                                "☑ Salvar senha"
+                                                ferrumdb_core::t(locale, "conn.lbl.save_password_on")
                                             } else {
-                                                "☐ Salvar senha"
+                                                ferrumdb_core::t(locale, "conn.lbl.save_password_off")
                                             })
                                             .on_click(cx.listener(|this, _, _, cx| {
                                                 this.toggle_form_ask_password(cx);
@@ -944,7 +1006,7 @@ pub fn render_connection_modal(
                                     .items_center()
                                     .gap_2()
                                     .pt_2()
-                                    .child(div().w(px(130.)).text_xs().text_color(muted).child("Nome da conexão:"))
+                                    .child(div().w(px(130.)).text_xs().text_color(muted).child(ferrumdb_core::t(locale, "conn.lbl.name")))
                                     .child(div().flex_1().child(Input::new(&form.name_input))),
                             )
                     })
@@ -958,7 +1020,7 @@ pub fn render_connection_modal(
                                 .items_center()
                                 .flex_wrap()
                                 .gap_1p5()
-                                .child(div().text_xs().text_color(muted).child("Tipo de conexão:"))
+                                .child(div().text_xs().text_color(muted).child(ferrumdb_core::t(locale, "conn.lbl.conn_type")))
                                 .children(
                                     [
                                         ConnectionType::Dev,
@@ -999,7 +1061,7 @@ pub fn render_connection_modal(
                                     Button::new("open-conn-types-tab")
                                         .ghost()
                                         .icon(IconName::Settings)
-                                        .tooltip("Configurar Tipos de conexão")
+                                        .tooltip(ferrumdb_core::t(locale, "conn.tooltip.conn_types"))
                                         .on_click(cx.listener(|this, _, _, cx| {
                                             this.set_form_tab(
                                                 ConnectionModalTab::ConnectionTypes,
@@ -1014,13 +1076,13 @@ pub fn render_connection_modal(
                                 .flex_wrap()
                                 .items_center()
                                 .gap_2()
-                                .child(div().text_xs().text_color(muted).child("Segurança:"))
+                                .child(div().text_xs().text_color(muted).child(ferrumdb_core::t(locale, "conn.lbl.security")))
                                 .child(
                                     Button::new("toggle-read-only")
                                         .label(if is_read_only {
-                                            "✓ Somente leitura"
+                                            ferrumdb_core::t(locale, "conn.lbl.ro_on")
                                         } else {
-                                            "Somente leitura"
+                                            ferrumdb_core::t(locale, "conn.lbl.ro_off")
                                         })
                                         .on_click(cx.listener(|this, _, _, cx| {
                                             this.toggle_form_read_only(cx);
@@ -1094,7 +1156,7 @@ pub fn render_connection_modal(
                                     Button::new("reset-max-rows-override")
                                         .ghost()
                                         .xsmall()
-                                        .label("Restaurar herança")
+                                        .label(ferrumdb_core::t(locale, "conn.btn.restore_inheritance"))
                                         .on_click(cx.listener(|this, _, window, cx| {
                                             this.connection_form.max_rows_override_input.update(
                                                 cx,
@@ -1109,20 +1171,20 @@ pub fn render_connection_modal(
                     let types_list = [
                         (
                             ConnectionType::Dev,
-                            "Desenvolvimento",
-                            "Banco de dados de desenvolvimento",
+                            ferrumdb_core::t(locale, "conn.type.dev"),
+                            ferrumdb_core::t(locale, "conn.type.dev_desc"),
                             None,
                         ),
                         (
                             ConnectionType::Test,
-                            "Teste",
-                            "Banco de dados de teste",
+                            ferrumdb_core::t(locale, "conn.type.test"),
+                            ferrumdb_core::t(locale, "conn.type.test_desc"),
                             Some(rgba(0x16a34a22)),
                         ),
                         (
                             ConnectionType::Prod,
-                            "Produção",
-                            "Banco de dados de produção",
+                            ferrumdb_core::t(locale, "conn.type.prod"),
+                            ferrumdb_core::t(locale, "conn.type.prod_desc"),
                             Some(rgba(0xdc262622)),
                         ),
                     ];
@@ -1173,9 +1235,10 @@ pub fn render_connection_modal(
                                     .text_xs()
                                     .font_semibold()
                                     .text_color(muted)
-                                    .child(format!(
-                                        "Configurações — {}",
-                                        conn_type.display_name()
+                                    .child(ferrumdb_core::tf(
+                                        locale,
+                                        "conn.type.settings",
+                                        &[("type", conn_type.display_name())],
                                     )),
                             )
                             .child(
@@ -1186,9 +1249,9 @@ pub fn render_connection_modal(
                                     .child(
                                         Button::new("ct-confirm-sql")
                                             .label(if confirm_sql {
-                                                "✓ Confirmar a execução de SQL"
+                                                ferrumdb_core::t(locale, "conn.type.confirm_sql_on")
                                             } else {
-                                                "Confirmar a execução de SQL"
+                                                ferrumdb_core::t(locale, "conn.type.confirm_sql_off")
                                             })
                                             .on_click(cx.listener(|this, _, _, cx| {
                                                 this.toggle_form_confirm_sql(cx);
@@ -1197,9 +1260,9 @@ pub fn render_connection_modal(
                                     .child(
                                         Button::new("ct-confirm-data")
                                             .label(if confirm_data {
-                                                "✓ Confirmar alterações de dados"
+                                                ferrumdb_core::t(locale, "conn.type.confirm_data_on")
                                             } else {
-                                                "Confirmar alterações de dados"
+                                                ferrumdb_core::t(locale, "conn.type.confirm_data_off")
                                             })
                                             .on_click(cx.listener(|this, _, _, cx| {
                                                 this.toggle_form_confirm_data(cx);
@@ -1208,9 +1271,9 @@ pub fn render_connection_modal(
                                     .child(
                                         Button::new("ct-auto-commit")
                                             .label(if !auto_begin {
-                                                "✓ Auto-commit por padrão"
+                                                ferrumdb_core::t(locale, "conn.type.auto_commit_on")
                                             } else {
-                                                "Auto-commit por padrão"
+                                                ferrumdb_core::t(locale, "conn.type.auto_commit_off")
                                             })
                                             .on_click(cx.listener(|this, _, _, cx| {
                                                 this.toggle_form_auto_begin(cx);
@@ -1219,9 +1282,9 @@ pub fn render_connection_modal(
                                     .child(
                                         Button::new("ct-read-only")
                                             .label(if is_read_only {
-                                                "✓ Somente leitura"
+                                                ferrumdb_core::t(locale, "conn.lbl.ro_on")
                                             } else {
-                                                "Somente leitura"
+                                                ferrumdb_core::t(locale, "conn.lbl.ro_off")
                                             })
                                             .on_click(cx.listener(|this, _, _, cx| {
                                                 this.toggle_form_read_only(cx);
@@ -1238,7 +1301,7 @@ pub fn render_connection_modal(
                                 .text_xs()
                                 .text_color(muted)
                                 .py_2()
-                                .child("SQLite é um banco local em arquivo e não utiliza SSL."),
+                                .child(ferrumdb_core::t(locale, "conn.ssl.sqlite_note")),
                         )
                     } else {
                         let profiles = network_profiles.to_vec();
@@ -1336,9 +1399,9 @@ pub fn render_connection_modal(
                     .child(
                         Button::new("toggle-ssh-tunnel")
                             .label(if ssh_on {
-                                "✓ Usar Túnel SSH"
+                                ferrumdb_core::t(locale, "conn.ssh.use_on")
                             } else {
-                                "Usar Túnel SSH"
+                                ferrumdb_core::t(locale, "conn.ssh.use_off")
                             })
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.toggle_form_ssh(cx);
@@ -1358,7 +1421,7 @@ pub fn render_connection_modal(
                         div()
                             .text_xs()
                             .text_color(muted)
-                            .child("Propriedades avançadas do driver (chave = valor):"),
+                            .child(ferrumdb_core::t(locale, "conn.drv_props.header")),
                     )
                     .child(
                         div()
@@ -1371,7 +1434,7 @@ pub fn render_connection_modal(
                                 Button::new("add-driver-prop")
                                     .primary()
                                     .small()
-                                    .label("Adicionar")
+                                    .label(ferrumdb_core::t(locale, "conn.drv_props.add"))
                                     .on_click(cx.listener(|this, _, window, cx| {
                                         this.add_form_driver_property(window, cx);
                                     })),
@@ -1390,7 +1453,7 @@ pub fn render_connection_modal(
                                         .p_2()
                                         .text_xs()
                                         .text_color(muted)
-                                        .child("Nenhuma propriedade customizada configurada."),
+                                        .child(ferrumdb_core::t(locale, "conn.drv_props.empty")),
                                 )
                             })
                             .children(form.prop_entries.iter().enumerate().map(|(i, (k, v))| {
@@ -1422,7 +1485,7 @@ pub fn render_connection_modal(
                             .flex()
                             .flex_col()
                             .gap_1p5()
-                            .child(div().text_xs().text_color(muted).child("Nível de isolamento padrão:"))
+                            .child(div().text_xs().text_color(muted).child(ferrumdb_core::t(locale, "conn.init.isolation")))
                             .child(
                                 div()
                                     .flex()
@@ -1460,7 +1523,7 @@ pub fn render_connection_modal(
                             .flex()
                             .items_center()
                             .gap_2()
-                            .child(div().text_xs().text_color(muted).child("Visão do navegador:"))
+                            .child(div().text_xs().text_color(muted).child(ferrumdb_core::t(locale, "conn.meta.nav_view")))
                             .children(
                                 [NavigatorViewMode::Simple, NavigatorViewMode::Advanced]
                                     .into_iter()
@@ -1482,7 +1545,7 @@ pub fn render_connection_modal(
                         div()
                             .text_xs()
                             .text_color(muted)
-                            .child("Filtros persistentes de objetos (tabelas/schemas separados por vírgula):"),
+                            .child(ferrumdb_core::t(locale, "conn.meta.filters_hint")),
                     )
                     .child(Input::new(&form.filter_include_input))
                     .child(Input::new(&form.filter_exclude_input))
@@ -1627,6 +1690,7 @@ pub fn render_project_modal(
     cx: &mut Context<FerrumDbApp>,
 ) -> impl IntoElement + use<> {
     let theme = cx.theme();
+    let locale = crate::app::current_locale(cx);
     let border_color = theme.border;
     let bg = theme.background;
     let fg = theme.foreground;
@@ -1696,7 +1760,7 @@ pub fn render_project_modal(
                         .gap_1p5()
                         .child(
                             div().text_xs().text_color(muted).child(
-                                "Os projetos agrupam suas conexões, bookmarks e scripts SQL.",
+                                ferrumdb_core::t(locale, "conn.project.hint"),
                             ),
                         )
                         .child(Input::new(input)),
@@ -1850,54 +1914,58 @@ pub struct ConnectionErrorInfo {
 }
 
 /// Maps a raw driver/network error string to a user-friendly Portuguese summary.
-pub fn classify_connection_error(err: &str, is_ssh: bool) -> &'static str {
+pub fn classify_connection_error(
+    err: &str,
+    is_ssh: bool,
+    locale: ferrumdb_core::UiLocale,
+) -> &'static str {
     let lower = err.to_lowercase();
     if is_ssh {
         if lower.contains("permission denied")
             || lower.contains("publickey")
             || lower.contains("passphrase")
         {
-            return "Falha de autenticação SSH (verifique chave privada, usuário e BatchMode/ssh-agent)";
+            return ferrumdb_core::t(locale, "conn.err.ssh_auth");
         }
         if lower.contains("host key verification failed") || lower.contains("known_hosts") {
-            return "Falha na verificação da chave do host SSH (known_hosts)";
+            return ferrumdb_core::t(locale, "conn.err.ssh_host_key");
         }
         if lower.contains("tempo limite") || lower.contains("timed out") {
-            return "Tempo limite ao abrir o túnel SSH (verifique host, porta SSH e firewall)";
+            return ferrumdb_core::t(locale, "conn.err.ssh_timeout");
         }
-        return "Não foi possível estabelecer o túnel SSH";
+        return ferrumdb_core::t(locale, "conn.err.ssh_generic");
     }
     if lower.contains("connection refused") || lower.contains("recusada") {
-        "Conexão recusada pelo servidor (verifique host, porta e se o serviço está ativo)"
+        ferrumdb_core::t(locale, "conn.err.refused")
     } else if lower.contains("timed out") || lower.contains("timeout") {
-        "Tempo limite de conexão esgotado (servidor inacessível ou firewall)"
+        ferrumdb_core::t(locale, "conn.err.timeout")
     } else if lower.contains("password authentication failed")
         || lower.contains("access denied")
         || lower.contains("authentication")
         || lower.contains("invalid password")
         || lower.contains("28p01")
     {
-        "Falha de autenticação (usuário ou senha incorretos)"
+        ferrumdb_core::t(locale, "conn.err.auth")
     } else if lower.contains("does not exist") || lower.contains("unknown database") {
-        "Banco de dados não encontrado no servidor"
+        ferrumdb_core::t(locale, "conn.err.db_not_found")
     } else if lower.contains("no such host")
         || lower.contains("failed to lookup")
         || lower.contains("name or service not known")
         || lower.contains("dns")
     {
-        "Host não encontrado (verifique o endereço do servidor)"
+        ferrumdb_core::t(locale, "conn.err.host_not_found")
     } else if lower.contains("certificate")
         || lower.contains("self-signed")
         || lower.contains("unknown ca")
         || lower.contains("hostname")
     {
-        "Falha na validação do certificado SSL/TLS (verifique CA, SAN/hostname ou modo SSL)"
+        ferrumdb_core::t(locale, "conn.err.ssl_cert")
     } else if lower.contains("tls") || lower.contains("ssl") {
-        "Erro de SSL/TLS ao negociar conexão segura"
+        ferrumdb_core::t(locale, "conn.err.ssl_generic")
     } else if lower.contains("no such file") || lower.contains("unable to open database") {
-        "Arquivo de banco de dados não encontrado ou sem permissão de acesso"
+        ferrumdb_core::t(locale, "conn.err.file_not_found")
     } else {
-        "Não foi possível conectar ao banco de dados"
+        ferrumdb_core::t(locale, "conn.err.generic")
     }
 }
 
@@ -1913,9 +1981,16 @@ pub fn render_connection_error_modal(
     let border_color = theme.border;
     let muted = theme.muted_foreground;
     let conn_id = info.connection_id;
-    let copy_report = format!(
-        "Conexão: {} ({})\nDestino: {}\nMotivo: {}\nDetalhes: {}",
-        info.connection_name, info.driver, info.target, info.summary, info.details
+    let copy_report = ferrumdb_core::tf(
+        locale,
+        "conn.err.report",
+        &[
+            ("name", &info.connection_name),
+            ("driver", &info.driver),
+            ("target", &info.target),
+            ("summary", &info.summary),
+            ("details", &info.details),
+        ],
     );
 
     div()
@@ -2112,9 +2187,10 @@ mod tests {
 
     #[test]
     fn classifies_common_connection_failures() {
-        assert!(classify_connection_error("tcp connect: Connection refused", false).contains("recusada"));
-        assert!(classify_connection_error("password authentication failed for user", false).contains("autenticação"));
-        assert!(classify_connection_error("database \"foo\" does not exist", false).contains("não encontrado"));
-        assert!(classify_connection_error("ssh handshake failed", true).contains("SSH"));
+        let l = ferrumdb_core::UiLocale::PtBr;
+        assert!(classify_connection_error("tcp connect: Connection refused", false, l).contains("recusada"));
+        assert!(classify_connection_error("password authentication failed for user", false, l).contains("autenticação"));
+        assert!(classify_connection_error("database \"foo\" does not exist", false, l).contains("não encontrado"));
+        assert!(classify_connection_error("ssh handshake failed", true, l).contains("SSH"));
     }
 }

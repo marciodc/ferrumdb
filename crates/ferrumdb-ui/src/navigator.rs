@@ -572,7 +572,10 @@ pub fn render_navigator(
                                         )
                                     })
                                     .item(
-                                    PopupMenuItem::new("Manutenção: ANALYZE")
+                                    PopupMenuItem::new(ferrumdb_core::t(
+                                        crate::app::current_locale(cx),
+                                        "nav.ctx.maint_analyze",
+                                    ))
                                         .icon(IconName::Sparkles)
                                         .on_click(move |_, _, cx| {
                                             a_m1.update(cx, |app, cx| {
@@ -594,7 +597,10 @@ pub fn render_navigator(
                                     let a_m2 = menu_app.clone();
                                     let t_m2 = menu_table.clone();
                                     m.item(
-                                        PopupMenuItem::new("Ver Permissões (Grants)")
+                                        PopupMenuItem::new(ferrumdb_core::t(
+                                            crate::app::current_locale(cx),
+                                            "nav.ctx.view_grants",
+                                        ))
                                             .icon(IconName::ShieldAlert)
                                             .on_click(move |_, _, cx| {
                                                 a_m2.update(cx, |app, cx| {
@@ -840,7 +846,11 @@ pub fn render_navigator(
                                     }))
                                     .child(if idxs_open { "▾" } else { "▸" })
                                     .child(Icon::new(IconName::ListFilter).size_3p5().text_color(rgb(0x059669)))
-                                    .child(format!("Índices ({idx_count})")),
+                                    .child(ferrumdb_core::tf(
+                                        crate::app::current_locale(cx),
+                                        "nav.tree.indexes_count",
+                                        &[("count", &idx_count.to_string())],
+                                    )),
                             )
                             .when(idxs_open, |d| {
                                 d.child(
@@ -1032,7 +1042,10 @@ pub fn render_navigator(
                     let s_name = menu_schema.clone();
                     let s_copy = menu_schema.clone();
                     let m = menu.item(
-                        PopupMenuItem::new("Definir como padrão")
+                        PopupMenuItem::new(ferrumdb_core::t(
+                            crate::app::current_locale(cx),
+                            "nav.ctx.set_default",
+                        ))
                             .icon(IconName::Check)
                             .on_click(move |_, _, cx| {
                                 e_def.update(cx, |app, cx| {
@@ -1400,7 +1413,10 @@ pub fn render_navigator(
                             let e9 = menu_app_conn.clone();
                             let e10 = menu_app_conn.clone();
                             let m = menu.item(
-                                PopupMenuItem::new("Definir como padrão (Ctrl+Shift+A)")
+                                PopupMenuItem::new(ferrumdb_core::t(
+                                    crate::app::current_locale(cx),
+                                    "nav.ctx.set_default_shortcut",
+                                ))
                                     .icon(IconName::Check)
                                     .on_click(move |_, window, cx| {
                                         e7.update(cx, |app, cx| {
@@ -1408,9 +1424,10 @@ pub fn render_navigator(
                                         });
                                     }),
                             );
+                            let conn_l = crate::app::current_locale(cx);
                             let m = if is_connected {
                                 m.item(
-                                    PopupMenuItem::new("Desconectar")
+                                    PopupMenuItem::new(ferrumdb_core::t(conn_l, "nav.ctx.disconnect"))
                                         .icon(IconName::X)
                                         .on_click(move |_, _, cx| {
                                             e1.update(cx, |app, cx| {
@@ -1419,7 +1436,7 @@ pub fn render_navigator(
                                         }),
                                 )
                                 .item(
-                                    PopupMenuItem::new("Invalidar / Reconectar")
+                                    PopupMenuItem::new(ferrumdb_core::t(conn_l, "nav.ctx.reconnect"))
                                         .icon(IconName::RefreshCw)
                                         .on_click(move |_, window, cx| {
                                             e8.update(cx, |app, cx| {
@@ -1430,7 +1447,10 @@ pub fn render_navigator(
                                         }),
                                 )
                                 .item(
-                                    PopupMenuItem::new("Desconectar outros")
+                                    PopupMenuItem::new(ferrumdb_core::t(
+                                        conn_l,
+                                        "menu.db.disconnect_other",
+                                    ))
                                         .on_click(move |_, _, cx| {
                                             e9.update(cx, |app, cx| {
                                                 app.disconnect_other_connections(conn_id, cx);
@@ -1438,7 +1458,10 @@ pub fn render_navigator(
                                         }),
                                 )
                                 .item(
-                                    PopupMenuItem::new("Desconectar de todos")
+                                    PopupMenuItem::new(ferrumdb_core::t(
+                                        conn_l,
+                                        "menu.db.disconnect_all",
+                                    ))
                                         .on_click(move |_, _, cx| {
                                             e10.update(cx, |app, cx| {
                                                 app.disconnect_all_connections(cx);
@@ -1447,7 +1470,7 @@ pub fn render_navigator(
                                 )
                             } else {
                                 m.item(
-                                    PopupMenuItem::new("Conectar")
+                                    PopupMenuItem::new(ferrumdb_core::t(conn_l, "menu.db.connect"))
                                         .icon(IconName::Database)
                                         .on_click(move |_, window, cx| {
                                             e1.update(cx, |app, cx| {
@@ -1461,7 +1484,10 @@ pub fn render_navigator(
                                 m = m
                                     .separator()
                                     .item(
-                                        PopupMenuItem::new("Editar Conexão...")
+                                        PopupMenuItem::new(ferrumdb_core::t(
+                                            conn_l,
+                                            "nav.ctx.edit_conn",
+                                        ))
                                             .icon(IconName::Pencil)
                                             .on_click(move |_, window, cx| {
                                                 e4.update(cx, |app, cx| {
@@ -1470,7 +1496,10 @@ pub fn render_navigator(
                                             }),
                                     )
                                     .item(
-                                        PopupMenuItem::new("Duplicar Conexão")
+                                        PopupMenuItem::new(ferrumdb_core::t(
+                                            conn_l,
+                                            "nav.ctx.dup_conn",
+                                        ))
                                             .icon(IconName::Copy)
                                             .on_click(move |_, _, cx| {
                                                 e5.update(cx, |app, cx| {
@@ -1483,7 +1512,7 @@ pub fn render_navigator(
                                     let projs_for_sub = other_projects.clone();
                                     m = m.submenu_with_icon(
                                         Some(Icon::new(IconName::Folder)),
-                                        "Mover para Projeto",
+                                        ferrumdb_core::t(conn_l, "nav.ctx.move_to_project"),
                                         window,
                                         cx,
                                         move |mut sub, _, _| {
@@ -1511,7 +1540,10 @@ pub fn render_navigator(
                                 m = m
                                     .separator()
                                     .item(
-                                        PopupMenuItem::new("Excluir Conexão")
+                                        PopupMenuItem::new(ferrumdb_core::t(
+                                            conn_l,
+                                            "nav.ctx.delete_conn",
+                                        ))
                                             .icon(IconName::Trash)
                                             .on_click(move |_, window, cx| {
                                                 e6.update(cx, |app, cx| {
@@ -1521,7 +1553,7 @@ pub fn render_navigator(
                                     );
                             }
                             m.separator().item(
-                                PopupMenuItem::new("Atualizar (F5)")
+                                PopupMenuItem::new(ferrumdb_core::t(conn_l, "grid.refresh"))
                                     .icon(IconName::RefreshCw)
                                     .on_click(move |_, _, cx| {
                                         e3.update(cx, |app, cx| {
@@ -1726,14 +1758,17 @@ pub fn render_navigator(
                                                                 }
                                                             },
                                                         ))
-                                                        .context_menu(move |menu, _, _| {
+                                                        .context_menu(move |menu, _, cx| {
                                                             let a1 = obj_app.clone();
                                                             let a2 = obj_app.clone();
                                                             let n1 = obj_copy.clone();
                                                             let n2 = obj_copy.clone();
                                                             menu.item(
                                                                 PopupMenuItem::new(
-                                                                    "Inspecionar Definição",
+                                                                    ferrumdb_core::t(
+                                                                        crate::app::current_locale(cx),
+                                                                        "nav.ctx.inspect_def",
+                                                                    ),
                                                                 )
                                                                 .icon(IconName::Code)
                                                                 .on_click(move |_, window, cx| {
@@ -1957,15 +1992,16 @@ pub fn render_navigator(
                                                 .gap_1p5()
                                                 .hover(move |st| st.bg(hover_bg))
                                                 .on_click(cx.listener(move |this, _, window, cx| {
+                                                    let l = crate::app::current_locale(cx);
                                                     this.open_table_preview(
-                                                        "Versão do Servidor".to_string(),
+                                                        ferrumdb_core::t(l, "nav.sys.server_version").to_string(),
                                                         version_sql.clone(),
                                                         window,
                                                         cx,
                                                     );
                                                 }))
                                                 .child(Icon::new(IconName::Info).size_3p5().text_color(rgb(0x0284c7)))
-                                                .child("Versão do Servidor"),
+                                                .child(ferrumdb_core::t(locale, "nav.sys.server_version")),
                                         )
                                         .child(
                                             div()
@@ -1980,15 +2016,16 @@ pub fn render_navigator(
                                                 .gap_1p5()
                                                 .hover(move |st| st.bg(hover_bg))
                                                 .on_click(cx.listener(move |this, _, window, cx| {
+                                                    let l = crate::app::current_locale(cx);
                                                     this.open_table_preview(
-                                                        "Schemas do Sistema".to_string(),
+                                                        ferrumdb_core::t(l, "nav.sys.system_schemas").to_string(),
                                                         catalogs_sql.clone(),
                                                         window,
                                                         cx,
                                                     );
                                                 }))
                                                 .child(Icon::new(IconName::Folder).size_3p5().text_color(rgb(0xd97706)))
-                                                .child("Schemas (information_schema)"),
+                                                .child(ferrumdb_core::t(locale, "nav.sys.schemas_info")),
                                         )
                                         .child(
                                             div()
@@ -2003,15 +2040,16 @@ pub fn render_navigator(
                                                 .gap_1p5()
                                                 .hover(move |st| st.bg(hover_bg))
                                                 .on_click(cx.listener(move |this, _, window, cx| {
+                                                    let l = crate::app::current_locale(cx);
                                                     this.open_table_preview(
-                                                        "Variáveis do Servidor".to_string(),
+                                                        ferrumdb_core::t(l, "nav.sys.server_vars").to_string(),
                                                         vars_sql.clone(),
                                                         window,
                                                         cx,
                                                     );
                                                 }))
                                                 .child(Icon::new(IconName::Settings).size_3p5().text_color(rgb(0x64748b)))
-                                                .child("Variáveis do Servidor"),
+                                                .child(ferrumdb_core::t(locale, "nav.sys.server_vars")),
                                         ),
                                 )
                             })
@@ -2077,8 +2115,12 @@ pub fn render_navigator(
                                                     let a_ref = db_menu_app.clone();
                                                     let copy_n = db_copy_name.clone();
                                                     let adv_n = db_adv_name.clone();
+                                                    let db_l = crate::app::current_locale(cx);
                                                     let m = menu.item(
-                                                        PopupMenuItem::new("Definir como padrão (Ctrl+Shift+A)")
+                                                        PopupMenuItem::new(ferrumdb_core::t(
+                                                            db_l,
+                                                            "nav.ctx.set_default_shortcut",
+                                                        ))
                                                             .icon(IconName::Check)
                                                             .on_click(move |_, window, cx| {
                                                                 a_def.update(cx, |app, cx| {
@@ -2096,20 +2138,29 @@ pub fn render_navigator(
                                                     )
                                                     .separator()
                                                     .item(
-                                                        PopupMenuItem::new("Copiar Nome")
+                                                        PopupMenuItem::new(ferrumdb_core::t(
+                                                            db_l,
+                                                            "struct.ctx.copy_name",
+                                                        ))
                                                             .icon(IconName::Copy)
                                                             .on_click(move |_, _, cx| {
                                                                 a_copy.update(cx, |app, cx| {
                                                                     app.copy_text_to_clipboard(
                                                                         copy_n.clone(),
-                                                                        "Nome do banco copiado",
+                                                                        ferrumdb_core::t(
+                                                                            db_l,
+                                                                            "nav.ctx.db_name_copied",
+                                                                        ),
                                                                         cx,
                                                                     );
                                                                 });
                                                             }),
                                                     )
                                                     .item(
-                                                        PopupMenuItem::new("Copiar informações avançadas")
+                                                        PopupMenuItem::new(ferrumdb_core::t(
+                                                            db_l,
+                                                            "nav.ctx.copy_adv_info",
+                                                        ))
                                                             .icon(IconName::Info)
                                                             .on_click(move |_, _, cx| {
                                                                 a_adv.update(cx, |app, cx| {
@@ -2126,14 +2177,20 @@ pub fn render_navigator(
                                                                     };
                                                                     app.copy_text_to_clipboard(
                                                                         info,
-                                                                        "Informações da conexão copiadas",
+                                                                        ferrumdb_core::t(
+                                                                            db_l,
+                                                                            "nav.ctx.conn_info_copied",
+                                                                        ),
                                                                         cx,
                                                                     );
                                                                 });
                                                             }),
                                                     )
                                                     .item(
-                                                        PopupMenuItem::new("Atualizar (F5)")
+                                                        PopupMenuItem::new(ferrumdb_core::t(
+                                                            db_l,
+                                                            "grid.refresh",
+                                                        ))
                                                             .icon(IconName::RefreshCw)
                                                             .on_click(move |_, _, cx| {
                                                                 a_ref.update(cx, |app, cx| {
@@ -2303,7 +2360,7 @@ pub fn render_navigator(
                                 }
                                 cx.notify();
                             }))
-                            .context_menu(move |menu, _, _| {
+                            .context_menu(move |menu, _, cx| {
                                 let a_act = ctx_app.clone();
                                 let a_conn = ctx_app.clone();
                                 let a_new = ctx_app.clone();
@@ -2327,9 +2384,10 @@ pub fn render_navigator(
                                             }),
                                     );
                                 }
+                                let pl = crate::app::current_locale(cx);
                                 m = m
                                     .item(
-                                        PopupMenuItem::new("Nova Conexão...")
+                                        PopupMenuItem::new(ferrumdb_core::t(pl, "nav.ctx.new_conn"))
                                             .icon(IconName::Database)
                                             .on_click(move |_, _, cx| {
                                                 a_conn.update(cx, |app, cx| {
@@ -2341,7 +2399,10 @@ pub fn render_navigator(
                                             }),
                                     )
                                     .item(
-                                        PopupMenuItem::new("Novo Projeto...")
+                                        PopupMenuItem::new(ferrumdb_core::t(
+                                            pl,
+                                            "menu.file.new_project",
+                                        ))
                                             .icon(IconName::Plus)
                                             .on_click(move |_, window, cx| {
                                                 a_new.update(cx, |app, cx| {
@@ -2355,7 +2416,10 @@ pub fn render_navigator(
                                     m = m
                                         .separator()
                                         .item(
-                                            PopupMenuItem::new("Renomear Projeto...")
+                                            PopupMenuItem::new(ferrumdb_core::t(
+                                                pl,
+                                                "nav.ctx.rename_project",
+                                            ))
                                                 .icon(IconName::Pencil)
                                                 .on_click(move |_, window, cx| {
                                                     a_ren.update(cx, |app, cx| {
@@ -2368,7 +2432,10 @@ pub fn render_navigator(
                                                 }),
                                         )
                                         .item(
-                                            PopupMenuItem::new("Excluir Projeto")
+                                            PopupMenuItem::new(ferrumdb_core::t(
+                                                pl,
+                                                "nav.ctx.delete_project",
+                                            ))
                                                 .icon(IconName::Trash)
                                                 .on_click(move |_, _, cx| {
                                                     a_del.update(cx, |app, cx| {
@@ -2396,11 +2463,14 @@ pub fn render_navigator(
                                 "Connections",
                                 conn_expanded,
                             )
-                            .context_menu(move |menu, _, _| {
+                            .context_menu(move |menu, _, cx| {
                                 let a = conn_ctx_app.clone();
                                 let p = conn_ctx_proj.clone();
                                 menu.item(
-                                    PopupMenuItem::new("Nova Conexão...")
+                                    PopupMenuItem::new(ferrumdb_core::t(
+                                        crate::app::current_locale(cx),
+                                        "nav.ctx.new_conn",
+                                    ))
                                         .icon(IconName::Plus)
                                         .on_click(move |_, _, cx| {
                                             a.update(cx, |app, cx| {
@@ -2986,9 +3056,10 @@ fn add_dbeaver_node_submenus(
     let e_cmp = app.clone();
     let e_tools = app;
 
+    let l = crate::app::current_locale(cx);
     menu.submenu_with_icon(
         Some(Icon::new(IconName::Code)),
-        "Editor SQL",
+        ferrumdb_core::t(l, "menu.sql_editor"),
         window,
         cx,
         move |sub, _, cx| {
@@ -3001,29 +3072,30 @@ fn add_dbeaver_node_submenus(
     )
     .submenu_with_icon(
         Some(Icon::new(IconName::Plus)),
-        "Criar",
+        ferrumdb_core::t(l, "nav.ctx.create_menu"),
         window,
         cx,
-        move |sub, _, _| {
+        move |sub, _, cx| {
+            let sl = crate::app::current_locale(cx);
             let c1 = e_create.clone();
             let c2 = e_create.clone();
             let c3 = e_create.clone();
             sub.item(
-                PopupMenuItem::new("Nova Tabela...")
+                PopupMenuItem::new(ferrumdb_core::t(sl, "menu.db.new_table"))
                     .icon(IconName::Table)
                     .on_click(move |_, window, cx| {
                         c1.update(cx, |app, cx| app.open_create_table_modal(window, cx));
                     }),
             )
             .item(
-                PopupMenuItem::new("Nova Conexão...")
+                PopupMenuItem::new(ferrumdb_core::t(sl, "nav.ctx.new_conn"))
                     .icon(IconName::Database)
                     .on_click(move |_, _, cx| {
                         c2.update(cx, |app, cx| app.open_connection_form(cx));
                     }),
             )
             .item(
-                PopupMenuItem::new("Novo Script SQL")
+                PopupMenuItem::new(ferrumdb_core::t(sl, "menu.file.new_sql"))
                     .icon(IconName::FileText)
                     .on_click(move |_, window, cx| {
                         c3.update(cx, |app, cx| app.new_sql_script(window, cx));
@@ -3032,38 +3104,45 @@ fn add_dbeaver_node_submenus(
         },
     )
     .item(
-        PopupMenuItem::new("Visualizar Banco de dados (F4)")
+        PopupMenuItem::new(ferrumdb_core::t(l, "nav.ctx.view_db_erd"))
             .icon(IconName::GitBranch)
             .on_click(move |_, window, cx| {
                 e_erd.update(cx, |app, cx| {
-                    app.open_workbench_view("Diagrama ER", BottomViewMode::Erd, window, cx);
+                    app.open_workbench_view(
+                        ferrumdb_core::t(l, "menu.db.er_diagram"),
+                        BottomViewMode::Erd,
+                        window,
+                        cx,
+                    );
                 });
             }),
     )
     .submenu_with_icon(
         Some(Icon::new(IconName::ListFilter)),
-        "Filtro",
+        ferrumdb_core::t(l, "nav.ctx.filter_menu"),
         window,
         cx,
-        move |sub, _, _| {
+        move |sub, _, cx| {
+            let sl = crate::app::current_locale(cx);
             let f1 = e_filter.clone();
             let f2 = e_filter.clone();
             sub.item(
-                PopupMenuItem::new("Filtrar objetos... (Ctrl+K)")
+                PopupMenuItem::new(ferrumdb_core::t(sl, "nav.ctx.filter_objects"))
                     .icon(IconName::Search)
                     .on_click(move |_, window, cx| {
                         f1.update(cx, |app, cx| app.open_quick_search(window, cx));
                     }),
             )
             .item(
-                PopupMenuItem::new("Limpar filtro de tabelas")
+                PopupMenuItem::new(ferrumdb_core::t(sl, "nav.ctx.clear_table_filter"))
                     .icon(IconName::X)
                     .on_click(move |_, window, cx| {
                         f2.update(cx, |app, cx| {
                             app.table_filter.update(cx, |input, cx| {
                                 input.set_value(String::new(), window, cx);
                             });
-                            app.status_message = "Filtro do Navigator limpo.".to_string();
+                            app.status_message =
+                                ferrumdb_core::t(sl, "nav.ctx.filter_cleared").to_string();
                             cx.notify();
                         });
                     }),
@@ -3072,27 +3151,28 @@ fn add_dbeaver_node_submenus(
     )
     .submenu_with_icon(
         Some(Icon::new(IconName::GitBranch)),
-        "Comparar / Migrar",
+        ferrumdb_core::t(l, "nav.ctx.compare_migrate"),
         window,
         cx,
-        move |sub, _, _| {
+        move |sub, _, cx| {
+            let sl = crate::app::current_locale(cx);
             let m1 = e_cmp.clone();
             let m2 = e_cmp.clone();
             let m3 = e_cmp.clone();
             sub.item(
-                PopupMenuItem::new("Capturar Baseline")
+                PopupMenuItem::new(ferrumdb_core::t(sl, "nav.ctx.capture_baseline"))
                     .icon(IconName::Camera)
                     .on_click(move |_, _, cx| {
                         m1.update(cx, |app, cx| app.capture_compare_baseline(cx));
                     }),
             )
             .item(
-                PopupMenuItem::new("Comparar Schemas")
+                PopupMenuItem::new(ferrumdb_core::t(sl, "menu.db.compare_schemas"))
                     .icon(IconName::GitBranch)
                     .on_click(move |_, window, cx| {
                         m2.update(cx, |app, cx| {
                             app.open_workbench_view(
-                                "Comparar Schemas",
+                                ferrumdb_core::t(sl, "menu.db.compare_schemas"),
                                 BottomViewMode::Compare,
                                 window,
                                 cx,
@@ -3101,7 +3181,7 @@ fn add_dbeaver_node_submenus(
                     }),
             )
             .item(
-                PopupMenuItem::new("Gerar SQL de Migração (Diff)")
+                PopupMenuItem::new(ferrumdb_core::t(sl, "nav.ctx.gen_migration_sql"))
                     .icon(IconName::Code)
                     .on_click(move |_, window, cx| {
                         m3.update(cx, |app, cx| app.open_compare_diff_sql(window, cx));
@@ -3111,10 +3191,11 @@ fn add_dbeaver_node_submenus(
     )
     .submenu_with_icon(
         Some(Icon::new(IconName::Settings)),
-        "Ferramentas",
+        ferrumdb_core::t(l, "menu.db.tools"),
         window,
         cx,
         move |sub, _, cx| {
+            let sl = crate::app::current_locale(cx);
             let supports_sessions = e_tools
                 .read(cx)
                 .active_connection()
@@ -3126,12 +3207,12 @@ fn add_dbeaver_node_submenus(
             let t4 = e_tools.clone();
             sub.when(supports_sessions, |m| {
                 m.item(
-                    PopupMenuItem::new("Sessões & Locks")
+                    PopupMenuItem::new(ferrumdb_core::t(sl, "menu.window.sessions_locks"))
                         .icon(IconName::List)
                         .on_click(move |_, window, cx| {
                             t1.update(cx, |app, cx| {
                                 app.open_workbench_view(
-                                    "Sessões & Locks",
+                                    ferrumdb_core::t(sl, "menu.window.sessions_locks"),
                                     BottomViewMode::Sessions,
                                     window,
                                     cx,
@@ -3156,14 +3237,14 @@ fn add_dbeaver_node_submenus(
             )
             .separator()
             .item(
-                PopupMenuItem::new("Exportar DDL Completo do Schema")
+                PopupMenuItem::new(ferrumdb_core::t(sl, "menu.db.export_full_ddl"))
                     .icon(IconName::Code)
                     .on_click(move |_, window, cx| {
                         t3.update(cx, |app, cx| app.open_full_schema_ddl(window, cx));
                     }),
             )
             .item(
-                PopupMenuItem::new("Importar CSV...")
+                PopupMenuItem::new(ferrumdb_core::t(sl, "menu.file.import_csv"))
                     .icon(IconName::FileSpreadsheet)
                     .on_click(move |_, window, cx| {
                         t4.update(cx, |app, cx| app.import_csv_file(window, cx));

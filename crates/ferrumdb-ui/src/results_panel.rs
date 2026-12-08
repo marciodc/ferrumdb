@@ -341,7 +341,7 @@ pub fn render_results_panel(
                     .ghost()
                     .small()
                     .icon(IconName::ChevronDown)
-                    .tooltip("Histórico de filtros")
+                    .tooltip(ferrumdb_core::t(locale, "results.filter_history_tooltip"))
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.filter_history_open = !this.filter_history_open;
                         cx.notify();
@@ -351,7 +351,7 @@ pub fn render_results_panel(
         .child(
             Button::new("clear-result-filter")
                 .icon(IconName::X)
-                .tooltip("Limpar filtro")
+                .tooltip(ferrumdb_core::t(locale, "results.clear_filter_tooltip"))
                 .on_click(cx.listener(|this, _, window, cx| {
                     this.clear_grid_filter(window, cx);
                 })),
@@ -444,7 +444,7 @@ pub fn render_results_panel(
                                         "Salvar".to_string()
                                     })
                                     .disabled(pending_changes == 0)
-                                    .tooltip("Gravar alterações do grid no banco")
+                                    .tooltip(ferrumdb_core::t(locale, "results.commit_grid_tooltip"))
                                     .on_click(cx.listener(|this, _, window, cx| {
                                         this.commit_grid_changes(window, cx);
                                     })),
@@ -455,9 +455,9 @@ pub fn render_results_panel(
                                 Button::new("cancel-grid-changes")
                                     .ghost()
                                     .icon(IconName::X)
-                                    .label("Cancelar")
+                                    .label(ferrumdb_core::t(locale, "common.cancel"))
                                     .disabled(pending_changes == 0)
-                                    .tooltip("Reverter alterações pendentes do grid")
+                                    .tooltip(ferrumdb_core::t(locale, "results.reject_grid_tooltip"))
                                     .on_click(cx.listener(|this, _, _, cx| {
                                         this.discard_grid_changes(cx);
                                     })),
@@ -468,7 +468,7 @@ pub fn render_results_panel(
                                 .ghost()
                                 .icon(IconName::Code)
                                 .disabled(pending_changes == 0)
-                                .tooltip("Visualizar SQL das alterações pendentes")
+                                .tooltip(ferrumdb_core::t(locale, "results.preview_sql_tooltip"))
                                 .on_click(cx.listener(|this, _, window, cx| {
                                     this.preview_pending_grid_sql(window, cx);
                                 })),
@@ -481,7 +481,7 @@ pub fn render_results_panel(
                                 Button::new("undo-grid-edit")
                                     .ghost()
                                     .icon(IconName::Undo)
-                                    .tooltip("Desfazer edição no grid")
+                                    .tooltip(ferrumdb_core::t(locale, "results.undo_grid_tooltip"))
                                     .on_click(cx.listener(|this, _, _, cx| {
                                         this.undo_grid_edit(cx);
                                     })),
@@ -492,7 +492,7 @@ pub fn render_results_panel(
                                 Button::new("redo-grid-edit")
                                     .ghost()
                                     .icon(IconName::Redo)
-                                    .tooltip("Refazer edição no grid")
+                                    .tooltip(ferrumdb_core::t(locale, "results.redo_grid_tooltip"))
                                     .on_click(cx.listener(|this, _, _, cx| {
                                         this.redo_grid_edit(cx);
                                     })),
@@ -506,7 +506,7 @@ pub fn render_results_panel(
                                 Button::new("edit-grid-cell")
                                     .ghost()
                                     .icon(IconName::Pencil)
-                                    .tooltip("Editar célula selecionada no grid (Duplo clique ou F2)")
+                                    .tooltip(ferrumdb_core::t(locale, "results.edit_cell_tooltip"))
                                     .on_click(cx.listener(|this, _, window, cx| {
                                         this.start_inline_cell_edit(window, cx);
                                     })),
@@ -517,7 +517,7 @@ pub fn render_results_panel(
                                 Button::new("add-grid-row")
                                     .ghost()
                                     .icon(IconName::Plus)
-                                    .tooltip("Incluir nova linha no grid")
+                                    .tooltip(ferrumdb_core::t(locale, "results.add_row_tooltip"))
                                     .on_click(cx.listener(|this, _, window, cx| {
                                         this.add_grid_row(window, cx);
                                     })),
@@ -578,7 +578,7 @@ pub fn render_results_panel(
                                     .ghost()
                                     .icon(IconName::ChevronRight)
                                     .disabled(shown_rows == 0)
-                                    .tooltip("Próxima linha")
+                                    .tooltip(ferrumdb_core::t(locale, "menu.nav.next_row"))
                                     .on_click(cx.listener(|this, _, _, cx| {
                                         this.grid_row_step(1, cx);
                                     })),
@@ -590,7 +590,7 @@ pub fn render_results_panel(
                                     .ghost()
                                     .icon(IconName::ChevronsRight)
                                     .disabled(shown_rows == 0)
-                                    .tooltip("Última linha")
+                                    .tooltip(ferrumdb_core::t(locale, "menu.nav.last_row"))
                                     .on_click(cx.listener(|this, _, _, cx| {
                                         this.grid_row_last(cx);
                                     })),
@@ -602,7 +602,7 @@ pub fn render_results_panel(
                                     .ghost()
                                     .icon(IconName::ArrowDown)
                                     .disabled(active_table.is_none())
-                                    .tooltip("Recuperar próxima página")
+                                    .tooltip(ferrumdb_core::t(locale, "menu.nav.next_page"))
                                     .on_click(cx.listener(|this, _, _, cx| {
                                         this.grid_next_page(cx);
                                     })),
@@ -614,7 +614,7 @@ pub fn render_results_panel(
                                     .ghost()
                                     .icon(IconName::Maximize2)
                                     .disabled(active_table.is_none())
-                                    .tooltip("Recuperar todos os dados")
+                                    .tooltip(ferrumdb_core::t(locale, "menu.nav.fetch_all"))
                                     .on_click(cx.listener(|this, _, window, cx| {
                                         this.grid_fetch_all(window, cx);
                                     })),
@@ -627,8 +627,8 @@ pub fn render_results_panel(
                             el.child(
                                 Button::new("goto-row-btn")
                                     .ghost()
-                                    .label("Ir Linha")
-                                    .tooltip("Ir para linha")
+                                    .label(ferrumdb_core::t(locale, "results.goto_row_label"))
+                                    .tooltip(ferrumdb_core::t(locale, "results.goto_row_tooltip"))
                                     .on_click(cx.listener(|this, _, window, cx| {
                                         this.open_goto_grid_modal(false, window, cx);
                                     })),
@@ -638,8 +638,8 @@ pub fn render_results_panel(
                             el.child(
                                 Button::new("goto-col-btn")
                                     .ghost()
-                                    .label("Ir Col")
-                                    .tooltip("Ir para coluna")
+                                    .label(ferrumdb_core::t(locale, "results.goto_col_label"))
+                                    .tooltip(ferrumdb_core::t(locale, "results.goto_col_tooltip"))
                                     .on_click(cx.listener(|this, _, window, cx| {
                                         this.open_goto_grid_modal(true, window, cx);
                                     })),
@@ -650,7 +650,7 @@ pub fn render_results_panel(
                                 Button::new("grid-zoom-out")
                                     .ghost()
                                     .label("A-")
-                                    .tooltip("Reduzir grade")
+                                    .tooltip(ferrumdb_core::t(locale, "grid.zoom_out"))
                                     .on_click(cx.listener(|this, _, _, cx| {
                                         this.grid_zoom_out(cx);
                                     })),
@@ -661,7 +661,7 @@ pub fn render_results_panel(
                                 Button::new("grid-zoom-in")
                                     .ghost()
                                     .label("A+")
-                                    .tooltip("Ampliar grade")
+                                    .tooltip(ferrumdb_core::t(locale, "grid.zoom_in"))
                                     .on_click(cx.listener(|this, _, _, cx| {
                                         this.grid_zoom_in(cx);
                                     })),
@@ -676,8 +676,8 @@ pub fn render_results_panel(
                                 Button::new("export-data-btn")
                                     .ghost()
                                     .icon(IconName::Download)
-                                    .label("Exportar dados")
-                                    .tooltip("Abrir assistente de exportação de dados")
+                                    .label(ferrumdb_core::t(locale, "grid.export_data"))
+                                    .tooltip(ferrumdb_core::t(locale, "results.export_wizard_tooltip"))
                                     .on_click(cx.listener(|this, _, _, cx| {
                                         this.open_export_modal(
                                             ferrumdb_core::ExportFormat::Csv,
@@ -695,7 +695,7 @@ pub fn render_results_panel(
                     Button::new("grid-configure-btn")
                         .ghost()
                         .icon(IconName::Settings)
-                        .tooltip("Configurar")
+                        .tooltip(ferrumdb_core::t(locale, "results.configure_tooltip"))
                         .on_click(cx.listener(|this, _, window, cx| {
                             this.open_grid_config_modal(window, cx);
                         })),
@@ -709,7 +709,7 @@ pub fn render_results_panel(
                         Button::new("grid-sort-badge")
                             .ghost()
                             .label(badge)
-                            .tooltip("Alternar ordenação (ASC → DESC → Padrão)")
+                            .tooltip(ferrumdb_core::t(locale, "results.sort_cycle_tooltip"))
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.cycle_or_clear_grid_order_by(cx);
                             })),
@@ -1016,7 +1016,9 @@ pub fn render_results_panel(
                                     cx.notify();
                                 }))
                         }))
-                        .child(div().text_xs().font_semibold().ml_2().child("Métrica:"))
+                        .child(div().text_xs().font_semibold().ml_2().child(
+                            ferrumdb_core::t(locale, "results.metric_label"),
+                        ))
                         .child(
                             Button::new("analyze-metric-count")
                                 .ghost()
@@ -1264,8 +1266,9 @@ pub fn render_results_panel(
                                         .small()
                                         .icon(IconName::FileText)
                                         .label(format!("{format_label} ▾"))
-                                        .tooltip("Formato de exibição")
-                                        .dropdown_menu(move |menu, _, _| {
+                                        .tooltip(ferrumdb_core::t(locale, "results.display_fmt_tooltip"))
+                                        .dropdown_menu(move |menu, _, cx| {
+                                            let l = crate::app::current_locale(cx);
                                             let mut m = menu;
                                             for fmt in
                                                 ["Auto", "Binary", "HTML", "JSON", "Text", "XML"]
@@ -1284,7 +1287,7 @@ pub fn render_results_panel(
                                             }
                                             let app_wrap = val_fmt_app.clone();
                                             m.separator().item(
-                                                PopupMenuItem::new("Quebra de linha")
+                                                PopupMenuItem::new(ferrumdb_core::t(l, "results.word_wrap"))
                                                     .checked(value_panel_wrap)
                                                     .on_click(move |_, _, cx| {
                                                         app_wrap.update(cx, |app, cx| {
@@ -1302,8 +1305,8 @@ pub fn render_results_panel(
                                             .ghost()
                                             .small()
                                             .icon(IconName::Save)
-                                            .label("Salvar")
-                                            .tooltip("Aplicar alteração na célula")
+                                            .label(ferrumdb_core::t(locale, "common.save"))
+                                            .tooltip(ferrumdb_core::t(locale, "results.apply_cell_tooltip"))
                                             .on_click(cx.listener(|this, _, window, cx| {
                                                 this.save_value_panel(window, cx);
                                             })),
@@ -1526,7 +1529,7 @@ pub fn render_results_panel(
                                     .p_2()
                                     .text_xs()
                                     .text_color(muted)
-                                    .child("Nenhuma correspondência encontrada."),
+                                    .child(ferrumdb_core::t(locale, "results.no_matches")),
                             )
                         })
                         .children(hits.into_iter().enumerate().map(|(idx, hit)| {
@@ -1597,9 +1600,10 @@ pub fn render_results_panel(
                         .py_1p5()
                         .border_b_1()
                         .border_color(border_color)
-                        .child(div().text_xs().font_semibold().child(format!(
-                            "Log de Transações — {} operação(ões) pendente(s)",
-                            tx_pending_count
+                        .child(div().text_xs().font_semibold().child(ferrumdb_core::tf(
+                            locale,
+                            "results.tx_log_header",
+                            &[("count", &tx_pending_count.to_string())],
                         )))
                         .child(
                             div()
@@ -1628,7 +1632,7 @@ pub fn render_results_panel(
                                     Button::new("txlog-clear")
                                         .ghost()
                                         .xsmall()
-                                        .label("Limpar")
+                                        .label(ferrumdb_core::t(locale, "common.clear"))
                                         .on_click(cx.listener(|this, _, _, cx| {
                                             this.tx_log.clear();
                                             cx.notify();
@@ -1674,12 +1678,12 @@ pub fn render_results_panel(
         BottomViewMode::Stats => {
             let rows: Vec<(&'static str, String)> = match sql_stats {
                 Some(st) => vec![
-                    ("Conexão", st.conn_name.clone()),
-                    ("Status", st.status.clone()),
-                    ("Result sets", st.result_sets.to_string()),
-                    ("Linhas retornadas", st.rows_returned.to_string()),
-                    ("Linhas afetadas", st.rows_affected.to_string()),
-                    ("Tempo total", format!("{} ms", st.elapsed_ms)),
+                    (ferrumdb_core::t(locale, "conn.title_short"), st.conn_name.clone()),
+                    (ferrumdb_core::t(locale, "results.stats.status"), st.status.clone()),
+                    (ferrumdb_core::t(locale, "results.stats.result_sets"), st.result_sets.to_string()),
+                    (ferrumdb_core::t(locale, "results.stats.rows_returned"), st.rows_returned.to_string()),
+                    (ferrumdb_core::t(locale, "results.stats.rows_affected"), st.rows_affected.to_string()),
+                    (ferrumdb_core::t(locale, "results.stats.total_time"), format!("{} ms", st.elapsed_ms)),
                 ],
                 None => Vec::new(),
             };
@@ -1696,7 +1700,7 @@ pub fn render_results_panel(
                             div()
                                 .text_xs()
                                 .text_color(muted)
-                                .child("Nenhuma estatística de execução disponível."),
+                                .child(ferrumdb_core::t(locale, "results.stats.empty")),
                         )
                     })
                     .children(rows.into_iter().map(|(k, v)| {
@@ -1819,16 +1823,24 @@ pub fn render_results_panel(
                                         .text_xs()
                                         .font_semibold()
                                         .child(if sessions_show_locks {
-                                            format!("Locks ({})", rows.len())
+                                            ferrumdb_core::tf(
+                                                locale,
+                                                "results.sessions.locks_count",
+                                                &[("count", &rows.len().to_string())],
+                                            )
                                         } else {
-                                            format!("Sessões ativas ({})", rows.len())
+                                            ferrumdb_core::tf(
+                                                locale,
+                                                "results.sessions.active_count",
+                                                &[("count", &rows.len().to_string())],
+                                            )
                                         }),
                                 )
                                 .child(
                                     Button::new("sessions-tab-active")
                                         .ghost()
                                         .small()
-                                        .label("Sessões")
+                                        .label(ferrumdb_core::t(locale, "sessions.title"))
                                         .on_click(cx.listener(|this, _, _, cx| {
                                             this.set_sessions_mode(false, cx);
                                         })),
@@ -1848,9 +1860,9 @@ pub fn render_results_panel(
                                             .text_xs()
                                             .text_color(muted)
                                             .child(if !supports_sessions {
-                                                "(driver sem suporte administrativo)"
+                                                ferrumdb_core::t(locale, "results.sessions.no_admin")
                                             } else {
-                                                "(somente leitura: ações desabilitadas)"
+                                                ferrumdb_core::t(locale, "results.sessions.read_only_hint")
                                             }),
                                     )
                                 }),
@@ -1860,7 +1872,7 @@ pub fn render_results_panel(
                                 .ghost()
                                 .small()
                                 .icon(IconName::RefreshCw)
-                                .label("Atualizar")
+                                .label(ferrumdb_core::t(locale, "common.refresh"))
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.refresh_sessions(cx);
                                 })),
@@ -1881,7 +1893,11 @@ pub fn render_results_panel(
                         .child(
                             div()
                                 .font_semibold()
-                                .child(format!("Túneis SSH ativos ({}):", active_ssh_tunnels.len())),
+                                .child(ferrumdb_core::tf(
+                                    locale,
+                                    "results.sessions.ssh_tunnels",
+                                    &[("count", &active_ssh_tunnels.len().to_string())],
+                                )),
                         )
                         .when(active_ssh_tunnels.is_empty(), |el| {
                             el.child(div().text_color(muted).child(ferrumdb_core::t(locale, "results.ssh.empty")))
@@ -1928,7 +1944,9 @@ pub fn render_results_panel(
                                     .children(cols.iter().take(6).map(|c| {
                                         div().flex_1().truncate().child(c.clone())
                                     }))
-                                    .child(div().w(px(140.)).child("Ações")),
+                                    .child(div().w(px(140.)).child(
+                                        ferrumdb_core::t(locale, "results.sessions.actions_col"),
+                                    )),
                             )
                         })
                         .children(rows.into_iter().enumerate().map(|(r_idx, row)| {
@@ -1972,8 +1990,8 @@ pub fn render_results_panel(
                                             Button::new(("cancel-session", r_idx))
                                                 .ghost()
                                                 .small()
-                                                .label("Cancelar")
-                                                .tooltip("Cancelar consulta em execução")
+                                                .label(ferrumdb_core::t(locale, "common.cancel"))
+                                                .tooltip(ferrumdb_core::t(locale, "results.sessions.cancel_tooltip"))
                                                 .disabled(!can_admin || !pid_valid)
                                                 .on_click(cx.listener(move |this, _, _, cx| {
                                                     this.cancel_db_session(pid_cancel.clone(), cx);
@@ -1984,8 +2002,8 @@ pub fn render_results_panel(
                                                 .ghost()
                                                 .small()
                                                 .icon(IconName::X)
-                                                .label("Kill")
-                                                .tooltip("Encerrar sessão")
+                                                .label(ferrumdb_core::t(locale, "results.sessions.kill_label"))
+                                                .tooltip(ferrumdb_core::t(locale, "results.sessions.kill_tooltip"))
                                                 .disabled(!can_admin || !pid_valid)
                                                 .on_click(cx.listener(move |this, _, _, cx| {
                                                     this.terminate_db_session(pid_kill.clone(), cx);
@@ -2146,14 +2164,16 @@ pub(crate) fn add_grid_row_menu_items(
     let e_export = app_entity.clone();
     let e_refresh = app_entity;
 
+    let l = crate::app::current_locale(cx);
     menu.item(
-        PopupMenuItem::new("Copiar Célula")
+        PopupMenuItem::new(ferrumdb_core::t(l, "results.ctx.copy_cell"))
             .icon(IconName::Copy)
             .on_click(move |_, _, cx| {
                 e_copy_cell.update(cx, |app, cx| app.copy_selected_grid_cell(cx));
             }),
     )
-    .submenu("Copiar avançado", window, cx, move |sub, _, _| {
+    .submenu(ferrumdb_core::t(l, "results.ctx.copy_advanced"), window, cx, move |sub, _, cx| {
+        let sl = crate::app::current_locale(cx);
         let e_row = e_copy_adv.clone();
         let e_sel = e_copy_adv.clone();
         let e1 = e_copy_adv.clone();
@@ -2165,14 +2185,14 @@ pub(crate) fn add_grid_row_menu_items(
         let e7 = e_copy_adv.clone();
         let e8 = e_copy_adv.clone();
         sub.item(
-            PopupMenuItem::new("Copiar Linha (Ctrl+C)")
+            PopupMenuItem::new(ferrumdb_core::t(sl, "grid.copy_row"))
                 .icon(IconName::Copy)
                 .on_click(move |_, _, cx| {
                     e_row.update(cx, |app, cx| app.copy_selected_grid_row(cx));
                 }),
         )
         .item(
-            PopupMenuItem::new("Selecionar Tudo (Ctrl+A)")
+            PopupMenuItem::new(ferrumdb_core::t(sl, "grid.select_all"))
                 .icon(IconName::Check)
                 .on_click(move |_, _, cx| {
                     e_sel.update(cx, |app, cx| app.toggle_select_all_grid(cx));
@@ -2180,7 +2200,7 @@ pub(crate) fn add_grid_row_menu_items(
         )
         .separator()
         .item(
-            PopupMenuItem::new("Copiar como CSV (Ctrl+Shift+C)")
+            PopupMenuItem::new(ferrumdb_core::t(sl, "grid.copy_csv_shortcut"))
                 .icon(IconName::FileSpreadsheet)
                 .on_click(move |_, _, cx| {
                     e1.update(cx, |app, cx| app.export_current_csv(cx));
@@ -2306,14 +2326,15 @@ pub(crate) fn add_grid_row_menu_items(
                 }),
         )
         .item(
-            PopupMenuItem::new("Remover Ordenação")
+            PopupMenuItem::new(ferrumdb_core::t(l, "grid.sort_clear"))
                 .icon(IconName::X)
                 .on_click(move |_, _, cx| {
                     e3.update(cx, |app, cx| app.sort_selected_grid_col(None, cx));
                 }),
         )
     })
-    .submenu("Navegar", window, cx, move |sub, _, _| {
+    .submenu(ferrumdb_core::t(l, "grid.navigate"), window, cx, move |sub, _, cx| {
+        let sl = crate::app::current_locale(cx);
         let e1 = e_nav.clone();
         let e2 = e_nav.clone();
         let e3 = e_nav.clone();
@@ -2324,28 +2345,28 @@ pub(crate) fn add_grid_row_menu_items(
         let e8 = e_nav.clone();
         let e9 = e_nav.clone();
         sub.item(
-            PopupMenuItem::new("Primeira linha")
+            PopupMenuItem::new(ferrumdb_core::t(sl, "menu.nav.first_row"))
                 .icon(IconName::ChevronsLeft)
                 .on_click(move |_, _, cx| {
                     e1.update(cx, |app, cx| app.grid_row_first(cx));
                 }),
         )
         .item(
-            PopupMenuItem::new("Linha anterior")
+            PopupMenuItem::new(ferrumdb_core::t(sl, "menu.nav.prev_row"))
                 .icon(IconName::ChevronLeft)
                 .on_click(move |_, _, cx| {
                     e2.update(cx, |app, cx| app.grid_row_step(-1, cx));
                 }),
         )
         .item(
-            PopupMenuItem::new("Próxima linha")
+            PopupMenuItem::new(ferrumdb_core::t(sl, "menu.nav.next_row"))
                 .icon(IconName::ChevronRight)
                 .on_click(move |_, _, cx| {
                     e3.update(cx, |app, cx| app.grid_row_step(1, cx));
                 }),
         )
         .item(
-            PopupMenuItem::new("Última linha")
+            PopupMenuItem::new(ferrumdb_core::t(sl, "menu.nav.last_row"))
                 .icon(IconName::ChevronsRight)
                 .on_click(move |_, _, cx| {
                     e4.update(cx, |app, cx| app.grid_row_last(cx));
@@ -2353,30 +2374,30 @@ pub(crate) fn add_grid_row_menu_items(
         )
         .separator()
         .item(
-            PopupMenuItem::new("Recuperar todos os dados").on_click(move |_, window, cx| {
+            PopupMenuItem::new(ferrumdb_core::t(sl, "menu.nav.fetch_all")).on_click(move |_, window, cx| {
                 e5.update(cx, |app, cx| app.grid_fetch_all(window, cx));
             }),
         )
         .item(
-            PopupMenuItem::new("Ir para linha...").on_click(move |_, window, cx| {
+            PopupMenuItem::new(ferrumdb_core::t(sl, "results.ctx.goto_row")).on_click(move |_, window, cx| {
                 e6.update(cx, |app, cx| app.open_goto_grid_modal(false, window, cx));
             }),
         )
         .item(
-            PopupMenuItem::new("Ir para coluna...").on_click(move |_, window, cx| {
+            PopupMenuItem::new(ferrumdb_core::t(sl, "results.ctx.goto_col")).on_click(move |_, window, cx| {
                 e7.update(cx, |app, cx| app.open_goto_grid_modal(true, window, cx));
             }),
         )
         .separator()
         .item(
-            PopupMenuItem::new("Ir para registro referenciado (FK)")
+            PopupMenuItem::new(ferrumdb_core::t(sl, "results.ctx.goto_fk"))
                 .icon(IconName::ExternalLink)
                 .on_click(move |_, window, cx| {
                     e8.update(cx, |app, cx| app.navigate_to_fk_referenced_record(window, cx));
                 }),
         )
         .item(
-            PopupMenuItem::new("Agrupar / Contar valores da coluna")
+            PopupMenuItem::new(ferrumdb_core::t(sl, "results.ctx.group_count"))
                 .icon(IconName::Hash)
                 .on_click(move |_, window, cx| {
                     e9.update(cx, |app, cx| app.group_by_selected_grid_column(window, cx));
@@ -2384,7 +2405,8 @@ pub(crate) fn add_grid_row_menu_items(
         )
     })
     .separator()
-    .submenu("Editar", window, cx, move |sub, _, _| {
+    .submenu(ferrumdb_core::t(l, "grid.edit_menu"), window, cx, move |sub, _, cx| {
+        let sl = crate::app::current_locale(cx);
         let e1 = e_edit.clone();
         let e2 = e_edit.clone();
         let e3 = e_edit.clone();
@@ -2397,26 +2419,26 @@ pub(crate) fn add_grid_row_menu_items(
         let e10 = e_edit.clone();
         let e11 = e_edit.clone();
         sub.item(
-            PopupMenuItem::new("Editar Valor (F2)")
+            PopupMenuItem::new(ferrumdb_core::t(sl, "grid.edit_value"))
                 .icon(IconName::Pencil)
                 .on_click(move |_, window, cx| {
                     e1.update(cx, |app, cx| app.start_inline_cell_edit(window, cx));
                 }),
         )
         .item(
-            PopupMenuItem::new("Definir Célula como NULL")
+            PopupMenuItem::new(ferrumdb_core::t(sl, "grid.set_cell_null"))
                 .icon(IconName::X)
                 .on_click(move |_, _, cx| {
                     e2.update(cx, |app, cx| app.set_selected_cell_null(cx));
                 }),
         )
         .item(
-            PopupMenuItem::new("Definir com padrão").on_click(move |_, _, cx| {
+            PopupMenuItem::new(ferrumdb_core::t(sl, "results.ctx.set_default")).on_click(move |_, _, cx| {
                 e3.update(cx, |app, cx| app.set_selected_cell_default(cx));
             }),
         )
         .item(
-            PopupMenuItem::new("Redefinir alterações da célula")
+            PopupMenuItem::new(ferrumdb_core::t(sl, "results.ctx.reset_cell"))
                 .icon(IconName::Undo2)
                 .on_click(move |_, _, cx| {
                     e4.update(cx, |app, cx| app.reset_selected_cell_changes(cx));
@@ -2424,28 +2446,28 @@ pub(crate) fn add_grid_row_menu_items(
         )
         .separator()
         .item(
-            PopupMenuItem::new("Copiar da linha acima").on_click(move |_, _, cx| {
+            PopupMenuItem::new(ferrumdb_core::t(sl, "results.ctx.copy_above")).on_click(move |_, _, cx| {
                 e5.update(cx, |app, cx| app.copy_cell_from_adjacent(-1, cx));
             }),
         )
         .item(
-            PopupMenuItem::new("Copiar da linha abaixo").on_click(move |_, _, cx| {
+            PopupMenuItem::new(ferrumdb_core::t(sl, "results.ctx.copy_below")).on_click(move |_, _, cx| {
                 e6.update(cx, |app, cx| app.copy_cell_from_adjacent(1, cx));
             }),
         )
-        .item(PopupMenuItem::new("Gerar UUID").on_click(move |_, _, cx| {
+        .item(PopupMenuItem::new(ferrumdb_core::t(sl, "results.ctx.gen_uuid")).on_click(move |_, _, cx| {
             e7.update(cx, |app, cx| app.generate_uuid_for_selected_cell(cx));
         }))
         .separator()
         .item(
-            PopupMenuItem::new("Duplicar Linha")
+            PopupMenuItem::new(ferrumdb_core::t(sl, "grid.dup_row"))
                 .icon(IconName::Plus)
                 .on_click(move |_, window, cx| {
                     e8.update(cx, |app, cx| app.duplicate_selected_grid_row(window, cx));
                 }),
         )
         .item(
-            PopupMenuItem::new("Excluir Linha")
+            PopupMenuItem::new(ferrumdb_core::t(sl, "grid.del_row"))
                 .icon(IconName::Trash)
                 .on_click(move |_, _, cx| {
                     e9.update(cx, |app, cx| app.delete_selected_grid_row(cx));
@@ -2453,7 +2475,7 @@ pub(crate) fn add_grid_row_menu_items(
         )
         .separator()
         .item(
-            PopupMenuItem::new("Aplicar alterações com COMMIT")
+            PopupMenuItem::new(ferrumdb_core::t(sl, "results.ctx.commit_changes"))
                 .icon(IconName::Check)
                 .on_click(move |_, window, cx| {
                     e10.update(cx, |app, cx| {
@@ -2462,20 +2484,21 @@ pub(crate) fn add_grid_row_menu_items(
                 }),
         )
         .item(
-            PopupMenuItem::new("Gerar script das alterações")
+            PopupMenuItem::new(ferrumdb_core::t(sl, "results.ctx.gen_changes_sql"))
                 .icon(IconName::Code)
                 .on_click(move |_, window, cx| {
                     e11.update(cx, |app, cx| app.preview_pending_grid_sql(window, cx));
                 }),
         )
     })
-    .submenu("Painéis", window, cx, move |sub, _, _| {
+    .submenu(ferrumdb_core::t(l, "grid.panels"), window, cx, move |sub, _, cx| {
+        let sl = crate::app::current_locale(cx);
         let e1 = e_panels.clone();
         let e2 = e_panels.clone();
         let e3 = e_panels.clone();
         let e4 = e_panels.clone();
         sub.item(
-            PopupMenuItem::new("Valor")
+            PopupMenuItem::new(ferrumdb_core::t(sl, "results.ctx.value_panel"))
                 .icon(IconName::FileText)
                 .on_click(move |_, _, cx| {
                     e1.update(cx, |app, cx| {
@@ -2486,7 +2509,7 @@ pub(crate) fn add_grid_row_menu_items(
         )
         .separator()
         .item(
-            PopupMenuItem::new("Modo Grade")
+            PopupMenuItem::new(ferrumdb_core::t(sl, "results.ctx.mode_grid"))
                 .icon(IconName::Table)
                 .on_click(move |_, _, cx| {
                     e2.update(cx, |app, cx| {
@@ -2496,7 +2519,7 @@ pub(crate) fn add_grid_row_menu_items(
                 }),
         )
         .item(
-            PopupMenuItem::new("Modo Registro")
+            PopupMenuItem::new(ferrumdb_core::t(sl, "results.ctx.mode_record"))
                 .icon(IconName::List)
                 .on_click(move |_, _, cx| {
                     e3.update(cx, |app, cx| {
@@ -2506,7 +2529,7 @@ pub(crate) fn add_grid_row_menu_items(
                 }),
         )
         .item(
-            PopupMenuItem::new("Modo Texto")
+            PopupMenuItem::new(ferrumdb_core::t(sl, "results.ctx.mode_text"))
                 .icon(IconName::FileText)
                 .on_click(move |_, _, cx| {
                     e4.update(cx, |app, cx| {
@@ -2516,14 +2539,15 @@ pub(crate) fn add_grid_row_menu_items(
                 }),
         )
     })
-    .submenu("Abrir com", window, cx, move |sub, _, _| {
+    .submenu(ferrumdb_core::t(l, "results.ctx.open_with"), window, cx, move |sub, _, cx| {
+        let sl = crate::app::current_locale(cx);
         let formats: [(&'static str, &'static str); 6] = [
-            ("Painel de Valor (Auto)", "Auto"),
-            ("Visualizador JSON", "JSON"),
-            ("Visualizador XML", "XML"),
-            ("Visualizador HTML", "HTML"),
-            ("Visualizador Texto", "Text"),
-            ("Visualizador Hex / Binário", "Binary"),
+            (ferrumdb_core::t(sl, "results.ctx.view_auto"), "Auto"),
+            (ferrumdb_core::t(sl, "results.ctx.view_json"), "JSON"),
+            (ferrumdb_core::t(sl, "results.ctx.view_xml"), "XML"),
+            (ferrumdb_core::t(sl, "results.ctx.view_html"), "HTML"),
+            (ferrumdb_core::t(sl, "results.ctx.view_text"), "Text"),
+            (ferrumdb_core::t(sl, "results.ctx.view_binary"), "Binary"),
         ];
         let mut m = sub;
         for (label, fmt) in formats {
@@ -2534,37 +2558,38 @@ pub(crate) fn add_grid_row_menu_items(
         }
         let e_tab = e_open_with.clone();
         m.separator().item(
-            PopupMenuItem::new("Nova Aba SQL")
+            PopupMenuItem::new(ferrumdb_core::t(sl, "toolbar.new_tab"))
                 .icon(IconName::ExternalLink)
                 .on_click(move |_, window, cx| {
                     e_tab.update(cx, |app, cx| app.open_selected_cell_in_new_sql_tab(window, cx));
                 }),
         )
     })
-    .submenu("Visualizar/Formatar", window, cx, move |sub, _, _| {
+    .submenu(ferrumdb_core::t(l, "results.ctx.view_format"), window, cx, move |sub, _, cx| {
+        let sl = crate::app::current_locale(cx);
         let e1 = e_view.clone();
         let e2 = e_view.clone();
         let e3 = e_view.clone();
         sub.item(
-            PopupMenuItem::new("Aumentar fonte (A+)").on_click(move |_, _, cx| {
+            PopupMenuItem::new(ferrumdb_core::t(sl, "results.ctx.font_inc")).on_click(move |_, _, cx| {
                 e1.update(cx, |app, cx| app.grid_zoom_in(cx));
             }),
         )
         .item(
-            PopupMenuItem::new("Diminuir fonte (A-)").on_click(move |_, _, cx| {
+            PopupMenuItem::new(ferrumdb_core::t(sl, "results.ctx.font_dec")).on_click(move |_, _, cx| {
                 e2.update(cx, |app, cx| app.grid_zoom_out(cx));
             }),
         )
         .separator()
         .item(
-            PopupMenuItem::new("Alternar coloração por tipo de dado").on_click(move |_, _, cx| {
+            PopupMenuItem::new(ferrumdb_core::t(sl, "results.ctx.toggle_type_colors")).on_click(move |_, _, cx| {
                 e3.update(cx, |app, cx| app.toggle_grid_colorize_data_types(cx));
             }),
         )
     })
     .separator()
     .item(
-        PopupMenuItem::new("Exportar dados")
+        PopupMenuItem::new(ferrumdb_core::t(l, "grid.export_data"))
             .icon(IconName::Download)
             .on_click(move |_, _, cx| {
                 e_export.update(cx, |app, cx| {
@@ -2610,10 +2635,11 @@ pub fn render_goto_grid_modal(
     let theme = cx.theme();
     let bg = theme.background;
     let border_color = theme.border;
+    let l = crate::app::current_locale(cx);
     let title = if is_column {
-        "Ir para Coluna (nome ou número)"
+        ferrumdb_core::t(l, "results.goto_modal.col_title")
     } else {
-        "Ir para Linha (número)"
+        ferrumdb_core::t(l, "results.goto_modal.row_title")
     };
     div()
         .id("goto-grid-backdrop")

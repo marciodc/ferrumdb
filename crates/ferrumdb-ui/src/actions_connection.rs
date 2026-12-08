@@ -181,7 +181,9 @@ impl FerrumDbApp {
     pub fn save_preferences_modal(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let raw_max = self.preferences.max_rows_input.read(cx).value().trim().to_string();
         let Ok(max_rows) = raw_max.parse::<usize>() else {
-            self.preferences.save_error = Some("Informe um limite de linhas válido.".to_string());
+            self.preferences.save_error = Some(
+                ferrumdb_core::t(self.preferences.locale, "act_conn.invalid_max_rows").to_string(),
+            );
             cx.notify();
             return;
         };
@@ -320,7 +322,11 @@ impl FerrumDbApp {
         let prefs_path = ferrumdb_core::default_config_dir().join("preferences.json");
         let result = ferrumdb_core::write_restricted_file(&prefs_path, prefs_json.to_string().as_bytes());
         if let Err(err) = result {
-            self.preferences.save_error = Some(format!("Não foi possível salvar as preferências: {err}"));
+            self.preferences.save_error = Some(ferrumdb_core::tf(
+                self.preferences.locale,
+                "act_conn.pref_save_err",
+                &[("err", &err.to_string())],
+            ));
             cx.notify();
             return;
         }
@@ -416,7 +422,7 @@ impl FerrumDbApp {
         let matrix = ferrumdb_core::format_capabilities_matrix_markdown();
         let mut lines = vec![
             format!("=== Ajuda Contextual FerrumDB (Driver ativo: {driver}) ==="),
-            "Atalhos principais: Ctrl+Enter (Executar) | Alt+X (Script) | Ctrl+Shift+F (Formatar) | Ctrl+K (Buscar) | Ctrl+H (Histórico) | Ctrl+B (Snippets)".to_string(),
+            ferrumdb_core::t(self.preferences.locale, "act_conn.shortcuts_status").to_string(),
             String::new(),
             "Matriz de Bancos x Capacidades:".to_string(),
         ];
@@ -455,35 +461,30 @@ impl FerrumDbApp {
     }
 
     pub fn collect_diagnostic_info(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let l = self.preferences.locale;
         let conn_info = self
             .active_connection()
             .map(|c| format!("{} ({})", c.name, c.driver.display_name()))
-            .unwrap_or_else(|| "Nenhuma".to_string());
-        let report = format!(
-            "-- Diagnóstico FerrumDB\n\
-             -- Versão: 0.1.0\n\
-             -- SO / Arch: {} / {}\n\
-             -- Config Dir: {}\n\
-             -- Scripts Dir: {}\n\
-             -- Cache Dir: {}\n\
-             -- Conexão Ativa: {}\n\
-             -- Conexões Salvas: {} ({} conectadas)\n\
-             -- Abas Abertas: {}\n\
-             -- Histórico SQL: {} entradas\n",
-            std::env::consts::OS,
-            std::env::consts::ARCH,
-            ferrumdb_core::default_config_dir().display(),
-            ferrumdb_core::default_scripts_dir().display(),
-            ferrumdb_core::default_cache_dir().display(),
-            conn_info,
-            self.connections.len(),
-            self.connected_connections.len(),
-            self.tabs.len(),
-            self.history.entries().len(),
+            .unwrap_or_else(|| ferrumdb_core::t(l, "act_conn.diag_none").to_string());
+        let report = ferrumdb_core::tf(
+            l,
+            "act_conn.diag_report",
+            &[
+                ("os", std::env::consts::OS),
+                ("arch", std::env::consts::ARCH),
+                ("cfg", &ferrumdb_core::default_config_dir().display().to_string()),
+                ("scripts", &ferrumdb_core::default_scripts_dir().display().to_string()),
+                ("cache", &ferrumdb_core::default_cache_dir().display().to_string()),
+                ("conn", &conn_info),
+                ("total", &self.connections.len().to_string()),
+                ("connected", &self.connected_connections.len().to_string()),
+                ("tabs", &self.tabs.len().to_string()),
+                ("hist", &self.history.entries().len().to_string()),
+            ],
         );
         self.new_tab(window, cx);
         self.load_sql_into_active_tab(report, window, cx);
-        self.status_message = "Informações de diagnóstico coletadas em nova aba.".to_string();
+        self.status_message = ferrumdb_core::t(l, "act_conn.diag_collected").to_string();
         cx.notify();
     }
 
@@ -635,7 +636,11 @@ impl FerrumDbApp {
             if old_name != name
                 && self.projects.iter().any(|p| p.eq_ignore_ascii_case(&name))
             {
-                self.project_modal_error = Some(format!("O projeto '{name}' já existe."));
+                self.project_modal_error = Some(ferrumdb_core::tf(
+                self.preferences.locale,
+                "act_conn.proj_exists",
+                &[("name", &name)],
+            ));
                 cx.notify();
                 return;
             }
@@ -671,7 +676,11 @@ impl FerrumDbApp {
             .iter()
             .any(|p| p.eq_ignore_ascii_case(&name))
         {
-            self.project_modal_error = Some(format!("O projeto '{name}' já existe."));
+            self.project_modal_error = Some(ferrumdb_core::tf(
+                self.preferences.locale,
+                "act_conn.proj_exists",
+                &[("name", &name)],
+            ));
             cx.notify();
             return;
         }
@@ -741,7 +750,11 @@ impl FerrumDbApp {
             self.active_project = "General".to_string();
         }
         self.persist_workspace(cx);
-        self.status_message = format!("Projeto '{name}' removido (conexões movidas para General).");
+        self.status_message = ferrumdb_core::tf(
+            self.preferences.locale,
+            "act_conn.proj_deleted",
+            &[("name", name)],
+        );
         cx.notify();
     }
 
@@ -759,7 +772,11 @@ impl FerrumDbApp {
             };
             let cname = conn.name.clone();
             self.persist_connections();
-            self.status_message = format!("Conexão '{cname}' movida para o projeto '{project}'.");
+            self.status_message = ferrumdb_core::tf(
+                self.preferences.locale,
+                "act_conn.conn_moved",
+                &[("name", &cname), ("project", &project)],
+            );
             cx.notify();
         }
     }
@@ -1235,7 +1252,11 @@ impl FerrumDbApp {
         self.connection_form.ssh_key_input.update(cx, |inp, cx| inp.set_value(p.ssh_key_path, window, cx));
         self.connection_form.ssh_local_port_input.update(cx, |inp, cx| inp.set_value(p.ssh_local_port, window, cx));
         self.connection_form.test_status = None;
-        self.status_message = format!("Perfil de rede '{}' aplicado à conexão.", p.name);
+        self.status_message = ferrumdb_core::tf(
+            self.preferences.locale,
+            "act_conn.net_profile_applied",
+            &[("name", &p.name)],
+        );
         cx.notify();
     }
 
@@ -1281,7 +1302,11 @@ impl FerrumDbApp {
             self.preferences.network_profiles.push(profile);
         }
         self.save_preferences_modal(window, cx);
-        self.status_message = format!("Perfil de rede '{}' salvo para reutilização.", profile_name);
+        self.status_message = ferrumdb_core::tf(
+            self.preferences.locale,
+            "act_conn.net_profile_saved",
+            &[("name", &profile_name)],
+        );
         cx.notify();
     }
 
@@ -1316,7 +1341,14 @@ impl FerrumDbApp {
         let (eff_cfg, _tunnel_guard) = match open_ssh_tunnel_if_needed(&cfg) {
             Ok(res) => res,
             Err(err) => {
-                self.connection_form.test_status = Some((false, format!("Falha no túnel SSH: {err}")));
+                self.connection_form.test_status = Some((
+                    false,
+                    ferrumdb_core::tf(
+                        self.preferences.locale,
+                        "act_conn.ssh_tunnel_err",
+                        &[("err", &err.to_string())],
+                    ),
+                ));
                 cx.notify();
                 return;
             }
@@ -1328,8 +1360,18 @@ impl FerrumDbApp {
         });
 
         self.connection_form.test_status = Some(match result {
-            Ok(()) => (true, "Conexão testada com sucesso!".to_string()),
-            Err(err) => (false, format!("Falha ao testar: {err}")),
+            Ok(()) => (
+                true,
+                ferrumdb_core::t(self.preferences.locale, "act_conn.test_ok").to_string(),
+            ),
+            Err(err) => (
+                false,
+                ferrumdb_core::tf(
+                    self.preferences.locale,
+                    "act_conn.test_err",
+                    &[("err", &err.to_string())],
+                ),
+            ),
         });
         cx.notify();
     }
@@ -1702,7 +1744,11 @@ impl FerrumDbApp {
             if self.active_connection_id != id || !self.connected_connections.contains(&id) {
                 self.switch_connection(id, window, cx);
             }
-            self.status_message = format!("Conexão padrão definida: '{name}'.");
+            self.status_message = ferrumdb_core::tf(
+                self.preferences.locale,
+                "act_conn.default_set",
+                &[("name", &name)],
+            );
         }
         cx.notify();
     }
@@ -1735,7 +1781,7 @@ impl FerrumDbApp {
         self.expanded_table_meta.clear();
         self.nav_objects.clear();
         self.sync_completion_catalog();
-        self.status_message = "Todas as conexões foram encerradas.".to_string();
+        self.status_message = ferrumdb_core::t(self.preferences.locale, "act_conn.all_disconnected").to_string();
         cx.notify();
     }
 
@@ -1749,7 +1795,7 @@ impl FerrumDbApp {
         for id in others {
             self.disconnect_connection(id, cx);
         }
-        self.status_message = "Outras conexões encerradas.".to_string();
+        self.status_message = ferrumdb_core::t(self.preferences.locale, "act_conn.others_disconnected").to_string();
         cx.notify();
     }
 
@@ -1764,7 +1810,11 @@ impl FerrumDbApp {
         for id in to_disconnect {
             self.disconnect_connection(id, cx);
         }
-        self.status_message = format!("Conexões do projeto '{project}' encerradas.");
+        self.status_message = ferrumdb_core::tf(
+            self.preferences.locale,
+            "act_conn.proj_disconnected",
+            &[("project", &project)],
+        );
         cx.notify();
     }
 
@@ -1778,9 +1828,9 @@ impl FerrumDbApp {
         let name = conn.name.clone();
         let _ = self.store.save(&self.connections);
         self.status_message = if is_ro {
-            format!("Conexão '{name}' definida como somente-leitura.")
+            ferrumdb_core::tf(self.preferences.locale, "act_conn.ro_enabled", &[("name", &name)])
         } else {
-            format!("Modo somente-leitura desativado em '{name}'.")
+            ferrumdb_core::tf(self.preferences.locale, "act_conn.ro_disabled", &[("name", &name)])
         };
         cx.notify();
     }
@@ -1794,7 +1844,7 @@ impl FerrumDbApp {
         self.nav_tables_expanded = false;
         self.nav_views_expanded = false;
         self.projects_expanded.clear();
-        self.status_message = "Navegador recolhido.".to_string();
+        self.status_message = ferrumdb_core::t(self.preferences.locale, "act_conn.nav_collapsed").to_string();
         cx.notify();
     }
 
@@ -1809,9 +1859,9 @@ impl FerrumDbApp {
             self.nav_selected_key = Some(format!("tbl:{tbl}"));
         }
         self.status_message = if self.nav_link_editor {
-            "Link com editor ativado.".to_string()
+            ferrumdb_core::t(self.preferences.locale, "act_conn.link_editor_on").to_string()
         } else {
-            "Link com editor desativado.".to_string()
+            ferrumdb_core::t(self.preferences.locale, "act_conn.link_editor_off").to_string()
         };
         cx.notify();
     }
@@ -1819,9 +1869,9 @@ impl FerrumDbApp {
     pub fn toggle_nav_only_connected(&mut self, cx: &mut Context<Self>) {
         self.nav_only_connected = !self.nav_only_connected;
         self.status_message = if self.nav_only_connected {
-            "Exibindo apenas conexões ativas.".to_string()
+            ferrumdb_core::t(self.preferences.locale, "act_conn.only_connected_on").to_string()
         } else {
-            "Exibindo todas as conexões.".to_string()
+            ferrumdb_core::t(self.preferences.locale, "act_conn.only_connected_off").to_string()
         };
         cx.notify();
     }
@@ -1836,7 +1886,11 @@ impl FerrumDbApp {
                 conn.filter_exclude.push(table_name.to_string());
                 let _ = self.store.save(&self.connections);
             }
-            self.status_message = format!("Objeto '{table_name}' ocultado no navegador.");
+            self.status_message = ferrumdb_core::tf(
+                self.preferences.locale,
+                "act_conn.obj_hidden",
+                &[("name", table_name)],
+            );
         }
         cx.notify();
     }
@@ -1851,7 +1905,11 @@ impl FerrumDbApp {
                 conn.filter_include.push(table_name.to_string());
                 let _ = self.store.save(&self.connections);
             }
-            self.status_message = format!("Filtro incluir adicionado: '{table_name}'.");
+            self.status_message = ferrumdb_core::tf(
+                self.preferences.locale,
+                "act_conn.obj_included",
+                &[("name", table_name)],
+            );
         }
         cx.notify();
     }
@@ -1865,7 +1923,10 @@ impl FerrumDbApp {
             conn.filter_include.clear();
             conn.filter_exclude.clear();
             let _ = self.store.save(&self.connections);
-            self.status_message = "Filtros de objeto da conexão limpos.".to_string();
+            self.status_message = ferrumdb_core::t(
+                self.preferences.locale,
+                "act_conn.obj_filters_cleared",
+            ).to_string();
         }
         cx.notify();
     }
@@ -2108,25 +2169,39 @@ impl FerrumDbApp {
                             app.save_active_to_nav_cache();
                             app.restore_saved_tables(id, cx);
                             app.persist_workspace(cx);
+                            let l = app.preferences.locale;
                             let tx_note = if auto_begin {
-                                " • transação aberta"
+                                ferrumdb_core::t(l, "act_conn.open_tx_note")
                             } else {
                                 ""
                             };
-                            app.status_message = format!(
-                                "Conectado a '{}' ({} tabelas){tx_note}",
-                                conn_name,
-                                app.tables.len()
+                            app.status_message = ferrumdb_core::tf(
+                                l,
+                                "act_conn.connected_summary",
+                                &[
+                                    ("name", &conn_name),
+                                    ("count", &app.tables.len().to_string()),
+                                    ("tx_note", tx_note),
+                                ],
                             );
                         }
                         Err((is_ssh, details)) => {
+                            let l = app.preferences.locale;
                             app.connected_connections.remove(&id);
                             app.nav_expanded_connections.remove(&id);
                             app.projects_expanded.remove(&format!("proj-conn:{id:?}"));
                             app.status_message = if is_ssh {
-                                format!("Falha no túnel SSH de '{}': {details}", conn_name)
+                                ferrumdb_core::tf(
+                                    l,
+                                    "act_conn.ssh_conn_fail",
+                                    &[("name", &conn_name), ("details", &details)],
+                                )
                             } else {
-                                format!("Falha ao conectar em '{}': {details}", conn_name)
+                                ferrumdb_core::tf(
+                                    l,
+                                    "act_conn.conn_fail",
+                                    &[("name", &conn_name), ("details", &details)],
+                                )
                             };
                             app.connection_error_modal =
                                 Some(crate::connection_dialog::ConnectionErrorInfo {
@@ -2135,7 +2210,7 @@ impl FerrumDbApp {
                                     driver: driver_name,
                                     target: target_label,
                                     summary: crate::connection_dialog::classify_connection_error(
-                                        &details, is_ssh,
+                                        &details, is_ssh, l,
                                     )
                                     .to_string(),
                                     details,
@@ -2155,10 +2230,11 @@ impl FerrumDbApp {
         };
         let mut copy = orig;
         copy.id = ConnectionId::new();
-        copy.name = format!("{} (Cópia)", copy.name);
+        let l = self.preferences.locale;
+        copy.name = ferrumdb_core::tf(l, "act_conn.copy_suffix", &[("name", &copy.name)]);
         self.connections.push(copy);
         self.persist_connections();
-        self.status_message = "Conexão duplicada.".to_string();
+        self.status_message = ferrumdb_core::t(l, "act_conn.duplicated").to_string();
         cx.notify();
     }
 

@@ -87,13 +87,33 @@ impl StructureFormState {
     pub fn new(window: &mut Window, cx: &mut Context<FerrumDbApp>) -> Self {
         Self {
             fk_create_open: false,
-            fk_col_input: cx.new(|cx| InputState::new(window, cx).placeholder("Coluna local (ex: user_id)")),
-            fk_ref_table_input: cx.new(|cx| InputState::new(window, cx).placeholder("Tabela ref. (ex: users)")),
-            fk_ref_col_input: cx.new(|cx| InputState::new(window, cx).placeholder("Coluna ref. (ex: id)")),
+            fk_col_input: cx.new(|cx| {
+                let l = crate::app::current_locale(cx);
+                InputState::new(window, cx)
+                    .placeholder(ferrumdb_core::t(l, "struct.ph.fk_local_col"))
+            }),
+            fk_ref_table_input: cx.new(|cx| {
+                let l = crate::app::current_locale(cx);
+                InputState::new(window, cx)
+                    .placeholder(ferrumdb_core::t(l, "struct.ph.fk_ref_table"))
+            }),
+            fk_ref_col_input: cx.new(|cx| {
+                let l = crate::app::current_locale(cx);
+                InputState::new(window, cx)
+                    .placeholder(ferrumdb_core::t(l, "struct.ph.fk_ref_col"))
+            }),
             idx_create_open: false,
             idx_unique: false,
-            idx_name_input: cx.new(|cx| InputState::new(window, cx).placeholder("Nome do índice (ex: idx_users_email)")),
-            idx_cols_input: cx.new(|cx| InputState::new(window, cx).placeholder("Colunas (ex: email, created_at)")),
+            idx_name_input: cx.new(|cx| {
+                let l = crate::app::current_locale(cx);
+                InputState::new(window, cx)
+                    .placeholder(ferrumdb_core::t(l, "struct.ph.idx_name"))
+            }),
+            idx_cols_input: cx.new(|cx| {
+                let l = crate::app::current_locale(cx);
+                InputState::new(window, cx)
+                    .placeholder(ferrumdb_core::t(l, "struct.ph.idx_cols"))
+            }),
         }
     }
 }
@@ -187,16 +207,16 @@ pub fn render_structure_panel(
                 .text_xs()
                 .font_semibold()
                 .text_color(muted)
-                .child(div().w_48().child("Nome da coluna"))
+                .child(div().w_48().child(ferrumdb_core::t(locale, "struct.col.name")))
                 .child(div().w_8().child("#"))
-                .child(div().w_32().child("Tipo de dados"))
-                .child(div().w_20().child("Prec./Tam."))
-                .child(div().w_16().child("Não nulo"))
+                .child(div().w_32().child(ferrumdb_core::t(locale, "struct.col.data_type")))
+                .child(div().w_20().child(ferrumdb_core::t(locale, "struct.col.prec_len")))
+                .child(div().w_16().child(ferrumdb_core::t(locale, "struct.col.not_null")))
                 .child(div().w_10().child("PK"))
-                .child(div().w_16().child("Identidade"))
+                .child(div().w_16().child(ferrumdb_core::t(locale, "struct.col.identity")))
                 .child(div().w_24().child("Collation"))
-                .child(div().w(px(120.)).child("Padrão"))
-                .child(div().flex_1().child("Comentário"));
+                .child(div().w(px(120.)).child(ferrumdb_core::t(locale, "struct.col.default")))
+                .child(div().flex_1().child(ferrumdb_core::t(locale, "struct.col.comment")));
 
             let app_entity = cx.entity().clone();
             let tbl_for_idx = info.table_name.clone();
@@ -270,7 +290,7 @@ pub fn render_structure_panel(
                                 if edit_col.nullable { "" } else { " NOT NULL" }
                             );
                             menu.item(
-                                PopupMenuItem::new("Criar nova Coluna (Alt+Insert)")
+                                PopupMenuItem::new(ferrumdb_core::t(locale, "struct.ctx.new_column"))
                                     .icon(IconName::Plus)
                                     .on_click(move |_, window, cx| {
                                         a_add.update(cx, |app, cx| {
@@ -279,7 +299,11 @@ pub fn render_structure_panel(
                                     }),
                             )
                             .item(
-                                PopupMenuItem::new(format!("Novo índice para ({cname_idx})"))
+                                PopupMenuItem::new(ferrumdb_core::tf(
+                                    locale,
+                                    "struct.ctx.new_idx_for",
+                                    &[("col", cname_idx.as_str())],
+                                ))
                                     .icon(IconName::ListFilter)
                                     .on_click(move |_, window, cx| {
                                         let idx_n = format!("idx_{tbl_idx}_{cname_idx}");
@@ -298,7 +322,11 @@ pub fn render_structure_panel(
                                     }),
                             )
                             .item(
-                                PopupMenuItem::new(format!("Novo vínculo FK para ({cname_fk})"))
+                                PopupMenuItem::new(ferrumdb_core::tf(
+                                    locale,
+                                    "struct.ctx.new_fk_for",
+                                    &[("col", cname_fk.as_str())],
+                                ))
                                     .icon(IconName::KeyRound)
                                     .on_click(move |_, window, cx| {
                                         let col_n = cname_fk.clone();
@@ -313,7 +341,11 @@ pub fn render_structure_panel(
                                     }),
                             )
                             .item(
-                                PopupMenuItem::new(format!("Visualizar / Alterar Coluna ({cname}) (F4)"))
+                                PopupMenuItem::new(ferrumdb_core::tf(
+                                    locale,
+                                    "struct.ctx.edit_col",
+                                    &[("col", cname.as_str())],
+                                ))
                                     .icon(IconName::Pencil)
                                     .on_click(move |_, window, cx| {
                                         let col = col_for_edit.clone();
@@ -324,26 +356,35 @@ pub fn render_structure_panel(
                             )
                             .separator()
                             .item(
-                                PopupMenuItem::new("Copiar Nome (Ctrl+C)")
+                                PopupMenuItem::new(ferrumdb_core::t(
+                                    locale,
+                                    "struct.ctx.copy_name_shortcut",
+                                ))
                                     .icon(IconName::Copy)
                                     .on_click(move |_, _, cx| {
                                         a_copy.update(cx, |app, cx| {
                                             app.copy_text_to_clipboard(
                                                 cname_copy.clone(),
-                                                "Nome da coluna copiado",
+                                                ferrumdb_core::t(
+                                                    locale,
+                                                    "struct.ctx.col_name_copied",
+                                                ),
                                                 cx,
                                             );
                                         });
                                     }),
                             )
                             .item(
-                                PopupMenuItem::new("Copiar Definição")
+                                PopupMenuItem::new(ferrumdb_core::t(locale, "struct.ctx.copy_def"))
                                     .icon(IconName::Code)
                                     .on_click(move |_, _, cx| {
                                         a_copy_def.update(cx, |app, cx| {
                                             app.copy_text_to_clipboard(
                                                 col_def.clone(),
-                                                "Definição da coluna copiada",
+                                                ferrumdb_core::t(
+                                                    locale,
+                                                    "struct.ctx.col_def_copied",
+                                                ),
                                                 cx,
                                             );
                                         });
@@ -351,7 +392,11 @@ pub fn render_structure_panel(
                             )
                             .separator()
                             .item(
-                                PopupMenuItem::new(format!("Excluir Coluna ({cname})"))
+                                PopupMenuItem::new(ferrumdb_core::tf(
+                                    locale,
+                                    "struct.ctx.drop_col",
+                                    &[("col", cname.as_str())],
+                                ))
                                     .icon(IconName::Trash)
                                     .on_click(move |_, _, cx| {
                                         a_drop.update(cx, |app, cx| {
@@ -479,9 +524,9 @@ pub fn render_structure_panel(
                 .text_xs()
                 .font_semibold()
                 .text_color(muted)
-                .child(div().w_48().child("Nome"))
-                .child(div().w(px(112.)).child("Tipo"))
-                .child(div().flex_1().child("Colunas / Expressão"));
+                .child(div().w_48().child(ferrumdb_core::t(locale, "struct.hdr.name")))
+                .child(div().w(px(112.)).child(ferrumdb_core::t(locale, "struct.hdr.type")))
+                .child(div().flex_1().child(ferrumdb_core::t(locale, "struct.hdr.cols_expr")));
             let rows: Vec<_> = items
                 .into_iter()
                 .enumerate()
@@ -507,7 +552,10 @@ pub fn render_structure_panel(
                             let n_copy = cname_copy.clone();
                             let n_drop = cname_drop.clone();
                             menu.item(
-                                PopupMenuItem::new("Criar nova Constraint...")
+                                PopupMenuItem::new(ferrumdb_core::t(
+                                    locale,
+                                    "struct.ctx.new_constraint",
+                                ))
                                     .icon(IconName::Plus)
                                     .on_click(move |_, window, cx| {
                                         a1.update(cx, |app, cx| {
@@ -516,13 +564,16 @@ pub fn render_structure_panel(
                                     }),
                             )
                             .item(
-                                PopupMenuItem::new("Copiar Nome")
+                                PopupMenuItem::new(ferrumdb_core::t(locale, "struct.ctx.copy_name"))
                                     .icon(IconName::Copy)
                                     .on_click(move |_, _, cx| {
                                         a2.update(cx, |app, cx| {
                                             app.copy_text_to_clipboard(
                                                 n_copy.clone(),
-                                                "Nome da constraint copiado",
+                                                ferrumdb_core::t(
+                                                    locale,
+                                                    "struct.ctx.constraint_copied",
+                                                ),
                                                 cx,
                                             );
                                         });
@@ -530,7 +581,10 @@ pub fn render_structure_panel(
                             )
                             .separator()
                             .item(
-                                PopupMenuItem::new("Excluir Constraint")
+                                PopupMenuItem::new(ferrumdb_core::t(
+                                    locale,
+                                    "struct.ctx.drop_constraint",
+                                ))
                                     .icon(IconName::Trash)
                                     .on_click(move |_, _, cx| {
                                         a3.update(cx, |app, cx| {
@@ -562,7 +616,10 @@ pub fn render_structure_panel(
                             .context_menu(move |menu, _, _| {
                                 let a = empty_cons.clone();
                                 menu.item(
-                                    PopupMenuItem::new("Criar nova Constraint...")
+                                    PopupMenuItem::new(ferrumdb_core::t(
+                                        locale,
+                                        "struct.ctx.new_constraint",
+                                    ))
                                         .icon(IconName::Plus)
                                         .on_click(move |_, window, cx| {
                                             a.update(cx, |app, cx| {
@@ -590,8 +647,8 @@ pub fn render_structure_panel(
                 .text_xs()
                 .font_semibold()
                 .text_color(muted)
-                .child(div().w_48().child("Nome"))
-                .child(div().flex_1().child("Colunas → Referência"));
+                .child(div().w_48().child(ferrumdb_core::t(locale, "struct.hdr.name")))
+                .child(div().flex_1().child(ferrumdb_core::t(locale, "struct.hdr.cols_ref")));
             let rows: Vec<_> = info
                 .foreign_keys
                 .iter()
@@ -624,20 +681,20 @@ pub fn render_structure_panel(
                             let n_copy = fk_name_copy.clone();
                             let n_drop = fk_name_drop.clone();
                             menu.item(
-                                PopupMenuItem::new("Criar nova FK...")
+                                PopupMenuItem::new(ferrumdb_core::t(locale, "struct.ctx.new_fk"))
                                     .icon(IconName::Plus)
                                     .on_click(move |_, window, cx| {
                                         a1.update(cx, |app, cx| app.open_fk_modal(window, cx));
                                     }),
                             )
                             .item(
-                                PopupMenuItem::new("Copiar Nome")
+                                PopupMenuItem::new(ferrumdb_core::t(locale, "struct.ctx.copy_name"))
                                     .icon(IconName::Copy)
                                     .on_click(move |_, _, cx| {
                                         a2.update(cx, |app, cx| {
                                             app.copy_text_to_clipboard(
                                                 n_copy.clone(),
-                                                "Nome da FK copiado",
+                                                ferrumdb_core::t(locale, "struct.ctx.fk_copied"),
                                                 cx,
                                             );
                                         });
@@ -645,7 +702,7 @@ pub fn render_structure_panel(
                             )
                             .separator()
                             .item(
-                                PopupMenuItem::new("Excluir Chave Estrangeira")
+                                PopupMenuItem::new(ferrumdb_core::t(locale, "struct.ctx.drop_fk"))
                                     .icon(IconName::Trash)
                                     .on_click(move |_, _, cx| {
                                         a3.update(cx, |app, cx| {
@@ -682,7 +739,7 @@ pub fn render_structure_panel(
                                 Button::new("confirm-create-fk")
                                     .primary()
                                     .small()
-                                    .label("Criar FK")
+                                    .label(ferrumdb_core::t(locale, "struct.btn.create_fk"))
                                     .on_click(cx.listener(|this, _, _, cx| {
                                         this.create_fk_from_structure(cx);
                                     })),
@@ -691,7 +748,7 @@ pub fn render_structure_panel(
                                 Button::new("cancel-create-fk")
                                     .ghost()
                                     .small()
-                                    .label("Cancelar")
+                                    .label(ferrumdb_core::t(locale, "common.cancel"))
                                     .on_click(cx.listener(|this, _, window, cx| {
                                         this.open_fk_modal(window, cx);
                                     })),
@@ -715,7 +772,10 @@ pub fn render_structure_panel(
                                 .context_menu(move |menu, _, _| {
                                     let a = empty_fk.clone();
                                     menu.item(
-                                        PopupMenuItem::new("Criar nova FK...")
+                                        PopupMenuItem::new(ferrumdb_core::t(
+                                            locale,
+                                            "struct.ctx.new_fk",
+                                        ))
                                             .icon(IconName::Plus)
                                             .on_click(move |_, window, cx| {
                                                 a.update(cx, |app, cx| app.open_fk_modal(window, cx));
@@ -771,20 +831,20 @@ pub fn render_structure_panel(
                             let n_copy = idx_name_copy.clone();
                             let n_drop = idx_name_drop.clone();
                             menu.item(
-                                PopupMenuItem::new("Criar novo Índice...")
+                                PopupMenuItem::new(ferrumdb_core::t(locale, "struct.ctx.new_index"))
                                     .icon(IconName::Plus)
                                     .on_click(move |_, window, cx| {
                                         a1.update(cx, |app, cx| app.open_index_modal(window, cx));
                                     }),
                             )
                             .item(
-                                PopupMenuItem::new("Copiar Nome")
+                                PopupMenuItem::new(ferrumdb_core::t(locale, "struct.ctx.copy_name"))
                                     .icon(IconName::Copy)
                                     .on_click(move |_, _, cx| {
                                         a2.update(cx, |app, cx| {
                                             app.copy_text_to_clipboard(
                                                 n_copy.clone(),
-                                                "Nome do índice copiado",
+                                                ferrumdb_core::t(locale, "struct.ctx.idx_copied"),
                                                 cx,
                                             );
                                         });
@@ -792,7 +852,7 @@ pub fn render_structure_panel(
                             )
                             .separator()
                             .item(
-                                PopupMenuItem::new("Excluir Índice")
+                                PopupMenuItem::new(ferrumdb_core::t(locale, "struct.ctx.drop_index"))
                                     .icon(IconName::Trash)
                                     .on_click(move |_, _, cx| {
                                         a3.update(cx, |app, cx| {
@@ -842,7 +902,7 @@ pub fn render_structure_panel(
                                 Button::new("confirm-create-idx")
                                     .primary()
                                     .small()
-                                    .label("Criar Índice")
+                                    .label(ferrumdb_core::t(locale, "struct.btn.create_index"))
                                     .on_click(cx.listener(|this, _, _, cx| {
                                         this.create_index_from_structure(cx);
                                     })),
@@ -851,7 +911,7 @@ pub fn render_structure_panel(
                                 Button::new("cancel-create-idx")
                                     .ghost()
                                     .small()
-                                    .label("Cancelar")
+                                    .label(ferrumdb_core::t(locale, "common.cancel"))
                                     .on_click(cx.listener(|this, _, window, cx| {
                                         this.open_index_modal(window, cx);
                                     })),
@@ -875,7 +935,10 @@ pub fn render_structure_panel(
                                 .context_menu(move |menu, _, _| {
                                     let a = empty_idx.clone();
                                     menu.item(
-                                        PopupMenuItem::new("Criar novo Índice...")
+                                        PopupMenuItem::new(ferrumdb_core::t(
+                                            locale,
+                                            "struct.ctx.new_index",
+                                        ))
                                             .icon(IconName::Plus)
                                             .on_click(move |_, window, cx| {
                                                 a.update(cx, |app, cx| {
@@ -903,8 +966,8 @@ pub fn render_structure_panel(
                 .text_xs()
                 .font_semibold()
                 .text_color(muted)
-                .child(div().w_48().child("Nome"))
-                .child(div().flex_1().child("Definição"));
+                .child(div().w_48().child(ferrumdb_core::t(locale, "struct.hdr.name")))
+                .child(div().flex_1().child(ferrumdb_core::t(locale, "struct.hdr.definition")));
             let rows: Vec<_> = info
                 .triggers
                 .iter()
@@ -931,7 +994,10 @@ pub fn render_structure_panel(
                             let d_copy = def_copy.clone();
                             let n_drop = trg_drop.clone();
                             menu.item(
-                                PopupMenuItem::new("Criar novo Trigger...")
+                                PopupMenuItem::new(ferrumdb_core::t(
+                                    locale,
+                                    "struct.ctx.new_trigger",
+                                ))
                                     .icon(IconName::Plus)
                                     .on_click(move |_, window, cx| {
                                         a1.update(cx, |app, cx| {
@@ -940,13 +1006,16 @@ pub fn render_structure_panel(
                                     }),
                             )
                             .item(
-                                PopupMenuItem::new("Copiar Definição")
+                                PopupMenuItem::new(ferrumdb_core::t(locale, "struct.ctx.copy_def"))
                                     .icon(IconName::Copy)
                                     .on_click(move |_, _, cx| {
                                         a2.update(cx, |app, cx| {
                                             app.copy_text_to_clipboard(
                                                 d_copy.clone(),
-                                                "Definição do trigger copiada",
+                                                ferrumdb_core::t(
+                                                    locale,
+                                                    "struct.ctx.trg_def_copied",
+                                                ),
                                                 cx,
                                             );
                                         });
@@ -954,7 +1023,10 @@ pub fn render_structure_panel(
                             )
                             .separator()
                             .item(
-                                PopupMenuItem::new("Excluir Trigger")
+                                PopupMenuItem::new(ferrumdb_core::t(
+                                    locale,
+                                    "struct.ctx.drop_trigger",
+                                ))
                                     .icon(IconName::Trash)
                                     .on_click(move |_, _, cx| {
                                         a3.update(cx, |app, cx| {
@@ -984,7 +1056,7 @@ pub fn render_structure_panel(
                                 .p_4()
                                 .text_xs()
                                 .text_color(muted)
-                                .child("Nenhum trigger encontrado para esta tabela."),
+                                .child(ferrumdb_core::t(locale, "struct.trg.empty")),
                         )
                     })
                     .child(
@@ -995,7 +1067,10 @@ pub fn render_structure_panel(
                             .context_menu(move |menu, _, _| {
                                 let a = empty_trg.clone();
                                 menu.item(
-                                    PopupMenuItem::new("Criar novo Trigger...")
+                                    PopupMenuItem::new(ferrumdb_core::t(
+                                        locale,
+                                        "struct.ctx.new_trigger",
+                                    ))
                                         .icon(IconName::Plus)
                                         .on_click(move |_, window, cx| {
                                             a.update(cx, |app, cx| {
@@ -1025,9 +1100,9 @@ pub fn render_structure_panel(
             render_metadata_kv_section(
                 "prop-deps-scroll",
                 scroll_handle,
-                "Dependências (Chaves Estrangeiras de Saída)",
+                ferrumdb_core::t(locale, "struct.deps.title"),
                 &items,
-                "Nenhuma dependência direta registrada para esta tabela.",
+                ferrumdb_core::t(locale, "struct.deps.empty"),
                 border_color,
                 bg_sidebar,
                 muted,
@@ -1038,14 +1113,23 @@ pub fn render_structure_panel(
                 .indexes
                 .iter()
                 .filter(|ix| ix.unique)
-                .map(|ix| format!("Alvo potencial via índice único {} ({})", ix.name, ix.columns.join(", ")))
+                .map(|ix| {
+                    ferrumdb_core::tf(
+                        locale,
+                        "struct.refs.item",
+                        &[
+                            ("name", ix.name.as_str()),
+                            ("cols", &ix.columns.join(", ")),
+                        ],
+                    )
+                })
                 .collect();
             render_metadata_kv_section(
                 "prop-refs-scroll",
                 scroll_handle,
-                "Referências",
+                ferrumdb_core::t(locale, "struct.refs.title"),
                 &items,
-                "Nenhuma referência externa listada.",
+                ferrumdb_core::t(locale, "struct.refs.empty"),
                 border_color,
                 bg_sidebar,
                 muted,
@@ -1054,9 +1138,9 @@ pub fn render_structure_panel(
         StructureSection::Partitions => render_metadata_kv_section(
             "prop-parts-scroll",
             scroll_handle,
-            "Partições",
+            ferrumdb_core::t(locale, "struct.parts.title"),
             &[],
-            "Tabela não particionada (ou driver atual não expõe partições).",
+            ferrumdb_core::t(locale, "struct.parts.empty"),
             border_color,
             bg_sidebar,
             muted,
@@ -1064,9 +1148,9 @@ pub fn render_structure_panel(
         StructureSection::Rules => render_metadata_kv_section(
             "prop-rules-scroll",
             scroll_handle,
-            "Regras (Rules)",
+            ferrumdb_core::t(locale, "struct.rules.title"),
             &[],
-            "Nenhuma regra definida nesta tabela.",
+            ferrumdb_core::t(locale, "struct.rules.empty"),
             border_color,
             bg_sidebar,
             muted,
@@ -1074,26 +1158,26 @@ pub fn render_structure_panel(
         StructureSection::Policies => render_metadata_kv_section(
             "prop-policies-scroll",
             scroll_handle,
-            "Políticas de Segurança (RLS)",
+            ferrumdb_core::t(locale, "struct.policies.title"),
             &[],
-            "Nenhuma política RLS configurada nesta tabela.",
+            ferrumdb_core::t(locale, "struct.policies.empty"),
             border_color,
             bg_sidebar,
             muted,
         ),
         StructureSection::Statistics => {
             let items = vec![
-                format!("Tabela: {}", info.table_name),
-                format!("Colunas: {}", info.columns.len()),
-                format!("Índices: {}", info.indexes.len()),
-                format!("Chaves estrangeiras: {}", info.foreign_keys.len()),
-                format!("Triggers: {}", info.triggers.len()),
-                format!("Tamanho do DDL: {} bytes", info.ddl.len()),
+                ferrumdb_core::tf(locale, "struct.stats.table", &[("name", info.table_name.as_str())]),
+                ferrumdb_core::tf(locale, "struct.stats.columns", &[("count", &info.columns.len().to_string())]),
+                ferrumdb_core::tf(locale, "struct.stats.indexes", &[("count", &info.indexes.len().to_string())]),
+                ferrumdb_core::tf(locale, "struct.stats.fks", &[("count", &info.foreign_keys.len().to_string())]),
+                ferrumdb_core::tf(locale, "struct.stats.triggers", &[("count", &info.triggers.len().to_string())]),
+                ferrumdb_core::tf(locale, "struct.stats.ddl_size", &[("bytes", &info.ddl.len().to_string())]),
             ];
             render_metadata_kv_section(
                 "prop-stats-scroll",
                 scroll_handle,
-                "Estatísticas do Objeto",
+                ferrumdb_core::t(locale, "struct.stats.title"),
                 &items,
                 "",
                 border_color,
@@ -1104,8 +1188,12 @@ pub fn render_structure_panel(
         StructureSection::Permissions => render_metadata_kv_section(
             "prop-perms-scroll",
             scroll_handle,
-            "Permissões / Privilégios",
-            &[format!("Objeto: {} (SELECT, INSERT, UPDATE, DELETE conforme papel da conexão)", info.table_name)],
+            ferrumdb_core::t(locale, "struct.perms.title"),
+            &[ferrumdb_core::tf(
+                locale,
+                "struct.perms.item",
+                &[("name", info.table_name.as_str())],
+            )],
             "",
             border_color,
             bg_sidebar,
@@ -1142,7 +1230,7 @@ pub fn render_structure_panel(
                                     Button::new("gen-select-sql")
                                         .icon(IconName::Play)
                                         .label("SELECT")
-                                        .tooltip("Abrir template SELECT em nova aba")
+                                        .tooltip(ferrumdb_core::t(locale, "struct.ddl.select_tooltip"))
                                         .on_click(cx.listener(move |this, _, window, cx| {
                                             this.open_select_template_for_table(
                                                 &tbl_sel, &cols_sel, window, cx,
@@ -1153,7 +1241,7 @@ pub fn render_structure_panel(
                                     Button::new("gen-insert-sql")
                                         .icon(IconName::Plus)
                                         .label("INSERT")
-                                        .tooltip("Abrir template INSERT em nova aba")
+                                        .tooltip(ferrumdb_core::t(locale, "struct.ddl.insert_tooltip"))
                                         .on_click(cx.listener(move |this, _, window, cx| {
                                             this.open_insert_template_for_table(
                                                 &tbl_ins, &cols_ins, window, cx,
@@ -1167,7 +1255,7 @@ pub fn render_structure_panel(
                                         .on_click(cx.listener(move |this, _, _, cx| {
                                             this.copy_text_to_clipboard(
                                                 ddl_copy.clone(),
-                                                "DDL copiado para a área de transferência",
+                                                ferrumdb_core::t(locale, "struct.ddl.copied"),
                                                 cx,
                                             );
                                         })),
