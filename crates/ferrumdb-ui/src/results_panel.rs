@@ -30,6 +30,7 @@ pub fn render_results_panel(
     analyze_metric_col: Option<usize>,
     value_panel_open: bool,
     value_panel_width: f32,
+    value_panel_split_state: &Entity<gpui_kit::component::ResizableState>,
     value_panel_format: &str,
     value_panel_wrap: bool,
     value_panel_editor: &Entity<EditorState>,
@@ -1390,6 +1391,7 @@ pub fn render_results_panel(
                                 .overflow_hidden()
                                 .child(
                                     h_resizable("data-value-split")
+                                        .with_state(value_panel_split_state)
                                         .on_resize(move |state, _window, cx| {
                                             if let Some(&width_px) = state.read(cx).sizes().get(1) {
                                                 let width: f32 = width_px.into();
@@ -1405,6 +1407,7 @@ pub fn render_results_panel(
                                             resizable_panel()
                                                 .size(px(value_panel_width))
                                                 .size_range(px(220.)..px(900.))
+                                                .flex_none()
                                                 .child(panel),
                                         ),
                                 )

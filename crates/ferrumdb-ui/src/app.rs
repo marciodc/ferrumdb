@@ -31,7 +31,9 @@ use ferrumdb_core::{
 use ferrumdb_drivers::register_builtin_drivers;
 use gpui_kit::component::input::{EditorState, InputState};
 use gpui_kit::component::table::{TableEvent, TableState};
-use gpui_kit::component::{ActiveTheme as _, TitleBar, h_resizable, resizable_panel, v_resizable};
+use gpui_kit::component::{
+    ActiveTheme as _, ResizableState, TitleBar, h_resizable, resizable_panel, v_resizable,
+};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use std::collections::{HashMap, HashSet};
@@ -234,6 +236,11 @@ pub struct FerrumDbApp {
     pub(crate) main_sidebar_width: f32,
     pub(crate) left_drawer_height: f32,
     pub(crate) sql_editor_height: f32,
+    pub(crate) main_split_state: Entity<ResizableState>,
+    pub(crate) left_drawer_split_state: Entity<ResizableState>,
+    pub(crate) editor_results_split_state: Entity<ResizableState>,
+    pub(crate) value_panel_split_state: Entity<ResizableState>,
+    pub(crate) last_viewport_size: Option<Size<Pixels>>,
     pub(crate) default_sql_command: SqlOpenMode,
     pub(crate) sidebar_tab: SidebarTab,
     pub(crate) nav_tables_expanded: bool,
@@ -755,6 +762,11 @@ impl FerrumDbApp {
             main_sidebar_width: saved_ws.main_sidebar_width.unwrap_or(260.0).clamp(180.0, 440.0),
             left_drawer_height: saved_ws.left_drawer_height.unwrap_or(190.0).clamp(120.0, 340.0),
             sql_editor_height: saved_ws.sql_editor_height.unwrap_or(390.0).clamp(200.0, 700.0),
+            main_split_state: cx.new(|_| ResizableState::default()),
+            left_drawer_split_state: cx.new(|_| ResizableState::default()),
+            editor_results_split_state: cx.new(|_| ResizableState::default()),
+            value_panel_split_state: cx.new(|_| ResizableState::default()),
+            last_viewport_size: None,
             default_sql_command: SqlOpenMode::RecentScript,
             sidebar_tab: SidebarTab::Projects,
             nav_tables_expanded: false,
@@ -894,6 +906,26 @@ pub(crate) fn current_locale(cx: &App) -> ferrumdb_core::UiLocale {
 impl Render for FerrumDbApp {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         cx.set_global(ActiveUiLocale(self.preferences.locale));
+        let vp = window.viewport_size();
+        if self.last_viewport_size != Some(vp) {
+            self.last_viewport_size = Some(vp);
+            let app_entity = cx.entity().downgrade();
+            let main_state = self.main_split_state.clone();
+            let drawer_state = self.left_drawer_split_state.clone();
+            let editor_state = self.editor_results_split_state.clone();
+            let value_state = self.value_panel_split_state.clone();
+            let main_w = self.main_sidebar_width;
+            let drawer_h = self.left_drawer_height;
+            let editor_h = self.sql_editor_height;
+            let value_w = self.value_panel_width;
+            window.defer(cx, move |window, cx| {
+                main_state.update(cx, |s, cx| s.resize_panel(0, px(main_w), window, cx));
+                drawer_state.update(cx, |s, cx| s.resize_panel(1, px(drawer_h), window, cx));
+                editor_state.update(cx, |s, cx| s.resize_panel(0, px(editor_h), window, cx));
+                value_state.update(cx, |s, cx| s.resize_panel(1, px(value_w), window, cx));
+                let _ = app_entity.update(cx, |_, cx| cx.notify());
+            });
+        }
         if self.value_panel_open {
             self.sync_value_panel_editor(window, cx);
         }
@@ -1075,6 +1107,7 @@ impl Render for FerrumDbApp {
             self.analyze_metric_col,
             self.value_panel_open,
             self.value_panel_width,
+            &self.value_panel_split_state,
             self.value_panel_format,
             self.value_panel_wrap,
             &self.value_panel_editor,
@@ -1388,6 +1421,7 @@ impl Render for FerrumDbApp {
         let left_sidebar = if let Some(drawer) = left_drawer {
             let app_for_drawer_resize = cx.entity().downgrade();
             v_resizable("left-sidebar-split")
+                .with_state(&self.left_drawer_split_state)
                 .on_resize(move |state, _window, cx| {
                     if let Some(&height_px) = state.read(cx).sizes().get(1) {
                         let height: f32 = height_px.into();
@@ -1402,6 +1436,7 @@ impl Render for FerrumDbApp {
                     resizable_panel()
                         .size(px(self.left_drawer_height))
                         .size_range(px(120.)..px(340.))
+                        .flex_none()
                         .child(drawer),
                 )
                 .into_any_element()
@@ -1434,6 +1469,7 @@ impl Render for FerrumDbApp {
                 if self.sql_results_visible {
                     let app_for_editor_resize = cx.entity().downgrade();
                     v_resizable("editor-results-split")
+                        .with_state(&self.editor_results_split_state)
                         .on_resize(move |state, _window, cx| {
                             if let Some(&height_px) = state.read(cx).sizes().first() {
                                 let height: f32 = height_px.into();
@@ -1447,6 +1483,7 @@ impl Render for FerrumDbApp {
                             resizable_panel()
                                 .size(px(self.sql_editor_height))
                                 .size_range(px(200.)..px(700.))
+                                .flex_none()
                                 .child(ep),
                         )
                         .child(resizable_panel().child(results_pane))
@@ -1854,6 +1891,7 @@ impl Render for FerrumDbApp {
                 let app_for_main_resize = cx.entity().downgrade();
                 div().flex_1().overflow_hidden().child(
                     h_resizable("main-split")
+                        .with_state(&self.main_split_state)
                         .on_resize(move |state, _window, cx| {
                             if let Some(&width_px) = state.read(cx).sizes().first() {
                                 let width: f32 = width_px.into();
@@ -1867,6 +1905,7 @@ impl Render for FerrumDbApp {
                             resizable_panel()
                                 .size(px(self.main_sidebar_width))
                                 .size_range(px(180.)..px(440.))
+                                .flex_none()
                                 .child(left_sidebar),
                         )
                         .child(resizable_panel().child(right_workbench)),
