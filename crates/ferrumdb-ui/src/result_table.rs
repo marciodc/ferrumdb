@@ -509,7 +509,12 @@ fn build_columns(
     let mut vis = Vec::new();
     let scale = (zoom_pct as f32) / 100.0;
     if show_row_numbers && !result.columns.is_empty() {
-        cols.push(Column::new("__row_num__", "").width(px(54. * scale)).fixed_left());
+        cols.push(
+            Column::new("__row_num__", "")
+                .width(px(54. * scale))
+                .fixed_left()
+                .p_0(),
+        );
         vis.push(None);
     }
     let indices: Vec<usize> = if col_order.len() == result.columns.len() {
@@ -524,7 +529,9 @@ fn build_columns(
         if hidden_cols.contains(&col.name) {
             continue;
         }
-        let mut c = Column::new(col.name.clone(), col.name.clone()).sortable();
+        let mut c = Column::new(col.name.clone(), col.name.clone())
+            .sortable()
+            .p_0();
         if pinned_cols.contains(&col.name) {
             c = c.fixed_left();
         }
@@ -675,6 +682,7 @@ impl TableDelegate for QueryResultDelegate {
         div()
             .id(("grid-th", col_ix))
             .size_full()
+            .px_2()
             .flex()
             .items_center()
             .gap_1p5()
