@@ -1470,5 +1470,21 @@
   "help.reset.sub": "Todas as preferências globais e filtros salvos do grid voltarão aos valores padrão.",
   "help.reset.detail": "Os arquivos preferences.json e grid_filters.json serão removidos; conexões e scripts serão preservados.",
   "help.reset.confirm": "Redefinir padrões",
-  "help.about.developer": "Desenvolvedor:"
+  "help.about.developer": "Desenvolvedor:",
+  "help.shortcuts.title": "Atalhos de Teclado",
+  "help.shortcuts.custom_section": "Atalhos Personalizáveis",
+  "help.shortcuts.builtin_section": "Navegação, Editor e Grade",
+  "help.shortcuts.new_tab": "Nova aba SQL",
+  "help.shortcuts.close_tab": "Fechar aba",
+  "help.shortcuts.dup_tab": "Duplicar aba",
+  "help.shortcuts.save_sql": "Salvar script SQL",
+  "help.shortcuts.open_sql": "Abrir script SQL",
+  "help.shortcuts.find_replace": "Localizar / Substituir no SQL",
+  "help.shortcuts.toggle_comment": "Comentar / Descomentar SQL",
+  "help.shortcuts.toggle_case": "Alternar maiúsculas/minúsculas",
+  "help.shortcuts.explain": "Explicar consulta (EXPLAIN)",
+  "help.shortcuts.refresh": "Atualizar dados / schema",
+  "help.shortcuts.edit_cell": "Editar célula selecionada",
+  "help.shortcuts.copy_grid": "Copiar seleção da grade",
+  "help.shortcuts.undo_redo": "Desfazer / Refazer na grade"
 }

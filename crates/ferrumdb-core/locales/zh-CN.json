@@ -1470,5 +1470,21 @@
   "help.reset.sub": "所有全局首选项和已保存的网格筛选器都将恢复为默认值。",
   "help.reset.detail": "将移除 preferences.json 和 grid_filters.json；连接和脚本会保留。",
   "help.reset.confirm": "恢复默认",
-  "help.about.developer": "开发者："
+  "help.about.developer": "开发者：",
+  "help.shortcuts.title": "键盘快捷键",
+  "help.shortcuts.custom_section": "可自定义快捷键",
+  "help.shortcuts.builtin_section": "导航、编辑器与网格",
+  "help.shortcuts.new_tab": "新建 SQL 标签页",
+  "help.shortcuts.close_tab": "关闭标签页",
+  "help.shortcuts.dup_tab": "复制标签页",
+  "help.shortcuts.save_sql": "保存 SQL 脚本",
+  "help.shortcuts.open_sql": "打开 SQL 脚本",
+  "help.shortcuts.find_replace": "在 SQL 中查找/替换",
+  "help.shortcuts.toggle_comment": "注释 / 取消注释 SQL",
+  "help.shortcuts.toggle_case": "切换大小写",
+  "help.shortcuts.explain": "解释查询 (EXPLAIN)",
+  "help.shortcuts.refresh": "刷新数据 / 架构",
+  "help.shortcuts.edit_cell": "编辑所选单元格",
+  "help.shortcuts.copy_grid": "复制网格选区",
+  "help.shortcuts.undo_redo": "网格撤销 / 重做"
 }

@@ -1470,5 +1470,21 @@
   "help.reset.sub": "Alle globalen Einstellungen und gespeicherten Tabellenfilter werden auf Standard zurückgesetzt.",
   "help.reset.detail": "preferences.json und grid_filters.json werden entfernt; Verbindungen und Skripte bleiben erhalten.",
   "help.reset.confirm": "Zurücksetzen",
-  "help.about.developer": "Entwickler:"
+  "help.about.developer": "Entwickler:",
+  "help.shortcuts.title": "Tastenkürzel",
+  "help.shortcuts.custom_section": "Anpassbare Tastenkürzel",
+  "help.shortcuts.builtin_section": "Navigation, Editor & Tabelle",
+  "help.shortcuts.new_tab": "Neuer SQL-Tab",
+  "help.shortcuts.close_tab": "Tab schließen",
+  "help.shortcuts.dup_tab": "Tab duplizieren",
+  "help.shortcuts.save_sql": "SQL-Skript speichern",
+  "help.shortcuts.open_sql": "SQL-Skript öffnen",
+  "help.shortcuts.find_replace": "Suchen / Ersetzen in SQL",
+  "help.shortcuts.toggle_comment": "SQL aus-/einkommentieren",
+  "help.shortcuts.toggle_case": "Groß-/Kleinschreibung umschalten",
+  "help.shortcuts.explain": "Abfrage erklären (EXPLAIN)",
+  "help.shortcuts.refresh": "Daten / Schema aktualisieren",
+  "help.shortcuts.edit_cell": "Ausgewählte Zelle bearbeiten",
+  "help.shortcuts.copy_grid": "Tabellenauswahl kopieren",
+  "help.shortcuts.undo_redo": "Rückgängig / Wiederholen in Tabelle"
 }

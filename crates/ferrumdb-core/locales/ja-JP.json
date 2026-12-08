@@ -1470,5 +1470,21 @@
   "help.reset.sub": "すべてのグローバル設定と保存されたグリッドフィルターが既定値に戻ります。",
   "help.reset.detail": "preferences.json と grid_filters.json が削除されます。接続とスクリプトは保持されます。",
   "help.reset.confirm": "既定値に戻す",
-  "help.about.developer": "開発者:"
+  "help.about.developer": "開発者:",
+  "help.shortcuts.title": "キーボードショートカット",
+  "help.shortcuts.custom_section": "カスタマイズ可能なショートカット",
+  "help.shortcuts.builtin_section": "ナビゲーション、エディター、グリッド",
+  "help.shortcuts.new_tab": "新しい SQL タブ",
+  "help.shortcuts.close_tab": "タブを閉じる",
+  "help.shortcuts.dup_tab": "タブを複製",
+  "help.shortcuts.save_sql": "SQL スクリプトを保存",
+  "help.shortcuts.open_sql": "SQL スクリプトを開く",
+  "help.shortcuts.find_replace": "SQL 内の検索/置換",
+  "help.shortcuts.toggle_comment": "SQL コメントの切り替え",
+  "help.shortcuts.toggle_case": "大文字/小文字の切り替え",
+  "help.shortcuts.explain": "クエリの実行計画 (EXPLAIN)",
+  "help.shortcuts.refresh": "データ / スキーマを更新",
+  "help.shortcuts.edit_cell": "選択したセルを編集",
+  "help.shortcuts.copy_grid": "グリッド選択をコピー",
+  "help.shortcuts.undo_redo": "グリッドの元に戻す / やり直す"
 }

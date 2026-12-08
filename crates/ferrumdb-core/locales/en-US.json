@@ -1470,5 +1470,21 @@
   "help.reset.sub": "All global preferences and saved grid filters will be restored to defaults.",
   "help.reset.detail": "preferences.json and grid_filters.json will be removed; connections and scripts are preserved.",
   "help.reset.confirm": "Reset defaults",
-  "help.about.developer": "Developer:"
+  "help.about.developer": "Developer:",
+  "help.shortcuts.title": "Keyboard Shortcuts",
+  "help.shortcuts.custom_section": "Customizable Shortcuts",
+  "help.shortcuts.builtin_section": "Navigation, Editor & Grid",
+  "help.shortcuts.new_tab": "New SQL tab",
+  "help.shortcuts.close_tab": "Close tab",
+  "help.shortcuts.dup_tab": "Duplicate tab",
+  "help.shortcuts.save_sql": "Save SQL script",
+  "help.shortcuts.open_sql": "Open SQL script",
+  "help.shortcuts.find_replace": "Find / Replace in SQL",
+  "help.shortcuts.toggle_comment": "Comment / Uncomment SQL",
+  "help.shortcuts.toggle_case": "Toggle uppercase/lowercase",
+  "help.shortcuts.explain": "Explain query (EXPLAIN)",
+  "help.shortcuts.refresh": "Refresh data / schema",
+  "help.shortcuts.edit_cell": "Edit selected cell",
+  "help.shortcuts.copy_grid": "Copy grid selection",
+  "help.shortcuts.undo_redo": "Undo / Redo in grid"
 }

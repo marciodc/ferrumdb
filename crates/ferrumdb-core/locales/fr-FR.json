@@ -1470,5 +1470,21 @@
   "help.reset.sub": "Toutes les préférences globales et filtres de grille enregistrés seront réinitialisés.",
   "help.reset.detail": "preferences.json et grid_filters.json seront supprimés ; connexions et scripts sont conservés.",
   "help.reset.confirm": "Réinitialiser",
-  "help.about.developer": "Développeur :"
+  "help.about.developer": "Développeur :",
+  "help.shortcuts.title": "Raccourcis clavier",
+  "help.shortcuts.custom_section": "Raccourcis personnalisables",
+  "help.shortcuts.builtin_section": "Navigation, éditeur et grille",
+  "help.shortcuts.new_tab": "Nouvel onglet SQL",
+  "help.shortcuts.close_tab": "Fermer l'onglet",
+  "help.shortcuts.dup_tab": "Dupliquer l'onglet",
+  "help.shortcuts.save_sql": "Enregistrer le script SQL",
+  "help.shortcuts.open_sql": "Ouvrir un script SQL",
+  "help.shortcuts.find_replace": "Rechercher / Remplacer dans SQL",
+  "help.shortcuts.toggle_comment": "Commenter / Décommenter SQL",
+  "help.shortcuts.toggle_case": "Basculer majuscules/minuscules",
+  "help.shortcuts.explain": "Expliquer la requête (EXPLAIN)",
+  "help.shortcuts.refresh": "Actualiser données / schéma",
+  "help.shortcuts.edit_cell": "Modifier la cellule sélectionnée",
+  "help.shortcuts.copy_grid": "Copier la sélection de la grille",
+  "help.shortcuts.undo_redo": "Annuler / Rétablir dans la grille"
 }

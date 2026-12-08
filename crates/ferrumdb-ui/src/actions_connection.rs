@@ -2403,3 +2403,195 @@ pub fn render_about_modal(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + u
                 ),
         )
 }
+
+pub fn render_shortcuts_modal(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<> {
+    use gpui_kit::assets::IconName;
+    use gpui_kit::component::button::{Button, ButtonVariants as _};
+    use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, StyledExt as _};
+
+    let theme = cx.theme();
+    let loc = crate::app::current_locale(cx);
+    let bg = theme.background;
+    let border_color = theme.border;
+    let subtle = theme.secondary;
+    let muted = theme.muted_foreground;
+
+    let app = cx.entity().read(cx);
+    let custom_rows: Vec<(&'static str, String)> = app
+        .preferences
+        .shortcut_inputs
+        .iter()
+        .map(|(key, fallback, inp)| {
+            let lbl = match key.as_str() {
+                "execute_sql" => ferrumdb_core::t(loc, "pref.sc.execute_sql"),
+                "execute_script" => ferrumdb_core::t(loc, "pref.sc.execute_script"),
+                "format_sql" => ferrumdb_core::t(loc, "pref.sc.format_sql"),
+                "quick_search" => ferrumdb_core::t(loc, "pref.sc.quick_search"),
+                "history" => ferrumdb_core::t(loc, "pref.sc.history"),
+                "snippets" => ferrumdb_core::t(loc, "pref.sc.snippets"),
+                _ => *fallback,
+            };
+            (lbl, inp.read(cx).value().to_string())
+        })
+        .collect();
+
+    let builtin_rows: Vec<(&'static str, &'static str)> = vec![
+        (ferrumdb_core::t(loc, "help.shortcuts.new_tab"), "Ctrl+T"),
+        (ferrumdb_core::t(loc, "help.shortcuts.close_tab"), "Ctrl+W"),
+        (ferrumdb_core::t(loc, "help.shortcuts.dup_tab"), "Ctrl+D"),
+        (ferrumdb_core::t(loc, "help.shortcuts.save_sql"), "Ctrl+S"),
+        (ferrumdb_core::t(loc, "help.shortcuts.open_sql"), "Ctrl+O"),
+        (ferrumdb_core::t(loc, "help.shortcuts.find_replace"), "Ctrl+F"),
+        (ferrumdb_core::t(loc, "help.shortcuts.toggle_comment"), "Ctrl+/"),
+        (ferrumdb_core::t(loc, "help.shortcuts.toggle_case"), "Ctrl+Shift+U"),
+        (ferrumdb_core::t(loc, "help.shortcuts.explain"), "Ctrl+Shift+E"),
+        (ferrumdb_core::t(loc, "help.shortcuts.refresh"), "F5"),
+        (ferrumdb_core::t(loc, "help.shortcuts.edit_cell"), "F2 / Enter"),
+        (ferrumdb_core::t(loc, "help.shortcuts.copy_grid"), "Ctrl+C"),
+        (ferrumdb_core::t(loc, "help.shortcuts.undo_redo"), "Ctrl+Z / Ctrl+Y"),
+    ];
+
+    let shortcut_row = |label: &'static str, keys: String| {
+        div()
+            .flex()
+            .items_center()
+            .justify_between()
+            .gap_3()
+            .py_1()
+            .border_b_1()
+            .border_color(border_color.opacity(0.4))
+            .text_xs()
+            .child(div().child(label))
+            .child(
+                div()
+                    .px_2()
+                    .py_0p5()
+                    .rounded_sm()
+                    .bg(bg)
+                    .border_1()
+                    .border_color(border_color)
+                    .font_family("monospace")
+                    .font_semibold()
+                    .child(keys),
+            )
+    };
+
+    div()
+        .id("shortcuts-modal-backdrop")
+        .occlude()
+        .absolute()
+        .inset_0()
+        .bg(rgba(0x00000088))
+        .flex()
+        .items_center()
+        .justify_center()
+        .on_click(cx.listener(|this, _, _, cx| {
+            this.shortcuts_modal_open = false;
+            cx.notify();
+        }))
+        .child(
+            div()
+                .id("shortcuts-modal-card")
+                .w(px(540.))
+                .max_h(px(620.))
+                .bg(bg)
+                .border_1()
+                .border_color(border_color)
+                .rounded_lg()
+                .shadow_lg()
+                .p_4()
+                .flex()
+                .flex_col()
+                .gap_3()
+                .on_click(|_, _, cx| cx.stop_propagation())
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .pb_2()
+                        .border_b_1()
+                        .border_color(border_color)
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap_2()
+                                .child(Icon::new(IconName::Info).size_4().text_color(theme.primary))
+                                .child(
+                                    div()
+                                        .text_base()
+                                        .font_semibold()
+                                        .child(ferrumdb_core::t(loc, "help.shortcuts.title")),
+                                ),
+                        )
+                        .child(
+                            Button::new("shortcuts-modal-close")
+                                .ghost()
+                                .xsmall()
+                                .label("×")
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.shortcuts_modal_open = false;
+                                    cx.notify();
+                                })),
+                        ),
+                )
+                .child(
+                    div()
+                        .id("shortcuts-modal-body")
+                        .flex_1()
+                        .min_h_0()
+                        .max_h(px(460.))
+                        .overflow_y_scroll()
+                        .p_3()
+                        .rounded_md()
+                        .bg(subtle)
+                        .border_1()
+                        .border_color(border_color)
+                        .flex()
+                        .flex_col()
+                        .gap_2()
+                        .child(
+                            div()
+                                .text_xs()
+                                .font_semibold()
+                                .text_color(muted)
+                                .child(ferrumdb_core::t(loc, "help.shortcuts.custom_section")),
+                        )
+                        .children(custom_rows.into_iter().map(|(l, k)| shortcut_row(l, k)))
+                        .child(
+                            div()
+                                .pt_2()
+                                .text_xs()
+                                .font_semibold()
+                                .text_color(muted)
+                                .child(ferrumdb_core::t(loc, "help.shortcuts.builtin_section")),
+                        )
+                        .children(
+                            builtin_rows
+                                .into_iter()
+                                .map(|(l, k)| shortcut_row(l, k.to_string())),
+                        ),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_end()
+                        .gap_2()
+                        .pt_2()
+                        .border_t_1()
+                        .border_color(border_color)
+                        .child(
+                            Button::new("shortcuts-modal-ok")
+                                .primary()
+                                .small()
+                                .label(ferrumdb_core::t(loc, "common.close"))
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.shortcuts_modal_open = false;
+                                    cx.notify();
+                                })),
+                        ),
+                ),
+        )
+}

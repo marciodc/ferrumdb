@@ -1341,9 +1341,7 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                             .icon(IconName::Info)
                             .on_click(move |_, _, cx| {
                                 h_keys.update(cx, |app, cx| {
-                                    app.preferences.open = true;
-                                    app.preferences.section =
-                                        crate::preferences_modal::PreferencesSection::Shortcuts;
+                                    app.shortcuts_modal_open = true;
                                     cx.notify();
                                 });
                             }),

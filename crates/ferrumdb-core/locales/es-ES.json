@@ -1470,5 +1470,21 @@
   "help.reset.sub": "Todas las preferencias globales y filtros guardados volverán a los valores predeterminados.",
   "help.reset.detail": "Se eliminarán preferences.json y grid_filters.json; se conservarán conexiones y scripts.",
   "help.reset.confirm": "Restablecer valores",
-  "help.about.developer": "Desarrollador:"
+  "help.about.developer": "Desarrollador:",
+  "help.shortcuts.title": "Atajos de teclado",
+  "help.shortcuts.custom_section": "Atajos personalizables",
+  "help.shortcuts.builtin_section": "Navegación, editor y cuadrícula",
+  "help.shortcuts.new_tab": "Nueva pestaña SQL",
+  "help.shortcuts.close_tab": "Cerrar pestaña",
+  "help.shortcuts.dup_tab": "Duplicar pestaña",
+  "help.shortcuts.save_sql": "Guardar script SQL",
+  "help.shortcuts.open_sql": "Abrir script SQL",
+  "help.shortcuts.find_replace": "Buscar / Reemplazar en SQL",
+  "help.shortcuts.toggle_comment": "Comentar / Descomentar SQL",
+  "help.shortcuts.toggle_case": "Alternar mayúsculas/minúsculas",
+  "help.shortcuts.explain": "Explicar consulta (EXPLAIN)",
+  "help.shortcuts.refresh": "Actualizar datos / esquema",
+  "help.shortcuts.edit_cell": "Editar celda seleccionada",
+  "help.shortcuts.copy_grid": "Copiar selección de la cuadrícula",
+  "help.shortcuts.undo_redo": "Deshacer / Rehacer en cuadrícula"
 }
