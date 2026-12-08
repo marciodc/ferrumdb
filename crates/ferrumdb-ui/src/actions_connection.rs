@@ -2410,6 +2410,7 @@ pub fn render_shortcuts_modal(
 ) -> impl IntoElement + use<> {
     use gpui_kit::assets::IconName;
     use gpui_kit::component::button::{Button, ButtonVariants as _};
+    use gpui_kit::component::scroll::ScrollableElement as _;
     use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, StyledExt as _};
 
     let theme = cx.theme();
@@ -2526,7 +2527,7 @@ pub fn render_shortcuts_modal(
                         .flex_1()
                         .min_h_0()
                         .max_h(px(460.))
-                        .overflow_y_scroll()
+                        .overflow_y_scrollbar()
                         .p_3()
                         .rounded_md()
                         .bg(subtle)
