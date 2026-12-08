@@ -1423,9 +1423,27 @@ impl Render for FerrumDbApp {
         let about_modal_el = self
             .about_modal_open
             .then(|| crate::actions_connection::render_about_modal(cx));
-        let shortcuts_modal_el = self
-            .shortcuts_modal_open
-            .then(|| crate::actions_connection::render_shortcuts_modal(cx));
+        let shortcuts_modal_el = self.shortcuts_modal_open.then(|| {
+            let loc = self.preferences.locale;
+            let custom_rows: Vec<(&'static str, String)> = self
+                .preferences
+                .shortcut_inputs
+                .iter()
+                .map(|(key, fallback, inp)| {
+                    let lbl = match key.as_str() {
+                        "execute_sql" => ferrumdb_core::t(loc, "pref.sc.execute_sql"),
+                        "execute_script" => ferrumdb_core::t(loc, "pref.sc.execute_script"),
+                        "format_sql" => ferrumdb_core::t(loc, "pref.sc.format_sql"),
+                        "quick_search" => ferrumdb_core::t(loc, "pref.sc.quick_search"),
+                        "history" => ferrumdb_core::t(loc, "pref.sc.history"),
+                        "snippets" => ferrumdb_core::t(loc, "pref.sc.snippets"),
+                        _ => *fallback,
+                    };
+                    (lbl, inp.read(cx).value().to_string())
+                })
+                .collect();
+            crate::actions_connection::render_shortcuts_modal(custom_rows, cx)
+        });
 
         let left_drawer = snippets_panel.map(IntoElement::into_any_element);
         let left_sidebar = if let Some(drawer) = left_drawer {

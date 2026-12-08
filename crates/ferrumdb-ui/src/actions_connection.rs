@@ -2404,7 +2404,10 @@ pub fn render_about_modal(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + u
         )
 }
 
-pub fn render_shortcuts_modal(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<> {
+pub fn render_shortcuts_modal(
+    custom_rows: Vec<(&'static str, String)>,
+    cx: &mut Context<FerrumDbApp>,
+) -> impl IntoElement + use<> {
     use gpui_kit::assets::IconName;
     use gpui_kit::component::button::{Button, ButtonVariants as _};
     use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, StyledExt as _};
@@ -2415,25 +2418,6 @@ pub fn render_shortcuts_modal(cx: &mut Context<FerrumDbApp>) -> impl IntoElement
     let border_color = theme.border;
     let subtle = theme.secondary;
     let muted = theme.muted_foreground;
-
-    let app = cx.entity().read(cx);
-    let custom_rows: Vec<(&'static str, String)> = app
-        .preferences
-        .shortcut_inputs
-        .iter()
-        .map(|(key, fallback, inp)| {
-            let lbl = match key.as_str() {
-                "execute_sql" => ferrumdb_core::t(loc, "pref.sc.execute_sql"),
-                "execute_script" => ferrumdb_core::t(loc, "pref.sc.execute_script"),
-                "format_sql" => ferrumdb_core::t(loc, "pref.sc.format_sql"),
-                "quick_search" => ferrumdb_core::t(loc, "pref.sc.quick_search"),
-                "history" => ferrumdb_core::t(loc, "pref.sc.history"),
-                "snippets" => ferrumdb_core::t(loc, "pref.sc.snippets"),
-                _ => *fallback,
-            };
-            (lbl, inp.read(cx).value().to_string())
-        })
-        .collect();
 
     let builtin_rows: Vec<(&'static str, &'static str)> = vec![
         (ferrumdb_core::t(loc, "help.shortcuts.new_tab"), "Ctrl+T"),
