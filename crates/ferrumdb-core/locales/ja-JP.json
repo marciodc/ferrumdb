@@ -1469,5 +1469,6 @@
   "help.reset.title": "設定をリセットしますか？",
   "help.reset.sub": "すべてのグローバル設定と保存されたグリッドフィルターが既定値に戻ります。",
   "help.reset.detail": "preferences.json と grid_filters.json が削除されます。接続とスクリプトは保持されます。",
-  "help.reset.confirm": "既定値に戻す"
+  "help.reset.confirm": "既定値に戻す",
+  "help.about.developer": "開発者:"
 }

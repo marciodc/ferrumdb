@@ -1469,5 +1469,6 @@
   "help.reset.title": "Reset settings?",
   "help.reset.sub": "All global preferences and saved grid filters will be restored to defaults.",
   "help.reset.detail": "preferences.json and grid_filters.json will be removed; connections and scripts are preserved.",
-  "help.reset.confirm": "Reset defaults"
+  "help.reset.confirm": "Reset defaults",
+  "help.about.developer": "Developer:"
 }

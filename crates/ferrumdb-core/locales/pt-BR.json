@@ -1469,5 +1469,6 @@
   "help.reset.title": "Redefinir configurações?",
   "help.reset.sub": "Todas as preferências globais e filtros salvos do grid voltarão aos valores padrão.",
   "help.reset.detail": "Os arquivos preferences.json e grid_filters.json serão removidos; conexões e scripts serão preservados.",
-  "help.reset.confirm": "Redefinir padrões"
+  "help.reset.confirm": "Redefinir padrões",
+  "help.about.developer": "Desenvolvedor:"
 }

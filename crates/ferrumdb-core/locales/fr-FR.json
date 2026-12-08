@@ -1469,5 +1469,6 @@
   "help.reset.title": "Réinitialiser les paramètres ?",
   "help.reset.sub": "Toutes les préférences globales et filtres de grille enregistrés seront réinitialisés.",
   "help.reset.detail": "preferences.json et grid_filters.json seront supprimés ; connexions et scripts sont conservés.",
-  "help.reset.confirm": "Réinitialiser"
+  "help.reset.confirm": "Réinitialiser",
+  "help.about.developer": "Développeur :"
 }

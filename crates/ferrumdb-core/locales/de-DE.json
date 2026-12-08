@@ -1469,5 +1469,6 @@
   "help.reset.title": "Einstellungen zurücksetzen?",
   "help.reset.sub": "Alle globalen Einstellungen und gespeicherten Tabellenfilter werden auf Standard zurückgesetzt.",
   "help.reset.detail": "preferences.json und grid_filters.json werden entfernt; Verbindungen und Skripte bleiben erhalten.",
-  "help.reset.confirm": "Zurücksetzen"
+  "help.reset.confirm": "Zurücksetzen",
+  "help.about.developer": "Entwickler:"
 }

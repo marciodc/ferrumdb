@@ -1469,5 +1469,6 @@
   "help.reset.title": "重置设置？",
   "help.reset.sub": "所有全局首选项和已保存的网格筛选器都将恢复为默认值。",
   "help.reset.detail": "将移除 preferences.json 和 grid_filters.json；连接和脚本会保留。",
-  "help.reset.confirm": "恢复默认"
+  "help.reset.confirm": "恢复默认",
+  "help.about.developer": "开发者："
 }

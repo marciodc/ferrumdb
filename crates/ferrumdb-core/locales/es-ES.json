@@ -1469,5 +1469,6 @@
   "help.reset.title": "¿Restablecer configuración?",
   "help.reset.sub": "Todas las preferencias globales y filtros guardados volverán a los valores predeterminados.",
   "help.reset.detail": "Se eliminarán preferences.json y grid_filters.json; se conservarán conexiones y scripts.",
-  "help.reset.confirm": "Restablecer valores"
+  "help.reset.confirm": "Restablecer valores",
+  "help.about.developer": "Desarrollador:"
 }

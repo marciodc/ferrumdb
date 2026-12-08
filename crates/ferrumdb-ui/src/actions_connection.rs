@@ -2370,7 +2370,11 @@ pub fn render_about_modal(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + u
                         ))
                         .child(info_row(
                             ferrumdb_core::t(loc, "help.about.license"),
-                            "Apache-2.0".to_string(),
+                            env!("CARGO_PKG_LICENSE").to_string(),
+                        ))
+                        .child(info_row(
+                            ferrumdb_core::t(loc, "help.about.developer"),
+                            env!("CARGO_PKG_AUTHORS").to_string(),
                         ))
                         .child(info_row(
                             ferrumdb_core::t(loc, "help.about.config_dir"),
