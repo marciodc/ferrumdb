@@ -289,13 +289,16 @@ impl QueryResultDelegate {
 
     pub fn fit_columns_to_values(&mut self) {
         for (idx, col) in self.result.columns.iter().enumerate() {
-            let mut max_chars = col.name.chars().count();
-            for row in self.result.rows.iter().take(200) {
-                if let Some(v) = row.get(idx) {
-                    max_chars = max_chars.max(v.display_string().chars().count());
-                }
-            }
-            let width = ((max_chars as f32) * 7.5 + 28.0).clamp(80.0, 360.0);
+            let hdr_w = col.name.chars().count() as f32 * 8.5 + 76.0;
+            let sample_w = self
+                .result
+                .rows
+                .iter()
+                .take(200)
+                .filter_map(|r| r.get(idx))
+                .map(|v| v.display_string().chars().count() as f32 * 8.4 + 36.0)
+                .fold(0.0f32, f32::max);
+            let width = hdr_w.max(sample_w).clamp(110.0, 560.0);
             self.col_widths.insert(col.name.clone(), width);
         }
         self.rebuild_columns();
@@ -536,15 +539,15 @@ fn build_columns(
             c = c.fixed_left();
         }
         let default_w = {
-            let hdr_w = col.name.chars().count() as f32 * 8.0 + 72.0;
+            let hdr_w = col.name.chars().count() as f32 * 8.5 + 76.0;
             let sample_w = result
                 .rows
                 .iter()
-                .take(30)
+                .take(200)
                 .filter_map(|r| r.get(idx))
-                .map(|v| v.display_string().chars().count() as f32 * 7.6 + 28.0)
+                .map(|v| v.display_string().chars().count() as f32 * 8.4 + 36.0)
                 .fold(0.0f32, f32::max);
-            hdr_w.max(sample_w).clamp(150.0, 420.0)
+            hdr_w.max(sample_w).clamp(110.0, 560.0)
         };
         if let Some(&w) = col_widths.get(&col.name) {
             c = c.width(px(w * scale));
