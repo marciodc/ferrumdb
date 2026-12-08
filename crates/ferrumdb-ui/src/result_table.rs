@@ -288,17 +288,9 @@ impl QueryResultDelegate {
     }
 
     pub fn fit_columns_to_values(&mut self) {
+        let paginated = self.has_more_pages || self.result.truncated;
         for (idx, col) in self.result.columns.iter().enumerate() {
-            let hdr_w = col.name.chars().count() as f32 * 8.5 + 76.0;
-            let sample_w = self
-                .result
-                .rows
-                .iter()
-                .take(200)
-                .filter_map(|r| r.get(idx))
-                .map(|v| v.display_string().chars().count() as f32 * 8.4 + 36.0)
-                .fold(0.0f32, f32::max);
-            let width = hdr_w.max(sample_w).clamp(110.0, 560.0);
+            let width = compute_auto_column_width(&col.name, &self.result.rows, idx, paginated);
             self.col_widths.insert(col.name.clone(), width);
         }
         self.rebuild_columns();
@@ -538,17 +530,8 @@ fn build_columns(
         if pinned_cols.contains(&col.name) {
             c = c.fixed_left();
         }
-        let default_w = {
-            let hdr_w = col.name.chars().count() as f32 * 8.5 + 76.0;
-            let sample_w = result
-                .rows
-                .iter()
-                .take(200)
-                .filter_map(|r| r.get(idx))
-                .map(|v| v.display_string().chars().count() as f32 * 8.4 + 36.0)
-                .fold(0.0f32, f32::max);
-            hdr_w.max(sample_w).clamp(110.0, 560.0)
-        };
+        let default_w =
+            compute_auto_column_width(&col.name, &result.rows, idx, result.truncated);
         if let Some(&w) = col_widths.get(&col.name) {
             c = c.width(px(w * scale));
         } else {
@@ -558,6 +541,23 @@ fn build_columns(
         vis.push(Some(idx));
     }
     (cols, vis)
+}
+
+fn compute_auto_column_width(
+    col_name: &str,
+    rows: &[Vec<DbValue>],
+    col_idx: usize,
+    is_paginated: bool,
+) -> f32 {
+    let hdr_w = col_name.chars().count() as f32 * 8.5 + 76.0;
+    let sample_limit = if is_paginated { rows.len() } else { 30 };
+    let sample_w = rows
+        .iter()
+        .take(sample_limit)
+        .filter_map(|r| r.get(col_idx))
+        .map(|v| v.display_string().chars().count() as f32 * 8.4 + 36.0)
+        .fold(0.0f32, f32::max);
+    hdr_w.max(sample_w).clamp(110.0, 560.0)
 }
 
 fn data_type_badge(dt: &DataType) -> (&'static str, Rgba) {
