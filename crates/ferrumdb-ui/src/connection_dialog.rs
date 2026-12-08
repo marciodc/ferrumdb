@@ -389,14 +389,14 @@ fn render_driver_wizard_step(
     }
 
     let categories = [
-        "Todos",
-        "Popular",
-        "SQL",
-        "NoSQL",
-        "Analítico",
-        "Arquivos",
-        "Incorporado",
-        "Em breve",
+        ("Todos", ferrumdb_core::t(locale, "conn.cat.all")),
+        ("Popular", ferrumdb_core::t(locale, "conn.cat.popular")),
+        ("SQL", "SQL"),
+        ("NoSQL", "NoSQL"),
+        ("Analítico", ferrumdb_core::t(locale, "conn.cat.analytical")),
+        ("Arquivos", ferrumdb_core::t(locale, "conn.cat.files")),
+        ("Incorporado", ferrumdb_core::t(locale, "conn.cat.embedded")),
+        ("Em breve", ferrumdb_core::t(locale, "conn.cat.coming_soon")),
     ];
 
     div()
@@ -471,7 +471,7 @@ fn render_driver_wizard_step(
                         .flex()
                         .flex_col()
                         .gap_0p5()
-                        .children(categories.into_iter().enumerate().map(|(ix, cat)| {
+                        .children(categories.into_iter().enumerate().map(|(ix, (cat, label))| {
                             let active = active_cat == cat;
                             div()
                                 .id(("conn-cat", ix))
@@ -487,7 +487,7 @@ fn render_driver_wizard_step(
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     this.set_form_driver_category(cat, cx);
                                 }))
-                                .child(cat)
+                                .child(label)
                         })),
                 )
                 .child(

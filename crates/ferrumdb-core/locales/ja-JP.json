@@ -1447,5 +1447,7 @@
   "pref.grp.meta_nav": "メタデータとナビゲーター",
   "pref.apply_close": "適用して閉じる",
   "pref.np.edit": "編集",
-  "pref.np.clear": "クリア"
+  "pref.np.clear": "クリア",
+  "conn.cat.analytical": "分析用",
+  "conn.cat.coming_soon": "近日公開"
 }

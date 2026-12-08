@@ -1447,5 +1447,7 @@
   "pref.grp.meta_nav": "Metadaten & Navigator",
   "pref.apply_close": "Anwenden & Schließen",
   "pref.np.edit": "Bearbeiten",
-  "pref.np.clear": "Leeren"
+  "pref.np.clear": "Leeren",
+  "conn.cat.analytical": "Analytisch",
+  "conn.cat.coming_soon": "Demnächst"
 }

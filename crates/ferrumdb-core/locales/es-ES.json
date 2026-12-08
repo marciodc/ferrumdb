@@ -853,7 +853,7 @@
   "conn.cat.popular": "Popular",
   "conn.cat.analytics": "Analítico",
   "conn.cat.files": "Archivos",
-  "conn.cat.embedded": "Embebido",
+  "conn.cat.embedded": "Integrado",
   "conn.cat.soon": "Próximamente",
   "conn.wiz.title": "Seleccione su base de datos",
   "conn.wiz.subtitle": "Crear una nueva conexión de base de datos. Seleccione su base de datos en la lista.",
@@ -1447,5 +1447,7 @@
   "pref.grp.meta_nav": "Metadatos y navegador",
   "pref.apply_close": "Aplicar y cerrar",
   "pref.np.edit": "Editar",
-  "pref.np.clear": "Limpiar"
+  "pref.np.clear": "Limpiar",
+  "conn.cat.analytical": "Analítico",
+  "conn.cat.coming_soon": "Próximamente"
 }

@@ -1447,5 +1447,7 @@
   "pref.grp.meta_nav": "元数据与导航器",
   "pref.apply_close": "应用并关闭",
   "pref.np.edit": "编辑",
-  "pref.np.clear": "清除"
+  "pref.np.clear": "清除",
+  "conn.cat.analytical": "分析型",
+  "conn.cat.coming_soon": "即将推出"
 }

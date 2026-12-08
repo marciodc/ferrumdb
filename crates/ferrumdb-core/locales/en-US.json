@@ -1447,5 +1447,7 @@
   "pref.grp.meta_nav": "Metadata & Navigator",
   "pref.apply_close": "Apply & Close",
   "pref.np.edit": "Edit",
-  "pref.np.clear": "Clear"
+  "pref.np.clear": "Clear",
+  "conn.cat.analytical": "Analytical",
+  "conn.cat.coming_soon": "Coming soon"
 }

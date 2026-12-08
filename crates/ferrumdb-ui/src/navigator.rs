@@ -1881,8 +1881,9 @@ pub fn render_navigator(
                                                 .gap_1p5()
                                                 .hover(move |st| st.bg(hover_bg))
                                                 .on_click(cx.listener(|this, _, window, cx| {
+                                                    let title = ferrumdb_core::t(this.preferences.locale, "nav.folder.sessions");
                                                     this.open_workbench_view(
-                                                        "Sessões & Locks",
+                                                        title,
                                                         BottomViewMode::Sessions,
                                                         window,
                                                         cx,
