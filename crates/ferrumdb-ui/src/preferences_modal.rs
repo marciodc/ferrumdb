@@ -76,6 +76,7 @@ impl NetworkProfile {
         })
     }
 
+    #[cfg_attr(not(test), allow(dead_code))]
     pub fn summary_label(&self) -> String {
         if self.ssh_enabled && !self.ssh_host.trim().is_empty() {
             let port = if self.ssh_port.trim().is_empty() {
@@ -86,6 +87,19 @@ impl NetworkProfile {
             format!("SSL: {} • SSH: {}:{}", self.ssl_mode, self.ssh_host.trim(), port)
         } else {
             format!("SSL: {} • Sem SSH", self.ssl_mode)
+        }
+    }
+
+    pub fn summary_label_i18n(&self, locale: ferrumdb_core::UiLocale) -> String {
+        if self.ssh_enabled && !self.ssh_host.trim().is_empty() {
+            let port = if self.ssh_port.trim().is_empty() {
+                "22"
+            } else {
+                self.ssh_port.trim()
+            };
+            format!("SSL: {} • SSH: {}:{}", self.ssl_mode, self.ssh_host.trim(), port)
+        } else {
+            ferrumdb_core::tf(locale, "pref.ssl_no_ssh", &[("mode", &self.ssl_mode)])
         }
     }
 }
@@ -816,8 +830,9 @@ impl PreferencesState {
             .and_then(|raw| serde_json::from_str(raw).ok())
             .and_then(|v: serde_json::Value| v.get("shortcuts").cloned())
             .unwrap_or(serde_json::Value::Null);
+        let init_loc = values.locale;
         let search_input =
-            cx.new(|cx| InputState::new(window, cx).placeholder("Pesquisar preferências..."));
+            cx.new(|cx| InputState::new(window, cx).placeholder(ferrumdb_core::t(init_loc, "pref.search_ph")));
         let max_rows_input = cx.new(|cx| {
             let mut st = InputState::new(window, cx).placeholder("100");
             st.set_value(values.max_rows.to_string(), window, cx);
@@ -888,17 +903,17 @@ impl PreferencesState {
             ssl_debug_logging: values.ssl_debug_logging,
             network_profiles: values.network_profiles,
             np_editing_idx: None,
-            np_name_input: cx.new(|cx| InputState::new(window, cx).placeholder("Nome do perfil (ex: Produção TLS+SSH)")),
+            np_name_input: cx.new(|cx| InputState::new(window, cx).placeholder(ferrumdb_core::t(init_loc, "pref.np.name_ph"))),
             np_ssl_mode: "Prefer".to_string(),
-            np_ssl_ca_input: cx.new(|cx| InputState::new(window, cx).placeholder("Caminho CA (.pem)")),
-            np_ssl_cert_input: cx.new(|cx| InputState::new(window, cx).placeholder("Certificado cliente (.crt)")),
-            np_ssl_key_input: cx.new(|cx| InputState::new(window, cx).placeholder("Chave cliente (.key)")),
+            np_ssl_ca_input: cx.new(|cx| InputState::new(window, cx).placeholder(ferrumdb_core::t(init_loc, "pref.np.ca_ph"))),
+            np_ssl_cert_input: cx.new(|cx| InputState::new(window, cx).placeholder(ferrumdb_core::t(init_loc, "pref.np.cert_ph"))),
+            np_ssl_key_input: cx.new(|cx| InputState::new(window, cx).placeholder(ferrumdb_core::t(init_loc, "pref.np.key_ph"))),
             np_ssh_enabled: false,
-            np_ssh_host_input: cx.new(|cx| InputState::new(window, cx).placeholder("SSH Host / Bastion")),
+            np_ssh_host_input: cx.new(|cx| InputState::new(window, cx).placeholder(ferrumdb_core::t(init_loc, "pref.np.ssh_host_ph"))),
             np_ssh_port_input: cx.new(|cx| InputState::new(window, cx).placeholder("22")),
-            np_ssh_user_input: cx.new(|cx| InputState::new(window, cx).placeholder("Usuário SSH")),
-            np_ssh_key_input: cx.new(|cx| InputState::new(window, cx).placeholder("Chave privada SSH (~/.ssh/id_ed25519)")),
-            np_ssh_local_port_input: cx.new(|cx| InputState::new(window, cx).placeholder("Porta local (opcional)")),
+            np_ssh_user_input: cx.new(|cx| InputState::new(window, cx).placeholder(ferrumdb_core::t(init_loc, "pref.np.ssh_user_ph"))),
+            np_ssh_key_input: cx.new(|cx| InputState::new(window, cx).placeholder(ferrumdb_core::t(init_loc, "pref.np.ssh_key_ph"))),
+            np_ssh_local_port_input: cx.new(|cx| InputState::new(window, cx).placeholder(ferrumdb_core::t(init_loc, "pref.np.ssh_local_port_ph"))),
             confirm_close_dirty_tab: values.confirm_close_dirty_tab,
             history_retention: values.history_retention,
             default_isolation: values.default_isolation,
@@ -1363,24 +1378,24 @@ pub fn render_preferences_modal(
     let loc = state.locale;
     let categories: &[(&str, &str, PreferencesSection, bool, &str)] = &[
         ("prefs-general", ferrumdb_core::t(loc, "prefs.sec.general"), PreferencesSection::General, false, "geral general idioma language historico ip ssl tls rede avancado"),
-        ("prefs-access", "Acessibilidade", PreferencesSection::Accessibility, false, "acessibilidade accessibility contraste fonte teclado"),
-        ("prefs-confirm", "Confirmações", PreferencesSection::Confirmations, false, "confirmacoes confirmations fechar aba drop truncate producao"),
+        ("prefs-access", ferrumdb_core::t(loc, "pref.sec.accessibility"), PreferencesSection::Accessibility, false, "acessibilidade accessibility contraste fonte teclado"),
+        ("prefs-confirm", ferrumdb_core::t(loc, "pref.sec.confirmations"), PreferencesSection::Confirmations, false, "confirmacoes confirmations fechar aba drop truncate producao"),
         ("prefs-errlogs", ferrumdb_core::t(loc, "prefs.sec.error_logs"), PreferencesSection::ErrorLogs, false, "logs erros errors notificacoes debug"),
-        ("prefs-workspace", "Área de Trabalho", PreferencesSection::Workspace, false, "workspace area trabalho auto save abas"),
+        ("prefs-workspace", ferrumdb_core::t(loc, "pref.sec.workspace"), PreferencesSection::Workspace, false, "workspace area trabalho auto save abas"),
         ("prefs-safety", ferrumdb_core::t(loc, "prefs.sec.safety"), PreferencesSection::Safety, false, "segurança safety producao confirmar drop truncate"),
         ("prefs-shortcuts", ferrumdb_core::t(loc, "prefs.sec.shortcuts"), PreferencesSection::Shortcuts, false, "atalhos shortcuts teclado ctrl alt"),
         ("prefs-connections", ferrumdb_core::t(loc, "prefs.sec.connections"), PreferencesSection::Connections, true, "conexoes connections transacoes auto-commit isolamento timeout reconexao csv"),
-        ("prefs-client-id", "Identificação do Cliente", PreferencesSection::ClientIdentification, true, "cliente client aplicacao usuario os"),
-        ("prefs-conn-types", "Tipos de Conexão", PreferencesSection::ConnectionTypes, true, "tipos conexao connection types desenvolvimento teste producao"),
+        ("prefs-client-id", ferrumdb_core::t(loc, "pref.sec.client_id"), PreferencesSection::ClientIdentification, true, "cliente client aplicacao usuario os"),
+        ("prefs-conn-types", ferrumdb_core::t(loc, "pref.sec.conn_types"), PreferencesSection::ConnectionTypes, true, "tipos conexao connection types desenvolvimento teste producao"),
         ("prefs-drivers", ferrumdb_core::t(loc, "prefs.sec.drivers"), PreferencesSection::Drivers, true, "drivers postgres mysql sqlite capacidades"),
         ("prefs-network", ferrumdb_core::t(loc, "prefs.sec.network"), PreferencesSection::Network, true, "rede network ssl tls ssh proxy ip keepalive"),
-        ("prefs-err-timeout", "Erros e Timeouts", PreferencesSection::ErrorsTimeouts, true, "erros errors timeouts conexao cancelamento reconexao"),
-        ("prefs-metadata", "Metadados", PreferencesSection::Metadata, true, "metadados metadata cache schema"),
+        ("prefs-err-timeout", ferrumdb_core::t(loc, "pref.sec.err_timeouts"), PreferencesSection::ErrorsTimeouts, true, "erros errors timeouts conexao cancelamento reconexao"),
+        ("prefs-metadata", ferrumdb_core::t(loc, "pref.sec.metadata"), PreferencesSection::Metadata, true, "metadados metadata cache schema"),
         ("prefs-navigator", ferrumdb_core::t(loc, "prefs.sec.navigator"), PreferencesSection::Navigator, true, "navegador navigator arvore tamanho ordenacao schema"),
         ("prefs-editor", ferrumdb_core::t(loc, "prefs.sec.sql_editor"), PreferencesSection::SqlEditor, true, "editor sql fonte autocomplete formatar"),
-        ("prefs-erd", "Editor de Diagrama", PreferencesSection::ErdEditor, true, "diagrama erd entidades tipos grade linhas"),
+        ("prefs-erd", ferrumdb_core::t(loc, "pref.sec.erd_editor"), PreferencesSection::ErdEditor, true, "diagrama erd entidades tipos grade linhas"),
         ("prefs-qm", ferrumdb_core::t(loc, "prefs.sec.query_manager"), PreferencesSection::QueryManager, true, "gerenciador consulta query manager historico log diagnostico select"),
-        ("prefs-transfer", "Transferência de Dados", PreferencesSection::DataTransfer, true, "transferencia transfer dados batch lote transacao csv"),
+        ("prefs-transfer", ferrumdb_core::t(loc, "pref.sec.data_transfer"), PreferencesSection::DataTransfer, true, "transferencia transfer dados batch lote transacao csv"),
     ];
     let matches_filter = |label: &str, target: PreferencesSection, keywords: &str| {
         search_q.is_empty()
@@ -1434,7 +1449,7 @@ pub fn render_preferences_modal(
                 .text_xs()
                 .font_semibold()
                 .text_color(muted)
-                .child("Banco de Dados")
+                .child(ferrumdb_core::t(loc, "pref.sec.database_group"))
                 .into_any_element(),
         );
         for (id, label, target, under_db, kw) in categories {
@@ -1445,25 +1460,25 @@ pub fn render_preferences_modal(
     }
 
     let section_title = match section {
-        PreferencesSection::General => "Geral — Configurações Avançadas",
-        PreferencesSection::Accessibility => "Geral — Acessibilidade",
-        PreferencesSection::Confirmations => "Geral — Confirmações",
-        PreferencesSection::ErrorLogs => "Geral — Logs de Erros e Notificações",
-        PreferencesSection::Workspace => "Geral — Área de Trabalho (Workspace)",
-        PreferencesSection::Safety => "Segurança",
-        PreferencesSection::Shortcuts => "Atalhos de Teclado",
-        PreferencesSection::Connections => "Banco de Dados — Conexões e Transações",
-        PreferencesSection::ClientIdentification => "Banco de Dados — Identificação do Cliente",
-        PreferencesSection::ConnectionTypes => "Banco de Dados — Tipos de Conexão",
-        PreferencesSection::Drivers => "Banco de Dados — Drivers e Capacidades",
-        PreferencesSection::Network => "Banco de Dados — Perfis de Rede & SSL/SSH",
-        PreferencesSection::ErrorsTimeouts => "Banco de Dados — Erros e Timeouts",
-        PreferencesSection::Metadata => "Banco de Dados — Metadados",
-        PreferencesSection::Navigator => "Banco de Dados — Navegador",
-        PreferencesSection::SqlEditor => "Banco de Dados — Editor SQL",
-        PreferencesSection::ErdEditor => "Banco de Dados — Editor de Diagrama (ERD)",
-        PreferencesSection::QueryManager => "Banco de Dados — Gerenciador de Consulta",
-        PreferencesSection::DataTransfer => "Banco de Dados — Transferência de Dados",
+        PreferencesSection::General => ferrumdb_core::t(loc, "pref.title.general"),
+        PreferencesSection::Accessibility => ferrumdb_core::t(loc, "pref.title.accessibility"),
+        PreferencesSection::Confirmations => ferrumdb_core::t(loc, "pref.title.confirmations"),
+        PreferencesSection::ErrorLogs => ferrumdb_core::t(loc, "pref.title.error_logs"),
+        PreferencesSection::Workspace => ferrumdb_core::t(loc, "pref.title.workspace"),
+        PreferencesSection::Safety => ferrumdb_core::t(loc, "pref.title.safety"),
+        PreferencesSection::Shortcuts => ferrumdb_core::t(loc, "pref.title.shortcuts"),
+        PreferencesSection::Connections => ferrumdb_core::t(loc, "pref.title.connections"),
+        PreferencesSection::ClientIdentification => ferrumdb_core::t(loc, "pref.title.client_id"),
+        PreferencesSection::ConnectionTypes => ferrumdb_core::t(loc, "pref.title.conn_types"),
+        PreferencesSection::Drivers => ferrumdb_core::t(loc, "pref.title.drivers"),
+        PreferencesSection::Network => ferrumdb_core::t(loc, "pref.title.network"),
+        PreferencesSection::ErrorsTimeouts => ferrumdb_core::t(loc, "pref.title.err_timeouts"),
+        PreferencesSection::Metadata => ferrumdb_core::t(loc, "pref.title.metadata"),
+        PreferencesSection::Navigator => ferrumdb_core::t(loc, "pref.title.navigator"),
+        PreferencesSection::SqlEditor => ferrumdb_core::t(loc, "pref.title.sql_editor"),
+        PreferencesSection::ErdEditor => ferrumdb_core::t(loc, "pref.title.erd_editor"),
+        PreferencesSection::QueryManager => ferrumdb_core::t(loc, "pref.title.query_manager"),
+        PreferencesSection::DataTransfer => ferrumdb_core::t(loc, "pref.title.data_transfer"),
     };
 
     div()
@@ -1582,7 +1597,7 @@ pub fn render_preferences_modal(
                                         .gap_3()
                                         .when(section == PreferencesSection::General, |content| {
                                             content
-                                                .child(pref_group_header("Interface e Área de Trabalho", cx))
+                                                .child(pref_group_header(ferrumdb_core::t(loc, "pref.grp.ui_workspace"), cx))
                                                 .child(
                                                     div()
                                                         .flex()
@@ -1631,7 +1646,7 @@ pub fn render_preferences_modal(
                                                     pref_check_row(
                                                         "pref-confirm-close-tab",
                                                         state.confirm_close_dirty_tab,
-                                                        "Confirmar ao fechar abas com alterações não salvas",
+                                                        ferrumdb_core::t(loc, "pref.confirm_close_dirty"),
                                                         cx,
                                                     )
                                                     .on_click(cx.listener(|this, _, _, cx| {
@@ -1644,7 +1659,7 @@ pub fn render_preferences_modal(
                                                         .flex()
                                                         .items_center()
                                                         .justify_between()
-                                                        .child(div().text_xs().child("Retenção máxima do histórico local"))
+                                                        .child(div().text_xs().child(ferrumdb_core::t(loc, "pref.history_retention")))
                                                         .child(
                                                             div()
                                                                 .flex()
@@ -1675,13 +1690,13 @@ pub fn render_preferences_modal(
                                                                 ),
                                                         ),
                                                 )
-                                                .child(div().pt_2().child(pref_group_header("Configurações Avançadas de Rede", cx)))
+                                                .child(div().pt_2().child(pref_group_header(ferrumdb_core::t(loc, "pref.grp.adv_network"), cx)))
                                                 .child(
                                                     div()
                                                         .flex()
                                                         .items_center()
                                                         .justify_between()
-                                                        .child(div().text_xs().child("Pilha de IP preferida"))
+                                                        .child(div().text_xs().child(ferrumdb_core::t(loc, "pref.ip_stack")))
                                                         .child(
                                                             div()
                                                                 .flex()
@@ -1702,7 +1717,7 @@ pub fn render_preferences_modal(
                                                         .flex()
                                                         .items_center()
                                                         .justify_between()
-                                                        .child(div().text_xs().child("Endereços IP preferidos"))
+                                                        .child(div().text_xs().child(ferrumdb_core::t(loc, "pref.ip_addrs")))
                                                         .child(
                                                             div()
                                                                 .flex()
@@ -1722,7 +1737,7 @@ pub fn render_preferences_modal(
                                                     pref_check_row(
                                                         "pref-ssl-debug",
                                                         state.ssl_debug_logging,
-                                                        "Registrar informações de depuração de SSL/TLS",
+                                                        ferrumdb_core::t(loc, "pref.ssl_debug"),
                                                         cx,
                                                     )
                                                     .on_click(cx.listener(|this, _, _, cx| {
@@ -1733,12 +1748,12 @@ pub fn render_preferences_modal(
                                         })
                                         .when(section == PreferencesSection::Connections, |content| {
                                             content
-                                                .child(pref_group_header("Transações e Isolamento Padrão", cx))
+                                                .child(pref_group_header(ferrumdb_core::t(loc, "pref.grp.tx_isolation"), cx))
                                                 .child(
                                                     pref_check_row(
                                                         "pref-autocommit",
                                                         state.default_auto_commit,
-                                                        "Auto-commit padrão em novas conexões",
+                                                        ferrumdb_core::t(loc, "pref.default_autocommit"),
                                                         cx,
                                                     )
                                                     .on_click(cx.listener(|this, _, _, cx| {
@@ -1751,7 +1766,7 @@ pub fn render_preferences_modal(
                                                         .flex()
                                                         .items_center()
                                                         .justify_between()
-                                                        .child(div().text_xs().child("Nível de isolamento padrão"))
+                                                        .child(div().text_xs().child(ferrumdb_core::t(loc, "pref.default_isolation")))
                                                         .child(
                                                             div()
                                                                 .flex()
@@ -1767,13 +1782,13 @@ pub fn render_preferences_modal(
                                                                 })),
                                                         ),
                                                 )
-                                                .child(div().pt_2().child(pref_group_header("Timeouts, Erros e Reconexão", cx)))
+                                                .child(div().pt_2().child(pref_group_header(ferrumdb_core::t(loc, "pref.grp.timeouts_err"), cx)))
                                                 .child(
                                                     div()
                                                         .flex()
                                                         .items_center()
                                                         .justify_between()
-                                                        .child(div().text_xs().child("Timeout de conexão (s)"))
+                                                        .child(div().text_xs().child(ferrumdb_core::t(loc, "pref.connect_timeout")))
                                                         .child(
                                                             div()
                                                                 .flex()
@@ -1809,7 +1824,7 @@ pub fn render_preferences_modal(
                                                         .flex()
                                                         .items_center()
                                                         .justify_between()
-                                                        .child(div().text_xs().child("Timeout de cancelamento de consulta (s)"))
+                                                        .child(div().text_xs().child(ferrumdb_core::t(loc, "pref.cancel_timeout")))
                                                         .child(
                                                             div()
                                                                 .flex()
@@ -1844,7 +1859,7 @@ pub fn render_preferences_modal(
                                                     pref_check_row(
                                                         "pref-auto-reconn",
                                                         state.auto_reconnect,
-                                                        "Tentar reconexão automática em queda de sessão",
+                                                        ferrumdb_core::t(loc, "pref.auto_reconnect"),
                                                         cx,
                                                     )
                                                     .on_click(cx.listener(|this, _, _, cx| {
@@ -1856,7 +1871,7 @@ pub fn render_preferences_modal(
                                                     pref_check_row(
                                                         "pref-script-stop",
                                                         state.script_stop_on_error,
-                                                        "Interromper execução de script SQL no primeiro erro",
+                                                        ferrumdb_core::t(loc, "pref.stop_on_error"),
                                                         cx,
                                                     )
                                                     .on_click(cx.listener(|this, _, _, cx| {
@@ -1869,9 +1884,9 @@ pub fn render_preferences_modal(
                                                         .flex()
                                                         .items_center()
                                                         .justify_between()
-                                                        .child(div().text_xs().child("Delimitador padrão de CSV (Formatos)"))
+                                                        .child(div().text_xs().child(ferrumdb_core::t(loc, "pref.csv_delim_formats")))
                                                         .child(
-                                                            pref_toggle_btn("pref-csv-delim", state.csv_delimiter_comma, "Vírgula (,)", "Ponto e vírgula (;)")
+                                                            pref_toggle_btn("pref-csv-delim", state.csv_delimiter_comma, ferrumdb_core::t(loc, "pref.csv_comma"), ferrumdb_core::t(loc, "pref.csv_semicolon"))
                                                                 .on_click(cx.listener(|this, _, _, cx| {
                                                                     this.preferences.csv_delimiter_comma = !this.preferences.csv_delimiter_comma;
                                                                     cx.notify();
@@ -1881,13 +1896,13 @@ pub fn render_preferences_modal(
                                         })
                                         .when(section == PreferencesSection::Network, |content| {
                                             content
-                                                .child(pref_group_header("Padrões de Rede, SSL/TLS e SSH", cx))
+                                                .child(pref_group_header(ferrumdb_core::t(loc, "pref.grp.net_defaults"), cx))
                                                 .child(
                                                     div()
                                                         .flex()
                                                         .items_center()
                                                         .justify_between()
-                                                        .child(div().text_xs().child("Pilha de IP preferida"))
+                                                        .child(div().text_xs().child(ferrumdb_core::t(loc, "pref.ip_stack")))
                                                         .child(
                                                             div()
                                                                 .flex()
@@ -1907,7 +1922,7 @@ pub fn render_preferences_modal(
                                                     pref_check_row(
                                                         "pref-net-ssl-dbg",
                                                         state.ssl_debug_logging,
-                                                        "Registrar informações de depuração de SSL/TLS",
+                                                        ferrumdb_core::t(loc, "pref.ssl_debug"),
                                                         cx,
                                                     )
                                                     .on_click(cx.listener(|this, _, _, cx| {
@@ -1915,13 +1930,13 @@ pub fn render_preferences_modal(
                                                         cx.notify();
                                                     })),
                                                 )
-                                                .child(pref_group_header("Perfis de Rede Reutilizáveis (SSL/TLS e SSH)", cx))
+                                                .child(pref_group_header(ferrumdb_core::t(loc, "pref.grp.net_profiles"), cx))
                                                 .when(state.network_profiles.is_empty(), |c| {
                                                     c.child(
                                                         div()
                                                             .text_xs()
                                                             .text_color(muted)
-                                                            .child("Nenhum perfil de rede salvo. Crie um abaixo ou salve a partir do diálogo de conexão."),
+                                                            .child(ferrumdb_core::t(loc, "pref.np.empty")),
                                                     )
                                                 })
                                                 .when(!state.network_profiles.is_empty(), |c| {
@@ -1931,7 +1946,7 @@ pub fn render_preferences_modal(
                                                             .flex_col()
                                                             .gap_1p5()
                                                             .children(state.network_profiles.iter().enumerate().map(|(idx, profile)| {
-                                                                let summary = profile.summary_label();
+                                                                let summary = profile.summary_label_i18n(loc);
                                                                 let editing = state.np_editing_idx == Some(idx);
                                                                 div()
                                                                     .id(("pref-net-profile-row", idx))
@@ -1962,7 +1977,7 @@ pub fn render_preferences_modal(
                                                                                 Button::new(("pref-np-edit", idx))
                                                                                     .xsmall()
                                                                                     .outline()
-                                                                                    .label("Editar")
+                                                                                    .label(ferrumdb_core::t(loc, "pref.np.edit"))
                                                                                     .on_click(cx.listener(move |this, _, window, cx| {
                                                                                         this.load_network_profile_into_prefs_editor(idx, window, cx);
                                                                                     })),
@@ -1971,7 +1986,7 @@ pub fn render_preferences_modal(
                                                                                 Button::new(("pref-np-del", idx))
                                                                                     .xsmall()
                                                                                     .outline()
-                                                                                    .label("Excluir")
+                                                                                    .label(ferrumdb_core::t(loc, "common.delete"))
                                                                                     .on_click(cx.listener(move |this, _, _, cx| {
                                                                                         this.delete_network_profile(idx, cx);
                                                                                     })),
@@ -1995,9 +2010,9 @@ pub fn render_preferences_modal(
                                                                 .text_xs()
                                                                 .font_semibold()
                                                                 .child(if state.np_editing_idx.is_some() {
-                                                                    "Editar Perfil de Rede"
+                                                                    ferrumdb_core::t(loc, "pref.np.edit_title")
                                                                 } else {
-                                                                    "Novo Perfil de Rede"
+                                                                    ferrumdb_core::t(loc, "pref.np.new_title")
                                                                 }),
                                                         )
                                                         .child(Input::new(&state.np_name_input).small())
@@ -2007,7 +2022,7 @@ pub fn render_preferences_modal(
                                                                 .items_center()
                                                                 .justify_between()
                                                                 .gap_2()
-                                                                .child(div().text_xs().text_color(muted).child("Modo SSL"))
+                                                                .child(div().text_xs().text_color(muted).child(ferrumdb_core::t(loc, "pref.np.ssl_mode")))
                                                                 .child(
                                                                     div()
                                                                         .flex()
@@ -2036,7 +2051,7 @@ pub fn render_preferences_modal(
                                                             pref_check_row(
                                                                 "pref-np-ssh-toggle",
                                                                 state.np_ssh_enabled,
-                                                                "Incluir Túnel SSH neste perfil",
+                                                                ferrumdb_core::t(loc, "pref.np.include_ssh"),
                                                                 cx,
                                                             )
                                                             .on_click(cx.listener(|this, _, _, cx| {
@@ -2067,7 +2082,7 @@ pub fn render_preferences_modal(
                                                                     Button::new("pref-np-reset")
                                                                         .xsmall()
                                                                         .outline()
-                                                                        .label("Limpar")
+                                                                        .label(ferrumdb_core::t(loc, "pref.np.clear"))
                                                                         .on_click(cx.listener(|this, _, window, cx| {
                                                                             this.reset_network_profile_editor(window, cx);
                                                                         })),
@@ -2077,9 +2092,9 @@ pub fn render_preferences_modal(
                                                                         .xsmall()
                                                                         .primary()
                                                                         .label(if state.np_editing_idx.is_some() {
-                                                                            "Atualizar Perfil"
+                                                                            ferrumdb_core::t(loc, "pref.np.update")
                                                                         } else {
-                                                                            "Adicionar Perfil"
+                                                                            ferrumdb_core::t(loc, "pref.np.add")
                                                                         })
                                                                         .on_click(cx.listener(|this, _, window, cx| {
                                                                             this.save_network_profile_from_prefs(window, cx);
@@ -2090,12 +2105,12 @@ pub fn render_preferences_modal(
                                         })
                                         .when(section == PreferencesSection::Navigator, |content| {
                                             content
-                                                .child(pref_group_header("Exibição e Comportamento da Árvore", cx))
+                                                .child(pref_group_header(ferrumdb_core::t(loc, "pref.grp.nav_tree"), cx))
                                                 .child(
                                                     pref_check_row(
                                                         "pref-nav-sizes",
                                                         state.nav_show_table_sizes,
-                                                        "Exibir tamanho estimado das tabelas no navegador",
+                                                        ferrumdb_core::t(loc, "pref.nav_table_sizes"),
                                                         cx,
                                                     )
                                                     .on_click(cx.listener(|this, _, _, cx| {
@@ -2107,7 +2122,7 @@ pub fn render_preferences_modal(
                                                     pref_check_row(
                                                         "pref-nav-alpha",
                                                         state.nav_sort_alphabetical,
-                                                        "Ordenar objetos alfabeticamente",
+                                                        ferrumdb_core::t(loc, "pref.nav_sort_alpha"),
                                                         cx,
                                                     )
                                                     .on_click(cx.listener(|this, _, _, cx| {
@@ -2119,7 +2134,7 @@ pub fn render_preferences_modal(
                                                     pref_check_row(
                                                         "pref-nav-expand",
                                                         state.nav_auto_expand_schema,
-                                                        "Expandir schema padrão automaticamente ao conectar",
+                                                        ferrumdb_core::t(loc, "pref.nav_auto_expand"),
                                                         cx,
                                                     )
                                                     .on_click(cx.listener(|this, _, _, cx| {
@@ -2130,13 +2145,13 @@ pub fn render_preferences_modal(
                                         })
                                         .when(section == PreferencesSection::SqlEditor, |content| {
                                             content
-                                                .child(pref_group_header("Aparência e Fonte", cx))
+                                                .child(pref_group_header(ferrumdb_core::t(loc, "pref.grp.appearance_font"), cx))
                                                 .child(
                                                     div()
                                                         .flex()
                                                         .items_center()
                                                         .justify_between()
-                                                        .child(div().text_xs().child("Tamanho da fonte do Editor SQL"))
+                                                        .child(div().text_xs().child(ferrumdb_core::t(loc, "pref.editor_font_size")))
                                                         .child(
                                                             div()
                                                                 .flex()
@@ -2167,12 +2182,12 @@ pub fn render_preferences_modal(
                                                                 ),
                                                         ),
                                                 )
-                                                .child(div().pt_2().child(pref_group_header("Autocomplete e Formatação", cx)))
+                                                .child(div().pt_2().child(pref_group_header(ferrumdb_core::t(loc, "pref.grp.autocomplete_fmt"), cx)))
                                                 .child(
                                                     pref_check_row(
                                                         "pref-sql-ac",
                                                         state.sql_autocomplete,
-                                                        "Habilitar autocomplete de tabelas e colunas",
+                                                        ferrumdb_core::t(loc, "pref.enable_autocomplete"),
                                                         cx,
                                                     )
                                                     .on_click(cx.listener(|this, _, _, cx| {
@@ -2184,7 +2199,7 @@ pub fn render_preferences_modal(
                                                     pref_check_row(
                                                         "pref-sql-upper",
                                                         state.sql_uppercase_keywords,
-                                                        "Converter palavras-chave SQL para maiúsculas ao formatar",
+                                                        ferrumdb_core::t(loc, "pref.uppercase_kw"),
                                                         cx,
                                                     )
                                                     .on_click(cx.listener(|this, _, _, cx| {
@@ -2195,12 +2210,12 @@ pub fn render_preferences_modal(
                                         })
                                         .when(section == PreferencesSection::Accessibility, |content| {
                                             content
-                                                .child(pref_group_header("Acessibilidade e Legibilidade", cx))
+                                                .child(pref_group_header(ferrumdb_core::t(loc, "pref.grp.accessibility"), cx))
                                                 .child(
                                                     pref_check_row(
                                                         "pref-acc-contrast",
                                                         state.ui_high_contrast,
-                                                        "Ativar modo de alto contraste na interface",
+                                                        ferrumdb_core::t(loc, "pref.high_contrast"),
                                                         cx,
                                                     )
                                                     .on_click(cx.listener(|this, _, _, cx| {
@@ -2213,7 +2228,7 @@ pub fn render_preferences_modal(
                                                         .flex()
                                                         .items_center()
                                                         .justify_between()
-                                                        .child(div().text_xs().child("Tamanho base da fonte da interface"))
+                                                        .child(div().text_xs().child(ferrumdb_core::t(loc, "pref.ui_font_size")))
                                                         .child(
                                                             div()
                                                                 .flex()
@@ -2247,12 +2262,12 @@ pub fn render_preferences_modal(
                                         })
                                         .when(section == PreferencesSection::Confirmations, |content| {
                                             content
-                                                .child(pref_group_header("Confirmações de Interface e Dados", cx))
+                                                .child(pref_group_header(ferrumdb_core::t(loc, "pref.grp.confirmations"), cx))
                                                 .child(
                                                     pref_check_row(
                                                         "pref-conf-close-tab",
                                                         state.confirm_close_dirty_tab,
-                                                        "Confirmar ao fechar abas com alterações não salvas",
+                                                        ferrumdb_core::t(loc, "pref.confirm_close_dirty"),
                                                         cx,
                                                     )
                                                     .on_click(cx.listener(|this, _, _, cx| {
@@ -2264,7 +2279,7 @@ pub fn render_preferences_modal(
                                                     pref_check_row(
                                                         "pref-conf-ddl",
                                                         state.confirm_destructive_ddl,
-                                                        "Confirmar operações destrutivas (DROP / TRUNCATE)",
+                                                        ferrumdb_core::t(loc, "pref.confirm_destructive"),
                                                         cx,
                                                     )
                                                     .on_click(cx.listener(|this, _, _, cx| {
@@ -2276,7 +2291,7 @@ pub fn render_preferences_modal(
                                                     pref_check_row(
                                                         "pref-conf-save-grid",
                                                         state.confirm_before_save,
-                                                        "Confirmar e revisar SQL antes de salvar alterações no grid",
+                                                        ferrumdb_core::t(loc, "pref.confirm_grid_sql"),
                                                         cx,
                                                     )
                                                     .on_click(cx.listener(|this, _, _, cx| {
@@ -2287,12 +2302,12 @@ pub fn render_preferences_modal(
                                         })
                                         .when(section == PreferencesSection::ErrorLogs, |content| {
                                             content
-                                                .child(pref_group_header("Logs de Erros e Notificações", cx))
+                                                .child(pref_group_header(ferrumdb_core::t(loc, "pref.grp.err_notif"), cx))
                                                 .child(
                                                     pref_check_row(
                                                         "pref-err-notify-task",
                                                         state.notify_task_completion,
-                                                        "Exibir notificação ao concluir tarefas em segundo plano",
+                                                        ferrumdb_core::t(loc, "pref.notify_bg_tasks"),
                                                         cx,
                                                     )
                                                     .on_click(cx.listener(|this, _, _, cx| {
@@ -2304,7 +2319,7 @@ pub fn render_preferences_modal(
                                                     pref_check_row(
                                                         "pref-err-dialog",
                                                         state.show_errors_in_dialog,
-                                                        "Exibir erros de execução em diálogo detalhado",
+                                                        ferrumdb_core::t(loc, "pref.show_err_dialog"),
                                                         cx,
                                                     )
                                                     .on_click(cx.listener(|this, _, _, cx| {
@@ -2315,12 +2330,12 @@ pub fn render_preferences_modal(
                                         })
                                         .when(section == PreferencesSection::Workspace, |content| {
                                             content
-                                                .child(pref_group_header("Área de Trabalho (Workspace)", cx))
+                                                .child(pref_group_header(ferrumdb_core::t(loc, "pref.grp.workspace"), cx))
                                                 .child(
                                                     pref_check_row(
                                                         "pref-ws-autosave",
                                                         state.ws_auto_save,
-                                                        "Salvar estado do workspace automaticamente",
+                                                        ferrumdb_core::t(loc, "pref.auto_save_ws"),
                                                         cx,
                                                     )
                                                     .on_click(cx.listener(|this, _, _, cx| {
@@ -2332,7 +2347,7 @@ pub fn render_preferences_modal(
                                                     pref_check_row(
                                                         "pref-ws-reopen",
                                                         state.ws_reopen_tabs,
-                                                        "Reabrir abas de scripts e tabelas ao iniciar",
+                                                        ferrumdb_core::t(loc, "pref.reopen_tabs"),
                                                         cx,
                                                     )
                                                     .on_click(cx.listener(|this, _, _, cx| {
@@ -2343,19 +2358,19 @@ pub fn render_preferences_modal(
                                         })
                                         .when(section == PreferencesSection::ClientIdentification, |content| {
                                             content
-                                                .child(pref_group_header("Identificação do Cliente no Servidor", cx))
+                                                .child(pref_group_header(ferrumdb_core::t(loc, "pref.grp.client_id"), cx))
                                                 .child(
                                                     div()
                                                         .flex()
                                                         .items_center()
                                                         .justify_between()
-                                                        .child(div().text_xs().child("Nome da aplicação (application_name)"))
+                                                        .child(div().text_xs().child(ferrumdb_core::t(loc, "pref.app_name")))
                                                         .child(
                                                             div()
                                                                 .flex()
                                                                 .items_center()
                                                                 .gap_1()
-                                                                .children(["FerrumDB", "FerrumDB Studio", "Custom"].into_iter().enumerate().map(|(ix, name)| {
+                                                                .children(["FerrumDB", "FerrumDB Studio", ferrumdb_core::t(loc, "pref.custom")].into_iter().enumerate().map(|(ix, name)| {
                                                                     let active = state.client_app_name == name;
                                                                     let b = Button::new(("pref-client-app", ix)).xsmall().label(name).on_click(cx.listener(move |this, _, _, cx| {
                                                                         this.preferences.client_app_name = name.to_string();
@@ -2369,7 +2384,7 @@ pub fn render_preferences_modal(
                                                     pref_check_row(
                                                         "pref-client-os-user",
                                                         state.client_send_os_user,
-                                                        "Enviar usuário do sistema operacional nos metadados do cliente",
+                                                        ferrumdb_core::t(loc, "pref.send_os_user"),
                                                         cx,
                                                     )
                                                     .on_click(cx.listener(|this, _, _, cx| {
@@ -2380,21 +2395,21 @@ pub fn render_preferences_modal(
                                         })
                                         .when(section == PreferencesSection::ConnectionTypes, |content| {
                                             content
-                                                .child(pref_group_header("Tipos de Conexão Padrão", cx))
+                                                .child(pref_group_header(ferrumdb_core::t(loc, "pref.grp.conn_types"), cx))
                                                 .child(
                                                     div()
                                                         .flex()
                                                         .items_center()
                                                         .justify_between()
-                                                        .child(div().text_xs().child("Tipo padrão para novas conexões"))
+                                                        .child(div().text_xs().child(ferrumdb_core::t(loc, "pref.default_conn_type")))
                                                         .child(
                                                             div()
                                                                 .flex()
                                                                 .items_center()
                                                                 .gap_1()
-                                                                .children(["Desenvolvimento", "Teste", "Produção"].into_iter().enumerate().map(|(ix, tp)| {
+                                                                .children([("Desenvolvimento", "pref.conn_type.dev"), ("Teste", "pref.conn_type.test"), ("Produção", "pref.conn_type.prod")].into_iter().enumerate().map(|(ix, (tp, k))| {
                                                                     let active = state.default_conn_type == tp;
-                                                                    let b = Button::new(("pref-conn-type", ix)).xsmall().label(tp).on_click(cx.listener(move |this, _, _, cx| {
+                                                                    let b = Button::new(("pref-conn-type", ix)).xsmall().label(ferrumdb_core::t(loc, k)).on_click(cx.listener(move |this, _, _, cx| {
                                                                         this.preferences.default_conn_type = tp.to_string();
                                                                         cx.notify();
                                                                     }));
@@ -2406,7 +2421,7 @@ pub fn render_preferences_modal(
                                                     pref_check_row(
                                                         "pref-type-prod-ddl",
                                                         state.prod_block_ddl_default,
-                                                        "Bloquear DDL por padrão em conexões marcadas como Produção",
+                                                        ferrumdb_core::t(loc, "pref.prod_block_ddl"),
                                                         cx,
                                                     )
                                                     .on_click(cx.listener(|this, _, _, cx| {
@@ -2417,13 +2432,13 @@ pub fn render_preferences_modal(
                                         })
                                         .when(section == PreferencesSection::ErrorsTimeouts, |content| {
                                             content
-                                                .child(pref_group_header("Erros e Timeouts Globais", cx))
+                                                .child(pref_group_header(ferrumdb_core::t(loc, "pref.grp.global_err"), cx))
                                                 .child(
                                                     div()
                                                         .flex()
                                                         .items_center()
                                                         .justify_between()
-                                                        .child(div().text_xs().child("Timeout de conexão (s)"))
+                                                        .child(div().text_xs().child(ferrumdb_core::t(loc, "pref.connect_timeout")))
                                                         .child(
                                                             div()
                                                                 .flex()
@@ -2459,7 +2474,7 @@ pub fn render_preferences_modal(
                                                         .flex()
                                                         .items_center()
                                                         .justify_between()
-                                                        .child(div().text_xs().child("Timeout de cancelamento de consulta (s)"))
+                                                        .child(div().text_xs().child(ferrumdb_core::t(loc, "pref.cancel_timeout")))
                                                         .child(
                                                             div()
                                                                 .flex()
@@ -2494,7 +2509,7 @@ pub fn render_preferences_modal(
                                                     pref_check_row(
                                                         "pref-et-reconn",
                                                         state.auto_reconnect,
-                                                        "Tentar reconexão automática em queda de conexão",
+                                                        ferrumdb_core::t(loc, "pref.auto_reconnect_drop"),
                                                         cx,
                                                     )
                                                     .on_click(cx.listener(|this, _, _, cx| {
@@ -2505,12 +2520,12 @@ pub fn render_preferences_modal(
                                         })
                                         .when(section == PreferencesSection::Metadata, |content| {
                                             content
-                                                .child(pref_group_header("Leitura e Cache de Metadados", cx))
+                                                .child(pref_group_header(ferrumdb_core::t(loc, "pref.grp.meta_cache"), cx))
                                                 .child(
                                                     pref_check_row(
                                                         "pref-meta-cache",
                                                         state.meta_cache_enabled,
-                                                        "Manter cache local de estrutura de tabelas e colunas",
+                                                        ferrumdb_core::t(loc, "pref.meta_cache"),
                                                         cx,
                                                     )
                                                     .on_click(cx.listener(|this, _, _, cx| {
@@ -2522,7 +2537,7 @@ pub fn render_preferences_modal(
                                                     pref_check_row(
                                                         "pref-meta-expand",
                                                         state.nav_auto_expand_schema,
-                                                        "Carregar e expandir schema padrão ao conectar",
+                                                        ferrumdb_core::t(loc, "pref.meta_auto_expand"),
                                                         cx,
                                                     )
                                                     .on_click(cx.listener(|this, _, _, cx| {
@@ -2533,12 +2548,12 @@ pub fn render_preferences_modal(
                                         })
                                         .when(section == PreferencesSection::ErdEditor, |content| {
                                             content
-                                                .child(pref_group_header("Editor de Diagrama ER", cx))
+                                                .child(pref_group_header(ferrumdb_core::t(loc, "pref.grp.erd"), cx))
                                                 .child(
                                                     pref_check_row(
                                                         "pref-erd-types",
                                                         state.erd_show_types,
-                                                        "Exibir tipos de dados nas colunas das entidades",
+                                                        ferrumdb_core::t(loc, "pref.erd_types"),
                                                         cx,
                                                     )
                                                     .on_click(cx.listener(|this, _, _, cx| {
@@ -2550,7 +2565,7 @@ pub fn render_preferences_modal(
                                                     pref_check_row(
                                                         "pref-erd-grid",
                                                         state.erd_show_grid,
-                                                        "Exibir grade de fundo no canvas do diagrama",
+                                                        ferrumdb_core::t(loc, "pref.erd_grid"),
                                                         cx,
                                                     )
                                                     .on_click(cx.listener(|this, _, _, cx| {
@@ -2562,7 +2577,7 @@ pub fn render_preferences_modal(
                                                     pref_check_row(
                                                         "pref-erd-ortho",
                                                         state.erd_orthogonal_lines,
-                                                        "Usar roteamento ortogonal para relacionamentos (FK)",
+                                                        ferrumdb_core::t(loc, "pref.erd_ortho"),
                                                         cx,
                                                     )
                                                     .on_click(cx.listener(|this, _, _, cx| {
@@ -2573,13 +2588,13 @@ pub fn render_preferences_modal(
                                         })
                                         .when(section == PreferencesSection::DataTransfer, |content| {
                                             content
-                                                .child(pref_group_header("Transferência de Dados", cx))
+                                                .child(pref_group_header(ferrumdb_core::t(loc, "pref.sec.data_transfer"), cx))
                                                 .child(
                                                     div()
                                                         .flex()
                                                         .items_center()
                                                         .justify_between()
-                                                        .child(div().text_xs().child("Tamanho do lote de inserção (batch)"))
+                                                        .child(div().text_xs().child(ferrumdb_core::t(loc, "pref.batch_size")))
                                                         .child(
                                                             div()
                                                                 .flex()
@@ -2614,7 +2629,7 @@ pub fn render_preferences_modal(
                                                     pref_check_row(
                                                         "pref-tr-tx",
                                                         state.transfer_use_transaction,
-                                                        "Executar transferência em transação única",
+                                                        ferrumdb_core::t(loc, "pref.transfer_single_tx"),
                                                         cx,
                                                     )
                                                     .on_click(cx.listener(|this, _, _, cx| {
@@ -2625,12 +2640,12 @@ pub fn render_preferences_modal(
                                         })
                                         .when(section == PreferencesSection::QueryManager, |content| {
                                             content
-                                                .child(pref_group_header("Gerenciador de Consulta e Diagnósticos", cx))
+                                                .child(pref_group_header(ferrumdb_core::t(loc, "pref.grp.qm"), cx))
                                                 .child(
                                                     pref_check_row(
                                                         "pref-qm-selects",
                                                         state.qm_log_selects,
-                                                        "Registrar consultas SELECT no Gerenciador de Consulta",
+                                                        ferrumdb_core::t(loc, "pref.qm_log_select"),
                                                         cx,
                                                     )
                                                     .on_click(cx.listener(|this, _, _, cx| {
@@ -2642,7 +2657,7 @@ pub fn render_preferences_modal(
                                                     pref_check_row(
                                                         "pref-qm-tx",
                                                         state.qm_log_transactions,
-                                                        "Registrar eventos de transação (BEGIN / COMMIT / ROLLBACK)",
+                                                        ferrumdb_core::t(loc, "pref.qm_log_tx"),
                                                         cx,
                                                     )
                                                     .on_click(cx.listener(|this, _, _, cx| {
@@ -2655,7 +2670,7 @@ pub fn render_preferences_modal(
                                                         .flex()
                                                         .items_center()
                                                         .justify_between()
-                                                        .child(div().text_xs().child("Nível de log de diagnósticos"))
+                                                        .child(div().text_xs().child(ferrumdb_core::t(loc, "pref.diag_level")))
                                                         .child(
                                                             div()
                                                                 .flex()
@@ -2675,7 +2690,7 @@ pub fn render_preferences_modal(
                                                     pref_check_row(
                                                         "pref-qm-ssl-dbg",
                                                         state.ssl_debug_logging,
-                                                        "Registrar eventos de handshake SSL/TLS no log",
+                                                        ferrumdb_core::t(loc, "pref.log_ssl_handshake"),
                                                         cx,
                                                     )
                                                     .on_click(cx.listener(|this, _, _, cx| {
@@ -2686,12 +2701,12 @@ pub fn render_preferences_modal(
                                         })
                                         .when(section == PreferencesSection::Safety, |content| {
                                             content
-                                                .child(pref_group_header("Proteção em Produção e Operações Destrutivas", cx))
+                                                .child(pref_group_header(ferrumdb_core::t(loc, "pref.grp.prod_safety"), cx))
                                                 .child(
                                                     pref_check_row(
                                                         "pref-confirm-sql",
                                                         state.confirm_prod_sql,
-                                                        "Confirmar execução de SQL em conexões de Produção",
+                                                        ferrumdb_core::t(loc, "pref.confirm_prod_sql"),
                                                         cx,
                                                     )
                                                     .on_click(cx.listener(|this, _, _, cx| {
@@ -2703,7 +2718,7 @@ pub fn render_preferences_modal(
                                                     pref_check_row(
                                                         "pref-confirm-data",
                                                         state.confirm_prod_data,
-                                                        "Confirmar alterações de dados em conexões de Produção",
+                                                        ferrumdb_core::t(loc, "pref.confirm_prod_data"),
                                                         cx,
                                                     )
                                                     .on_click(cx.listener(|this, _, _, cx| {
@@ -2715,7 +2730,7 @@ pub fn render_preferences_modal(
                                                     pref_check_row(
                                                         "pref-confirm-ddl",
                                                         state.confirm_destructive_ddl,
-                                                        "Exigir confirmação detalhada antes de DROP / TRUNCATE",
+                                                        ferrumdb_core::t(loc, "pref.confirm_drop_truncate"),
                                                         cx,
                                                     )
                                                     .on_click(cx.listener(|this, _, _, cx| {
@@ -2731,15 +2746,15 @@ pub fn render_preferences_modal(
                                                     if ok { format!("✓ {label}") } else { format!("— {label}") }
                                                 };
                                                 let summary = [
-                                                    yes_no("Schemas", caps.supports_schemas),
-                                                    yes_no("DDL", caps.supports_ddl),
-                                                    yes_no("Paginação", caps.supports_pagination),
-                                                    yes_no("Cancelar", caps.supports_cancel),
-                                                    yes_no("Transações", caps.supports_transactions),
-                                                    yes_no("Edição", caps.supports_grid_edit),
-                                                    yes_no("SSL", caps.supports_ssl),
-                                                    yes_no("SSH", caps.supports_ssh),
-                                                    yes_no("Sessões", caps.supports_sessions_view),
+                                                    yes_no(ferrumdb_core::t(loc, "pref.cap.schemas"), caps.supports_schemas),
+                                                    yes_no(ferrumdb_core::t(loc, "pref.cap.ddl"), caps.supports_ddl),
+                                                    yes_no(ferrumdb_core::t(loc, "pref.cap.pagination"), caps.supports_pagination),
+                                                    yes_no(ferrumdb_core::t(loc, "pref.cap.cancel"), caps.supports_cancel),
+                                                    yes_no(ferrumdb_core::t(loc, "pref.cap.tx"), caps.supports_transactions),
+                                                    yes_no(ferrumdb_core::t(loc, "pref.cap.edit"), caps.supports_grid_edit),
+                                                    yes_no(ferrumdb_core::t(loc, "pref.cap.ssl"), caps.supports_ssl),
+                                                    yes_no(ferrumdb_core::t(loc, "pref.cap.ssh"), caps.supports_ssh),
+                                                    yes_no(ferrumdb_core::t(loc, "pref.cap.sessions"), caps.supports_sessions_view),
                                                 ]
                                                 .join(" · ");
                                                 div()
@@ -2764,38 +2779,47 @@ pub fn render_preferences_modal(
                                                 .collect::<Vec<_>>()
                                                 .join(", ");
                                             content
-                                                .child(pref_group_header("Drivers Conectáveis e Capacidades", cx))
+                                                .child(pref_group_header(ferrumdb_core::t(loc, "pref.grp.drivers_caps"), cx))
                                                 .children(cap_rows)
                                                 .child(
                                                     div()
                                                         .text_xs()
                                                         .text_color(muted)
-                                                        .child(format!("Previstos no enum (não conectáveis ainda): {planned}.")),
+                                                        .child(ferrumdb_core::tf(loc, "pref.drivers_planned", &[("planned", &planned)])),
                                                 )
                                                 .child(
                                                     div()
                                                         .text_xs()
                                                         .text_color(muted)
-                                                        .child(format!(
-                                                            "Módulos opcionais P3: {}.",
-                                                            ferrumdb_core::OPTIONAL_P3_MODULES
+                                                        .child({
+                                                            let modules = ferrumdb_core::OPTIONAL_P3_MODULES
                                                                 .iter()
                                                                 .map(|m| m.name)
                                                                 .collect::<Vec<_>>()
-                                                                .join(", ")
-                                                        )),
+                                                                .join(", ");
+                                                            ferrumdb_core::tf(loc, "pref.drivers_p3", &[("modules", &modules)])
+                                                        }),
                                                 )
                                         })
                                         .when(section == PreferencesSection::Shortcuts, |content| {
                                             content
-                                                .child(pref_group_header("Atalhos de Teclado Personalizáveis", cx))
-                                                .children(state.shortcut_inputs.iter().map(|(_key, label, inp)| {
+                                                .child(pref_group_header(ferrumdb_core::t(loc, "pref.grp.shortcuts"), cx))
+                                                .children(state.shortcut_inputs.iter().map(|(key, label, inp)| {
+                                                    let lbl = match key.as_str() {
+                                                        "execute_sql" => ferrumdb_core::t(loc, "pref.sc.execute_sql"),
+                                                        "execute_script" => ferrumdb_core::t(loc, "pref.sc.execute_script"),
+                                                        "format_sql" => ferrumdb_core::t(loc, "pref.sc.format_sql"),
+                                                        "quick_search" => ferrumdb_core::t(loc, "pref.sc.quick_search"),
+                                                        "history" => ferrumdb_core::t(loc, "pref.sc.history"),
+                                                        "snippets" => ferrumdb_core::t(loc, "pref.sc.snippets"),
+                                                        _ => *label,
+                                                    };
                                                     div()
                                                         .flex()
                                                         .items_center()
                                                         .justify_between()
                                                         .gap_2()
-                                                        .child(div().text_xs().child(*label))
+                                                        .child(div().text_xs().child(lbl))
                                                         .child(div().w(px(160.)).child(Input::new(inp).small()))
                                                 }))
                                         }),
@@ -2902,25 +2926,26 @@ pub fn render_grid_config_modal(
             .child(label)
     };
 
+    let loc = state.locale;
     let page_title = match active_tab {
-        GridConfigTab::ToolbarCustomization => "Customização da Barra de Ferramentas",
-        GridConfigTab::DataEditor => "Editores — Editor de Dados",
-        GridConfigTab::PresentationGrid => "Editor de Dados — Apresentação: Grade",
-        GridConfigTab::PresentationText => "Editor de Dados — Apresentação: Texto Puro",
-        GridConfigTab::Dictionaries => "Editor de Dados — Dicionários",
-        GridConfigTab::BinaryEditor => "Editor de Dados — Editor de Binários",
-        GridConfigTab::DataFormats => "Editor de Dados — Formatos de Dados",
-        GridConfigTab::SqlEditor => "Editores — Editor SQL",
-        GridConfigTab::SqlCodeEditor => "Editor SQL — Editor de Código",
-        GridConfigTab::SqlFormatting => "Editor SQL — Formatação SQL",
-        GridConfigTab::SqlTemplates => "Editor SQL — Modelos (Templates)",
-        GridConfigTab::SqlCodeCompletion => "Editor SQL — Preenchimento de Código",
-        GridConfigTab::SqlProcessing => "Editor SQL — Processamento de SQL",
-        GridConfigTab::SqlScripts => "Editor SQL — Scripts",
-        GridConfigTab::SqlTerminal => "Editor SQL — Terminal SQL",
-        GridConfigTab::ErrorsTimeouts => "Erros e Timeouts",
-        GridConfigTab::Metadata => "Metadados",
-        GridConfigTab::DataTransfer => "Transferência de Dados",
+        GridConfigTab::ToolbarCustomization => ferrumdb_core::t(loc, "pref.grid.pt.toolbar"),
+        GridConfigTab::DataEditor => ferrumdb_core::t(loc, "pref.grid.pt.data_editor"),
+        GridConfigTab::PresentationGrid => ferrumdb_core::t(loc, "pref.grid.pt.pres_grid"),
+        GridConfigTab::PresentationText => ferrumdb_core::t(loc, "pref.grid.pt.pres_text"),
+        GridConfigTab::Dictionaries => ferrumdb_core::t(loc, "pref.grid.pt.dict"),
+        GridConfigTab::BinaryEditor => ferrumdb_core::t(loc, "pref.grid.pt.binary"),
+        GridConfigTab::DataFormats => ferrumdb_core::t(loc, "pref.grid.pt.formats"),
+        GridConfigTab::SqlEditor => ferrumdb_core::t(loc, "pref.grid.pt.sql_editor"),
+        GridConfigTab::SqlCodeEditor => ferrumdb_core::t(loc, "pref.grid.pt.sql_code"),
+        GridConfigTab::SqlFormatting => ferrumdb_core::t(loc, "pref.grid.pt.sql_fmt"),
+        GridConfigTab::SqlTemplates => ferrumdb_core::t(loc, "pref.grid.pt.sql_tpl"),
+        GridConfigTab::SqlCodeCompletion => ferrumdb_core::t(loc, "pref.grid.pt.sql_comp"),
+        GridConfigTab::SqlProcessing => ferrumdb_core::t(loc, "pref.grid.pt.sql_proc"),
+        GridConfigTab::SqlScripts => ferrumdb_core::t(loc, "pref.grid.pt.sql_scripts"),
+        GridConfigTab::SqlTerminal => ferrumdb_core::t(loc, "pref.grid.pt.sql_term"),
+        GridConfigTab::ErrorsTimeouts => ferrumdb_core::t(loc, "pref.sec.err_timeouts"),
+        GridConfigTab::Metadata => ferrumdb_core::t(loc, "pref.sec.metadata"),
+        GridConfigTab::DataTransfer => ferrumdb_core::t(loc, "pref.sec.data_transfer"),
     };
 
     div()
@@ -2967,7 +2992,7 @@ pub fn render_grid_config_modal(
                                 .items_center()
                                 .gap_2()
                                 .child(Icon::new(IconName::Settings).size_4())
-                                .child(div().text_sm().font_semibold().child("Configurações do Grid")),
+                                .child(div().text_sm().font_semibold().child(ferrumdb_core::t(loc, "pref.grid.title"))),
                         )
                         .child(
                             Button::new("grid-cfg-close")
@@ -3001,111 +3026,111 @@ pub fn render_grid_config_modal(
                                 .overflow_y_scrollbar()
                                 .child(tab_item(
                                     "grid-cfg-tab-toolbar",
-                                    "Customização da barra de ferramentas",
+                                    ferrumdb_core::t(loc, "pref.grid.tab.toolbar"),
                                     GridConfigTab::ToolbarCustomization,
                                     0,
                                 ))
-                                .child(group_lbl("Editores", 0))
+                                .child(group_lbl(ferrumdb_core::t(loc, "pref.grid.tab.editors"), 0))
                                 .child(tab_item(
                                     "grid-cfg-tab-editor",
-                                    "Editor de dados",
+                                    ferrumdb_core::t(loc, "pref.grid.tab.data_editor"),
                                     GridConfigTab::DataEditor,
                                     1,
                                 ))
-                                .child(group_lbl("Apresentação", 2))
+                                .child(group_lbl(ferrumdb_core::t(loc, "pref.grid.tab.pres"), 2))
                                 .child(tab_item(
                                     "grid-cfg-tab-pres-grid",
-                                    "Grade",
+                                    ferrumdb_core::t(loc, "pref.grid.tab.grid"),
                                     GridConfigTab::PresentationGrid,
                                     3,
                                 ))
                                 .child(tab_item(
                                     "grid-cfg-tab-pres-text",
-                                    "Texto puro",
+                                    ferrumdb_core::t(loc, "pref.grid.tab.text"),
                                     GridConfigTab::PresentationText,
                                     3,
                                 ))
                                 .child(tab_item(
                                     "grid-cfg-tab-dict",
-                                    "Dicionários",
+                                    ferrumdb_core::t(loc, "pref.grid.tab.dict"),
                                     GridConfigTab::Dictionaries,
                                     2,
                                 ))
                                 .child(tab_item(
                                     "grid-cfg-tab-bin",
-                                    "Editor de binários",
+                                    ferrumdb_core::t(loc, "pref.grid.tab.binary"),
                                     GridConfigTab::BinaryEditor,
                                     2,
                                 ))
                                 .child(tab_item(
                                     "grid-cfg-tab-formats",
-                                    "Formatos de dados",
+                                    ferrumdb_core::t(loc, "pref.grid.tab.formats"),
                                     GridConfigTab::DataFormats,
                                     2,
                                 ))
                                 .child(tab_item(
                                     "grid-cfg-tab-sql",
-                                    "Editor SQL",
+                                    ferrumdb_core::t(loc, "pref.grid.tab.sql_editor"),
                                     GridConfigTab::SqlEditor,
                                     1,
                                 ))
                                 .child(tab_item(
                                     "grid-cfg-tab-sql-code",
-                                    "Editor de código",
+                                    ferrumdb_core::t(loc, "pref.grid.tab.sql_code"),
                                     GridConfigTab::SqlCodeEditor,
                                     2,
                                 ))
                                 .child(tab_item(
                                     "grid-cfg-tab-sql-fmt",
-                                    "Formatação SQL",
+                                    ferrumdb_core::t(loc, "pref.grid.tab.sql_fmt"),
                                     GridConfigTab::SqlFormatting,
                                     2,
                                 ))
                                 .child(tab_item(
                                     "grid-cfg-tab-sql-tpl",
-                                    "Modelos",
+                                    ferrumdb_core::t(loc, "pref.grid.tab.sql_tpl"),
                                     GridConfigTab::SqlTemplates,
                                     2,
                                 ))
                                 .child(tab_item(
                                     "grid-cfg-tab-sql-comp",
-                                    "Preenchimento de código",
+                                    ferrumdb_core::t(loc, "pref.grid.tab.sql_comp"),
                                     GridConfigTab::SqlCodeCompletion,
                                     2,
                                 ))
                                 .child(tab_item(
                                     "grid-cfg-tab-sql-proc",
-                                    "Processamento de SQL",
+                                    ferrumdb_core::t(loc, "pref.grp.sql_proc"),
                                     GridConfigTab::SqlProcessing,
                                     2,
                                 ))
                                 .child(tab_item(
                                     "grid-cfg-tab-sql-scripts",
-                                    "Scripts",
+                                    ferrumdb_core::t(loc, "pref.grid.tab.sql_scripts"),
                                     GridConfigTab::SqlScripts,
                                     2,
                                 ))
                                 .child(tab_item(
                                     "grid-cfg-tab-sql-term",
-                                    "Terminal SQL",
+                                    ferrumdb_core::t(loc, "pref.grid.tab.sql_term"),
                                     GridConfigTab::SqlTerminal,
                                     2,
                                 ))
                                 .child(tab_item(
                                     "grid-cfg-tab-err",
-                                    "Erros e timeouts",
+                                    ferrumdb_core::t(loc, "pref.grid.tab.err"),
                                     GridConfigTab::ErrorsTimeouts,
                                     0,
                                 ))
                                 .child(tab_item(
                                     "grid-cfg-tab-meta",
-                                    "Metadados",
+                                    ferrumdb_core::t(loc, "pref.sec.metadata"),
                                     GridConfigTab::Metadata,
                                     0,
                                 ))
                                 .child(tab_item(
                                     "grid-cfg-tab-transfer",
-                                    "Transferência de dados",
+                                    ferrumdb_core::t(loc, "pref.grid.tab.transfer"),
                                     GridConfigTab::DataTransfer,
                                     0,
                                 )),
@@ -3154,21 +3179,21 @@ pub fn render_grid_config_modal(
                                                                     .flex()
                                                                     .flex_col()
                                                                     .gap_1p5()
-                                                                    .child(pref_group_header("Consultas", cx))
+                                                                    .child(pref_group_header(ferrumdb_core::t(loc, "pref.grid.grp.queries"), cx))
                                                                     .child(
                                                                         div()
                                                                             .flex()
                                                                             .items_center()
                                                                             .justify_between()
                                                                             .gap_2()
-                                                                            .child(div().text_xs().child("Tamanho de resultados recuperados"))
+                                                                            .child(div().text_xs().child(ferrumdb_core::t(loc, "pref.grid.result_size")))
                                                                             .child(div().w(px(88.)).child(Input::new(&state.max_rows_input).xsmall())),
                                                                     )
                                                                     .child(
                                                                         pref_check_row(
                                                                             "grid-rs-autofetch",
                                                                             state.auto_fetch_next_segment,
-                                                                            "Recuperar o próximo segmento automaticamente",
+                                                                            ferrumdb_core::t(loc, "pref.grid.auto_fetch"),
                                                                             cx,
                                                                         )
                                                                         .on_click(cx.listener(|this, _, _, cx| {
@@ -3180,7 +3205,7 @@ pub fn render_grid_config_modal(
                                                                         pref_check_row(
                                                                             "grid-rs-reread",
                                                                             state.reread_on_scrolling,
-                                                                            "Atualizar dados ao ler a próxima página",
+                                                                            ferrumdb_core::t(loc, "pref.grid.reread_scroll"),
                                                                             cx,
                                                                         )
                                                                         .on_click(cx.listener(|this, _, _, cx| {
@@ -3192,7 +3217,7 @@ pub fn render_grid_config_modal(
                                                                         pref_check_row(
                                                                             "grid-rs-max-sql",
                                                                             state.max_rows_use_sql,
-                                                                            "Usar SQL (LIMIT) para limitar tamanho de busca",
+                                                                            ferrumdb_core::t(loc, "pref.grid.use_sql_limit"),
                                                                             cx,
                                                                         )
                                                                         .on_click(cx.listener(|this, _, _, cx| {
@@ -3206,9 +3231,9 @@ pub fn render_grid_config_modal(
                                                                             .items_center()
                                                                             .justify_between()
                                                                             .gap_2()
-                                                                            .child(div().text_xs().child("Modo de ordenação de resultados"))
+                                                                            .child(div().text_xs().child(ferrumdb_core::t(loc, "pref.grid.sort_mode")))
                                                                             .child(
-                                                                                pref_toggle_btn("grid-rs-order-srv", state.ordering_strategy_server, "Servidor", "Local")
+                                                                                pref_toggle_btn("grid-rs-order-srv", state.ordering_strategy_server, ferrumdb_core::t(loc, "pref.grid.server"), ferrumdb_core::t(loc, "pref.grid.local"))
                                                                                     .on_click(cx.listener(|this, _, _, cx| {
                                                                                         this.preferences.ordering_strategy_server = !this.preferences.ordering_strategy_server;
                                                                                         cx.notify();
@@ -3221,7 +3246,7 @@ pub fn render_grid_config_modal(
                                                                             .items_center()
                                                                             .justify_between()
                                                                             .gap_2()
-                                                                            .child(div().text_xs().child("Ordenação padrão"))
+                                                                            .child(div().text_xs().child(ferrumdb_core::t(loc, "pref.grid.default_sort")))
                                                                             .child(
                                                                                 pref_toggle_btn("grid-rs-order-asc", state.ordering_policy_default_asc, "ASC", "DESC")
                                                                                     .on_click(cx.listener(|this, _, _, cx| {
@@ -3236,12 +3261,12 @@ pub fn render_grid_config_modal(
                                                                     .flex()
                                                                     .flex_col()
                                                                     .gap_1p5()
-                                                                    .child(pref_group_header("Ação no caso de chave faltante", cx))
+                                                                    .child(pref_group_header(ferrumdb_core::t(loc, "pref.grid.missing_key_action"), cx))
                                                                     .child(
                                                                         pref_check_row(
                                                                             "grid-rs-use-all-cols",
                                                                             state.use_all_columns_as_key,
-                                                                            "Usar todas as colunas como chave ao salvar",
+                                                                            ferrumdb_core::t(loc, "pref.grid.use_all_cols_key"),
                                                                             cx,
                                                                         )
                                                                         .on_click(cx.listener(|this, _, _, cx| {
@@ -3253,7 +3278,7 @@ pub fn render_grid_config_modal(
                                                                         pref_check_row(
                                                                             "grid-rs-disable-no-key",
                                                                             state.disable_edit_if_key_missing,
-                                                                            "Desabilitar edição de dados",
+                                                                            ferrumdb_core::t(loc, "pref.grid.disable_edit"),
                                                                             cx,
                                                                         )
                                                                         .on_click(cx.listener(|this, _, _, cx| {
@@ -3267,14 +3292,14 @@ pub fn render_grid_config_modal(
                                                                     .flex()
                                                                     .flex_col()
                                                                     .gap_1p5()
-                                                                    .child(pref_group_header("Histórico", cx))
+                                                                    .child(pref_group_header(ferrumdb_core::t(loc, "pref.grid.grp.history"), cx))
                                                                     .child(
                                                                         div()
                                                                             .flex()
                                                                             .items_center()
                                                                             .justify_between()
                                                                             .gap_2()
-                                                                            .child(div().flex_1().min_w_0().text_xs().child("Tamanho do histórico de desfazer (0 = desativado)"))
+                                                                            .child(div().flex_1().min_w_0().text_xs().child(ferrumdb_core::t(loc, "pref.grid.undo_size")))
                                                                             .child(
                                                                                 div()
                                                                                     .flex()
@@ -3311,12 +3336,12 @@ pub fn render_grid_config_modal(
                                                                     .flex()
                                                                     .flex_col()
                                                                     .gap_1p5()
-                                                                    .child(pref_group_header("Avançado", cx))
+                                                                    .child(pref_group_header(ferrumdb_core::t(loc, "pref.grid.grp.advanced"), cx))
                                                                     .child(
                                                                         pref_check_row(
                                                                             "grid-rs-subselect",
                                                                             state.force_subselect_for_filters,
-                                                                            "Sempre usar sub-select para filtros",
+                                                                            ferrumdb_core::t(loc, "pref.grid.subselect_filters"),
                                                                             cx,
                                                                         )
                                                                         .on_click(cx.listener(|this, _, _, cx| {
@@ -3328,7 +3353,7 @@ pub fn render_grid_config_modal(
                                                                         pref_check_row(
                                                                             "grid-rs-ignore-lbl",
                                                                             state.ignore_column_label,
-                                                                            "Usar nomes de colunas em vez de rótulos",
+                                                                            ferrumdb_core::t(loc, "pref.grid.col_names_not_labels"),
                                                                             cx,
                                                                         )
                                                                         .on_click(cx.listener(|this, _, _, cx| {
@@ -3340,7 +3365,7 @@ pub fn render_grid_config_modal(
                                                                         pref_check_row(
                                                                             "grid-rs-fetch-size",
                                                                             state.use_fetch_size,
-                                                                            "Usar tamanho de busca (fetch size)",
+                                                                            ferrumdb_core::t(loc, "pref.grid.use_fetch_size"),
                                                                             cx,
                                                                         )
                                                                         .on_click(cx.listener(|this, _, _, cx| {
@@ -3362,12 +3387,12 @@ pub fn render_grid_config_modal(
                                                                     .flex()
                                                                     .flex_col()
                                                                     .gap_1p5()
-                                                                    .child(pref_group_header("Diversos", cx))
+                                                                    .child(pref_group_header(ferrumdb_core::t(loc, "pref.grid.grp.misc"), cx))
                                                                     .child(
                                                                         pref_check_row(
                                                                             "grid-rs-keep-open",
                                                                             state.keep_statement_open,
-                                                                            "Manter cursores abertos no editor SQL",
+                                                                            ferrumdb_core::t(loc, "pref.grid.keep_cursors"),
                                                                             cx,
                                                                         )
                                                                         .on_click(cx.listener(|this, _, _, cx| {
@@ -3379,7 +3404,7 @@ pub fn render_grid_config_modal(
                                                                         pref_check_row(
                                                                             "grid-rs-insert-after",
                                                                             state.insert_new_rows_after_current,
-                                                                            "Inserir novas linhas após a atual",
+                                                                            ferrumdb_core::t(loc, "pref.grid.insert_after_current"),
                                                                             cx,
                                                                         )
                                                                         .on_click(cx.listener(|this, _, _, cx| {
@@ -3391,7 +3416,7 @@ pub fn render_grid_config_modal(
                                                                         pref_check_row(
                                                                             "grid-rs-refresh-after",
                                                                             state.refresh_after_update,
-                                                                            "Recarregar após atualizar",
+                                                                            ferrumdb_core::t(loc, "pref.grid.refresh_after_update"),
                                                                             cx,
                                                                         )
                                                                         .on_click(cx.listener(|this, _, _, cx| {
@@ -3403,7 +3428,7 @@ pub fn render_grid_config_modal(
                                                                         pref_check_row(
                                                                             "grid-rs-nav-filters",
                                                                             state.use_navigator_filters,
-                                                                            "Usar filtros do navegador",
+                                                                            ferrumdb_core::t(loc, "pref.grid.use_nav_filters"),
                                                                             cx,
                                                                         )
                                                                         .on_click(cx.listener(|this, _, _, cx| {
@@ -3415,7 +3440,7 @@ pub fn render_grid_config_modal(
                                                                         pref_check_row(
                                                                             "grid-rs-dt-editor",
                                                                             state.use_datetime_editor,
-                                                                            "Ativar editor de data/hora avançado",
+                                                                            ferrumdb_core::t(loc, "pref.grid.adv_datetime"),
                                                                             cx,
                                                                         )
                                                                         .on_click(cx.listener(|this, _, _, cx| {
@@ -3427,7 +3452,7 @@ pub fn render_grid_config_modal(
                                                                         pref_check_row(
                                                                             "grid-rs-auto-count",
                                                                             state.automatic_row_count,
-                                                                            "Contagem de linhas automática",
+                                                                            ferrumdb_core::t(loc, "pref.grid.auto_row_count"),
                                                                             cx,
                                                                         )
                                                                         .on_click(cx.listener(|this, _, _, cx| {
@@ -3441,12 +3466,12 @@ pub fn render_grid_config_modal(
                                                                     .flex()
                                                                     .flex_col()
                                                                     .gap_1p5()
-                                                                    .child(pref_group_header("UI", cx))
+                                                                    .child(pref_group_header(ferrumdb_core::t(loc, "pref.grid.grp.ui"), cx))
                                                                     .child(
                                                                         pref_check_row(
                                                                             "grid-rs-confirm-save",
                                                                             state.confirm_before_save,
-                                                                            "Mostrar confirmação antes de salvar",
+                                                                            ferrumdb_core::t(loc, "pref.grid.show_confirm_save"),
                                                                             cx,
                                                                         )
                                                                         .on_click(cx.listener(|this, _, _, cx| {
@@ -3458,7 +3483,7 @@ pub fn render_grid_config_modal(
                                                                         pref_check_row(
                                                                             "grid-rs-error-dialog",
                                                                             state.show_errors_in_dialog,
-                                                                            "Exibir erros em uma janela",
+                                                                            ferrumdb_core::t(loc, "pref.grid.show_err_window"),
                                                                             cx,
                                                                         )
                                                                         .on_click(cx.listener(|this, _, _, cx| {
@@ -3470,7 +3495,7 @@ pub fn render_grid_config_modal(
                                                                         pref_check_row(
                                                                             "grid-rs-mark-occ",
                                                                             state.mark_cell_value_occurrences,
-                                                                            "Marcar ocorrências do valor da célula selecionada",
+                                                                            ferrumdb_core::t(loc, "pref.grid.mark_cell_occ"),
                                                                             cx,
                                                                         )
                                                                         .on_click(cx.listener(|this, _, _, cx| {
@@ -3482,7 +3507,7 @@ pub fn render_grid_config_modal(
                                                                         pref_check_row(
                                                                             "grid-rs-img-browser",
                                                                             state.image_browser_renderer,
-                                                                            "Exibir imagens no navegador de internet",
+                                                                            ferrumdb_core::t(loc, "pref.grid.img_browser"),
                                                                             cx,
                                                                         )
                                                                         .on_click(cx.listener(|this, _, _, cx| {
@@ -3497,7 +3522,7 @@ pub fn render_grid_config_modal(
                                                                             .justify_between()
                                                                             .gap_2()
                                                                             .pt_1()
-                                                                            .child(div().text_xs().child("Tamanho da fonte do Grid"))
+                                                                            .child(div().text_xs().child(ferrumdb_core::t(loc, "pref.grid.font_size")))
                                                                             .child(
                                                                                 div()
                                                                                     .flex()
@@ -3534,7 +3559,7 @@ pub fn render_grid_config_modal(
                                         })
                                         .when(active_tab == GridConfigTab::ToolbarCustomization, |content| {
                                             content
-                                                .child(pref_group_header("Barra de ferramentas inferior", cx))
+                                                .child(pref_group_header(ferrumdb_core::t(loc, "pref.tb.bottom_bar"), cx))
                                                 .child(
                                                     div()
                                                         .flex()
@@ -3547,56 +3572,56 @@ pub fn render_grid_config_modal(
                                                                 .flex_col()
                                                                 .gap_1()
                                                                 .child(
-                                                                    pref_check_row("tb-apply", state.tb_apply_changes, "Aplicar alterações", cx)
+                                                                    pref_check_row("tb-apply", state.tb_apply_changes, ferrumdb_core::t(loc, "pref.tb.apply"), cx)
                                                                         .on_click(cx.listener(|this, _, _, cx| {
                                                                             this.preferences.tb_apply_changes = !this.preferences.tb_apply_changes;
                                                                             cx.notify();
                                                                         })),
                                                                 )
                                                                 .child(
-                                                                    pref_check_row("tb-reject", state.tb_reject_changes, "Rejeitar alterações", cx)
+                                                                    pref_check_row("tb-reject", state.tb_reject_changes, ferrumdb_core::t(loc, "pref.tb.reject"), cx)
                                                                         .on_click(cx.listener(|this, _, _, cx| {
                                                                             this.preferences.tb_reject_changes = !this.preferences.tb_reject_changes;
                                                                             cx.notify();
                                                                         })),
                                                                 )
                                                                 .child(
-                                                                    pref_check_row("tb-undo", state.tb_undo, "Undo", cx)
+                                                                    pref_check_row("tb-undo", state.tb_undo, ferrumdb_core::t(loc, "pref.tb.undo"), cx)
                                                                         .on_click(cx.listener(|this, _, _, cx| {
                                                                             this.preferences.tb_undo = !this.preferences.tb_undo;
                                                                             cx.notify();
                                                                         })),
                                                                 )
                                                                 .child(
-                                                                    pref_check_row("tb-redo", state.tb_redo, "Redo", cx)
+                                                                    pref_check_row("tb-redo", state.tb_redo, ferrumdb_core::t(loc, "pref.tb.redo"), cx)
                                                                         .on_click(cx.listener(|this, _, _, cx| {
                                                                             this.preferences.tb_redo = !this.preferences.tb_redo;
                                                                             cx.notify();
                                                                         })),
                                                                 )
                                                                 .child(
-                                                                    pref_check_row("tb-edit-cell", state.tb_edit_cell, "Editar célula", cx)
+                                                                    pref_check_row("tb-edit-cell", state.tb_edit_cell, ferrumdb_core::t(loc, "pref.tb.edit_cell"), cx)
                                                                         .on_click(cx.listener(|this, _, _, cx| {
                                                                             this.preferences.tb_edit_cell = !this.preferences.tb_edit_cell;
                                                                             cx.notify();
                                                                         })),
                                                                 )
                                                                 .child(
-                                                                    pref_check_row("tb-add-row", state.tb_add_row, "Adicionar linha", cx)
+                                                                    pref_check_row("tb-add-row", state.tb_add_row, ferrumdb_core::t(loc, "pref.tb.add_row"), cx)
                                                                         .on_click(cx.listener(|this, _, _, cx| {
                                                                             this.preferences.tb_add_row = !this.preferences.tb_add_row;
                                                                             cx.notify();
                                                                         })),
                                                                 )
                                                                 .child(
-                                                                    pref_check_row("tb-dup-row", state.tb_dup_row, "Duplicar linha", cx)
+                                                                    pref_check_row("tb-dup-row", state.tb_dup_row, ferrumdb_core::t(loc, "pref.tb.dup_row"), cx)
                                                                         .on_click(cx.listener(|this, _, _, cx| {
                                                                             this.preferences.tb_dup_row = !this.preferences.tb_dup_row;
                                                                             cx.notify();
                                                                         })),
                                                                 )
                                                                 .child(
-                                                                    pref_check_row("tb-del-row", state.tb_del_row, "Apagar linha", cx)
+                                                                    pref_check_row("tb-del-row", state.tb_del_row, ferrumdb_core::t(loc, "pref.tb.del_row"), cx)
                                                                         .on_click(cx.listener(|this, _, _, cx| {
                                                                             this.preferences.tb_del_row = !this.preferences.tb_del_row;
                                                                             cx.notify();
@@ -3611,84 +3636,84 @@ pub fn render_grid_config_modal(
                                                                 .flex_col()
                                                                 .gap_1()
                                                                 .child(
-                                                                    pref_check_row("tb-first-row", state.tb_first_row, "Primeira linha", cx)
+                                                                    pref_check_row("tb-first-row", state.tb_first_row, ferrumdb_core::t(loc, "pref.tb.first_row"), cx)
                                                                         .on_click(cx.listener(|this, _, _, cx| {
                                                                             this.preferences.tb_first_row = !this.preferences.tb_first_row;
                                                                             cx.notify();
                                                                         })),
                                                                 )
                                                                 .child(
-                                                                    pref_check_row("tb-prev-row", state.tb_prev_row, "Linha anterior", cx)
+                                                                    pref_check_row("tb-prev-row", state.tb_prev_row, ferrumdb_core::t(loc, "pref.tb.prev_row"), cx)
                                                                         .on_click(cx.listener(|this, _, _, cx| {
                                                                             this.preferences.tb_prev_row = !this.preferences.tb_prev_row;
                                                                             cx.notify();
                                                                         })),
                                                                 )
                                                                 .child(
-                                                                    pref_check_row("tb-next-row", state.tb_next_row, "Próxima linha", cx)
+                                                                    pref_check_row("tb-next-row", state.tb_next_row, ferrumdb_core::t(loc, "pref.tb.next_row"), cx)
                                                                         .on_click(cx.listener(|this, _, _, cx| {
                                                                             this.preferences.tb_next_row = !this.preferences.tb_next_row;
                                                                             cx.notify();
                                                                         })),
                                                                 )
                                                                 .child(
-                                                                    pref_check_row("tb-last-row", state.tb_last_row, "Última linha", cx)
+                                                                    pref_check_row("tb-last-row", state.tb_last_row, ferrumdb_core::t(loc, "pref.tb.last_row"), cx)
                                                                         .on_click(cx.listener(|this, _, _, cx| {
                                                                             this.preferences.tb_last_row = !this.preferences.tb_last_row;
                                                                             cx.notify();
                                                                         })),
                                                                 )
                                                                 .child(
-                                                                    pref_check_row("tb-fetch-next", state.tb_fetch_next_page, "Recuperar próxima página", cx)
+                                                                    pref_check_row("tb-fetch-next", state.tb_fetch_next_page, ferrumdb_core::t(loc, "pref.tb.fetch_next"), cx)
                                                                         .on_click(cx.listener(|this, _, _, cx| {
                                                                             this.preferences.tb_fetch_next_page = !this.preferences.tb_fetch_next_page;
                                                                             cx.notify();
                                                                         })),
                                                                 )
                                                                 .child(
-                                                                    pref_check_row("tb-fetch-all", state.tb_fetch_all, "Recuperar todos os dados", cx)
+                                                                    pref_check_row("tb-fetch-all", state.tb_fetch_all, ferrumdb_core::t(loc, "pref.tb.fetch_all"), cx)
                                                                         .on_click(cx.listener(|this, _, _, cx| {
                                                                             this.preferences.tb_fetch_all = !this.preferences.tb_fetch_all;
                                                                             cx.notify();
                                                                         })),
                                                                 )
                                                                 .child(
-                                                                    pref_check_row("tb-goto-row", state.tb_goto_row, "Ir para linha (Ir Linha)", cx)
+                                                                    pref_check_row("tb-goto-row", state.tb_goto_row, ferrumdb_core::t(loc, "pref.tb.goto_row"), cx)
                                                                         .on_click(cx.listener(|this, _, _, cx| {
                                                                             this.preferences.tb_goto_row = !this.preferences.tb_goto_row;
                                                                             cx.notify();
                                                                         })),
                                                                 )
                                                                 .child(
-                                                                    pref_check_row("tb-goto-col", state.tb_goto_col, "Ir para coluna (Ir Col)", cx)
+                                                                    pref_check_row("tb-goto-col", state.tb_goto_col, ferrumdb_core::t(loc, "pref.tb.goto_col"), cx)
                                                                         .on_click(cx.listener(|this, _, _, cx| {
                                                                             this.preferences.tb_goto_col = !this.preferences.tb_goto_col;
                                                                             cx.notify();
                                                                         })),
                                                                 )
                                                                 .child(
-                                                                    pref_check_row("tb-zoom-out", state.tb_zoom_out, "Reduzir fonte da grade (A-)", cx)
+                                                                    pref_check_row("tb-zoom-out", state.tb_zoom_out, ferrumdb_core::t(loc, "pref.tb.font_dec"), cx)
                                                                         .on_click(cx.listener(|this, _, _, cx| {
                                                                             this.preferences.tb_zoom_out = !this.preferences.tb_zoom_out;
                                                                             cx.notify();
                                                                         })),
                                                                 )
                                                                 .child(
-                                                                    pref_check_row("tb-zoom-in", state.tb_zoom_in, "Ampliar fonte da grade (A+)", cx)
+                                                                    pref_check_row("tb-zoom-in", state.tb_zoom_in, ferrumdb_core::t(loc, "pref.tb.font_inc"), cx)
                                                                         .on_click(cx.listener(|this, _, _, cx| {
                                                                             this.preferences.tb_zoom_in = !this.preferences.tb_zoom_in;
                                                                             cx.notify();
                                                                         })),
                                                                 )
                                                                 .child(
-                                                                    pref_check_row("tb-show-export", state.tb_show_export, "Exportar dados", cx)
+                                                                    pref_check_row("tb-show-export", state.tb_show_export, ferrumdb_core::t(loc, "pref.tb.export"), cx)
                                                                         .on_click(cx.listener(|this, _, _, cx| {
                                                                             this.preferences.tb_show_export = !this.preferences.tb_show_export;
                                                                             cx.notify();
                                                                         })),
                                                                 )
                                                                 .child(
-                                                                    pref_check_row("tb-show-limit", state.tb_show_limit, "Seletor de limite de linhas", cx)
+                                                                    pref_check_row("tb-show-limit", state.tb_show_limit, ferrumdb_core::t(loc, "pref.tb.row_limit"), cx)
                                                                         .on_click(cx.listener(|this, _, _, cx| {
                                                                             this.preferences.tb_show_limit = !this.preferences.tb_show_limit;
                                                                             cx.notify();
@@ -3696,30 +3721,30 @@ pub fn render_grid_config_modal(
                                                                 ),
                                                         ),
                                                 )
-                                                .child(div().pt_2().child(pref_group_header("Barra inferior do editor SQL", cx)))
+                                                .child(div().pt_2().child(pref_group_header(ferrumdb_core::t(loc, "pref.tb.sql_bottom_bar"), cx)))
                                                 .child(
-                                                    pref_check_row("tb-sql-out", state.tb_sql_show_output, "Mostrar saída do servidor", cx)
+                                                    pref_check_row("tb-sql-out", state.tb_sql_show_output, ferrumdb_core::t(loc, "pref.tb.show_output"), cx)
                                                         .on_click(cx.listener(|this, _, _, cx| {
                                                             this.preferences.tb_sql_show_output = !this.preferences.tb_sql_show_output;
                                                             cx.notify();
                                                         })),
                                                 )
                                                 .child(
-                                                    pref_check_row("tb-sql-log", state.tb_sql_show_log, "Mostrar log de execução", cx)
+                                                    pref_check_row("tb-sql-log", state.tb_sql_show_log, ferrumdb_core::t(loc, "pref.tb.show_log"), cx)
                                                         .on_click(cx.listener(|this, _, _, cx| {
                                                             this.preferences.tb_sql_show_log = !this.preferences.tb_sql_show_log;
                                                             cx.notify();
                                                         })),
                                                 )
                                                 .child(
-                                                    pref_check_row("tb-sql-vars", state.tb_sql_show_vars, "Mostrar variáveis SQL", cx)
+                                                    pref_check_row("tb-sql-vars", state.tb_sql_show_vars, ferrumdb_core::t(loc, "pref.tb.show_vars"), cx)
                                                         .on_click(cx.listener(|this, _, _, cx| {
                                                             this.preferences.tb_sql_show_vars = !this.preferences.tb_sql_show_vars;
                                                             cx.notify();
                                                         })),
                                                 )
                                                 .child(
-                                                    pref_check_row("tb-sql-struct", state.tb_sql_show_structure, "Mostrar estrutura", cx)
+                                                    pref_check_row("tb-sql-struct", state.tb_sql_show_structure, ferrumdb_core::t(loc, "pref.tb.show_struct"), cx)
                                                         .on_click(cx.listener(|this, _, _, cx| {
                                                             this.preferences.tb_sql_show_structure = !this.preferences.tb_sql_show_structure;
                                                             cx.notify();
@@ -3728,12 +3753,12 @@ pub fn render_grid_config_modal(
                                         })
                                         .when(active_tab == GridConfigTab::Dictionaries, |content| {
                                             content
-                                                .child(pref_group_header("Dicionários de Chaves Estrangeiras", cx))
+                                                .child(pref_group_header(ferrumdb_core::t(loc, "pref.grp.fk_dicts"), cx))
                                                 .child(
                                                     pref_check_row(
                                                         "grid-dict-fk",
                                                         state.dict_resolve_fk_labels,
-                                                        "Resolver rótulos descritivos para colunas de Chave Estrangeira (FK)",
+                                                        ferrumdb_core::t(loc, "pref.fk_resolve"),
                                                         cx,
                                                     )
                                                     .on_click(cx.listener(|this, _, _, cx| {
@@ -3744,12 +3769,12 @@ pub fn render_grid_config_modal(
                                         })
                                         .when(active_tab == GridConfigTab::SqlCodeEditor, |content| {
                                             content
-                                                .child(pref_group_header("Editor de Código SQL", cx))
+                                                .child(pref_group_header(ferrumdb_core::t(loc, "pref.grp.sql_code"), cx))
                                                 .child(
                                                     pref_check_row(
                                                         "grid-sql-brackets",
                                                         state.sql_auto_close_brackets,
-                                                        "Fechar parênteses, colchetes e aspas automaticamente",
+                                                        ferrumdb_core::t(loc, "pref.auto_close_pairs"),
                                                         cx,
                                                     )
                                                     .on_click(cx.listener(|this, _, _, cx| {
@@ -3761,7 +3786,7 @@ pub fn render_grid_config_modal(
                                                     pref_check_row(
                                                         "grid-sql-curline",
                                                         state.sql_highlight_current_line,
-                                                        "Destacar linha atual no editor",
+                                                        ferrumdb_core::t(loc, "pref.highlight_curr_line"),
                                                         cx,
                                                     )
                                                     .on_click(cx.listener(|this, _, _, cx| {
@@ -3772,22 +3797,22 @@ pub fn render_grid_config_modal(
                                         })
                                         .when(active_tab == GridConfigTab::SqlTemplates, |content| {
                                             content
-                                                .child(pref_group_header("Modelos (Templates) SQL", cx))
+                                                .child(pref_group_header(ferrumdb_core::t(loc, "pref.grp.sql_tpl"), cx))
                                                 .child(
                                                     div()
                                                         .text_xs()
                                                         .text_color(muted)
-                                                        .child("Modelos rápidos disponíveis no Editor SQL e Snippets (Ctrl+B): SELECT, INSERT, UPDATE, DELETE, CTE e DDL."),
+                                                        .child(ferrumdb_core::t(loc, "pref.sql_tpl_desc")),
                                                 )
                                         })
                                         .when(active_tab == GridConfigTab::SqlCodeCompletion, |content| {
                                             content
-                                                .child(pref_group_header("Preenchimento de Código (Autocomplete)", cx))
+                                                .child(pref_group_header(ferrumdb_core::t(loc, "pref.grp.code_comp"), cx))
                                                 .child(
                                                     pref_check_row(
                                                         "grid-comp-ac",
                                                         state.sql_autocomplete,
-                                                        "Habilitar sugestões automáticas de tabelas e colunas",
+                                                        ferrumdb_core::t(loc, "pref.auto_suggest"),
                                                         cx,
                                                     )
                                                     .on_click(cx.listener(|this, _, _, cx| {
@@ -3799,7 +3824,7 @@ pub fn render_grid_config_modal(
                                                     pref_check_row(
                                                         "grid-comp-qual",
                                                         state.sql_qualify_schema,
-                                                        "Qualificar nomes de tabelas com o schema automaticamente",
+                                                        ferrumdb_core::t(loc, "pref.qualify_schema"),
                                                         cx,
                                                     )
                                                     .on_click(cx.listener(|this, _, _, cx| {
@@ -3811,7 +3836,7 @@ pub fn render_grid_config_modal(
                                                     pref_check_row(
                                                         "grid-comp-single",
                                                         state.sql_auto_insert_single_proposal,
-                                                        "Inserir automaticamente quando houver apenas uma sugestão",
+                                                        ferrumdb_core::t(loc, "pref.auto_insert_single"),
                                                         cx,
                                                     )
                                                     .on_click(cx.listener(|this, _, _, cx| {
@@ -3822,12 +3847,12 @@ pub fn render_grid_config_modal(
                                         })
                                         .when(active_tab == GridConfigTab::SqlScripts, |content| {
                                             content
-                                                .child(pref_group_header("Gerenciamento de Scripts SQL", cx))
+                                                .child(pref_group_header(ferrumdb_core::t(loc, "pref.grp.sql_scripts"), cx))
                                                 .child(
                                                     pref_check_row(
                                                         "grid-scripts-del",
                                                         state.sql_scripts_confirm_delete,
-                                                        "Confirmar antes de excluir arquivos de script SQL",
+                                                        ferrumdb_core::t(loc, "pref.confirm_del_script"),
                                                         cx,
                                                     )
                                                     .on_click(cx.listener(|this, _, _, cx| {
@@ -3839,7 +3864,7 @@ pub fn render_grid_config_modal(
                                                     pref_check_row(
                                                         "grid-scripts-save-close",
                                                         state.sql_auto_save_on_close,
-                                                        "Salvar scripts automaticamente ao fechar",
+                                                        ferrumdb_core::t(loc, "pref.auto_save_scripts"),
                                                         cx,
                                                     )
                                                     .on_click(cx.listener(|this, _, _, cx| {
@@ -3850,12 +3875,12 @@ pub fn render_grid_config_modal(
                                         })
                                         .when(active_tab == GridConfigTab::SqlTerminal, |content| {
                                             content
-                                                .child(pref_group_header("Terminal SQL / Console de Saída", cx))
+                                                .child(pref_group_header(ferrumdb_core::t(loc, "pref.grp.sql_term"), cx))
                                                 .child(
                                                     pref_check_row(
                                                         "grid-term-out",
                                                         state.sql_terminal_show_output,
-                                                        "Exibir saída detalhada de comandos e mensagens do servidor",
+                                                        ferrumdb_core::t(loc, "pref.verbose_term"),
                                                         cx,
                                                     )
                                                     .on_click(cx.listener(|this, _, _, cx| {
@@ -3866,12 +3891,12 @@ pub fn render_grid_config_modal(
                                         })
                                         .when(active_tab == GridConfigTab::PresentationGrid, |content| {
                                             content
-                                                .child(pref_group_header("Apresentação: Grade", cx))
+                                                .child(pref_group_header(ferrumdb_core::t(loc, "pref.grp.pres_grid"), cx))
                                                 .child(
                                                     pref_check_row(
                                                         "grid-pres-rownum",
                                                         state.grid_show_row_numbers,
-                                                        "Exibir números de linha na grade",
+                                                        ferrumdb_core::t(loc, "pref.show_row_nums"),
                                                         cx,
                                                     )
                                                     .on_click(cx.listener(|this, _, _, cx| {
@@ -3883,7 +3908,7 @@ pub fn render_grid_config_modal(
                                                     pref_check_row(
                                                         "grid-pres-null",
                                                         state.grid_show_null_badge,
-                                                        "Destacar valores NULL",
+                                                        ferrumdb_core::t(loc, "pref.highlight_nulls"),
                                                         cx,
                                                     )
                                                     .on_click(cx.listener(|this, _, _, cx| {
@@ -3895,7 +3920,7 @@ pub fn render_grid_config_modal(
                                                     pref_check_row(
                                                         "grid-pres-zebra",
                                                         state.grid_zebra_stripes,
-                                                        "Alternar cor das linhas (zebra)",
+                                                        ferrumdb_core::t(loc, "pref.zebra_rows"),
                                                         cx,
                                                     )
                                                     .on_click(cx.listener(|this, _, _, cx| {
@@ -3907,7 +3932,7 @@ pub fn render_grid_config_modal(
                                                     pref_check_row(
                                                         "grid-pres-autoresize",
                                                         state.grid_auto_resize_cols,
-                                                        "Ajustar largura das colunas automaticamente",
+                                                        ferrumdb_core::t(loc, "pref.auto_fit_cols"),
                                                         cx,
                                                     )
                                                     .on_click(cx.listener(|this, _, _, cx| {
@@ -3918,13 +3943,13 @@ pub fn render_grid_config_modal(
                                         })
                                         .when(active_tab == GridConfigTab::PresentationText, |content| {
                                             content
-                                                .child(pref_group_header("Apresentação: Texto Puro", cx))
+                                                .child(pref_group_header(ferrumdb_core::t(loc, "pref.grp.pres_text"), cx))
                                                 .child(
                                                     div()
                                                         .flex()
                                                         .items_center()
                                                         .justify_between()
-                                                        .child(div().text_xs().child("Largura máxima de coluna no modo texto"))
+                                                        .child(div().text_xs().child(ferrumdb_core::t(loc, "pref.max_col_width_text")))
                                                         .child(
                                                             div()
                                                                 .flex()
@@ -3959,7 +3984,7 @@ pub fn render_grid_config_modal(
                                                     pref_check_row(
                                                         "grid-txt-null-empty",
                                                         state.text_show_null_as_empty,
-                                                        "Exibir NULL como texto vazio",
+                                                        ferrumdb_core::t(loc, "pref.null_as_empty"),
                                                         cx,
                                                     )
                                                     .on_click(cx.listener(|this, _, _, cx| {
@@ -3970,13 +3995,13 @@ pub fn render_grid_config_modal(
                                         })
                                         .when(active_tab == GridConfigTab::BinaryEditor, |content| {
                                             content
-                                                .child(pref_group_header("Editor de Binários (BLOB / BYTEA)", cx))
+                                                .child(pref_group_header(ferrumdb_core::t(loc, "pref.grp.binary"), cx))
                                                 .child(
                                                     div()
                                                         .flex()
                                                         .items_center()
                                                         .justify_between()
-                                                        .child(div().text_xs().child("Formato de visualização padrão"))
+                                                        .child(div().text_xs().child(ferrumdb_core::t(loc, "pref.bin_view_fmt")))
                                                         .child(
                                                             div()
                                                                 .flex()
@@ -3997,7 +4022,7 @@ pub fn render_grid_config_modal(
                                                         .flex()
                                                         .items_center()
                                                         .justify_between()
-                                                        .child(div().text_xs().child("Limite de bytes no preview"))
+                                                        .child(div().text_xs().child(ferrumdb_core::t(loc, "pref.bin_preview_limit")))
                                                         .child(
                                                             div()
                                                                 .flex()
@@ -4031,13 +4056,13 @@ pub fn render_grid_config_modal(
                                         })
                                         .when(active_tab == GridConfigTab::DataFormats, |content| {
                                             content
-                                                .child(pref_group_header("Formatos de Dados e Exportação", cx))
+                                                .child(pref_group_header(ferrumdb_core::t(loc, "pref.grp.formats"), cx))
                                                 .child(
                                                     div()
                                                         .flex()
                                                         .items_center()
                                                         .justify_between()
-                                                        .child(div().text_xs().child("Rótulo para valores NULL"))
+                                                        .child(div().text_xs().child(ferrumdb_core::t(loc, "pref.null_label")))
                                                         .child(
                                                             div()
                                                                 .flex()
@@ -4058,9 +4083,9 @@ pub fn render_grid_config_modal(
                                                         .flex()
                                                         .items_center()
                                                         .justify_between()
-                                                        .child(div().text_xs().child("Delimitador padrão de CSV"))
+                                                        .child(div().text_xs().child(ferrumdb_core::t(loc, "pref.csv_delim")))
                                                         .child(
-                                                            pref_toggle_btn("grid-fmt-csv", state.csv_delimiter_comma, "Vírgula (,)", "Ponto e vírgula (;)")
+                                                            pref_toggle_btn("grid-fmt-csv", state.csv_delimiter_comma, ferrumdb_core::t(loc, "pref.csv_comma"), ferrumdb_core::t(loc, "pref.csv_semicolon"))
                                                                 .on_click(cx.listener(|this, _, _, cx| {
                                                                     this.preferences.csv_delimiter_comma = !this.preferences.csv_delimiter_comma;
                                                                     cx.notify();
@@ -4070,12 +4095,12 @@ pub fn render_grid_config_modal(
                                         })
                                         .when(active_tab == GridConfigTab::SqlEditor, |content| {
                                             content
-                                                .child(pref_group_header("Salvamento Automático e Visão de Resultados", cx))
+                                                .child(pref_group_header(ferrumdb_core::t(loc, "pref.grp.autosave_res"), cx))
                                                 .child(
                                                     pref_check_row(
                                                         "grid-sql-save-close",
                                                         state.sql_auto_save_on_close,
-                                                        "Salvar automaticamente ao fechar",
+                                                        ferrumdb_core::t(loc, "pref.autosave_close"),
                                                         cx,
                                                     )
                                                     .on_click(cx.listener(|this, _, _, cx| {
@@ -4087,7 +4112,7 @@ pub fn render_grid_config_modal(
                                                     pref_check_row(
                                                         "grid-sql-replace-tab",
                                                         state.sql_replace_active_result_tab,
-                                                        "Substituir aba de resultados ativa ao executar uma única consulta",
+                                                        ferrumdb_core::t(loc, "pref.replace_res_tab"),
                                                         cx,
                                                     )
                                                     .on_click(cx.listener(|this, _, _, cx| {
@@ -4099,7 +4124,7 @@ pub fn render_grid_config_modal(
                                                     pref_check_row(
                                                         "grid-sql-open-out",
                                                         state.sql_open_output_on_msg,
-                                                        "Abrir o visualizador de saída para novas mensagens",
+                                                        ferrumdb_core::t(loc, "pref.open_output_msgs"),
                                                         cx,
                                                     )
                                                     .on_click(cx.listener(|this, _, _, cx| {
@@ -4112,7 +4137,7 @@ pub fn render_grid_config_modal(
                                                         .flex()
                                                         .items_center()
                                                         .justify_between()
-                                                        .child(div().text_xs().child("Número máximo de abas de resultados"))
+                                                        .child(div().text_xs().child(ferrumdb_core::t(loc, "pref.max_res_tabs")))
                                                         .child(
                                                             div()
                                                                 .flex()
@@ -4146,12 +4171,12 @@ pub fn render_grid_config_modal(
                                         })
                                         .when(active_tab == GridConfigTab::SqlFormatting, |content| {
                                             content
-                                                .child(pref_group_header("Formatação e Preenchimento SQL", cx))
+                                                .child(pref_group_header(ferrumdb_core::t(loc, "pref.grp.sql_fmt_comp"), cx))
                                                 .child(
                                                     pref_check_row(
                                                         "grid-sql-upper",
                                                         state.sql_uppercase_keywords,
-                                                        "Converter palavras-chave SQL para maiúsculas ao formatar",
+                                                        ferrumdb_core::t(loc, "pref.uppercase_kw"),
                                                         cx,
                                                     )
                                                     .on_click(cx.listener(|this, _, _, cx| {
@@ -4163,7 +4188,7 @@ pub fn render_grid_config_modal(
                                                     pref_check_row(
                                                         "grid-sql-ac",
                                                         state.sql_autocomplete,
-                                                        "Habilitar autocomplete de tabelas e colunas",
+                                                        ferrumdb_core::t(loc, "pref.enable_autocomplete"),
                                                         cx,
                                                     )
                                                     .on_click(cx.listener(|this, _, _, cx| {
@@ -4174,12 +4199,12 @@ pub fn render_grid_config_modal(
                                         })
                                         .when(active_tab == GridConfigTab::SqlProcessing, |content| {
                                             content
-                                                .child(pref_group_header("Processamento de SQL", cx))
+                                                .child(pref_group_header(ferrumdb_core::t(loc, "pref.grp.sql_proc"), cx))
                                                 .child(
                                                     pref_check_row(
                                                         "grid-proc-stop-err",
                                                         state.script_stop_on_error,
-                                                        "Interromper execução de script no primeiro erro",
+                                                        ferrumdb_core::t(loc, "pref.stop_on_error"),
                                                         cx,
                                                     )
                                                     .on_click(cx.listener(|this, _, _, cx| {
@@ -4191,7 +4216,7 @@ pub fn render_grid_config_modal(
                                                     pref_check_row(
                                                         "grid-proc-keep-open",
                                                         state.keep_statement_open,
-                                                        "Manter cursores abertos após execução",
+                                                        ferrumdb_core::t(loc, "pref.keep_cursors_after"),
                                                         cx,
                                                     )
                                                     .on_click(cx.listener(|this, _, _, cx| {
@@ -4202,13 +4227,13 @@ pub fn render_grid_config_modal(
                                         })
                                         .when(active_tab == GridConfigTab::ErrorsTimeouts, |content| {
                                             content
-                                                .child(pref_group_header("Erros e Timeouts", cx))
+                                                .child(pref_group_header(ferrumdb_core::t(loc, "pref.sec.err_timeouts"), cx))
                                                 .child(
                                                     div()
                                                         .flex()
                                                         .items_center()
                                                         .justify_between()
-                                                        .child(div().text_xs().child("Timeout de conexão (s)"))
+                                                        .child(div().text_xs().child(ferrumdb_core::t(loc, "pref.connect_timeout")))
                                                         .child(
                                                             div()
                                                                 .flex()
@@ -4244,7 +4269,7 @@ pub fn render_grid_config_modal(
                                                         .flex()
                                                         .items_center()
                                                         .justify_between()
-                                                        .child(div().text_xs().child("Timeout de cancelamento de consulta (s)"))
+                                                        .child(div().text_xs().child(ferrumdb_core::t(loc, "pref.cancel_timeout")))
                                                         .child(
                                                             div()
                                                                 .flex()
@@ -4279,7 +4304,7 @@ pub fn render_grid_config_modal(
                                                     pref_check_row(
                                                         "grid-err-reconn",
                                                         state.auto_reconnect,
-                                                        "Tentar reconexão automática em falha",
+                                                        ferrumdb_core::t(loc, "pref.auto_reconnect_drop"),
                                                         cx,
                                                     )
                                                     .on_click(cx.listener(|this, _, _, cx| {
@@ -4290,7 +4315,7 @@ pub fn render_grid_config_modal(
                                         })
                                         .when(active_tab == GridConfigTab::Metadata, |content| {
                                             content
-                                                .child(pref_group_header("Metadados e Navegador", cx))
+                                                .child(pref_group_header(ferrumdb_core::t(loc, "pref.grp.meta_nav"), cx))
                                                 .child(
                                                     pref_check_row(
                                                         "grid-meta-sizes",
@@ -4307,7 +4332,7 @@ pub fn render_grid_config_modal(
                                                     pref_check_row(
                                                         "grid-meta-alpha",
                                                         state.nav_sort_alphabetical,
-                                                        "Ordenar objetos alfabeticamente",
+                                                        ferrumdb_core::t(loc, "pref.nav_sort_alpha"),
                                                         cx,
                                                     )
                                                     .on_click(cx.listener(|this, _, _, cx| {
@@ -4319,7 +4344,7 @@ pub fn render_grid_config_modal(
                                                     pref_check_row(
                                                         "grid-meta-expand",
                                                         state.nav_auto_expand_schema,
-                                                        "Expandir schema padrão ao conectar",
+                                                        ferrumdb_core::t(loc, "pref.meta_auto_expand"),
                                                         cx,
                                                     )
                                                     .on_click(cx.listener(|this, _, _, cx| {
@@ -4330,13 +4355,13 @@ pub fn render_grid_config_modal(
                                         })
                                         .when(active_tab == GridConfigTab::DataTransfer, |content| {
                                             content
-                                                .child(pref_group_header("Transferência de Dados", cx))
+                                                .child(pref_group_header(ferrumdb_core::t(loc, "pref.sec.data_transfer"), cx))
                                                 .child(
                                                     div()
                                                         .flex()
                                                         .items_center()
                                                         .justify_between()
-                                                        .child(div().text_xs().child("Tamanho do lote de inserção (batch)"))
+                                                        .child(div().text_xs().child(ferrumdb_core::t(loc, "pref.batch_size")))
                                                         .child(
                                                             div()
                                                                 .flex()
@@ -4371,7 +4396,7 @@ pub fn render_grid_config_modal(
                                                     pref_check_row(
                                                         "grid-tr-tx",
                                                         state.transfer_use_transaction,
-                                                        "Executar transferência em transação única",
+                                                        ferrumdb_core::t(loc, "pref.transfer_single_tx"),
                                                         cx,
                                                     )
                                                     .on_click(cx.listener(|this, _, _, cx| {
@@ -4401,7 +4426,7 @@ pub fn render_grid_config_modal(
                             Button::new("grid-cfg-defaults")
                                 .outline()
                                 .small()
-                                .label("Restaurar Padrões")
+                                .label(ferrumdb_core::t(loc, "prefs.reset_defaults"))
                                 .on_click(cx.listener(|this, _, window, cx| {
                                     this.restore_preferences_defaults(window, cx);
                                 })),
@@ -4410,7 +4435,7 @@ pub fn render_grid_config_modal(
                             Button::new("grid-cfg-cancel")
                                 .outline()
                                 .small()
-                                .label("Cancelar")
+                                .label(ferrumdb_core::t(loc, "prefs.cancel"))
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.close_grid_config_modal(cx);
                                 })),
@@ -4419,7 +4444,7 @@ pub fn render_grid_config_modal(
                             Button::new("grid-cfg-save")
                                 .primary()
                                 .small()
-                                .label("Aplicar e Fechar")
+                                .label(ferrumdb_core::t(loc, "pref.apply_close"))
                                 .on_click(cx.listener(|this, _, window, cx| {
                                     this.save_grid_config_modal(window, cx);
                                 })),

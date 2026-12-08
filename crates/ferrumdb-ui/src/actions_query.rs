@@ -58,6 +58,7 @@ pub fn detect_sql_confirmation_reason(
     is_production: bool,
     confirm_destructive_ddl: bool,
     confirm_prod_sql: bool,
+    locale: ferrumdb_core::UiLocale,
 ) -> Option<(&'static str, &'static str)> {
     if confirm_destructive_ddl {
         for stmt in statements {
@@ -70,8 +71,8 @@ pub fn detect_sql_confirmation_reason(
                     .unwrap_or_default();
                 if matches!(first_kw.as_str(), "DROP" | "TRUNCATE") {
                     return Some((
-                        "Confirmar comando destrutivo (DROP / TRUNCATE)",
-                        "Esta operação pode remover permanentemente objetos ou dados do banco.",
+                        ferrumdb_core::t(locale, "act_qry.confirm_drop_title"),
+                        ferrumdb_core::t(locale, "act_qry.confirm_drop_sub"),
                     ));
                 }
             }
@@ -83,8 +84,8 @@ pub fn detect_sql_confirmation_reason(
             .any(|s| matches!(s.kind, StatementKind::Dml | StatementKind::Ddl));
         if has_write {
             return Some((
-                "Confirmar execução em Produção",
-                "A conexão ativa está marcada como Produção e o script contém comandos DDL/DML.",
+                ferrumdb_core::t(locale, "act_qry.confirm_prod_title"),
+                ferrumdb_core::t(locale, "act_qry.confirm_prod_sub"),
             ));
         }
     }
@@ -442,9 +443,10 @@ impl FerrumDbApp {
             if !sql.trim().is_empty() {
                 let title = self.tabs[idx].title.clone();
                 let preview: String = sql.lines().take(6).collect::<Vec<_>>().join("\n");
+                let l = self.preferences.locale;
                 self.action_confirm_modal = Some(ActionConfirmModalState {
-                    title: "Fechar aba com conteúdo?".to_string(),
-                    subtitle: format!("A aba '{title}' contém SQL não descartado."),
+                    title: ferrumdb_core::t(l, "act_qry.close_tab_title").to_string(),
+                    subtitle: ferrumdb_core::tf(l, "act_qry.close_tab_sub", &[("title", &title)]),
                     detail: preview,
                     confirm_label: "Fechar aba".to_string(),
                     action: PendingConfirmAction::CloseDirtyTab { tab_idx: idx },
@@ -467,10 +469,13 @@ impl FerrumDbApp {
                 .cloned()
                 .collect::<Vec<_>>()
                 .join("\n");
+            let l = self.preferences.locale;
             self.action_confirm_modal = Some(ActionConfirmModalState {
-                title: "Fechar tabela com alterações pendentes?".to_string(),
-                subtitle: format!(
-                    "A aba '{title}' possui {count} alteração(ões) no grid ainda não aplicada(s)."
+                title: ferrumdb_core::t(l, "act_qry.close_grid_title").to_string(),
+                subtitle: ferrumdb_core::tf(
+                    l,
+                    "act_qry.close_grid_sub",
+                    &[("title", &title), ("count", &count.to_string())],
                 ),
                 detail: preview,
                 confirm_label: "Descartar e fechar".to_string(),
@@ -606,7 +611,7 @@ impl FerrumDbApp {
             self.load_sql_into_active_tab(sql.clone(), window, cx);
         }
         self.run_sql(window, cx);
-        self.status_message = "Instruções abertas em abas separadas.".to_string();
+        self.status_message = ferrumdb_core::t(self.preferences.locale, "act_qry.opened_sep_tabs").to_string();
         cx.notify();
     }
 
@@ -658,7 +663,7 @@ impl FerrumDbApp {
             window,
             cx,
             trim_sql_lines,
-            "Espaços extras removidos.",
+            ferrumdb_core::t(self.preferences.locale, "act_qry.trimmed_ws"),
         );
     }
 
@@ -671,7 +676,7 @@ impl FerrumDbApp {
             window,
             cx,
             toggle_block_comments,
-            "Comentário de bloco /* ... */ alternado.",
+            ferrumdb_core::t(self.preferences.locale, "act_qry.toggled_block_comment"),
         );
     }
 
@@ -718,7 +723,11 @@ impl FerrumDbApp {
                 .active_connection()
                 .map(|c| c.name.clone())
                 .unwrap_or_default();
-            self.status_message = format!("Script vinculado à conexão '{conn_name}'.");
+            self.status_message = ferrumdb_core::tf(
+                self.preferences.locale,
+                "act_qry.script_bound",
+                &[("name", &conn_name)],
+            );
         }
         cx.notify();
     }
@@ -890,12 +899,20 @@ impl FerrumDbApp {
         self.sql_output_log.clear();
         match parse_script(&sql, &driver) {
             Ok(stmts) => {
-                let msg = format!("Sintaxe válida ({} instrução(ões)).", stmts.len());
+                let msg = ferrumdb_core::tf(
+                    self.preferences.locale,
+                    "act_qry.syntax_valid",
+                    &[("count", &stmts.len().to_string())],
+                );
                 self.sql_output_log.push(format!("[OK] {msg}"));
                 self.status_message = msg;
             }
             Err(err) => {
-                let msg = format!("Diagnóstico SQL: {err}");
+                let msg = ferrumdb_core::tf(
+                    self.preferences.locale,
+                    "act_qry.sql_diag",
+                    &[("err", &err.to_string())],
+                );
                 self.sql_output_log.push(format!("[ERRO] {msg}"));
                 self.sql_results_visible = true;
                 self.bottom_view = crate::app::BottomViewMode::Output;
@@ -931,10 +948,14 @@ impl FerrumDbApp {
             self.load_table_structure(&tbl);
             self.sql_results_visible = true;
             self.bottom_view = crate::app::BottomViewMode::Structure;
-            self.status_message = format!("Definição aberta: {tbl}");
+            self.status_message = ferrumdb_core::tf(
+                self.preferences.locale,
+                "act_qry.def_opened",
+                &[("table", &tbl)],
+            );
         } else {
             self.status_message =
-                "Selecione o nome de uma tabela/view no editor para ir à definição.".to_string();
+                ferrumdb_core::t(self.preferences.locale, "act_qry.select_table_for_def").to_string();
         }
         cx.notify();
     }
@@ -996,15 +1017,19 @@ impl FerrumDbApp {
         let text = ed.read(cx).value().to_string();
         let q_lower = query.to_lowercase();
         let count = text.to_lowercase().match_indices(&q_lower).count();
+        let l = self.preferences.locale;
         if count == 0 {
-            self.status_message = format!("Nenhuma ocorrência de '{query}'.");
+            self.status_message = ferrumdb_core::tf(l, "act_qry.find_none", &[("query", &query)]);
         } else {
             self.sql_find_match_index = (self.sql_find_match_index + 1) % count;
-            self.status_message = format!(
-                "Ocorrência {}/{} de '{}'.",
-                self.sql_find_match_index + 1,
-                count,
-                query
+            self.status_message = ferrumdb_core::tf(
+                l,
+                "act_qry.find_match",
+                &[
+                    ("current", &(self.sql_find_match_index + 1).to_string()),
+                    ("total", &count.to_string()),
+                    ("query", &query),
+                ],
             );
         }
         cx.notify();
@@ -1032,9 +1057,9 @@ impl FerrumDbApp {
             ed.update(cx, |editor, cx| {
                 editor.set_value(updated, window, cx);
             });
-            self.status_message = "1 ocorrência substituída.".to_string();
+            self.status_message = ferrumdb_core::t(self.preferences.locale, "act_qry.replace_one").to_string();
         } else {
-            self.status_message = format!("Nenhuma ocorrência de '{query}'.");
+            self.status_message = ferrumdb_core::tf(self.preferences.locale, "act_qry.find_none", &[("query", &query)]);
         }
         cx.notify();
     }
@@ -1060,9 +1085,13 @@ impl FerrumDbApp {
             ed.update(cx, |editor, cx| {
                 editor.set_value(updated, window, cx);
             });
-            self.status_message = format!("{count} ocorrência(s) substituída(s).");
+            self.status_message = ferrumdb_core::tf(
+                self.preferences.locale,
+                "act_qry.replace_many",
+                &[("count", &count.to_string())],
+            );
         } else {
-            self.status_message = format!("Nenhuma ocorrência de '{query}'.");
+            self.status_message = ferrumdb_core::tf(self.preferences.locale, "act_qry.find_none", &[("query", &query)]);
         }
         cx.notify();
     }
@@ -1081,7 +1110,7 @@ impl FerrumDbApp {
         ed.update(cx, |editor, cx| {
             editor.set_value(updated, window, cx);
         });
-        self.status_message = "Comentários SQL alternados.".to_string();
+        self.status_message = ferrumdb_core::t(self.preferences.locale, "act_qry.toggled_comments").to_string();
         cx.notify();
     }
 
@@ -1099,7 +1128,7 @@ impl FerrumDbApp {
         ed.update(cx, |editor, cx| {
             editor.set_value(updated, window, cx);
         });
-        self.status_message = "Maiúsculas/Minúsculas alternadas.".to_string();
+        self.status_message = ferrumdb_core::t(self.preferences.locale, "act_qry.toggled_case").to_string();
         cx.notify();
     }
 
@@ -1206,7 +1235,7 @@ impl FerrumDbApp {
         let cursor = ed.read(cx).cursor().min(full.len());
         let tail = full[cursor..].trim().to_string();
         if tail.is_empty() {
-            self.status_message = "Nenhum SQL após a posição do cursor.".to_string();
+            self.status_message = ferrumdb_core::t(self.preferences.locale, "act_qry.no_sql_after_cursor").to_string();
             cx.notify();
             return;
         }
@@ -1228,7 +1257,7 @@ impl FerrumDbApp {
         if let Some((start, _, _)) = spans.into_iter().find(|(start, _, _)| *start > cursor) {
             self.jump_editor_to_offset(start, window, cx);
         } else {
-            self.status_message = "Já está na última instrução SQL.".to_string();
+            self.status_message = ferrumdb_core::t(self.preferences.locale, "act_qry.at_last_stmt").to_string();
             cx.notify();
         }
     }
@@ -1248,7 +1277,7 @@ impl FerrumDbApp {
         if let Some((start, _, _)) = spans.into_iter().rev().find(|(start, _, _)| *start < cursor) {
             self.jump_editor_to_offset(start, window, cx);
         } else {
-            self.status_message = "Já está na primeira instrução SQL.".to_string();
+            self.status_message = ferrumdb_core::t(self.preferences.locale, "act_qry.at_first_stmt").to_string();
             cx.notify();
         }
     }
@@ -1282,9 +1311,9 @@ impl FerrumDbApp {
     pub fn toggle_stop_on_error(&mut self, cx: &mut Context<Self>) {
         self.stop_on_error = !self.stop_on_error;
         self.status_message = if self.stop_on_error {
-            "Política de script: Parar no primeiro erro.".to_string()
+            ferrumdb_core::t(self.preferences.locale, "act_qry.stop_on_error_on").to_string()
         } else {
-            "Política de script: Continuar mesmo com erro.".to_string()
+            ferrumdb_core::t(self.preferences.locale, "act_qry.stop_on_error_off").to_string()
         };
         cx.notify();
     }
@@ -1346,9 +1375,10 @@ impl FerrumDbApp {
                 self.param_last_values.insert(name.clone(), val);
             }
         }
-        self.status_message = format!(
-            "Variáveis SQL atualizadas ({} definida(s)).",
-            self.param_last_values.len()
+        self.status_message = ferrumdb_core::tf(
+            self.preferences.locale,
+            "act_qry.vars_updated",
+            &[("count", &self.param_last_values.len().to_string())],
         );
         cx.notify();
     }
@@ -1356,7 +1386,7 @@ impl FerrumDbApp {
     pub fn clear_editor_variables(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.param_last_values.clear();
         self.refresh_editor_var_inputs(window, cx);
-        self.status_message = "Variáveis SQL limpas.".to_string();
+        self.status_message = ferrumdb_core::t(self.preferences.locale, "act_qry.vars_cleared").to_string();
         cx.notify();
     }
 
@@ -1434,7 +1464,7 @@ impl FerrumDbApp {
     fn execute_sql_resolved(&mut self, sql: String, cx: &mut Context<Self>) {
         if self.query_running {
             self.status_message =
-                "Já existe uma consulta em execução. Cancele antes de executar outra.".to_string();
+                ferrumdb_core::t(self.preferences.locale, "act_qry.query_already_running").to_string();
             cx.notify();
             return;
         }
@@ -1468,7 +1498,7 @@ impl FerrumDbApp {
         for stmt in &parsed {
             if is_read_only && matches!(stmt.kind, StatementKind::Dml | StatementKind::Ddl) {
                 let msg =
-                    "Conexão em modo somente leitura: comandos DML/DDL bloqueados.".to_string();
+                    ferrumdb_core::t(self.preferences.locale, "act_qry.ro_blocked").to_string();
                 self.sql_output_log.clear();
                 self.sql_output_log.push(format!("[BLOQUEADO] {msg}"));
                 self.status_message = msg;
@@ -1476,7 +1506,7 @@ impl FerrumDbApp {
                 return;
             }
             if block_ddl && matches!(stmt.kind, StatementKind::Ddl) {
-                let msg = "Conexão bloqueia comandos DDL (Tipo de conexão).".to_string();
+                let msg = ferrumdb_core::t(self.preferences.locale, "act_qry.ddl_blocked").to_string();
                 self.sql_output_log.clear();
                 self.sql_output_log.push(format!("[BLOQUEADO] {msg}"));
                 self.status_message = msg;
@@ -1484,7 +1514,7 @@ impl FerrumDbApp {
                 return;
             }
             if block_dml && matches!(stmt.kind, StatementKind::Dml) {
-                let msg = "Conexão bloqueia comandos DML (Tipo de conexão).".to_string();
+                let msg = ferrumdb_core::t(self.preferences.locale, "act_qry.dml_blocked").to_string();
                 self.sql_output_log.clear();
                 self.sql_output_log.push(format!("[BLOQUEADO] {msg}"));
                 self.status_message = msg;
@@ -1501,11 +1531,17 @@ impl FerrumDbApp {
             is_production,
             self.preferences.confirm_destructive_ddl,
             self.preferences.confirm_prod_sql,
+            self.preferences.locale,
         ) {
+            let l = self.preferences.locale;
             let preview: String = sql.chars().take(600).collect();
             self.action_confirm_modal = Some(ActionConfirmModalState {
                 title: title.to_string(),
-                subtitle: format!("{subtitle} Conexão: {conn_name}."),
+                subtitle: ferrumdb_core::tf(
+                    l,
+                    "act_qry.confirm_conn_suffix",
+                    &[("subtitle", subtitle), ("name", &conn_name)],
+                ),
                 detail: preview,
                 confirm_label: "Executar mesmo assim".to_string(),
                 action: PendingConfirmAction::RunSql { sql },
@@ -1551,7 +1587,7 @@ impl FerrumDbApp {
 
     pub fn cancel_action_modal(&mut self, cx: &mut Context<Self>) {
         self.action_confirm_modal = None;
-        self.status_message = "Operação cancelada.".to_string();
+        self.status_message = ferrumdb_core::t(self.preferences.locale, "act_qry.op_cancelled").to_string();
         cx.notify();
     }
 
@@ -1574,6 +1610,7 @@ impl FerrumDbApp {
         let session = self.session.clone();
         let limit = self.max_rows.max(1);
         let stop_on_error = self.stop_on_error;
+        let exec_locale = self.preferences.locale;
         let (cancel_tx, mut cancel_rx) = tokio::sync::oneshot::channel::<()>();
         let (progress_tx, mut progress_rx) =
             tokio::sync::mpsc::unbounded_channel::<AsyncQueryProgress>();
@@ -1602,10 +1639,13 @@ impl FerrumDbApp {
                         let _ = progress_tx.send(AsyncQueryProgress {
                             rows_so_far: 0,
                             elapsed_ms: total_ms,
-                            status_label: Some(format!(
-                                "Executando instrução {}/{}...",
-                                stmt_idx + 1,
-                                total_stmts
+                            status_label: Some(ferrumdb_core::tf(
+                                exec_locale,
+                                "act_qry.exec_progress",
+                                &[
+                                    ("current", &(stmt_idx + 1).to_string()),
+                                    ("total", &total_stmts.to_string()),
+                                ],
                             )),
                             partial: None,
                         });
@@ -1788,7 +1828,9 @@ impl FerrumDbApp {
                     conn_name: String::new(),
                     sql: String::new(),
                     result_sets: Vec::new(),
-                    logs: vec!["[CANCELADO] Consulta cancelada pelo usuário.".to_string()],
+                    logs: vec![
+                        ferrumdb_core::t(exec_locale, "act_qry.log_cancelled").to_string(),
+                    ],
                     total_affected: 0,
                     total_ms: 0,
                     ran_ddl: false,
@@ -1860,7 +1902,7 @@ impl FerrumDbApp {
                 self.sql_results_visible = true;
                 self.bottom_view = crate::app::BottomViewMode::Output;
             }
-            self.status_message = "Consulta cancelada pelo usuário.".to_string();
+            self.status_message = ferrumdb_core::t(self.preferences.locale, "act_qry.status_cancelled").to_string();
             cx.notify();
             return;
         }
@@ -2086,10 +2128,16 @@ impl FerrumDbApp {
                 if auto_begin {
                     let _ = self.rt.block_on(self.session.execute("BEGIN"));
                     if self.preferences.qm_log_transactions {
-                        self.tx_log.push("[TX] BEGIN (nova transação)".to_string());
+                        self.tx_log.push(
+                            ferrumdb_core::t(self.preferences.locale, "act_qry.tx_begin").to_string(),
+                        );
                         self.record_history(&conn_name, "BEGIN", 0, 0, true, None);
                     }
-                    self.status_message = format!("{ok_msg} Nova transação iniciada.");
+                    self.status_message = ferrumdb_core::tf(
+                        self.preferences.locale,
+                        "act_qry.tx_started_suffix",
+                        &[("ok_msg", ok_msg)],
+                    );
                 } else {
                     self.status_message = ok_msg.to_string();
                 }
@@ -2179,7 +2227,8 @@ impl FerrumDbApp {
     }
 
     pub fn toggle_history_panel(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.open_workbench_view("Log de execução", BottomViewMode::ExecutionLog, window, cx);
+        let title = ferrumdb_core::t(self.preferences.locale, "act_qry.exec_log_title");
+        self.open_workbench_view(title, BottomViewMode::ExecutionLog, window, cx);
     }
 
     pub fn copy_text_to_clipboard(&mut self, text: String, label: &str, cx: &mut Context<Self>) {
@@ -2196,7 +2245,8 @@ impl FerrumDbApp {
             ..Default::default()
         };
         let csv_text = export_csv_with_options(&result, &opts);
-        self.copy_text_to_clipboard(csv_text, "CSV copiado para a área de transferência", cx);
+        let msg = ferrumdb_core::t(self.preferences.locale, "act_qry.csv_copied");
+        self.copy_text_to_clipboard(csv_text, msg, cx);
     }
 
     pub fn save_current_csv(&mut self, cx: &mut Context<Self>) {
@@ -2213,7 +2263,7 @@ impl FerrumDbApp {
 
     pub fn open_export_modal(&mut self, format: ExportFormat, cx: &mut Context<Self>) {
         if self.active_connection().is_some_and(|c| c.block_export) {
-            self.status_message = "Exportação de dados bloqueada para esta conexão.".to_string();
+            self.status_message = ferrumdb_core::t(self.preferences.locale, "act_qry.export_blocked").to_string();
             cx.notify();
             return;
         }
@@ -2332,7 +2382,7 @@ impl FerrumDbApp {
 
     pub fn export_modal_copy_clipboard(&mut self, cx: &mut Context<Self>) {
         if self.active_connection().is_some_and(|c| c.block_export) {
-            self.status_message = "Exportação de dados bloqueada para esta conexão.".to_string();
+            self.status_message = ferrumdb_core::t(self.preferences.locale, "act_qry.export_blocked").to_string();
             cx.notify();
             return;
         }
@@ -2342,7 +2392,11 @@ impl FerrumDbApp {
             }
             Ok(text) => {
                 self.export_modal.open = false;
-                let label = format!("{} copiado para a área de transferência", self.export_modal.format.label());
+                let label = ferrumdb_core::tf(
+                    self.preferences.locale,
+                    "act_qry.fmt_copied",
+                    &[("format", self.export_modal.format.label())],
+                );
                 self.copy_text_to_clipboard(text, &label, cx);
                 return;
             }
@@ -2454,7 +2508,7 @@ impl FerrumDbApp {
 
     pub fn export_modal_save_file(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.active_connection().is_some_and(|c| c.block_export) {
-            self.status_message = "Exportação de dados bloqueada para esta conexão.".to_string();
+            self.status_message = ferrumdb_core::t(self.preferences.locale, "act_qry.export_blocked").to_string();
             cx.notify();
             return;
         }
@@ -2463,7 +2517,7 @@ impl FerrumDbApp {
         {
             self.action_confirm_modal = Some(ActionConfirmModalState {
                 title: "Substituir arquivo existente?".to_string(),
-                subtitle: "O arquivo de destino já existe e será sobrescrito pela exportação."
+                subtitle: ferrumdb_core::t(self.preferences.locale, "act_qry.overwrite_sub")
                     .to_string(),
                 detail: out_path.display().to_string(),
                 confirm_label: "Substituir arquivo".to_string(),
@@ -2477,7 +2531,7 @@ impl FerrumDbApp {
 
     fn execute_export_modal_save_file(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.active_connection().is_some_and(|c| c.block_export) {
-            self.status_message = "Exportação de dados bloqueada para esta conexão.".to_string();
+            self.status_message = ferrumdb_core::t(self.preferences.locale, "act_qry.export_blocked").to_string();
             cx.notify();
             return;
         }
@@ -2564,7 +2618,7 @@ impl FerrumDbApp {
             Ok(json_text) => {
                 self.copy_text_to_clipboard(
                     json_text,
-                    "JSON copiado para a área de transferência",
+                    ferrumdb_core::t(self.preferences.locale, "act_qry.json_copied"),
                     cx,
                 );
             }
@@ -2589,7 +2643,7 @@ impl FerrumDbApp {
         } else {
             self.copy_text_to_clipboard(
                 sql_text,
-                "INSERTs SQL copiados para a área de transferência",
+                ferrumdb_core::t(self.preferences.locale, "act_qry.sql_inserts_copied"),
                 cx,
             );
         }
@@ -2604,7 +2658,7 @@ impl FerrumDbApp {
         } else {
             self.copy_text_to_clipboard(
                 md_text,
-                "Tabela Markdown copiada para a área de transferência",
+                ferrumdb_core::t(self.preferences.locale, "act_qry.md_copied"),
                 cx,
             );
         }
@@ -2619,7 +2673,7 @@ impl FerrumDbApp {
         } else {
             self.copy_text_to_clipboard(
                 txt,
-                "Tabela ASCII copiada para a área de transferência",
+                ferrumdb_core::t(self.preferences.locale, "act_qry.ascii_copied"),
                 cx,
             );
         }
@@ -2652,12 +2706,12 @@ impl FerrumDbApp {
 
     pub fn import_csv_from_clipboard(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(item) = cx.read_from_clipboard() else {
-            self.status_message = "Área de transferência vazia. Copie um CSV primeiro.".to_string();
+            self.status_message = ferrumdb_core::t(self.preferences.locale, "act_qry.clipboard_empty").to_string();
             cx.notify();
             return;
         };
         let Some(csv_text) = item.text() else {
-            self.status_message = "Nenhum texto encontrado na área de transferência.".to_string();
+            self.status_message = ferrumdb_core::t(self.preferences.locale, "act_qry.clipboard_no_text").to_string();
             cx.notify();
             return;
         };
@@ -2766,7 +2820,7 @@ impl FerrumDbApp {
                 self.new_tab(window, cx);
                 self.load_sql_into_active_tab(sql, window, cx);
                 self.status_message =
-                    "Script SQL de importação gerado. Revise e clique em Executar SQL.".to_string();
+                    ferrumdb_core::t(self.preferences.locale, "act_qry.import_sql_generated").to_string();
             }
             Err(err) => {
                 self.import_modal.parse_error = Some(format!("Falha ao gerar SQL: {err}"));
@@ -2780,7 +2834,7 @@ impl FerrumDbApp {
             c.read_only || c.block_dml || (self.import_modal.create_table && c.block_ddl)
         }) {
             self.import_modal.parse_error = Some(
-                "Conexão em modo somente leitura ou com DML/DDL bloqueado.".to_string(),
+                ferrumdb_core::t(self.preferences.locale, "act_qry.write_blocked").to_string(),
             );
             cx.notify();
             return;
@@ -2838,16 +2892,25 @@ impl FerrumDbApp {
                     match res {
                         Ok(report) => {
                             app.import_modal.parse_error = None;
-                            app.status_message = format!(
-                                "Importação em lotes: {} importada(s), {} ignorada(s), {} erro(s).",
-                                report.imported_rows, report.skipped_rows, report.error_rows
+                            let l = app.preferences.locale;
+                            app.status_message = ferrumdb_core::tf(
+                                l,
+                                "act_qry.batch_import_done",
+                                &[
+                                    ("imported", &report.imported_rows.to_string()),
+                                    ("skipped", &report.skipped_rows.to_string()),
+                                    ("errors", &report.error_rows.to_string()),
+                                ],
                             );
                             app.import_modal.last_report = Some(report);
                             app.refresh_tables();
                         }
                         Err(err) => {
-                            app.import_modal.parse_error =
-                                Some(format!("Erro na importação em lotes: {err}"));
+                            app.import_modal.parse_error = Some(ferrumdb_core::tf(
+                                app.preferences.locale,
+                                "act_qry.batch_import_err",
+                                &[("err", &err.to_string())],
+                            ));
                         }
                     }
                     cx.notify();
@@ -2965,17 +3028,17 @@ impl FerrumDbApp {
 
     fn build_transfer_plan(&self, cx: &App) -> Result<(ferrumdb_core::ConnectionConfig, ferrumdb_core::DataTransferPlan), String> {
         let Some(target_id) = self.transfer_modal.target_connection_id else {
-            return Err("Selecione uma conexão de destino.".to_string());
+            return Err(ferrumdb_core::t(self.preferences.locale, "act_qry.select_target_conn").to_string());
         };
         let Some(target_cfg) = self.connections.iter().find(|c| c.id == target_id).cloned() else {
-            return Err("Conexão de destino não encontrada.".to_string());
+            return Err(ferrumdb_core::t(self.preferences.locale, "act_qry.target_conn_not_found").to_string());
         };
         if target_cfg.read_only
             || target_cfg.block_dml
             || (self.transfer_modal.mode == ferrumdb_core::TransferMode::CreateAndInsert
                 && target_cfg.block_ddl)
         {
-            return Err("Conexão de destino bloqueia gravação/DDL.".to_string());
+            return Err(ferrumdb_core::t(self.preferences.locale, "act_qry.target_write_blocked").to_string());
         }
         let source_query = self
             .transfer_modal
@@ -3046,10 +3109,11 @@ impl FerrumDbApp {
         cancel.store(false, std::sync::atomic::Ordering::Relaxed);
 
         self.background_loading_label = Some("Transferindo dados...".to_string());
-        self.status_message = "Transferência de dados em andamento...".to_string();
+        self.status_message = ferrumdb_core::t(self.preferences.locale, "act_qry.transfer_in_progress").to_string();
         self.transfer_modal.error = None;
         cx.notify();
 
+        let tr_locale = self.preferences.locale;
         let (tx, rx) = tokio::sync::oneshot::channel();
         self.rt.spawn(async move {
             let res: Result<ferrumdb_core::DataTransferReport, String> = async {
@@ -3069,7 +3133,7 @@ impl FerrumDbApp {
                     |_| {},
                 )
                 .await
-                .map_err(|e| format!("Erro na transferência: {e}"))
+                .map_err(|e| ferrumdb_core::tf(tr_locale, "act_qry.transfer_err", &[("err", &e.to_string())]))
             }
             .await;
             let _ = tx.send(res);
@@ -3082,9 +3146,14 @@ impl FerrumDbApp {
                     match res {
                         Ok(report) => {
                             app.transfer_modal.error = None;
-                            app.status_message = format!(
-                                "Transferência concluída: {} de {} linha(s) em {} ms.",
-                                report.transferred_rows, report.total_rows, report.elapsed_ms
+                            app.status_message = ferrumdb_core::tf(
+                                app.preferences.locale,
+                                "act_qry.transfer_done",
+                                &[
+                                    ("transferred", &report.transferred_rows.to_string()),
+                                    ("total", &report.total_rows.to_string()),
+                                    ("ms", &report.elapsed_ms.to_string()),
+                                ],
                             );
                             app.transfer_modal.report = Some(report);
                             if same_conn {
@@ -3426,8 +3495,14 @@ impl FerrumDbApp {
             window,
             cx,
         );
-        self.status_message = format!(
-            "Busca por '{trimmed}': {found_tables} tabela(s) com correspondência ({scanned} verificadas)."
+        self.status_message = ferrumdb_core::tf(
+            self.preferences.locale,
+            "act_qry.search_done",
+            &[
+                ("query", trimmed),
+                ("found", &found_tables.to_string()),
+                ("scanned", &scanned.to_string()),
+            ],
         );
         cx.notify();
     }
@@ -3987,18 +4062,19 @@ mod tests {
 
     #[::core::prelude::v1::test]
     fn detects_destructive_ddl_and_production_writes() {
+        let l = ferrumdb_core::UiLocale::PtBr;
         let drop_stmt = parse_script("DROP TABLE users;", &DriverKind::Sqlite).unwrap();
-        let reason = detect_sql_confirmation_reason(&drop_stmt, false, true, true);
+        let reason = detect_sql_confirmation_reason(&drop_stmt, false, true, true, l);
         assert!(reason.is_some());
         assert!(reason.unwrap().0.contains("DROP / TRUNCATE"));
 
         let update_stmt = parse_script("UPDATE users SET active = false;", &DriverKind::Sqlite).unwrap();
-        assert!(detect_sql_confirmation_reason(&update_stmt, false, true, true).is_none());
-        let prod_reason = detect_sql_confirmation_reason(&update_stmt, true, true, true);
+        assert!(detect_sql_confirmation_reason(&update_stmt, false, true, true, l).is_none());
+        let prod_reason = detect_sql_confirmation_reason(&update_stmt, true, true, true, l);
         assert!(prod_reason.is_some());
         assert!(prod_reason.unwrap().0.contains("Produção"));
 
         let select_stmt = parse_script("SELECT * FROM users;", &DriverKind::Sqlite).unwrap();
-        assert!(detect_sql_confirmation_reason(&select_stmt, true, true, true).is_none());
+        assert!(detect_sql_confirmation_reason(&select_stmt, true, true, true, l).is_none());
     }
 }
