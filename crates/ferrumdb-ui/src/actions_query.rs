@@ -42,6 +42,8 @@ pub enum PendingConfirmAction {
     TruncateTable { table_name: String },
     DropTable { table_name: String },
     DropView { view_name: String },
+    ClearHistory,
+    ResetUserSettings,
 }
 
 #[derive(Debug, Clone)]
@@ -1582,6 +1584,12 @@ impl FerrumDbApp {
             PendingConfirmAction::DropView { view_name } => {
                 self.drop_view_confirmed(&view_name, cx);
             }
+            PendingConfirmAction::ClearHistory => {
+                self.clear_history(cx);
+            }
+            PendingConfirmAction::ResetUserSettings => {
+                self.reset_user_settings(window, cx);
+            }
         }
     }
 
@@ -2061,6 +2069,31 @@ impl FerrumDbApp {
         }
         self.persist_workspace(cx);
         self.status_message = format!("Aba '{title}' reaberta.");
+        cx.notify();
+    }
+
+    pub fn request_clear_history(&mut self, cx: &mut Context<Self>) {
+        let loc = self.preferences.locale;
+        let count_str = self.history.entries().len().to_string();
+        self.action_confirm_modal = Some(ActionConfirmModalState {
+            title: ferrumdb_core::t(loc, "help.clear_hist.title").to_string(),
+            subtitle: ferrumdb_core::t(loc, "help.clear_hist.sub").to_string(),
+            detail: ferrumdb_core::tf(loc, "help.clear_hist.detail", &[("count", &count_str)]),
+            confirm_label: ferrumdb_core::t(loc, "help.clear_hist.confirm").to_string(),
+            action: PendingConfirmAction::ClearHistory,
+        });
+        cx.notify();
+    }
+
+    pub fn request_reset_user_settings(&mut self, cx: &mut Context<Self>) {
+        let loc = self.preferences.locale;
+        self.action_confirm_modal = Some(ActionConfirmModalState {
+            title: ferrumdb_core::t(loc, "help.reset.title").to_string(),
+            subtitle: ferrumdb_core::t(loc, "help.reset.sub").to_string(),
+            detail: ferrumdb_core::t(loc, "help.reset.detail").to_string(),
+            confirm_label: ferrumdb_core::t(loc, "help.reset.confirm").to_string(),
+            action: PendingConfirmAction::ResetUserSettings,
+        });
         cx.notify();
     }
 

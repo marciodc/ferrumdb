@@ -153,6 +153,7 @@ pub struct FerrumDbApp {
     pub(crate) grid_confirm_modal: Option<crate::actions_schema::GridConfirmModalState>,
     pub(crate) action_confirm_modal: Option<crate::actions_query::ActionConfirmModalState>,
     pub(crate) grid_error_modal: Option<String>,
+    pub(crate) about_modal_open: bool,
     pub(crate) expanded_columns: HashMap<String, Vec<ColumnInfo>>,
     pub(crate) expanded_table_meta:
         HashMap<String, (Vec<ferrumdb_core::IndexInfo>, Vec<ferrumdb_core::ForeignKeyInfo>)>,
@@ -677,6 +678,7 @@ impl FerrumDbApp {
             grid_confirm_modal: None,
             action_confirm_modal: None,
             grid_error_modal: None,
+            about_modal_open: false,
             expanded_columns: HashMap::new(),
             expanded_table_meta: HashMap::new(),
             tabs,
@@ -1416,6 +1418,9 @@ impl Render for FerrumDbApp {
             .grid_error_modal
             .as_deref()
             .map(|err| crate::actions_schema::render_grid_error_modal(err, cx));
+        let about_modal_el = self
+            .about_modal_open
+            .then(|| crate::actions_connection::render_about_modal(cx));
 
         let left_drawer = snippets_panel.map(IntoElement::into_any_element);
         let left_sidebar = if let Some(drawer) = left_drawer {
@@ -1539,6 +1544,11 @@ impl Render for FerrumDbApp {
                     this.cancel_action_modal(cx);
                     return;
                 }
+                if this.about_modal_open && event.keystroke.key == "escape" {
+                    this.about_modal_open = false;
+                    cx.notify();
+                    return;
+                }
                 if this.bookmark_rename_target.is_some() && event.keystroke.key == "escape" {
                     this.close_bookmark_rename(cx);
                     return;
@@ -1624,6 +1634,11 @@ impl Render for FerrumDbApp {
                 }
                 if this.action_confirm_modal.is_some() && event.keystroke.key == "escape" {
                     this.cancel_action_modal(cx);
+                    return;
+                }
+                if this.about_modal_open && event.keystroke.key == "escape" {
+                    this.about_modal_open = false;
+                    cx.notify();
                     return;
                 }
                 if this.bookmark_rename_target.is_some() && event.keystroke.key == "escape" {
@@ -2059,6 +2074,7 @@ impl Render for FerrumDbApp {
             .when_some(grid_confirm_modal_el, |el, modal| el.child(modal))
             .when_some(action_confirm_modal_el, |el, modal| el.child(modal))
             .when_some(grid_error_modal_el, |el, modal| el.child(modal))
+            .when_some(about_modal_el, |el, modal| el.child(modal))
             .when_some(bookmark_rename_modal, |el, modal| el.child(modal))
             .when_some(table_rename_modal, |el, modal| el.child(modal))
             .when_some(goto_grid_modal, |el, modal| el.child(modal))

@@ -1322,10 +1322,8 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                         PopupMenuItem::new(ferrumdb_core::t(locale, "menu.help.about"))
                             .icon(IconName::Database)
                             .on_click(move |_, _, cx| {
-                                let l = crate::app::current_locale(cx);
                                 h_about.update(cx, |app, cx| {
-                                    app.status_message =
-                                        ferrumdb_core::t(l, "toolbar.about_status").to_string();
+                                    app.about_modal_open = true;
                                     cx.notify();
                                 });
                             }),
@@ -1342,10 +1340,10 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                         PopupMenuItem::new(ferrumdb_core::t(locale, "menu.help.shortcuts"))
                             .icon(IconName::Info)
                             .on_click(move |_, _, cx| {
-                                let l = crate::app::current_locale(cx);
                                 h_keys.update(cx, |app, cx| {
-                                    app.status_message =
-                                        ferrumdb_core::t(l, "toolbar.shortcuts_status").to_string();
+                                    app.preferences.open = true;
+                                    app.preferences.section =
+                                        crate::preferences_modal::PreferencesSection::Shortcuts;
                                     cx.notify();
                                 });
                             }),
@@ -1369,14 +1367,14 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                         PopupMenuItem::new(ferrumdb_core::t(locale, "menu.help.clear_history"))
                             .icon(IconName::Trash)
                             .on_click(move |_, _, cx| {
-                                h_clear.update(cx, |app, cx| app.clear_history(cx));
+                                h_clear.update(cx, |app, cx| app.request_clear_history(cx));
                             }),
                     )
                     .item(
                         PopupMenuItem::new(ferrumdb_core::t(locale, "menu.help.reset_settings"))
                             .icon(IconName::Undo2)
-                            .on_click(move |_, window, cx| {
-                                h_reset.update(cx, |app, cx| app.reset_user_settings(window, cx));
+                            .on_click(move |_, _, cx| {
+                                h_reset.update(cx, |app, cx| app.request_reset_user_settings(cx));
                             }),
                     )
                 }),

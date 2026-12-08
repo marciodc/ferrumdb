@@ -403,34 +403,36 @@ impl FerrumDbApp {
     }
 
     pub fn open_error_log_view(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let loc = self.preferences.locale;
         self.refresh_error_log_lines();
         self.open_workbench_view(
-            "Log de Erros",
+            ferrumdb_core::t(loc, "help.errlog.tab"),
             crate::app::BottomViewMode::ErrorLog,
             window,
             cx,
         );
-        self.status_message = "Log de erros exibido na aba Log.".to_string();
+        self.status_message = ferrumdb_core::t(loc, "help.errlog.status").to_string();
         cx.notify();
     }
 
     pub fn open_contextual_help(&mut self, cx: &mut Context<Self>) {
+        let loc = self.preferences.locale;
         let driver = self
             .active_connection()
             .map(|c| c.driver.display_name())
-            .unwrap_or("Nenhum");
+            .unwrap_or_else(|| ferrumdb_core::t(loc, "help.ctx.none"));
         let matrix = ferrumdb_core::format_capabilities_matrix_markdown();
         let mut lines = vec![
-            format!("=== Ajuda Contextual FerrumDB (Driver ativo: {driver}) ==="),
-            ferrumdb_core::t(self.preferences.locale, "act_conn.shortcuts_status").to_string(),
+            ferrumdb_core::tf(loc, "help.ctx.header", &[("driver", driver)]),
+            ferrumdb_core::t(loc, "act_conn.shortcuts_status").to_string(),
             String::new(),
-            "Matriz de Bancos x Capacidades:".to_string(),
+            ferrumdb_core::t(loc, "help.ctx.matrix_title").to_string(),
         ];
         lines.extend(matrix.lines().map(str::to_string));
         self.sql_output_log = lines;
         self.sql_results_visible = true;
         self.bottom_view = crate::app::BottomViewMode::Output;
-        self.status_message = "Ajuda contextual e matriz de capacidades exibidas em Output.".to_string();
+        self.status_message = ferrumdb_core::t(loc, "help.ctx.status").to_string();
         cx.notify();
     }
 
@@ -490,14 +492,7 @@ impl FerrumDbApp {
 
     pub fn reset_user_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.max_rows = 100;
-        self.max_rows_input.update(cx, |inp, cx| {
-            inp.set_value("100".to_string(), window, cx);
-        });
-        self.preferences.editor_font_size = 13;
-        self.preferences.grid_font_size = 12;
-        self.preferences.default_auto_commit = true;
-        self.preferences.confirm_prod_sql = true;
-        self.preferences.confirm_prod_data = true;
+        self.restore_preferences_defaults(window, cx);
         self.saved_grid_filters.clear();
         let cfg_dir = ferrumdb_core::default_config_dir();
         let _ = std::fs::remove_file(cfg_dir.join("preferences.json"));
@@ -2264,4 +2259,143 @@ impl FerrumDbApp {
             .collect();
         let _ = self.store.save(&to_save);
     }
+}
+
+pub fn render_about_modal(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<> {
+    use gpui_kit::assets::IconName;
+    use gpui_kit::component::button::{Button, ButtonVariants as _};
+    use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, StyledExt as _};
+
+    let theme = cx.theme();
+    let loc = crate::app::current_locale(cx);
+    let bg = theme.background;
+    let border_color = theme.border;
+    let subtle = theme.secondary;
+    let muted = theme.muted_foreground;
+    let cfg_dir = ferrumdb_core::default_config_dir().display().to_string();
+
+    let info_row = |label: &'static str, value: String| {
+        div()
+            .flex()
+            .items_center()
+            .justify_between()
+            .gap_3()
+            .text_xs()
+            .child(div().text_color(muted).child(label))
+            .child(div().font_semibold().truncate().child(value))
+    };
+
+    div()
+        .id("about-modal-backdrop")
+        .occlude()
+        .absolute()
+        .inset_0()
+        .bg(rgba(0x00000088))
+        .flex()
+        .items_center()
+        .justify_center()
+        .on_click(cx.listener(|this, _, _, cx| {
+            this.about_modal_open = false;
+            cx.notify();
+        }))
+        .child(
+            div()
+                .id("about-modal-card")
+                .w(px(460.))
+                .bg(bg)
+                .border_1()
+                .border_color(border_color)
+                .rounded_lg()
+                .shadow_lg()
+                .p_4()
+                .flex()
+                .flex_col()
+                .gap_3()
+                .on_click(|_, _, cx| cx.stop_propagation())
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .pb_2()
+                        .border_b_1()
+                        .border_color(border_color)
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap_2()
+                                .child(Icon::new(IconName::Database).size_5().text_color(theme.primary))
+                                .child(
+                                    div()
+                                        .text_base()
+                                        .font_semibold()
+                                        .child(ferrumdb_core::t(loc, "help.about.title")),
+                                ),
+                        )
+                        .child(
+                            Button::new("about-modal-close")
+                                .ghost()
+                                .xsmall()
+                                .label("×")
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.about_modal_open = false;
+                                    cx.notify();
+                                })),
+                        ),
+                )
+                .child(
+                    div()
+                        .text_xs()
+                        .text_color(muted)
+                        .child(ferrumdb_core::t(loc, "help.about.subtitle")),
+                )
+                .child(
+                    div()
+                        .p_3()
+                        .rounded_md()
+                        .bg(subtle)
+                        .border_1()
+                        .border_color(border_color)
+                        .flex()
+                        .flex_col()
+                        .gap_1p5()
+                        .child(info_row(
+                            ferrumdb_core::t(loc, "help.about.version"),
+                            format!("v{}", env!("CARGO_PKG_VERSION")),
+                        ))
+                        .child(info_row(
+                            ferrumdb_core::t(loc, "help.about.engines"),
+                            "PostgreSQL, MySQL, MariaDB, SQLite".to_string(),
+                        ))
+                        .child(info_row(
+                            ferrumdb_core::t(loc, "help.about.license"),
+                            "Apache-2.0".to_string(),
+                        ))
+                        .child(info_row(
+                            ferrumdb_core::t(loc, "help.about.config_dir"),
+                            cfg_dir,
+                        )),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_end()
+                        .gap_2()
+                        .pt_2()
+                        .border_t_1()
+                        .border_color(border_color)
+                        .child(
+                            Button::new("about-modal-ok")
+                                .primary()
+                                .small()
+                                .label(ferrumdb_core::t(loc, "common.close"))
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.about_modal_open = false;
+                                    cx.notify();
+                                })),
+                        ),
+                ),
+        )
 }
