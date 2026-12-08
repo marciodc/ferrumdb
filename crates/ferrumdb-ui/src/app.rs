@@ -178,6 +178,7 @@ pub struct FerrumDbApp {
     pub(crate) analyze_group_col: usize,
     pub(crate) analyze_metric_col: Option<usize>,
     pub(crate) value_panel_open: bool,
+    pub(crate) value_panel_width: f32,
     pub(crate) value_panel_format: &'static str,
     pub(crate) value_panel_wrap: bool,
     pub(crate) value_panel_editor: Entity<EditorState>,
@@ -230,6 +231,9 @@ pub struct FerrumDbApp {
     pub(crate) snippets_open: bool,
     pub(crate) sql_editor_open: bool,
     pub(crate) sql_results_visible: bool,
+    pub(crate) main_sidebar_width: f32,
+    pub(crate) left_drawer_height: f32,
+    pub(crate) sql_editor_height: f32,
     pub(crate) default_sql_command: SqlOpenMode,
     pub(crate) sidebar_tab: SidebarTab,
     pub(crate) nav_tables_expanded: bool,
@@ -691,6 +695,7 @@ impl FerrumDbApp {
             analyze_group_col: 0,
             analyze_metric_col: None,
             value_panel_open: false,
+            value_panel_width: saved_ws.value_panel_width.unwrap_or(340.0).clamp(220.0, 900.0),
             value_panel_format: "Auto",
             value_panel_wrap: true,
             value_panel_editor,
@@ -747,6 +752,9 @@ impl FerrumDbApp {
             snippets_open: false,
             sql_editor_open: saved_ws.sql_editor_open.unwrap_or(false),
             sql_results_visible: saved_ws.sql_results_visible.unwrap_or(false),
+            main_sidebar_width: saved_ws.main_sidebar_width.unwrap_or(260.0).clamp(180.0, 440.0),
+            left_drawer_height: saved_ws.left_drawer_height.unwrap_or(190.0).clamp(120.0, 340.0),
+            sql_editor_height: saved_ws.sql_editor_height.unwrap_or(390.0).clamp(200.0, 700.0),
             default_sql_command: SqlOpenMode::RecentScript,
             sidebar_tab: SidebarTab::Projects,
             nav_tables_expanded: false,
@@ -1066,6 +1074,7 @@ impl Render for FerrumDbApp {
             self.analyze_group_col,
             self.analyze_metric_col,
             self.value_panel_open,
+            self.value_panel_width,
             self.value_panel_format,
             self.value_panel_wrap,
             &self.value_panel_editor,
@@ -1377,11 +1386,21 @@ impl Render for FerrumDbApp {
 
         let left_drawer = snippets_panel.map(IntoElement::into_any_element);
         let left_sidebar = if let Some(drawer) = left_drawer {
+            let app_for_drawer_resize = cx.entity().downgrade();
             v_resizable("left-sidebar-split")
+                .on_resize(move |state, _window, cx| {
+                    if let Some(&height_px) = state.read(cx).sizes().get(1) {
+                        let height: f32 = height_px.into();
+                        let _ = app_for_drawer_resize.update(cx, |this, cx| {
+                            this.left_drawer_height = height.clamp(120.0, 340.0);
+                            this.persist_workspace(cx);
+                        });
+                    }
+                })
                 .child(resizable_panel().child(navigator))
                 .child(
                     resizable_panel()
-                        .size(px(190.))
+                        .size(px(self.left_drawer_height))
                         .size_range(px(120.)..px(340.))
                         .child(drawer),
                 )
@@ -1413,10 +1432,20 @@ impl Render for FerrumDbApp {
         } else if active_tab_is_script && self.sql_editor_open {
             if let Some(ep) = editor_pane {
                 if self.sql_results_visible {
+                    let app_for_editor_resize = cx.entity().downgrade();
                     v_resizable("editor-results-split")
+                        .on_resize(move |state, _window, cx| {
+                            if let Some(&height_px) = state.read(cx).sizes().first() {
+                                let height: f32 = height_px.into();
+                                let _ = app_for_editor_resize.update(cx, |this, cx| {
+                                    this.sql_editor_height = height.clamp(200.0, 700.0);
+                                    this.persist_workspace(cx);
+                                });
+                            }
+                        })
                         .child(
                             resizable_panel()
-                                .size(px(390.))
+                                .size(px(self.sql_editor_height))
                                 .size_range(px(200.)..px(700.))
                                 .child(ep),
                         )
@@ -1821,18 +1850,28 @@ impl Render for FerrumDbApp {
             .child(TitleBar::new().child(div().text_sm().child("FerrumDB")))
             .child(render_menubar(cx))
             .child(toolbar)
-            .child(
+            .child({
+                let app_for_main_resize = cx.entity().downgrade();
                 div().flex_1().overflow_hidden().child(
                     h_resizable("main-split")
+                        .on_resize(move |state, _window, cx| {
+                            if let Some(&width_px) = state.read(cx).sizes().first() {
+                                let width: f32 = width_px.into();
+                                let _ = app_for_main_resize.update(cx, |this, cx| {
+                                    this.main_sidebar_width = width.clamp(180.0, 440.0);
+                                    this.persist_workspace(cx);
+                                });
+                            }
+                        })
                         .child(
                             resizable_panel()
-                                .size(px(260.))
+                                .size(px(self.main_sidebar_width))
                                 .size_range(px(180.)..px(440.))
                                 .child(left_sidebar),
                         )
                         .child(resizable_panel().child(right_workbench)),
-                ),
-            )
+                )
+            })
             .child({
                 let driver_label = active_conn
                     .map(|c| c.driver.display_name().to_string())

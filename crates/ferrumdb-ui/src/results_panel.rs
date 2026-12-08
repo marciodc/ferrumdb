@@ -29,6 +29,7 @@ pub fn render_results_panel(
     analyze_group_col: usize,
     analyze_metric_col: Option<usize>,
     value_panel_open: bool,
+    value_panel_width: f32,
     value_panel_format: &str,
     value_panel_wrap: bool,
     value_panel_editor: &Entity<EditorState>,
@@ -1381,21 +1382,34 @@ pub fn render_results_panel(
                     .overflow_hidden()
                     .child(mode_rail)
                     .child(match value_panel {
-                        Some(panel) => div()
-                            .flex_1()
-                            .min_w_0()
-                            .overflow_hidden()
-                            .child(
-                                h_resizable("data-value-split")
-                                    .child(resizable_panel().child(data_surface))
-                                    .child(
-                                        resizable_panel()
-                                            .size(px(340.))
-                                            .size_range(px(220.)..px(900.))
-                                            .child(panel),
-                                    ),
-                            )
-                            .into_any_element(),
+                        Some(panel) => {
+                            let app_for_resize = cx.entity().downgrade();
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .overflow_hidden()
+                                .child(
+                                    h_resizable("data-value-split")
+                                        .on_resize(move |state, _window, cx| {
+                                            if let Some(&width_px) = state.read(cx).sizes().get(1) {
+                                                let width: f32 = width_px.into();
+                                                let _ = app_for_resize.update(cx, |this, cx| {
+                                                    this.value_panel_width =
+                                                        width.clamp(220.0, 900.0);
+                                                    this.persist_workspace(cx);
+                                                });
+                                            }
+                                        })
+                                        .child(resizable_panel().child(data_surface))
+                                        .child(
+                                            resizable_panel()
+                                                .size(px(value_panel_width))
+                                                .size_range(px(220.)..px(900.))
+                                                .child(panel),
+                                        ),
+                                )
+                                .into_any_element()
+                        }
                         None => data_surface,
                     })
                     .child(right_panel_rail),

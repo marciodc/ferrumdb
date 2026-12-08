@@ -71,6 +71,14 @@ pub struct WorkspaceSnapshot {
     pub sql_editor_open: Option<bool>,
     #[serde(default)]
     pub sql_results_visible: Option<bool>,
+    #[serde(default)]
+    pub main_sidebar_width: Option<f32>,
+    #[serde(default)]
+    pub left_drawer_height: Option<f32>,
+    #[serde(default)]
+    pub sql_editor_height: Option<f32>,
+    #[serde(default)]
+    pub value_panel_width: Option<f32>,
 }
 
 /// Persists open SQL tabs to disk so work survives restarts.
@@ -164,6 +172,10 @@ mod tests {
             sidebar_open: Some(true),
             sql_editor_open: Some(true),
             sql_results_visible: Some(true),
+            main_sidebar_width: Some(320.0),
+            left_drawer_height: Some(220.0),
+            sql_editor_height: Some(410.0),
+            value_panel_width: Some(380.0),
         };
         store.save(&snap).unwrap();
 

@@ -2213,6 +2213,10 @@ impl FerrumDbApp {
             sidebar_open: None,
             sql_editor_open: Some(self.sql_editor_open),
             sql_results_visible: Some(self.sql_results_visible),
+            main_sidebar_width: Some(self.main_sidebar_width),
+            left_drawer_height: Some(self.left_drawer_height),
+            sql_editor_height: Some(self.sql_editor_height),
+            value_panel_width: Some(self.value_panel_width),
         };
         let scripts_root = ferrumdb_core::default_scripts_dir();
         for tab in &snap.tabs {
