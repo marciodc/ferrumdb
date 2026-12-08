@@ -2524,9 +2524,8 @@ pub fn render_shortcuts_modal(
                 .child(
                     div()
                         .id("shortcuts-modal-body")
-                        .flex_1()
-                        .min_h_0()
-                        .max_h(px(460.))
+                        .w_full()
+                        .h(px(440.))
                         .overflow_y_scrollbar()
                         .p_3()
                         .rounded_md()
