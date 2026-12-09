@@ -8,7 +8,7 @@ use ferrumdb_core::{
     export_csv_with_options, export_json, export_markdown, export_sql_inserts,
     infer_csv_columns, parse_csv_with_delimiter,
 };
-use ferrumdb_sql::{ParsedStatement, StatementKind, explain_prefix_for_driver, parse_script};
+use ferrumdb_sql::{ParsedStatement, StatementKind, parse_script};
 use gpui_kit::component::input::EditorState;
 use gpui_kit::component::{ActiveTheme as _, Theme, ThemeMode};
 use gpui_kit::*;
@@ -834,29 +834,54 @@ impl FerrumDbApp {
             return;
         };
 
-        let explain_sql = format!("{} {}", explain_prefix_for_driver(&driver), query_stmt.sql);
-
-        match self
-            .rt
-            .block_on(self.session.query(&explain_sql, Some(500)))
-        {
-            Ok(rs) => {
-                let structured = ferrumdb_sql::structure_explain_result(&rs);
-                let rows = structured.row_count();
-                let ms = structured.stats.elapsed_ms;
-                self.result_table.update(cx, |table, cx| {
-                    table.delegate_mut().set_result(structured);
-                    table.refresh(cx);
-                });
-                self.sql_results_visible = true;
-                self.bottom_view = crate::app::BottomViewMode::Data;
-                self.status_message = format!("Explain Plan: {rows} passos ({ms} ms)");
-            }
-            Err(err) => {
-                self.status_message = format!("Erro ao gerar Explain: {err}");
-            }
-        }
+        let explain_sql = ferrumdb_core::explain_sql_for_driver(&driver, &query_stmt.sql);
+        let session = self.session.clone();
+        self.background_loading_label = Some("Gerando Explain Plan...".to_string());
         cx.notify();
+
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        self.rt.spawn(async move {
+            let res = session.query(&explain_sql, Some(500)).await;
+            let _ = tx.send(res);
+        });
+
+        cx.spawn(async move |this, cx| {
+            if let Ok(res) = rx.await {
+                let _ = this.update(cx, |app, cx| {
+                    app.background_loading_label = None;
+                    match res {
+                        Ok(rs) => {
+                            let nodes = ferrumdb_core::parse_explain_plan(&driver, &rs);
+                            let total_nodes: usize =
+                                nodes.iter().map(ferrumdb_core::ExplainPlanNode::count_nodes).sum();
+                            let structured = ferrumdb_sql::structure_explain_result(&rs);
+                            let rows = structured.row_count();
+                            let ms = structured.stats.elapsed_ms;
+                            app.explain_nodes = nodes;
+                            app.result_table.update(cx, |table, cx| {
+                                table.delegate_mut().set_result(structured);
+                                table.refresh(cx);
+                            });
+                            app.sql_results_visible = true;
+                            app.bottom_view = if app.explain_nodes.is_empty() {
+                                crate::app::BottomViewMode::Data
+                            } else {
+                                crate::app::BottomViewMode::Explain
+                            };
+                            app.status_message = format!(
+                                "Explain Plan: {} passos ({ms} ms)",
+                                total_nodes.max(rows)
+                            );
+                        }
+                        Err(err) => {
+                            app.status_message = format!("Erro ao gerar Explain: {err}");
+                        }
+                    }
+                    cx.notify();
+                });
+            }
+        })
+        .detach();
     }
 
     pub fn format_active_sql(&mut self, window: &mut Window, cx: &mut Context<Self>) {

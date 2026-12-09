@@ -43,6 +43,7 @@ pub fn render_results_panel(
     data_search_query: &str,
     data_search_scanned: usize,
     data_search_hits: &[crate::app::DataSearchHit],
+    explain_nodes: &[ferrumdb_core::ExplainPlanNode],
     history: &ferrumdb_core::QueryHistory,
     history_filter: &Entity<InputState>,
     history_filter_text: &str,
@@ -140,6 +141,7 @@ pub fn render_results_panel(
         ("Log", BottomViewMode::ErrorLog),
         (ferrumdb_core::t(locale, "results.tab.exec_log"), BottomViewMode::ExecutionLog),
         (ferrumdb_core::t(locale, "results.tab.search"), BottomViewMode::SearchResults),
+        ("Explain Plan", BottomViewMode::Explain),
         (ferrumdb_core::t(locale, "results.tab.compare"), BottomViewMode::Compare),
         (ferrumdb_core::t(locale, "sessions.title"), BottomViewMode::Sessions),
     ] {
@@ -162,6 +164,7 @@ pub fn render_results_panel(
                 BottomViewMode::ErrorLog => IconName::ShieldAlert,
                 BottomViewMode::ExecutionLog => IconName::Clock,
                 BottomViewMode::SearchResults => IconName::Search,
+                BottomViewMode::Explain => IconName::Zap,
                 BottomViewMode::TxLog => IconName::FileText,
                 BottomViewMode::Dashboard => IconName::Sparkles,
                 BottomViewMode::Sessions => IconName::Database,
@@ -1523,6 +1526,103 @@ pub fn render_results_panel(
             cx,
         )
         .into_any_element(),
+        BottomViewMode::Explain => {
+            let max_cost = explain_nodes
+                .iter()
+                .map(ferrumdb_core::ExplainPlanNode::max_cost)
+                .fold(0.0_f64, f64::max)
+                .max(1.0);
+            let total_nodes: usize = explain_nodes
+                .iter()
+                .map(ferrumdb_core::ExplainPlanNode::count_nodes)
+                .sum();
+            let total_bottlenecks: usize = explain_nodes
+                .iter()
+                .map(ferrumdb_core::ExplainPlanNode::count_bottlenecks)
+                .sum();
+            let tree_items: Vec<_> = explain_nodes
+                .iter()
+                .enumerate()
+                .map(|(ni, node)| {
+                    render_explain_tree_node(
+                        node,
+                        0,
+                        ni,
+                        max_cost,
+                        (border_color, sidebar_bg, fg, muted),
+                    )
+                })
+                .collect();
+            div()
+                .flex()
+                .flex_col()
+                .size_full()
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .px_3()
+                        .py_1p5()
+                        .border_b_1()
+                        .border_color(border_color)
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap_3()
+                                .child(
+                                    div()
+                                        .text_xs()
+                                        .font_semibold()
+                                        .child(format!("Explain Plan — {total_nodes} nó(s)")),
+                                )
+                                .when(total_bottlenecks > 0, |el| {
+                                    el.child(
+                                        div()
+                                            .px_2()
+                                            .py_0p5()
+                                            .rounded_sm()
+                                            .bg(rgba(0xef444422))
+                                            .text_color(rgb(0xdc2626))
+                                            .text_xs()
+                                            .font_semibold()
+                                            .child(format!("{total_bottlenecks} gargalo(s)")),
+                                    )
+                                }),
+                        )
+                        .child(
+                            Button::new("explain-show-table")
+                                .xsmall()
+                                .ghost()
+                                .icon(IconName::Table)
+                                .label("Ver Tabela")
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.bottom_view = BottomViewMode::Data;
+                                    cx.notify();
+                                })),
+                        ),
+                )
+                .child(scroll_both(
+                    "explain-plan-tree-scroll",
+                    aux_scroll_handle,
+                    div()
+                        .p_3()
+                        .flex()
+                        .flex_col()
+                        .gap_1p5()
+                        .when(tree_items.is_empty(), |el| {
+                            el.child(
+                                div()
+                                    .text_sm()
+                                    .text_color(muted)
+                                    .child("Execute Explain Plan (Ctrl+Shift+E) em uma consulta SELECT para visualizar a árvore."),
+                            )
+                        })
+                        .children(tree_items),
+                ))
+                .into_any_element()
+        }
         BottomViewMode::SearchResults => {
             let query_owned = data_search_query.to_string();
             let hits = data_search_hits.to_vec();
@@ -2722,4 +2822,153 @@ pub fn render_goto_grid_modal(
                         ),
                 ),
         )
+}
+
+fn render_explain_tree_node(
+    node: &ferrumdb_core::ExplainPlanNode,
+    depth: usize,
+    idx: usize,
+    max_cost: f64,
+    colors: (Hsla, Hsla, Hsla, Hsla),
+) -> AnyElement {
+    let (border_color, sidebar_bg, fg, muted) = colors;
+    let cost_pct = node
+        .total_cost
+        .map(|c| ((c / max_cost) * 100.0).clamp(4.0, 100.0) as f32)
+        .unwrap_or(15.0);
+    let accent = if node.is_bottleneck {
+        rgb(0xdc2626)
+    } else {
+        rgb(0x2563eb)
+    };
+    let mut metrics = Vec::new();
+    if let Some(c) = node.total_cost {
+        metrics.push(format!("custo: {c:.1}"));
+    }
+    if let Some(t) = node.actual_time_ms {
+        metrics.push(format!("{t:.2} ms"));
+    }
+    if let Some(r) = node.plan_rows {
+        metrics.push(format!("linhas est.: {r}"));
+    }
+    if let Some(ar) = node.actual_rows {
+        metrics.push(format!("linhas reais: {ar}"));
+    }
+
+    let child_els: Vec<_> = node
+        .children
+        .iter()
+        .enumerate()
+        .map(|(ci, ch)| {
+            render_explain_tree_node(
+                ch,
+                depth + 1,
+                idx * 100 + ci + 1,
+                max_cost,
+                colors,
+            )
+        })
+        .collect();
+
+    div()
+        .id(("explain-node", idx))
+        .pl(px((depth as f32) * 20.0))
+        .flex()
+        .flex_col()
+        .gap_1()
+        .child(
+            div()
+                .p_2()
+                .rounded_md()
+                .border_1()
+                .border_color(if node.is_bottleneck {
+                    Hsla::from(rgb(0xef4444))
+                } else {
+                    border_color
+                })
+                .bg(if node.is_bottleneck {
+                    Hsla::from(rgba(0xef444412))
+                } else {
+                    sidebar_bg
+                })
+                .flex()
+                .flex_col()
+                .gap_1()
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .gap_2()
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap_2()
+                                .child(
+                                    div()
+                                        .text_xs()
+                                        .font_semibold()
+                                        .text_color(if node.is_bottleneck {
+                                            Hsla::from(rgb(0xdc2626))
+                                        } else {
+                                            fg
+                                        })
+                                        .child(node.operation.clone()),
+                                )
+                                .when_some(node.relation.clone(), |el, rel| {
+                                    el.child(
+                                        div()
+                                            .px_1p5()
+                                            .py_0p5()
+                                            .rounded_xs()
+                                            .bg(rgba(0x3b82f618))
+                                            .text_color(rgb(0x2563eb))
+                                            .text_xs()
+                                            .child(rel),
+                                    )
+                                })
+                                .when(node.is_bottleneck, |el| {
+                                    el.child(
+                                        div()
+                                            .px_1p5()
+                                            .py_0p5()
+                                            .rounded_xs()
+                                            .bg(rgba(0xef444424))
+                                            .text_color(rgb(0xdc2626))
+                                            .text_xs()
+                                            .font_semibold()
+                                            .child("Gargalo"),
+                                    )
+                                }),
+                        )
+                        .when(!metrics.is_empty(), |el| {
+                            el.child(
+                                div()
+                                    .text_xs()
+                                    .text_color(muted)
+                                    .child(metrics.join("  •  ")),
+                            )
+                        }),
+                )
+                .child(
+                    div()
+                        .w_full()
+                        .h(px(4.))
+                        .rounded_full()
+                        .bg(border_color)
+                        .child(
+                            div()
+                                .h_full()
+                                .w(relative(cost_pct / 100.0))
+                                .rounded_full()
+                                .bg(accent),
+                        ),
+                )
+                .when_some(node.filter.clone().or_else(|| node.extra.clone()), |el, detail| {
+                    el.child(div().text_xs().text_color(muted).child(detail))
+                }),
+        )
+        .children(child_els)
+        .into_any_element()
 }

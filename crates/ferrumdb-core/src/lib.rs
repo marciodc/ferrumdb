@@ -9,6 +9,7 @@ pub mod connection;
 pub mod datasource;
 pub mod dbeaver_import;
 pub mod error;
+pub mod explain;
 pub mod export;
 pub mod extensions;
 pub mod history;
@@ -44,6 +45,7 @@ pub use dbeaver_import::{
     default_dbeaver_workspace_dir, preview_dbeaver_workspace,
 };
 pub use error::{DbError, DbResult};
+pub use explain::{ExplainPlanNode, explain_sql_for_driver, parse_explain_plan};
 pub use export::{
     CsvExportOptions, ExportEncoding, ExportFormat, encode_export_bytes, export_ascii_table,
     export_csv, export_csv_with_options, export_cursor_to_writer, export_json, export_markdown,
