@@ -1794,6 +1794,7 @@ impl FerrumDbApp {
         self.projects_expanded.remove(&format!("proj-conn:{id:?}"));
         self.nav_cache.remove(&id);
         self.db_nav_cache.retain(|(cid, _), _| *cid != id);
+        self.closed_databases.retain(|(cid, _)| *cid != id);
         self.available_databases.remove(&id);
         if self.active_connection_id == id {
             self.active_connection_id = ConnectionId::default();
@@ -1846,6 +1847,7 @@ impl FerrumDbApp {
         self.ssh_tunnels.remove(&id);
         self.nav_cache.remove(&id);
         self.db_nav_cache.retain(|(cid, _), _| *cid != id);
+        self.closed_databases.retain(|(cid, _)| *cid != id);
         self.available_databases.remove(&id);
         self.nav_expanded_connections.remove(&id);
         self.switch_connection(id, window, cx);
@@ -2259,6 +2261,14 @@ impl FerrumDbApp {
                             } else {
                                 app.available_databases.remove(&id);
                             }
+                            if let Some(db_n) = app
+                                .connections
+                                .iter()
+                                .find(|c| c.id == id)
+                                .and_then(|c| c.database.as_ref())
+                            {
+                                app.closed_databases.remove(&(id, db_n.clone()));
+                            }
                             app.session = session;
                             app.schemas = schemas;
                             app.active_schema = default_schema;
@@ -2368,9 +2378,12 @@ impl FerrumDbApp {
         let Some(idx) = self.connections.iter().position(|c| c.id == id) else {
             return;
         };
+        let was_closed = self.closed_databases.remove(&(id, db_name.clone()));
         if id == self.active_connection_id
             && let Some(prev_db) = self.connections[idx].database.clone()
             && !prev_db.trim().is_empty()
+            && prev_db != db_name
+            && !self.closed_databases.contains(&(id, prev_db.clone()))
         {
             self.db_nav_cache.insert(
                 (id, prev_db),
@@ -2386,7 +2399,7 @@ impl FerrumDbApp {
             .insert(format!("c:db-open:{id:?}:{db_name}"));
         self.nav_tree_collapsed
             .insert(format!("p:db-open:{id:?}:{db_name}"));
-        if self.connections[idx].database.as_deref() == Some(db_name.as_str()) {
+        if self.connections[idx].database.as_deref() == Some(db_name.as_str()) && !was_closed {
             cx.notify();
             return;
         }
@@ -2394,6 +2407,58 @@ impl FerrumDbApp {
         self.persist_connections();
         let cfg = self.connections[idx].clone();
         self.connect_with_config(cfg, cx);
+    }
+
+    pub fn close_database_connection(
+        &mut self,
+        id: ConnectionId,
+        db_name: String,
+        cx: &mut Context<Self>,
+    ) {
+        self.db_nav_cache.remove(&(id, db_name.clone()));
+        self.nav_tree_collapsed
+            .remove(&format!("c:db-open:{id:?}:{db_name}"));
+        self.nav_tree_collapsed
+            .remove(&format!("p:db-open:{id:?}:{db_name}"));
+
+        let Some(idx) = self.connections.iter().position(|c| c.id == id) else {
+            cx.notify();
+            return;
+        };
+        let is_current_db = self.connections[idx].database.as_deref() == Some(db_name.as_str());
+        if is_current_db {
+            let next_cached_key = self
+                .db_nav_cache
+                .keys()
+                .find(|(cid, _)| *cid == id)
+                .cloned();
+            if let Some((cid, next_db)) = next_cached_key
+                && let Some(cached) = self.db_nav_cache.remove(&(cid, next_db.clone()))
+            {
+                self.closed_databases.insert((id, db_name));
+                self.connections[idx].database = Some(next_db);
+                self.persist_connections();
+                if self.active_connection_id == id {
+                    self.schemas = cached.schemas;
+                    self.active_schema = cached.active_schema;
+                    self.tables = cached.tables;
+                    self.nav_objects = cached.nav_objects;
+                    self.expanded_columns.clear();
+                    self.sync_completion_catalog();
+                }
+            } else {
+                self.closed_databases.insert((id, db_name));
+                if self.active_connection_id == id {
+                    self.schemas.clear();
+                    self.active_schema = None;
+                    self.tables.clear();
+                    self.nav_objects.clear();
+                    self.expanded_columns.clear();
+                    self.sync_completion_catalog();
+                }
+            }
+        }
+        cx.notify();
     }
 
     fn persist_connections(&self) {

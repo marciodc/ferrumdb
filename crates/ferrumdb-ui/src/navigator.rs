@@ -91,6 +91,7 @@ pub fn render_navigator(
     connecting_connections: &HashSet<ConnectionId>,
     nav_cache: &HashMap<ConnectionId, ConnectionNavCache>,
     db_nav_cache: &HashMap<(ConnectionId, String), ConnectionNavCache>,
+    closed_databases: &HashSet<(ConnectionId, String)>,
     available_databases: &HashMap<ConnectionId, Vec<String>>,
     projects: &[String],
     active_project: &str,
@@ -2111,7 +2112,9 @@ pub fn render_navigator(
                                     ordered_dbs.dedup();
 
                                     d2.children(ordered_dbs.into_iter().enumerate().map(|(di, dname)| {
-                                        let is_active_db = dname == db_name;
+                                        let is_active_db = dname == db_name
+                                            && !closed_databases
+                                                .contains(&(conn_id, dname.clone()));
                                         let this_db_key = format!("{tab_prefix}:db-open:{conn_id:?}:{dname}");
                                         let this_db_expanded = nav_tree_collapsed.contains(&this_db_key);
                                         let cached_db = if !is_active_db {
@@ -2122,6 +2125,7 @@ pub fn render_navigator(
                                         let has_cached = cached_db.is_some();
                                         let toggle_k = this_db_key.clone();
                                         let switch_n = dname.clone();
+                                        let close_n = dname.clone();
                                         let db_copy_name = dname.clone();
                                         let db_adv_name = dname.clone();
                                         let db_menu_app = app_entity.clone();
@@ -2160,6 +2164,7 @@ pub fn render_navigator(
                                                 let a_adv = db_menu_app.clone();
                                                 let a_ref = db_menu_app.clone();
                                                 let a_disc = db_menu_app.clone();
+                                                let cn_menu = close_n.clone();
                                                 let copy_n = db_copy_name.clone();
                                                 let adv_n = db_adv_name.clone();
                                                 let db_l = crate::app::current_locale(cx);
@@ -2253,9 +2258,11 @@ pub fn render_navigator(
                                                     ))
                                                         .icon(IconName::X)
                                                         .on_click(move |_, _, cx| {
+                                                            let cn = cn_menu.clone();
                                                             a_disc.update(cx, |app, cx| {
-                                                                app.disconnect_connection(
+                                                                app.close_database_connection(
                                                                     conn_id,
+                                                                    cn,
                                                                     cx,
                                                                 );
                                                             });
