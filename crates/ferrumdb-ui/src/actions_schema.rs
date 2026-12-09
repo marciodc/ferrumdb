@@ -611,10 +611,15 @@ impl FerrumDbApp {
         self.filter_history.insert(0, raw.clone());
         self.filter_history.truncate(15);
 
-        if let Some(tbl) = self
-            .selected_structure
-            .as_ref()
-            .map(|s| s.table_name.clone())
+        let is_nosql = self
+            .active_connection()
+            .is_some_and(|c| c.driver.is_nosql());
+
+        if !is_nosql
+            && let Some(tbl) = self
+                .selected_structure
+                .as_ref()
+                .map(|s| s.table_name.clone())
             && looks_like_sql_where(&raw)
         {
             self.grid_offset = 0;
@@ -629,11 +634,16 @@ impl FerrumDbApp {
             return;
         }
 
+        let filter_term = if is_nosql {
+            normalize_nosql_filter(&raw)
+        } else {
+            raw.clone()
+        };
         self.grid_sql_filter_active = false;
         self.result_table.update(cx, |table, _cx| {
-            table.delegate_mut().set_filter(&raw);
+            table.delegate_mut().set_filter(&filter_term);
         });
-        self.status_message = format!("Filtro aplicado na grade: '{raw}'.");
+        self.status_message = format!("Filtro aplicado na grade: '{filter_term}'.");
         cx.notify();
     }
 
@@ -1706,11 +1716,22 @@ impl FerrumDbApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let col_ident = format!("\"{}\"", col_name.replace('"', "\"\""));
-        let expr = if sql_literal == "NULL" {
-            format!("{col_ident} IS NULL")
+        let is_nosql = self
+            .active_connection()
+            .is_some_and(|c| c.driver.is_nosql());
+        let expr = if is_nosql {
+            if sql_literal == "NULL" {
+                "[NULL]".to_string()
+            } else {
+                sql_literal.trim_matches('\'').replace("''", "'")
+            }
         } else {
-            format!("{col_ident} = {sql_literal}")
+            let col_ident = format!("\"{}\"", col_name.replace('"', "\"\""));
+            if sql_literal == "NULL" {
+                format!("{col_ident} IS NULL")
+            } else {
+                format!("{col_ident} = {sql_literal}")
+            }
         };
         self.result_filter.update(cx, |input, cx| {
             input.set_value(expr, window, cx);
@@ -6463,6 +6484,17 @@ fn db_value_to_sql_literal(val: &ferrumdb_core::DbValue) -> String {
             format!("ARRAY[{}]", parts.join(", "))
         }
     }
+}
+
+pub fn normalize_nosql_filter(raw: &str) -> String {
+    let trimmed = raw.trim();
+    if let Some((_, rhs)) = trimmed.split_once('=') {
+        let val = rhs.trim().trim_matches('\'').trim_matches('"');
+        if !val.is_empty() {
+            return val.replace("''", "'");
+        }
+    }
+    trimmed.to_string()
 }
 
 pub fn looks_like_sql_where(raw: &str) -> bool {

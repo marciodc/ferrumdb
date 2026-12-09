@@ -1767,10 +1767,12 @@ impl TableDelegate for QueryResultDelegate {
             .active_cell
             .and_then(|(_, c)| self.result.columns.get(c))
             .map(|c| c.name.clone());
-        let (is_read_only, fk_target) = self
+        let (is_read_only, is_nosql, fk_target) = self
             .app
             .read_with(cx, |app, _| {
-                let ro = app.active_connection().is_some_and(|c| c.read_only);
+                let conn = app.active_connection();
+                let ro = conn.is_some_and(|c| c.read_only);
+                let nosql = conn.is_some_and(|c| c.driver.is_nosql());
                 let fk = active_col_name.as_deref().and_then(|col_name| {
                     app.selected_structure.as_ref().and_then(|st| {
                         st.foreign_keys.iter().find_map(|fk| {
@@ -1781,9 +1783,9 @@ impl TableDelegate for QueryResultDelegate {
                         })
                     })
                 });
-                (ro, fk)
+                (ro, nosql, fk)
             })
-            .unwrap_or((false, None));
+            .unwrap_or((false, false, None));
         let row_num = self.row_offset + row_ix + 1;
         let app_copy_num = self.app.clone();
 
@@ -1849,13 +1851,15 @@ impl TableDelegate for QueryResultDelegate {
                         let _ = c3.update(cx, |app, cx| app.export_current_markdown(cx));
                     })
             })
-            .item({
+            .when(!is_nosql, |m| {
                 let c4 = app_copy_as.clone();
-                PopupMenuItem::new(ferrumdb_core::t(l, "grid.copy_sql_inserts"))
-                    .icon(IconName::Code)
-                    .on_click(move |_, _, cx| {
-                        let _ = c4.update(cx, |app, cx| app.export_current_sql(cx));
-                    })
+                m.item(
+                    PopupMenuItem::new(ferrumdb_core::t(l, "grid.copy_sql_inserts"))
+                        .icon(IconName::Code)
+                        .on_click(move |_, _, cx| {
+                            let _ = c4.update(cx, |app, cx| app.export_current_sql(cx));
+                        }),
+                )
             })
             .separator()
             .item(
@@ -1901,7 +1905,7 @@ impl TableDelegate for QueryResultDelegate {
                         }),
                 )
             });
-        if !is_read_only {
+        if !is_read_only && !is_nosql {
             m = m
                 .separator()
                 .item(

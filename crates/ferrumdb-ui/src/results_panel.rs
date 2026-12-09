@@ -284,12 +284,23 @@ pub fn render_results_panel(
         None
     };
 
+    let is_nosql_drv = is_redis_drv || is_mongo_drv;
     let where_prefix = match active_table {
         Some(tbl) => match active_schema {
-            Some(s) if s != "main" => format!("{s}.{tbl} — WHERE"),
-            _ => format!("{tbl} — WHERE"),
+            Some(s) if s != "main" => format!(
+                "{s}.{tbl} — {}",
+                if is_nosql_drv { "Filtro" } else { "WHERE" }
+            ),
+            _ => format!(
+                "{tbl} — {}",
+                if is_nosql_drv { "Filtro" } else { "WHERE" }
+            ),
         },
-        None => "Filtro WHERE:".to_string(),
+        None => if is_nosql_drv {
+            "Filtro:".to_string()
+        } else {
+            "Filtro WHERE:".to_string()
+        },
     };
 
     let search_bar = div()
@@ -301,31 +312,33 @@ pub fn render_results_panel(
         .bg(sidebar_bg)
         .border_b_1()
         .border_color(border_color)
-        .child(
-            div()
-                .id("show-grid-sql-btn")
-                .flex()
-                .items_center()
-                .gap_1()
-                .px_1p5()
-                .py_0p5()
-                .rounded_sm()
-                .text_xs()
-                .font_semibold()
-                .text_color(rgb(0x16a34a))
-                .cursor_pointer()
-                .hover(move |s| s.bg(hover_bg))
-                .on_click(cx.listener(|this, _, window, cx| {
-                    this.show_current_grid_sql(window, cx);
-                }))
-                .child(
-                    gpui_kit::component::Icon::new(IconName::Table)
-                        .size_3p5()
-                        .text_color(rgb(0x0284c7)),
-                )
-                .child("Mostrar SQL"),
-        )
-        .child(div().w(px(1.)).h(px(14.)).bg(border_color))
+        .when(!is_nosql_drv, |el| {
+            el.child(
+                div()
+                    .id("show-grid-sql-btn")
+                    .flex()
+                    .items_center()
+                    .gap_1()
+                    .px_1p5()
+                    .py_0p5()
+                    .rounded_sm()
+                    .text_xs()
+                    .font_semibold()
+                    .text_color(rgb(0x16a34a))
+                    .cursor_pointer()
+                    .hover(move |s| s.bg(hover_bg))
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        this.show_current_grid_sql(window, cx);
+                    }))
+                    .child(
+                        gpui_kit::component::Icon::new(IconName::Table)
+                            .size_3p5()
+                            .text_color(rgb(0x0284c7)),
+                    )
+                    .child("Mostrar SQL"),
+            )
+            .child(div().w(px(1.)).h(px(14.)).bg(border_color))
+        })
         .when(active_table.is_some(), |el| {
             el.child(
                 div()
@@ -2371,8 +2384,12 @@ pub(crate) fn add_grid_row_menu_items(
     let e_view = app_entity.clone();
     let e_open_with = app_entity.clone();
     let e_export = app_entity.clone();
-    let e_refresh = app_entity;
+    let e_refresh = app_entity.clone();
 
+    let is_nosql_menu = app_entity
+        .read(cx)
+        .active_connection()
+        .is_some_and(|c| c.driver.is_nosql());
     let l = crate::app::current_locale(cx);
     menu.item(
         PopupMenuItem::new(ferrumdb_core::t(l, "results.ctx.copy_cell"))
@@ -2436,13 +2453,15 @@ pub(crate) fn add_grid_row_menu_items(
                     e4.update(cx, |app, cx| app.export_current_ascii_table(cx));
                 }),
         )
-        .item(
-            PopupMenuItem::new("Copiar como SQL INSERTs")
-                .icon(IconName::Code)
-                .on_click(move |_, _, cx| {
-                    e5.update(cx, |app, cx| app.export_current_sql(cx));
-                }),
-        )
+        .when(!is_nosql_menu, |sub| {
+            sub.item(
+                PopupMenuItem::new("Copiar como SQL INSERTs")
+                    .icon(IconName::Code)
+                    .on_click(move |_, _, cx| {
+                        e5.update(cx, |app, cx| app.export_current_sql(cx));
+                    }),
+            )
+        })
         .separator()
         .item(
             PopupMenuItem::new("Salvar CSV em Downloads")
@@ -2613,8 +2632,9 @@ pub(crate) fn add_grid_row_menu_items(
                 }),
         )
     })
-    .separator()
-    .submenu(ferrumdb_core::t(l, "grid.edit_menu"), window, cx, move |sub, _, cx| {
+    .when(!is_nosql_menu, |m| {
+        m.separator()
+            .submenu(ferrumdb_core::t(l, "grid.edit_menu"), window, cx, move |sub, _, cx| {
         let sl = crate::app::current_locale(cx);
         let e1 = e_edit.clone();
         let e2 = e_edit.clone();
@@ -2699,6 +2719,7 @@ pub(crate) fn add_grid_row_menu_items(
                     e11.update(cx, |app, cx| app.preview_pending_grid_sql(window, cx));
                 }),
         )
+    })
     })
     .submenu(ferrumdb_core::t(l, "grid.panels"), window, cx, move |sub, _, cx| {
         let sl = crate::app::current_locale(cx);
