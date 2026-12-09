@@ -12,7 +12,7 @@ members = [
 version = "0.1.0"
 edition = "2024"
 license = "GPL-3.0"
-authors = ["Márcio D. Carvalho <marciodc@gmail.com>"]
+authors = ["Márcio Delfino Carvalho <marciodc@gmail.com>"]
 
 [workspace.dependencies]
 async-trait = "0.1"
