@@ -1572,8 +1572,10 @@ pub fn render_navigator(
                     let views = active_views.unwrap_or_default();
                     let view_count = views.len();
                     let sch_list = active_schemas.unwrap_or_default();
+                    let is_nosql = conn.driver.is_nosql();
                     let has_db_node = db_node_label.is_some();
-                    let show_schemas = !sch_list.is_empty() && (has_db_node || sch_list.len() > 1);
+                    let show_schemas =
+                        !is_nosql && !sch_list.is_empty() && (has_db_node || sch_list.len() > 1);
 
                     let tab_prefix = if in_projects { "p" } else { "c" };
                     let dbs_key = format!("{tab_prefix}:dbs-open:{conn_id:?}");
@@ -1658,26 +1660,28 @@ pub fn render_navigator(
                         .when(nav_tables_expanded, |d| {
                             d.child(div().pl_2().flex().flex_col().children(tbls))
                         })
-                        .child(
-                            div()
-                                .id(("nav-folder-views", idx))
-                                .pl_2()
-                                .text_sm()
-                                .py_0p5()
-                                .cursor_pointer()
-                                .flex()
-                                .items_center()
-                                .gap_1()
-                                .on_click(cx.listener(|this, _, _, cx| {
-                                    this.nav_views_expanded = !this.nav_views_expanded;
-                                    cx.notify();
-                                }))
-                                .child(if nav_views_expanded { "▾" } else { "▸" })
-                                .child(Icon::new(IconName::Eye).size_3p5().text_color(rgb(0xd97706)))
-                                .child(ferrumdb_core::tf(locale, "nav.folder.views", &[("count", &view_count.to_string())])),
-                        )
-                        .when(nav_views_expanded, |d| {
-                            d.child(div().pl_2().flex().flex_col().children(views))
+                        .when(!is_nosql, |tree| {
+                            tree.child(
+                                div()
+                                    .id(("nav-folder-views", idx))
+                                    .pl_2()
+                                    .text_sm()
+                                    .py_0p5()
+                                    .cursor_pointer()
+                                    .flex()
+                                    .items_center()
+                                    .gap_1()
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.nav_views_expanded = !this.nav_views_expanded;
+                                        cx.notify();
+                                    }))
+                                    .child(if nav_views_expanded { "▾" } else { "▸" })
+                                    .child(Icon::new(IconName::Eye).size_3p5().text_color(rgb(0xd97706)))
+                                    .child(ferrumdb_core::tf(locale, "nav.folder.views", &[("count", &view_count.to_string())])),
+                            )
+                            .when(nav_views_expanded, |d| {
+                                d.child(div().pl_2().flex().flex_col().children(views))
+                            })
                         })
                         .children(
                             [
@@ -1689,19 +1693,24 @@ pub fn render_navigator(
                                 (NavObjectKind::Roles, ferrumdb_core::t(locale, "nav.folder.roles"), IconName::Shield, rgb(0xd97706)),
                             ]
                             .into_iter()
-                            .filter(|(kind, _, _, _)| match kind {
-                                NavObjectKind::Indexes | NavObjectKind::Triggers => true,
-                                NavObjectKind::Functions | NavObjectKind::Roles => {
-                                    !matches!(conn.driver, DriverKind::Sqlite)
+                            .filter(|(kind, _, _, _)| {
+                                if is_nosql {
+                                    return false;
                                 }
-                                NavObjectKind::Sequences => {
-                                    matches!(
-                                        conn.driver,
-                                        DriverKind::PostgreSql | DriverKind::MariaDb
-                                    )
-                                }
-                                NavObjectKind::Types => {
-                                    matches!(conn.driver, DriverKind::PostgreSql)
+                                match kind {
+                                    NavObjectKind::Indexes | NavObjectKind::Triggers => true,
+                                    NavObjectKind::Functions | NavObjectKind::Roles => {
+                                        !matches!(conn.driver, DriverKind::Sqlite)
+                                    }
+                                    NavObjectKind::Sequences => {
+                                        matches!(
+                                            conn.driver,
+                                            DriverKind::PostgreSql | DriverKind::MariaDb
+                                        )
+                                    }
+                                    NavObjectKind::Types => {
+                                        matches!(conn.driver, DriverKind::PostgreSql)
+                                    }
                                 }
                             })
                             .map(|(kind, label, icon, icon_color)| {
@@ -1843,7 +1852,7 @@ pub fn render_navigator(
                             })
                         })
                         .when(!show_schemas, |el| el.children(objects_tree_opt.take()))
-                        .when(has_db_node, |s| {
+                        .when(has_db_node && !is_nosql, |s| {
                             let ak = admin_key.clone();
                             s.child(
                                 div()
@@ -1945,7 +1954,7 @@ pub fn render_navigator(
                                 )
                             })
                         })
-                        .when(has_db_node, |s| {
+                        .when(has_db_node && !is_nosql, |s| {
                             let syk = sys_key.clone();
                             let is_pg = conn.driver == DriverKind::PostgreSql;
                             let version_sql = "SELECT version();".to_string();

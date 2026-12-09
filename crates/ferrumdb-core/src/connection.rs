@@ -94,6 +94,19 @@ impl DriverKind {
         )
     }
 
+    /// Returns `true` for non-relational/NoSQL drivers (e.g. Redis, MongoDB)
+    /// that do not expose SQL schemas, views, triggers, functions, or roles.
+    pub fn is_nosql(&self) -> bool {
+        match self {
+            Self::Redis => true,
+            Self::Custom(id) => {
+                let lower = id.to_ascii_lowercase();
+                lower.contains("mongo") || lower.contains("redis")
+            }
+            _ => false,
+        }
+    }
+
     pub const fn capabilities(&self) -> DriverCapabilities {
         match self {
             Self::Sqlite => DriverCapabilities {
@@ -141,7 +154,7 @@ impl DriverKind {
                 supports_ssh: true,
             },
             Self::Redis => DriverCapabilities {
-                supports_schemas: true,
+                supports_schemas: false,
                 supports_ddl: false,
                 supports_pagination: true,
                 supports_cancel: false,
