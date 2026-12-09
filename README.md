@@ -1,26 +1,74 @@
-# FerrumDB
+<div align="center">
+  <img src="assets/icons/ferrumdb.svg" alt="FerrumDB Logo" width="84" height="84" />
+  <h1>FerrumDB</h1>
+  <p><strong>Fast, GPU-accelerated universal database client and headless CLI built in Rust with GPUI.</strong></p>
+  <p>
+    <strong>English</strong> · <a href="README.pt-BR.md">Português (Brasil)</a>
+  </p>
+</div>
 
-Cliente universal de bancos de dados e CLI escrito em **Rust** com **`gpui-kit`**, inspirado na arquitetura modular do DBeaver (separação estrita entre camada de domínio/conectividade e camada de UI).
+---
 
-## Arquitetura do Workspace
+**FerrumDB** is a modern desktop database manager and CLI written in **Rust** using **`gpui-kit`**, designed with a modular separation between domain/driver logic and the GPU-accelerated UI.
 
-- `crates/ferrumdb-core`: Traits fundamentais (`DataSource`, `Session`, `DriverFactory`), modelo de catálogo (`SchemaInfo`, `TableInfo`, `ColumnInfo`, `IndexInfo`, `ForeignKeyInfo`), valores tipados (`DbValue`), persistência de conexões (`ConnectionStore`), workspace (`WorkspaceStore`), snippets (`SnippetStore`), histórico (`QueryHistory`), motor de Schema Diff e geração de SQL de migração (`diff_schemas`, `generate_diff_sql`), importação CSV → SQL (`csv_to_sql_script`) e exportação (`export_csv`, `export_json`, `export_sql_inserts`, `export_markdown`, `export_ascii_table`).
-- `crates/ferrumdb-sql`: Análise e classificação de scripts SQL (`parse_script`), dialetos (`dialect_for_driver`), formatador (`format_sql`) e gerador de DDL/templates (`generate_table_ddl`, `generate_select_template`, `generate_insert_template`).
-- `crates/ferrumdb-drivers`: Drivers nativos para **SQLite** (`rusqlite`), **PostgreSQL** (`tokio-postgres`) e **MySQL / MariaDB** (`mysql_async`), com suporte a SSL (`SslMode`).
-- `crates/ferrumdb-cli`: CLI headless para automação e CI com suporte a `--conn <nome>`, `--connections`, `--sqlite`, `--postgres`, `--mysql`, `--tables`, `--schema <tabela>`, `--ddl`, `--erd`, `--stats`, `--diff <sqlite>`, `--diff-conn <nome>`, `--import-csv <csv>`, `--validate`/`--dry-run`, `--explain`, `--continue-on-error`, `--file <arquivo.sql>`, `--query <SQL>`, `--limit <N>`, `--output <arquivo>` e `--format csv|json|sql|md|table`.
-- `crates/ferrumdb-ui`: Interface desktop GPU-acelerada (`gpui-kit`) com:
-  - Controles nativos de janela (`TitleBar`), barra de ferramentas com ícones Lucide e alternância de tema Claro/Escuro
-  - *Database Navigator* com conexões salvas (criar, editar, duplicar, remover, modo *Somente Leitura* `[RO]` em azul, *Produção* `[PROD]` em vermelho e *Auto-BEGIN* `[TX]`), seletor de schemas, filtro de tabelas, contagem rápida (`COUNT(*)`) e árvore expansível de colunas
-  - Modal de conexão com seletor de arquivo SQLite, modo SSL, opções de *Somente Leitura*, *Produção*, *Auto-BEGIN* e teste prévio (*Testar*)
-  - Editor SQL multi-abas com autocomplete (palavras-chave, tabelas e colunas), formatação (`Ctrl+Shift+F`), nova aba (`Ctrl+T`), duplicar aba (`Ctrl+D`), fechar aba (`Ctrl+W`), abrir/salvar `.sql` (`Ctrl+O`/`Ctrl+S`), execução de seleção/script (`Ctrl+Enter`), *Explain Plan*, importar CSV (clipboard ou arquivo `.csv`), Snippets salvos e controles contextuais de transação (`COMMIT` / `ROLLBACK` no modo *Auto-BEGIN*)
-  - Grid de resultados virtualizado (`DataTable`) com ordenação por coluna, filtro em memória, limite configurável, inspetor de célula/linha (filtro por célula, JSON pretty e gerador `SELECT WHERE` / `UPDATE` / `DELETE`) e exportação (CSV, JSON, SQL `INSERT`s, Markdown e tabela ASCII)
-  - Abas inferiores **Dados**, **Estrutura** (colunas, índices, FKs, DDL e templates `SELECT`/`INSERT`), **Diagrama ER (ERD)** com exportação Mermaid/DDL completo, **Dashboard** (KPIs e distribuição de colunas) e **Comparar** (Schema Diff com baseline ou conexão salva ao vivo e geração de SQL de migração)
-  - Histórico persistente de execução e painel de Snippets SQL favoritos
+## Supported Databases
 
-## Executando
+- **PostgreSQL** (`tokio-postgres` with native TLS / SSL modes)
+- **MySQL & MariaDB** (`mysql_async`)
+- **SQLite** (`rusqlite` bundled, file & `:memory:`)
+
+## Features
+
+- **Database Navigator**: Manage connections and projects, browse schemas, tables, views, indexes, functions, sequences, triggers, types, and users/roles. Includes **Read-Only**, **Production** safety guards, **Auto-BEGIN** transaction mode, SSH tunnels, and reusable SSL/TLS network profiles.
+- **Multi-Tab SQL Editor**: Syntax highlighting, table/column autocomplete, SQL formatter (`Ctrl+Shift+F`), snippets & bookmarks (`Ctrl+B`), `EXPLAIN` plan (`Ctrl+Shift+E`), find/replace (`Ctrl+F`), comment toggling (`Ctrl+/`), and parameterized query prompts.
+- **Virtualized Data Grid**: Fast scrolling, column sorting and pinning, in-memory & server-side filtering, inline cell editing with concurrency/PK checks and SQL confirmation preview, Value Inspector (Text, JSON, Hex, XML), and export to **CSV, JSON, SQL `INSERT`, Markdown, and ASCII table**.
+- **Schema, ERD & Diff**: Create/alter tables, columns, indexes, foreign keys, constraints, and triggers; interactive ER Diagram with Mermaid & DDL export; live Schema Diff across connections/schemas with migration SQL generation.
+- **Observability & Operations**: Database Dashboard with custom SQL widgets, Sessions & Locks manager (PostgreSQL/MySQL), persistent Query History (`Ctrl+H`), Saved Tasks, and Error Log.
+- **Multi-Language UI (i18n)**: Supports `pt-BR`, `en-US`, `es-ES`, `fr-FR`, `de-DE`, `zh-CN`, and `ja-JP` (with automatic OS locale detection).
+- **Headless CLI (`ferrumdb-cli`)**: Scriptable CLI for CI/CD and automation (`--conn`, `--sqlite`, `--postgres`, `--mysql`, `--query`, `--file`, `--format csv|json|sql|md|table`, `--schema`, `--ddl`, `--erd`, `--diff`, `--import-csv`, `--validate`).
+
+## Installation
+
+Prebuilt packages are published on **GitHub Releases** for:
+- **Linux**: `.deb` (Debian/Ubuntu), `.rpm` (Fedora/RHEL/openSUSE), `.pkg.tar.zst` (Arch Linux), `.tar.gz`
+- **macOS**: `.dmg` and `.tar.gz` (`FerrumDB.app`)
+- **Windows**: `.zip` (`ferrumdb-ui.exe` & `ferrumdb-cli.exe`)
+
+### Build from Source
+
+On Linux (Debian/Ubuntu), install the native build dependencies first:
 
 ```bash
-cargo test --offline --workspace
+sudo apt-get install -y pkg-config libfontconfig1-dev libxkbcommon-dev \
+  libxkbcommon-x11-dev libwayland-dev libx11-dev libvulkan-dev libssl-dev
+```
+
+Then build, test, or run:
+
+```bash
+cargo test --workspace
 cargo run -p ferrumdb-ui
 cargo run -p ferrumdb-cli -- --sqlite :memory: --query "SELECT 1 AS ok;" --format md
 ```
+
+To build release binaries and Linux packages locally:
+
+```bash
+./scripts/build-release.sh
+./scripts/package-linux.sh --skip-build --only=tar,deb,rpm,arch
+```
+
+## Workspace Architecture
+
+| Crate | Responsibility |
+| --- | --- |
+| `crates/ferrumdb-core` | Core traits (`DataSource`, `Session`), catalog types, `DbValue`, connection/workspace/snippet/task stores, i18n catalogs, Schema Diff, CSV import & exporters |
+| `crates/ferrumdb-sql` | Multi-dialect SQL script parser, formatter, and DDL/template generators |
+| `crates/ferrumdb-drivers` | Native database drivers for PostgreSQL, MySQL/MariaDB, and SQLite |
+| `crates/ferrumdb-cli` | Headless CLI for querying, schema inspection, ERD export, diffs, and CSV imports |
+| `crates/ferrumdb-ui` | GPU-accelerated desktop UI built with `gpui-kit` |
+
+## License & Author
+
+- **License**: [GPL-3.0](Cargo.toml)
+- **Lead Developer**: Márcio D. Carvalho (`marciodc@gmail.com`)
