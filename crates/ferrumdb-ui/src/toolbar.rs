@@ -443,6 +443,7 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                 .dropdown_menu(move |menu, _, _| {
                     let q1 = app_search.clone();
                     let q2 = app_search.clone();
+                    let q3 = app_search.clone();
                     menu.item(
                         PopupMenuItem::new(ferrumdb_core::t(locale, "menu.search.metadata"))
                             .icon(IconName::Database)
@@ -457,6 +458,17 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                                 q2.update(cx, |app, cx| {
                                     app.open_quick_search(window, cx);
                                     app.status_message = "Digite o texto para buscar nas tabelas do banco.".to_string();
+                                });
+                            }),
+                    )
+                    .separator()
+                    .item(
+                        PopupMenuItem::new("3 Busca Global de Dados...")
+                            .icon(IconName::Search)
+                            .on_click(move |_, window, cx| {
+                                q3.update(cx, |app, cx| {
+                                    app.open_quick_search(window, cx);
+                                    app.status_message = "Busca Global: digite o valor e pressione Enter para procurar em todas as tabelas.".to_string();
                                 });
                             }),
                     )
@@ -2178,6 +2190,7 @@ pub fn render_toolbar(
                             let l = crate::app::current_locale(cx);
                             let s1 = app_srch.clone();
                             let s2 = app_srch.clone();
+                            let s3 = app_srch.clone();
                             menu.item(
                                 PopupMenuItem::new(ferrumdb_core::t(l, "toolbar.search_meta_item"))
                                     .icon(IconName::Database)
@@ -2198,6 +2211,17 @@ pub fn render_toolbar(
                                                 "toolbar.search_text_hint",
                                             )
                                             .to_string();
+                                        });
+                                    }),
+                            )
+                            .separator()
+                            .item(
+                                PopupMenuItem::new("3 Busca Global de Dados...")
+                                    .icon(IconName::Search)
+                                    .on_click(move |_, window, cx| {
+                                        s3.update(cx, |app, cx| {
+                                            app.open_quick_search(window, cx);
+                                            app.status_message = "Busca Global: digite o valor e pressione Enter para procurar em todas as tabelas.".to_string();
                                         });
                                     }),
                             )
