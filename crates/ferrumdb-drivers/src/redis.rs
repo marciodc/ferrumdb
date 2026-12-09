@@ -339,7 +339,15 @@ impl Session for RedisSession {
     }
 
     async fn list_schemas(&self) -> DbResult<Vec<SchemaInfo>> {
-        Ok((0..16)
+        let mut indices: Vec<u32> = Vec::with_capacity(16);
+        indices.push(self.default_db);
+        for i in 0..16 {
+            if i != self.default_db {
+                indices.push(i);
+            }
+        }
+        Ok(indices
+            .into_iter()
             .map(|i| SchemaInfo {
                 name: format!("db{i}"),
                 catalog: None,
@@ -350,21 +358,33 @@ impl Session for RedisSession {
     async fn list_tables(&self, schema: Option<&str>) -> DbResult<Vec<TableInfo>> {
         let mut conn = self.conn.clone();
         self.select_db_if_needed(&mut conn, schema).await?;
-        let (_cursor, keys): (u64, Vec<String>) = redis::cmd("SCAN")
-            .arg(0)
-            .arg("MATCH")
-            .arg("*")
-            .arg("COUNT")
-            .arg(200)
-            .query_async(&mut conn)
-            .await
-            .map_err(|e| DbError::QueryError(e.to_string()))?;
+        let mut cursor: u64 = 0;
+        let mut keys: Vec<String> = Vec::new();
+        for _ in 0..50 {
+            let (next_cursor, batch): (u64, Vec<String>) = redis::cmd("SCAN")
+                .arg(cursor)
+                .arg("MATCH")
+                .arg("*")
+                .arg("COUNT")
+                .arg(200)
+                .query_async(&mut conn)
+                .await
+                .map_err(|e| DbError::QueryError(e.to_string()))?;
+            for k in batch {
+                if !keys.contains(&k) {
+                    keys.push(k);
+                }
+            }
+            cursor = next_cursor;
+            if cursor == 0 || keys.len() >= 1000 {
+                break;
+            }
+        }
         let schema_name = schema
             .map(str::to_string)
             .unwrap_or_else(|| format!("db{}", self.default_db));
-        let mut sorted = keys;
-        sorted.sort();
-        Ok(sorted
+        keys.sort();
+        Ok(keys
             .into_iter()
             .map(|name| TableInfo {
                 name,
