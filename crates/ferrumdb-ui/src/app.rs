@@ -1195,6 +1195,7 @@ impl Render for FerrumDbApp {
             self.selected_session_row,
             sessions_supports_view,
             sessions_read_only,
+            self.active_connection().map(|c| c.driver.clone()),
             &active_ssh_tunnels,
             &self.saved_tasks,
             &self.task_logs,

@@ -3575,9 +3575,18 @@ impl FerrumDbApp {
             cx.notify();
             return;
         }
-        let qualified = self.qualified_table_ident(table_name);
-        let sql = format!("DROP TABLE {qualified};");
         let conn = self.active_connection();
+        let driver = conn.map(|c| c.driver.clone());
+        let qualified = self.qualified_table_ident(table_name);
+        let sql = match driver {
+            Some(ferrumdb_core::DriverKind::Redis) => {
+                format!("DEL \"{}\"", table_name.replace('"', "\\\""))
+            }
+            Some(ferrumdb_core::DriverKind::MongoDb) => {
+                serde_json::json!({ "drop": table_name }).to_string()
+            }
+            _ => format!("DROP TABLE {qualified};"),
+        };
         let active_fallback = ferrumdb_core::t(locale, "act_sch.active_conn_fallback");
         let conn_name = conn
             .map(|c| c.name.as_str())

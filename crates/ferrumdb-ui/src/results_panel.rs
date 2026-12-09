@@ -92,6 +92,7 @@ pub fn render_results_panel(
     selected_session_row: Option<usize>,
     supports_sessions: bool,
     is_read_only: bool,
+    active_driver: Option<ferrumdb_core::DriverKind>,
     active_ssh_tunnels: &[(String, String)],
     saved_tasks: &[ferrumdb_core::SavedTask],
     task_logs: &[ferrumdb_core::TaskRunLog],
@@ -114,6 +115,9 @@ pub fn render_results_panel(
     let ring_color = theme.ring;
     let primary = theme.primary;
     let mono_font = theme.mono_font_family.clone();
+    let is_redis_drv = matches!(active_driver, Some(ferrumdb_core::DriverKind::Redis));
+    let is_mongo_drv = matches!(active_driver, Some(ferrumdb_core::DriverKind::MongoDb));
+    let selected_tbl_owned = selected_table_name.map(str::to_string);
     let tv = toolbar_visibility;
     let locale = crate::app::current_locale(cx);
 
@@ -711,6 +715,77 @@ pub fn render_results_panel(
                 .when(tv.limit_selector, |el| el.child(limit_selector))
                 .child(v_sep())
                 .child(div().text_sm().text_color(muted).child(rows_badge))
+                .when(is_redis_drv, |el| {
+                    let key_del = selected_tbl_owned.clone();
+                    el.child(v_sep())
+                        .child(
+                            Button::new("redis-new-key")
+                                .ghost()
+                                .icon(IconName::Plus)
+                                .label("Nova Chave")
+                                .tooltip("Abrir comando SET para criar chave Redis")
+                                .on_click(cx.listener(|this, _, window, cx| {
+                                    this.new_sql_tab_with_content(
+                                        "Redis: SET".to_string(),
+                                        "SET \"minha_chave\" \"valor\"\n-- EXPIRE \"minha_chave\" 3600".to_string(),
+                                        window,
+                                        cx,
+                                    );
+                                })),
+                        )
+                        .when_some(key_del, |el, kname| {
+                            el.child(
+                                Button::new("redis-del-key")
+                                    .ghost()
+                                    .icon(IconName::Trash)
+                                    .label("DEL")
+                                    .tooltip("Excluir chave Redis selecionada")
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        this.drop_table(&kname, cx);
+                                    })),
+                            )
+                        })
+                })
+                .when(is_mongo_drv, |el| {
+                    let coll_count = selected_tbl_owned.clone();
+                    let coll_ins = selected_tbl_owned.clone();
+                    el.child(v_sep())
+                        .when_some(coll_count, |el, cname| {
+                            el.child(
+                                Button::new("mongo-count-docs")
+                                    .ghost()
+                                    .icon(IconName::Hash)
+                                    .label("Contar Docs")
+                                    .tooltip("Contar documentos na coleção selecionada")
+                                    .on_click(cx.listener(move |this, _, window, cx| {
+                                        let q = format!("db.{cname}.countDocuments({{}})");
+                                        this.new_sql_tab_with_content(
+                                            format!("Mongo: {cname}"),
+                                            q,
+                                            window,
+                                            cx,
+                                        );
+                                    })),
+                            )
+                        })
+                        .child(
+                            Button::new("mongo-insert-doc")
+                                .ghost()
+                                .icon(IconName::Plus)
+                                .label("Inserir Doc")
+                                .tooltip("Abrir modelo insertOne para MongoDB")
+                                .on_click(cx.listener(move |this, _, window, cx| {
+                                    let cname = coll_ins.as_deref().unwrap_or("colecao");
+                                    let q = format!("db.{cname}.insertOne({{\"campo\": \"valor\"}})");
+                                    this.new_sql_tab_with_content(
+                                        format!("Mongo: {cname}"),
+                                        q,
+                                        window,
+                                        cx,
+                                    );
+                                })),
+                        )
+                })
                 .when_some(sel_summary_badge, |el, badge| {
                     el.child(v_sep()).child(
                         div()

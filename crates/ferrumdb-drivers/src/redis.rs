@@ -298,6 +298,7 @@ impl Session for RedisSession {
         if tokens.is_empty() {
             return Ok(ResultSet::default());
         }
+        self.select_db_if_needed(&mut conn, None).await?;
 
         let mut cmd = redis::cmd(&tokens[0]);
         for arg in &tokens[1..] {
@@ -322,6 +323,7 @@ impl Session for RedisSession {
         if tokens.is_empty() {
             return Ok(ExecutionStats::default());
         }
+        self.select_db_if_needed(&mut conn, None).await?;
         let mut cmd = redis::cmd(&tokens[0]);
         for arg in &tokens[1..] {
             cmd.arg(arg);

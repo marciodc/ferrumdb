@@ -415,6 +415,24 @@ impl FerrumDbApp {
         cx.notify();
     }
 
+    pub fn new_sql_tab_with_content(
+        &mut self,
+        title: String,
+        sql: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.new_tab(window, cx);
+        if let Some(tab) = self.tabs.get_mut(self.active_tab) {
+            tab.title = title;
+            if let Some(ed) = tab.editor.as_ref() {
+                ed.update(cx, |e, cx| e.set_value(sql, window, cx));
+            }
+        }
+        self.persist_workspace(cx);
+        cx.notify();
+    }
+
     pub fn duplicate_active_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let sql = self
             .tabs

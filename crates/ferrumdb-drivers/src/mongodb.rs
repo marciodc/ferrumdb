@@ -232,6 +232,50 @@ impl Session for MongoDbSession {
         if trimmed.is_empty() {
             return Ok(ExecutionStats::default());
         }
+        if let Some(cmd) = parse_mongo_mutation_command(trimmed)? {
+            let db = self.client.database(&self.default_db);
+            let rows_affected = match cmd {
+                MongoMutation::InsertOne { collection, doc } => {
+                    db.collection::<Document>(&collection)
+                        .insert_one(doc)
+                        .await
+                        .map_err(|e| DbError::QueryError(e.to_string()))?;
+                    1
+                }
+                MongoMutation::UpdateOne {
+                    collection,
+                    filter,
+                    update,
+                } => {
+                    let res = db
+                        .collection::<Document>(&collection)
+                        .update_one(filter, update)
+                        .await
+                        .map_err(|e| DbError::QueryError(e.to_string()))?;
+                    res.modified_count
+                }
+                MongoMutation::DeleteOne { collection, filter } => {
+                    let res = db
+                        .collection::<Document>(&collection)
+                        .delete_one(filter)
+                        .await
+                        .map_err(|e| DbError::QueryError(e.to_string()))?;
+                    res.deleted_count
+                }
+                MongoMutation::DeleteMany { collection, filter } => {
+                    let res = db
+                        .collection::<Document>(&collection)
+                        .delete_many(filter)
+                        .await
+                        .map_err(|e| DbError::QueryError(e.to_string()))?;
+                    res.deleted_count
+                }
+            };
+            return Ok(ExecutionStats {
+                rows_affected,
+                elapsed_ms: start.elapsed().as_millis() as u64,
+            });
+        }
         let cmd_doc = parse_json_to_document(trimmed)?;
         self.client
             .database(&self.default_db)
@@ -523,6 +567,102 @@ fn parse_mongo_count_command(input: &str) -> DbResult<Option<(String, Document)>
     Ok(Some((coll.trim().to_string(), filter)))
 }
 
+#[derive(Debug, PartialEq)]
+enum MongoMutation {
+    InsertOne {
+        collection: String,
+        doc: Document,
+    },
+    UpdateOne {
+        collection: String,
+        filter: Document,
+        update: Document,
+    },
+    DeleteOne {
+        collection: String,
+        filter: Document,
+    },
+    DeleteMany {
+        collection: String,
+        filter: Document,
+    },
+}
+
+fn parse_mongo_mutation_command(input: &str) -> DbResult<Option<MongoMutation>> {
+    let trimmed = input.trim().trim_end_matches(';').trim();
+    let Some(rest) = trimmed.strip_prefix("db.") else {
+        return Ok(None);
+    };
+    if let Some((coll, args)) = rest.split_once(".insertOne(") {
+        let body = args
+            .strip_suffix(')')
+            .ok_or_else(|| DbError::QueryError("Missing closing ')' in insertOne(...)".into()))?;
+        let doc = parse_json_to_document(body)?;
+        return Ok(Some(MongoMutation::InsertOne {
+            collection: coll.trim().to_string(),
+            doc,
+        }));
+    }
+    if let Some((coll, args)) = rest.split_once(".updateOne(") {
+        let body = args
+            .strip_suffix(')')
+            .ok_or_else(|| DbError::QueryError("Missing closing ')' in updateOne(...)".into()))?;
+        let (filter_raw, update_raw) = split_top_level_comma(body).ok_or_else(|| {
+            DbError::QueryError("updateOne requires (filter, update) JSON objects".into())
+        })?;
+        return Ok(Some(MongoMutation::UpdateOne {
+            collection: coll.trim().to_string(),
+            filter: parse_json_to_document(filter_raw)?,
+            update: parse_json_to_document(update_raw)?,
+        }));
+    }
+    if let Some((coll, args)) = rest.split_once(".deleteOne(") {
+        let body = args
+            .strip_suffix(')')
+            .ok_or_else(|| DbError::QueryError("Missing closing ')' in deleteOne(...)".into()))?;
+        return Ok(Some(MongoMutation::DeleteOne {
+            collection: coll.trim().to_string(),
+            filter: parse_json_to_document(body)?,
+        }));
+    }
+    if let Some((coll, args)) = rest.split_once(".deleteMany(") {
+        let body = args
+            .strip_suffix(')')
+            .ok_or_else(|| DbError::QueryError("Missing closing ')' in deleteMany(...)".into()))?;
+        return Ok(Some(MongoMutation::DeleteMany {
+            collection: coll.trim().to_string(),
+            filter: parse_json_to_document(body)?,
+        }));
+    }
+    Ok(None)
+}
+
+fn split_top_level_comma(input: &str) -> Option<(&str, &str)> {
+    let mut depth = 0i32;
+    let mut in_str = false;
+    let mut escaped = false;
+    for (i, ch) in input.char_indices() {
+        if in_str {
+            if escaped {
+                escaped = false;
+            } else if ch == '\\' {
+                escaped = true;
+            } else if ch == '"' {
+                in_str = false;
+            }
+            continue;
+        }
+        match ch {
+            '"' => in_str = true,
+            '{' | '[' => depth += 1,
+            '}' | ']' => depth -= 1,
+            ',' if depth == 0 => return Some((&input[..i], &input[i + 1..])),
+            _ => {}
+        }
+    }
+    None
+}
+
 fn parse_json_to_document(raw: &str) -> DbResult<Document> {
     let val: serde_json::Value = serde_json::from_str(raw.trim())
         .map_err(|e| DbError::QueryError(format!("Invalid JSON command/filter: {e}")))?;
@@ -575,6 +715,31 @@ mod tests {
                 .unwrap();
         assert_eq!(coll, "orders");
         assert_eq!(filter, doc! { "status": "paid" });
+
+        let ins = parse_mongo_mutation_command(r#"db.users.insertOne({"name": "Ana"})"#)
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            ins,
+            MongoMutation::InsertOne {
+                collection: "users".into(),
+                doc: doc! { "name": "Ana" }
+            }
+        );
+
+        let upd = parse_mongo_mutation_command(
+            r#"db.users.updateOne({"name": "Ana"}, {"$set": {"active": true}})"#,
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(
+            upd,
+            MongoMutation::UpdateOne {
+                collection: "users".into(),
+                filter: doc! { "name": "Ana" },
+                update: doc! { "$set": { "active": true } }
+            }
+        );
     }
 
     #[test]
