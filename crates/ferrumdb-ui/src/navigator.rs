@@ -90,6 +90,7 @@ pub fn render_navigator(
     connected_connections: &HashSet<ConnectionId>,
     connecting_connections: &HashSet<ConnectionId>,
     nav_cache: &HashMap<ConnectionId, ConnectionNavCache>,
+    db_nav_cache: &HashMap<(ConnectionId, String), ConnectionNavCache>,
     available_databases: &HashMap<ConnectionId, Vec<String>>,
     projects: &[String],
     active_project: &str,
@@ -1580,11 +1581,6 @@ pub fn render_navigator(
                     let tab_prefix = if in_projects { "p" } else { "c" };
                     let dbs_key = format!("{tab_prefix}:dbs-open:{conn_id:?}");
                     let dbs_expanded = nav_tree_collapsed.contains(&dbs_key);
-                    let db_key = db_node_label
-                        .as_ref()
-                        .map(|n| format!("{tab_prefix}:db-open:{conn_id:?}:{n}"))
-                        .unwrap_or_default();
-                    let db_expanded = !has_db_node || nav_tree_collapsed.contains(&db_key);
                     let schemas_key = format!("{tab_prefix}:schemas-open:{conn_id:?}");
                     let schemas_expanded = nav_tree_collapsed.contains(&schemas_key);
                     let admin_key = format!("{tab_prefix}:admin-open:{conn_id:?}");
@@ -2069,6 +2065,7 @@ pub fn render_navigator(
                             })
                         });
 
+                    let mut schema_and_objects_opt = Some(schema_and_objects);
                     el.child(
                         div()
                             .w_full()
@@ -2078,7 +2075,6 @@ pub fn render_navigator(
                             .gap_0p5()
                             .when_some(db_node_label, |d, db_name| {
                                 let dbs_k = dbs_key.clone();
-                                let db_k = db_key.clone();
                                 d.child(
                                     div()
                                         .id(("nav-dbs-hdr", idx))
@@ -2100,171 +2096,282 @@ pub fn render_navigator(
                                         .child(ferrumdb_core::t(locale, "nav.folder.databases")),
                                 )
                                 .when(dbs_expanded, |d2| {
-                                    let other_dbs: Vec<String> = if conn.show_all_databases {
+                                    let mut ordered_dbs: Vec<String> = if conn.show_all_databases {
                                         available_databases
                                             .get(&conn_id)
-                                            .map(|list| {
-                                                list.iter()
-                                                    .filter(|n| n.as_str() != db_name.as_str())
-                                                    .cloned()
-                                                    .collect()
-                                            })
-                                            .unwrap_or_default()
+                                            .cloned()
+                                            .unwrap_or_else(|| vec![db_name.clone()])
                                     } else {
-                                        Vec::new()
+                                        vec![db_name.clone()]
                                     };
-                                    d2.child(
-                                        div()
-                                            .id(("nav-db-node", idx))
+                                    if !ordered_dbs.iter().any(|n| n == &db_name) {
+                                        ordered_dbs.push(db_name.clone());
+                                    }
+                                    ordered_dbs.sort();
+                                    ordered_dbs.dedup();
+
+                                    d2.children(ordered_dbs.into_iter().enumerate().map(|(di, dname)| {
+                                        let is_active_db = dname == db_name;
+                                        let this_db_key = format!("{tab_prefix}:db-open:{conn_id:?}:{dname}");
+                                        let this_db_expanded = nav_tree_collapsed.contains(&this_db_key);
+                                        let cached_db = if !is_active_db {
+                                            db_nav_cache.get(&(conn_id, dname.clone()))
+                                        } else {
+                                            None
+                                        };
+                                        let has_cached = cached_db.is_some();
+                                        let toggle_k = this_db_key.clone();
+                                        let switch_n = dname.clone();
+                                        let dbl_key = format!("db:{conn_id:?}:{dname}");
+                                        let db_copy_name = dname.clone();
+                                        let db_adv_name = dname.clone();
+                                        let db_menu_app = app_entity.clone();
+
+                                        let db_row = div()
+                                            .id(("nav-db-item", idx * 1000 + di))
                                             .pl_3()
                                             .flex()
                                             .items_center()
                                             .gap_1()
                                             .text_sm()
-                                            .font_bold()
-                                            .text_color(theme.primary)
-                                            .py_0p5()
-                                            .cursor_pointer()
-                                            .on_click(cx.listener(move |this, _, _, cx| {
-                                                if !this.nav_tree_collapsed.remove(&db_k) {
-                                                    this.nav_tree_collapsed.insert(db_k.clone());
-                                                }
-                                                cx.notify();
-                                            }))
-                                            .context_menu({
-                                                let db_menu_app = app_entity.clone();
-                                                let db_copy_name = db_name.clone();
-                                                let db_adv_name = db_name.clone();
-                                                move |menu, window, cx| {
-                                                    let a_def = db_menu_app.clone();
-                                                    let a_copy = db_menu_app.clone();
-                                                    let a_adv = db_menu_app.clone();
-                                                    let a_ref = db_menu_app.clone();
-                                                    let copy_n = db_copy_name.clone();
-                                                    let adv_n = db_adv_name.clone();
-                                                    let db_l = crate::app::current_locale(cx);
-                                                    let m = menu.item(
-                                                        PopupMenuItem::new(ferrumdb_core::t(
-                                                            db_l,
-                                                            "nav.ctx.set_default_shortcut",
-                                                        ))
-                                                            .icon(IconName::Check)
-                                                            .on_click(move |_, window, cx| {
-                                                                a_def.update(cx, |app, cx| {
-                                                                    app.set_default_connection(
-                                                                        conn_id, window, cx,
-                                                                    );
-                                                                });
-                                                            }),
-                                                    );
-                                                    add_dbeaver_node_submenus(
-                                                        m,
-                                                        db_menu_app.clone(),
-                                                        window,
-                                                        cx,
-                                                    )
-                                                    .separator()
-                                                    .item(
-                                                        PopupMenuItem::new(ferrumdb_core::t(
-                                                            db_l,
-                                                            "struct.ctx.copy_name",
-                                                        ))
-                                                            .icon(IconName::Copy)
-                                                            .on_click(move |_, _, cx| {
-                                                                a_copy.update(cx, |app, cx| {
-                                                                    app.copy_text_to_clipboard(
-                                                                        copy_n.clone(),
-                                                                        ferrumdb_core::t(
-                                                                            db_l,
-                                                                            "nav.ctx.db_name_copied",
-                                                                        ),
-                                                                        cx,
-                                                                    );
-                                                                });
-                                                            }),
-                                                    )
-                                                    .item(
-                                                        PopupMenuItem::new(ferrumdb_core::t(
-                                                            db_l,
-                                                            "nav.ctx.copy_adv_info",
-                                                        ))
-                                                            .icon(IconName::Info)
-                                                            .on_click(move |_, _, cx| {
-                                                                a_adv.update(cx, |app, cx| {
-                                                                    let info = match app.active_connection() {
-                                                                        Some(c) => format!(
-                                                                            "{} ({}) — {}:{}/{}",
-                                                                            c.name,
-                                                                            c.driver.display_name(),
-                                                                            c.host.as_deref().unwrap_or("local"),
-                                                                            c.port.unwrap_or(0),
-                                                                            adv_n
-                                                                        ),
-                                                                        None => adv_n.clone(),
-                                                                    };
-                                                                    app.copy_text_to_clipboard(
-                                                                        info,
-                                                                        ferrumdb_core::t(
-                                                                            db_l,
-                                                                            "nav.ctx.conn_info_copied",
-                                                                        ),
-                                                                        cx,
-                                                                    );
-                                                                });
-                                                            }),
-                                                    )
-                                                    .item(
-                                                        PopupMenuItem::new(ferrumdb_core::t(
-                                                            db_l,
-                                                            "grid.refresh",
-                                                        ))
-                                                            .icon(IconName::RefreshCw)
-                                                            .on_click(move |_, _, cx| {
-                                                                a_ref.update(cx, |app, cx| {
-                                                                    app.refresh_schema_action(cx);
-                                                                });
-                                                            }),
-                                                    )
-                                                }
-                                            })
-                                            .child(
-                                                div()
-                                                    .text_color(muted)
-                                                    .child(if db_expanded { "▾" } else { "▸" }),
-                                            )
-                                            .child(Icon::new(IconName::Database).size_3p5().text_color(rgb(0x2563eb)))
-                                            .child(db_name.clone()),
-                                    )
-                                    .when(db_expanded, |d| d.child(schema_and_objects))
-                                    .children(other_dbs.into_iter().enumerate().map(|(di, other_db)| {
-                                        let switch_db = other_db.clone();
-                                        let sel_key = format!("db:{conn_id:?}:{other_db}");
-                                        div()
-                                            .id(("nav-other-db", idx * 1000 + di))
-                                            .pl_5()
-                                            .flex()
-                                            .items_center()
-                                            .gap_1p5()
-                                            .text_sm()
-                                            .text_color(muted)
+                                            .when(is_active_db, |el| el.font_bold().text_color(theme.primary))
+                                            .when(!is_active_db, |el| el.text_color(muted))
                                             .py_0p5()
                                             .rounded_sm()
                                             .cursor_pointer()
                                             .hover(move |s| s.bg(hover_bg))
                                             .on_click(cx.listener(move |this, ev: &ClickEvent, _, cx| {
-                                                if this.is_nav_double_click(&sel_key, ev) {
-                                                    this.switch_connection_database(
-                                                        conn_id,
-                                                        switch_db.clone(),
-                                                        cx,
-                                                    );
+                                                if is_active_db {
+                                                    if !this.nav_tree_collapsed.remove(&toggle_k) {
+                                                        this.nav_tree_collapsed.insert(toggle_k.clone());
+                                                    }
+                                                    cx.notify();
+                                                } else if this.is_nav_double_click(&dbl_key, ev) {
+                                                    if has_cached {
+                                                        if !this.nav_tree_collapsed.remove(&toggle_k) {
+                                                            this.nav_tree_collapsed.insert(toggle_k.clone());
+                                                        }
+                                                        cx.notify();
+                                                    } else {
+                                                        this.switch_connection_database(
+                                                            conn_id,
+                                                            switch_n.clone(),
+                                                            cx,
+                                                        );
+                                                    }
                                                 }
                                             }))
-                                            .child(Icon::new(IconName::Database).size_3p5().text_color(muted))
-                                            .child(other_db)
+                                            .context_menu(move |menu, window, cx| {
+                                                let a_def = db_menu_app.clone();
+                                                let a_copy = db_menu_app.clone();
+                                                let a_adv = db_menu_app.clone();
+                                                let a_ref = db_menu_app.clone();
+                                                let copy_n = db_copy_name.clone();
+                                                let adv_n = db_adv_name.clone();
+                                                let db_l = crate::app::current_locale(cx);
+                                                let m = menu.item(
+                                                    PopupMenuItem::new(ferrumdb_core::t(
+                                                        db_l,
+                                                        "nav.ctx.set_default_shortcut",
+                                                    ))
+                                                        .icon(IconName::Check)
+                                                        .on_click(move |_, window, cx| {
+                                                            a_def.update(cx, |app, cx| {
+                                                                app.set_default_connection(
+                                                                    conn_id, window, cx,
+                                                                );
+                                                            });
+                                                        }),
+                                                );
+                                                add_dbeaver_node_submenus(
+                                                    m,
+                                                    db_menu_app.clone(),
+                                                    window,
+                                                    cx,
+                                                )
+                                                .separator()
+                                                .item(
+                                                    PopupMenuItem::new(ferrumdb_core::t(
+                                                        db_l,
+                                                        "struct.ctx.copy_name",
+                                                    ))
+                                                        .icon(IconName::Copy)
+                                                        .on_click(move |_, _, cx| {
+                                                            a_copy.update(cx, |app, cx| {
+                                                                app.copy_text_to_clipboard(
+                                                                    copy_n.clone(),
+                                                                    ferrumdb_core::t(
+                                                                        db_l,
+                                                                        "nav.ctx.db_name_copied",
+                                                                    ),
+                                                                    cx,
+                                                                );
+                                                            });
+                                                        }),
+                                                )
+                                                .item(
+                                                    PopupMenuItem::new(ferrumdb_core::t(
+                                                        db_l,
+                                                        "nav.ctx.copy_adv_info",
+                                                    ))
+                                                        .icon(IconName::Info)
+                                                        .on_click(move |_, _, cx| {
+                                                            a_adv.update(cx, |app, cx| {
+                                                                let info = match app.active_connection() {
+                                                                    Some(c) => format!(
+                                                                        "{} ({}) — {}:{}/{}",
+                                                                        c.name,
+                                                                        c.driver.display_name(),
+                                                                        c.host.as_deref().unwrap_or("local"),
+                                                                        c.port.unwrap_or(0),
+                                                                        adv_n
+                                                                    ),
+                                                                    None => adv_n.clone(),
+                                                                };
+                                                                app.copy_text_to_clipboard(
+                                                                    info,
+                                                                    ferrumdb_core::t(
+                                                                        db_l,
+                                                                        "nav.ctx.conn_info_copied",
+                                                                    ),
+                                                                    cx,
+                                                                );
+                                                            });
+                                                        }),
+                                                )
+                                                .item(
+                                                    PopupMenuItem::new(ferrumdb_core::t(
+                                                        db_l,
+                                                        "grid.refresh",
+                                                    ))
+                                                        .icon(IconName::RefreshCw)
+                                                        .on_click(move |_, _, cx| {
+                                                            a_ref.update(cx, |app, cx| {
+                                                                app.refresh_schema_action(cx);
+                                                            });
+                                                        }),
+                                                )
+                                            })
+                                            .child(
+                                                div()
+                                                    .text_color(muted)
+                                                    .child(if this_db_expanded { "▾" } else { "▸" }),
+                                            )
+                                            .child(
+                                                Icon::new(IconName::Database)
+                                                    .size_3p5()
+                                                    .text_color(if is_active_db {
+                                                        Hsla::from(rgb(0x2563eb))
+                                                    } else {
+                                                        muted
+                                                    }),
+                                            )
+                                            .child(dname.clone());
+
+                                        let mut db_container = div().flex().flex_col().gap_0p5().child(db_row);
+                                        if this_db_expanded {
+                                            if is_active_db {
+                                                if let Some(tree) = schema_and_objects_opt.take() {
+                                                    db_container = db_container.child(tree);
+                                                }
+                                            } else if let Some(cached) = cached_db {
+                                                let db_for_switch = dname.clone();
+                                                let cached_tbls: Vec<_> = cached
+                                                    .tables
+                                                    .iter()
+                                                    .enumerate()
+                                                    .filter(|(_, t)| {
+                                                        !t.is_view
+                                                            && (filter_lower.is_empty()
+                                                                || t.name
+                                                                    .to_lowercase()
+                                                                    .contains(&filter_lower))
+                                                            && matches_object_filter(
+                                                                &t.name,
+                                                                &conn.filter_include,
+                                                                &conn.filter_exclude,
+                                                            )
+                                                    })
+                                                    .map(|(ti, tbl)| {
+                                                        let tname = tbl.name.clone();
+                                                        let sw_db = db_for_switch.clone();
+                                                        let query_for_table = match cached
+                                                            .active_schema
+                                                            .as_deref()
+                                                        {
+                                                            Some(s) if s != "main" => format!(
+                                                                "SELECT * FROM \"{s}\".\"{tname}\" LIMIT 100;"
+                                                            ),
+                                                            _ => format!(
+                                                                "SELECT * FROM \"{tname}\" LIMIT 100;"
+                                                            ),
+                                                        };
+                                                        div()
+                                                            .id((
+                                                                "cached-db-tbl",
+                                                                idx * 100000 + di * 1000 + ti,
+                                                            ))
+                                                            .px_2()
+                                                            .py_0p5()
+                                                            .rounded_sm()
+                                                            .flex()
+                                                            .items_center()
+                                                            .gap_1p5()
+                                                            .text_sm()
+                                                            .cursor_pointer()
+                                                            .hover(move |s| s.bg(hover_bg))
+                                                            .on_click(cx.listener(
+                                                                move |this, _, window, cx| {
+                                                                    this.switch_connection_database(
+                                                                        conn_id,
+                                                                        sw_db.clone(),
+                                                                        cx,
+                                                                    );
+                                                                    this.open_table_preview(
+                                                                        tname.clone(),
+                                                                        query_for_table.clone(),
+                                                                        window,
+                                                                        cx,
+                                                                    );
+                                                                },
+                                                            ))
+                                                            .child(
+                                                                Icon::new(IconName::Table)
+                                                                    .size_3p5()
+                                                                    .text_color(rgb(0xd97706)),
+                                                            )
+                                                            .child(tbl.name.clone())
+                                                    })
+                                                    .collect();
+                                                let tbl_count = cached_tbls.len();
+                                                db_container = db_container.child(
+                                                    div()
+                                                        .pl_6()
+                                                        .flex()
+                                                        .flex_col()
+                                                        .gap_0p5()
+                                                        .child(
+                                                            div()
+                                                                .text_xs()
+                                                                .text_color(muted)
+                                                                .child(ferrumdb_core::tf(
+                                                                    locale,
+                                                                    "nav.folder.tables",
+                                                                    &[(
+                                                                        "count",
+                                                                        &tbl_count.to_string(),
+                                                                    )],
+                                                                )),
+                                                        )
+                                                        .children(cached_tbls),
+                                                );
+                                            }
+                                        }
+                                        db_container
                                     }))
                                 })
-                            }),
+                            })
+                            .when(!has_db_node, |d| d.children(schema_and_objects_opt.take())),
                     )
                 })
         };

@@ -2364,7 +2364,26 @@ impl FerrumDbApp {
         let Some(idx) = self.connections.iter().position(|c| c.id == id) else {
             return;
         };
+        if id == self.active_connection_id
+            && let Some(prev_db) = self.connections[idx].database.clone()
+            && !prev_db.trim().is_empty()
+        {
+            self.db_nav_cache.insert(
+                (id, prev_db),
+                crate::app::ConnectionNavCache {
+                    schemas: self.schemas.clone(),
+                    active_schema: self.active_schema.clone(),
+                    tables: self.tables.clone(),
+                    nav_objects: self.nav_objects.clone(),
+                },
+            );
+        }
+        self.nav_tree_collapsed
+            .insert(format!("c:db-open:{id:?}:{db_name}"));
+        self.nav_tree_collapsed
+            .insert(format!("p:db-open:{id:?}:{db_name}"));
         if self.connections[idx].database.as_deref() == Some(db_name.as_str()) {
+            cx.notify();
             return;
         }
         self.connections[idx].database = Some(db_name);
