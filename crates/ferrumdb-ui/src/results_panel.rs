@@ -432,6 +432,18 @@ pub fn render_results_panel(
         None
     };
 
+    let colored_icon = |name: IconName, color: Hsla| {
+        gpui_kit::component::Icon::new(name).text_color(color)
+    };
+    let footer_icon = |name: IconName, color: u32, enabled: bool| {
+        let c: Hsla = if enabled {
+            rgb(color).into()
+        } else {
+            muted.opacity(0.45)
+        };
+        colored_icon(name, c)
+    };
+
     let data_toolbar = div()
         .min_h(px(38.))
         .flex()
@@ -451,7 +463,7 @@ pub fn render_results_panel(
                 .child(
                     Button::new("refresh-grid-data")
                         .ghost()
-                        .icon(IconName::RefreshCw)
+                        .icon(footer_icon(IconName::RefreshCw, 0x0284c7, true))
                         .label("Refresh")
                         .tooltip("Atualizar dados da tabela")
                         .on_click(cx.listener(|this, _, _, cx| {
@@ -464,7 +476,7 @@ pub fn render_results_panel(
                             el.child(
                                 Button::new("save-grid-changes")
                                     .ghost()
-                                    .icon(IconName::Check)
+                                    .icon(footer_icon(IconName::Check, 0x059669, pending_changes > 0))
                                     .label(if pending_changes > 0 {
                                         format!("Salvar ({pending_changes})")
                                     } else {
@@ -481,7 +493,7 @@ pub fn render_results_panel(
                             el.child(
                                 Button::new("cancel-grid-changes")
                                     .ghost()
-                                    .icon(IconName::X)
+                                    .icon(footer_icon(IconName::X, 0xdc2626, pending_changes > 0))
                                     .label(ferrumdb_core::t(locale, "common.cancel"))
                                     .disabled(pending_changes == 0)
                                     .tooltip(ferrumdb_core::t(locale, "results.reject_grid_tooltip"))
@@ -493,7 +505,7 @@ pub fn render_results_panel(
                         .child(
                             Button::new("preview-grid-sql")
                                 .ghost()
-                                .icon(IconName::Code)
+                                .icon(footer_icon(IconName::Code, 0x7c3aed, pending_changes > 0))
                                 .disabled(pending_changes == 0)
                                 .tooltip(ferrumdb_core::t(locale, "results.preview_sql_tooltip"))
                                 .on_click(cx.listener(|this, _, window, cx| {
@@ -507,7 +519,7 @@ pub fn render_results_panel(
                             el.child(
                                 Button::new("undo-grid-edit")
                                     .ghost()
-                                    .icon(IconName::Undo)
+                                    .icon(footer_icon(IconName::Undo, 0xd97706, true))
                                     .tooltip(ferrumdb_core::t(locale, "results.undo_grid_tooltip"))
                                     .on_click(cx.listener(|this, _, _, cx| {
                                         this.undo_grid_edit(cx);
@@ -518,7 +530,7 @@ pub fn render_results_panel(
                             el.child(
                                 Button::new("redo-grid-edit")
                                     .ghost()
-                                    .icon(IconName::Redo)
+                                    .icon(footer_icon(IconName::Redo, 0xd97706, true))
                                     .tooltip(ferrumdb_core::t(locale, "results.redo_grid_tooltip"))
                                     .on_click(cx.listener(|this, _, _, cx| {
                                         this.redo_grid_edit(cx);
@@ -532,7 +544,7 @@ pub fn render_results_panel(
                             el.child(
                                 Button::new("edit-grid-cell")
                                     .ghost()
-                                    .icon(IconName::Pencil)
+                                    .icon(footer_icon(IconName::Pencil, 0xd97706, true))
                                     .tooltip(ferrumdb_core::t(locale, "results.edit_cell_tooltip"))
                                     .on_click(cx.listener(|this, _, window, cx| {
                                         this.start_inline_cell_edit(window, cx);
@@ -543,7 +555,7 @@ pub fn render_results_panel(
                             el.child(
                                 Button::new("add-grid-row")
                                     .ghost()
-                                    .icon(IconName::Plus)
+                                    .icon(footer_icon(IconName::Plus, 0x059669, true))
                                     .tooltip(ferrumdb_core::t(locale, "results.add_row_tooltip"))
                                     .on_click(cx.listener(|this, _, window, cx| {
                                         this.add_grid_row(window, cx);
@@ -554,7 +566,7 @@ pub fn render_results_panel(
                             el.child(
                                 Button::new("dup-grid-row")
                                     .ghost()
-                                    .icon(IconName::Copy)
+                                    .icon(footer_icon(IconName::Copy, 0x0284c7, true))
                                     .tooltip("Duplicar linha selecionada no grid")
                                     .on_click(cx.listener(|this, _, window, cx| {
                                         this.duplicate_selected_grid_row(window, cx);
@@ -565,7 +577,7 @@ pub fn render_results_panel(
                             el.child(
                                 Button::new("del-grid-row")
                                     .ghost()
-                                    .icon(IconName::Trash)
+                                    .icon(footer_icon(IconName::Trash, 0xdc2626, true))
                                     .tooltip("Excluir linha selecionada no grid")
                                     .on_click(cx.listener(|this, _, _, cx| {
                                         this.delete_selected_grid_row(cx);
@@ -579,7 +591,7 @@ pub fn render_results_panel(
                             el.child(
                                 Button::new("row-first")
                                     .ghost()
-                                    .icon(IconName::ChevronsLeft)
+                                    .icon(footer_icon(IconName::ChevronsLeft, 0x0891b2, shown_rows > 0))
                                     .disabled(shown_rows == 0)
                                     .tooltip("Primeira linha")
                                     .on_click(cx.listener(|this, _, _, cx| {
@@ -591,7 +603,7 @@ pub fn render_results_panel(
                             el.child(
                                 Button::new("row-prev")
                                     .ghost()
-                                    .icon(IconName::ChevronLeft)
+                                    .icon(footer_icon(IconName::ChevronLeft, 0x0891b2, shown_rows > 0))
                                     .disabled(shown_rows == 0)
                                     .tooltip("Linha anterior")
                                     .on_click(cx.listener(|this, _, _, cx| {
@@ -603,7 +615,7 @@ pub fn render_results_panel(
                             el.child(
                                 Button::new("row-next")
                                     .ghost()
-                                    .icon(IconName::ChevronRight)
+                                    .icon(footer_icon(IconName::ChevronRight, 0x0891b2, shown_rows > 0))
                                     .disabled(shown_rows == 0)
                                     .tooltip(ferrumdb_core::t(locale, "menu.nav.next_row"))
                                     .on_click(cx.listener(|this, _, _, cx| {
@@ -615,7 +627,7 @@ pub fn render_results_panel(
                             el.child(
                                 Button::new("row-last")
                                     .ghost()
-                                    .icon(IconName::ChevronsRight)
+                                    .icon(footer_icon(IconName::ChevronsRight, 0x0891b2, shown_rows > 0))
                                     .disabled(shown_rows == 0)
                                     .tooltip(ferrumdb_core::t(locale, "menu.nav.last_row"))
                                     .on_click(cx.listener(|this, _, _, cx| {
@@ -627,7 +639,7 @@ pub fn render_results_panel(
                             el.child(
                                 Button::new("fetch-next-page")
                                     .ghost()
-                                    .icon(IconName::ArrowDown)
+                                    .icon(footer_icon(IconName::ArrowDown, 0x2563eb, active_table.is_some()))
                                     .disabled(active_table.is_none())
                                     .tooltip(ferrumdb_core::t(locale, "menu.nav.next_page"))
                                     .on_click(cx.listener(|this, _, _, cx| {
@@ -639,7 +651,7 @@ pub fn render_results_panel(
                             el.child(
                                 Button::new("fetch-all-rows")
                                     .ghost()
-                                    .icon(IconName::Maximize2)
+                                    .icon(footer_icon(IconName::Maximize2, 0x7c3aed, active_table.is_some()))
                                     .disabled(active_table.is_none())
                                     .tooltip(ferrumdb_core::t(locale, "menu.nav.fetch_all"))
                                     .on_click(cx.listener(|this, _, window, cx| {
@@ -702,7 +714,7 @@ pub fn render_results_panel(
                             .button(
                                 Button::new("export-data-btn")
                                     .ghost()
-                                    .icon(IconName::Download)
+                                    .icon(footer_icon(IconName::Download, 0x0891b2, true))
                                     .label(ferrumdb_core::t(locale, "grid.export_data"))
                                     .tooltip(ferrumdb_core::t(locale, "results.export_wizard_tooltip"))
                                     .on_click(cx.listener(|this, _, _, cx| {
@@ -721,7 +733,7 @@ pub fn render_results_panel(
                 .child(
                     Button::new("grid-configure-btn")
                         .ghost()
-                        .icon(IconName::Settings)
+                        .icon(footer_icon(IconName::Settings, 0x64748b, true))
                         .tooltip(ferrumdb_core::t(locale, "results.configure_tooltip"))
                         .on_click(cx.listener(|this, _, window, cx| {
                             this.open_grid_config_modal(window, cx);
@@ -736,7 +748,7 @@ pub fn render_results_panel(
                         .child(
                             Button::new("redis-new-key")
                                 .ghost()
-                                .icon(IconName::Plus)
+                                .icon(footer_icon(IconName::Plus, 0x059669, true))
                                 .label("Nova Chave")
                                 .tooltip("Abrir comando SET para criar chave Redis")
                                 .on_click(cx.listener(|this, _, window, cx| {
@@ -752,7 +764,7 @@ pub fn render_results_panel(
                             el.child(
                                 Button::new("redis-del-key")
                                     .ghost()
-                                    .icon(IconName::Trash)
+                                    .icon(footer_icon(IconName::Trash, 0xdc2626, true))
                                     .label("DEL")
                                     .tooltip("Excluir chave Redis selecionada")
                                     .on_click(cx.listener(move |this, _, _, cx| {
@@ -769,7 +781,7 @@ pub fn render_results_panel(
                             el.child(
                                 Button::new("mongo-count-docs")
                                     .ghost()
-                                    .icon(IconName::Hash)
+                                    .icon(footer_icon(IconName::Hash, 0x0284c7, true))
                                     .label("Contar Docs")
                                     .tooltip("Contar documentos na coleção selecionada")
                                     .on_click(cx.listener(move |this, _, window, cx| {
@@ -786,7 +798,7 @@ pub fn render_results_panel(
                         .child(
                             Button::new("mongo-insert-doc")
                                 .ghost()
-                                .icon(IconName::Plus)
+                                .icon(footer_icon(IconName::Plus, 0x059669, true))
                                 .label("Inserir Doc")
                                 .tooltip("Abrir modelo insertOne para MongoDB")
                                 .on_click(cx.listener(move |this, _, window, cx| {

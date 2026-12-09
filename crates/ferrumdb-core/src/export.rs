@@ -267,8 +267,29 @@ pub fn export_ascii_table(result: &ResultSet) -> String {
         return String::new();
     }
 
-    let mut widths: Vec<usize> = result.columns.iter().map(|c| c.name.chars().count()).collect();
-    let formatted_rows: Vec<Vec<String>> = result
+    let split_lines = |s: &str| -> Vec<String> {
+        let normalized = s.replace("\r\n", "\n").replace('\r', "\n");
+        normalized.split('\n').map(str::to_string).collect()
+    };
+
+    let header_lines: Vec<Vec<String>> = result
+        .columns
+        .iter()
+        .map(|c| split_lines(&c.name))
+        .collect();
+
+    let mut widths: Vec<usize> = header_lines
+        .iter()
+        .map(|lines| {
+            lines
+                .iter()
+                .map(|line| line.chars().count())
+                .max()
+                .unwrap_or(0)
+        })
+        .collect();
+
+    let formatted_rows: Vec<Vec<Vec<String>>> = result
         .rows
         .iter()
         .map(|row| {
@@ -281,11 +302,14 @@ pub fn export_ascii_table(result: &ResultSet) -> String {
                             other => other.display_string(),
                         })
                         .unwrap_or_else(|| "NULL".to_string());
-                    let w = s.chars().count();
-                    if w > widths[idx] {
-                        widths[idx] = w;
+                    let lines = split_lines(&s);
+                    for line in &lines {
+                        let w = line.chars().count();
+                        if w > widths[idx] {
+                            widths[idx] = w;
+                        }
                     }
-                    s
+                    lines
                 })
                 .collect()
         })
@@ -301,20 +325,24 @@ pub fn export_ascii_table(result: &ResultSet) -> String {
         line
     };
 
+    let push_multiline_row = |out: &mut String, cells: &[Vec<String>]| {
+        let row_height = cells.iter().map(Vec::len).max().unwrap_or(1);
+        for line_idx in 0..row_height {
+            out.push('|');
+            for (idx, cell_lines) in cells.iter().enumerate() {
+                let line = cell_lines.get(line_idx).map(String::as_str).unwrap_or("");
+                out.push_str(&format!(" {:width$} |", line, width = widths[idx]));
+            }
+            out.push('\n');
+        }
+    };
+
     let mut out = border();
-    out.push('|');
-    for (idx, col) in result.columns.iter().enumerate() {
-        out.push_str(&format!(" {:width$} |", col.name, width = widths[idx]));
-    }
-    out.push('\n');
+    push_multiline_row(&mut out, &header_lines);
     out.push_str(&border());
 
-    for row in formatted_rows {
-        out.push('|');
-        for (idx, cell) in row.iter().enumerate() {
-            out.push_str(&format!(" {:width$} |", cell, width = widths[idx]));
-        }
-        out.push('\n');
+    for row in &formatted_rows {
+        push_multiline_row(&mut out, row);
     }
     out.push_str(&border());
     out
@@ -669,6 +697,52 @@ mod tests {
         assert!(txt.contains("+----+----------------+"));
         assert!(txt.contains("| id | note           |"));
         assert!(txt.contains("| 2  | NULL           |"));
+    }
+
+    #[test]
+    fn exports_ascii_table_multiline_cells_aligned() {
+        let rs = ResultSet {
+            columns: vec![
+                ColumnMeta {
+                    name: "id".into(),
+                    data_type: DataType::Integer,
+                    native_type: "INTEGER".into(),
+                    nullable: false,
+                },
+                ColumnMeta {
+                    name: "description".into(),
+                    data_type: DataType::Text,
+                    native_type: "TEXT".into(),
+                    nullable: true,
+                },
+                ColumnMeta {
+                    name: "active".into(),
+                    data_type: DataType::Boolean,
+                    native_type: "BOOLEAN".into(),
+                    nullable: false,
+                },
+            ],
+            rows: vec![vec![
+                DbValue::Int(1),
+                DbValue::Text("First line\n\nSecond line\r\nThird".to_string()),
+                DbValue::Bool(true),
+            ]],
+            stats: ExecutionStats::default(),
+            truncated: false,
+        };
+
+        let txt = export_ascii_table(&rs);
+        let expected = "\
++----+-------------+--------+
+| id | description | active |
++----+-------------+--------+
+| 1  | First line  | true   |
+|    |             |        |
+|    | Second line |        |
+|    | Third       |        |
++----+-------------+--------+
+";
+        assert_eq!(txt, expected);
     }
 
     #[test]
