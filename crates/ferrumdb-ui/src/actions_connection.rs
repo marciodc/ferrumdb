@@ -1452,7 +1452,8 @@ impl FerrumDbApp {
             | DriverKind::MySql
             | DriverKind::MariaDb
             | DriverKind::Oracle
-            | DriverKind::Redis => {
+            | DriverKind::Redis
+            | DriverKind::MongoDb => {
                 let is_mysql = matches!(
                     self.connection_form.driver,
                     DriverKind::MySql | DriverKind::MariaDb
@@ -1492,20 +1493,16 @@ impl FerrumDbApp {
                     self.connection_form.driver,
                     ferrumdb_core::DriverKind::Redis
                 );
-                let default_port = if is_mysql {
-                    3306
-                } else if is_oracle {
-                    1521
-                } else if is_redis {
-                    6379
-                } else {
-                    5432
-                };
+                let is_mongo = matches!(
+                    self.connection_form.driver,
+                    ferrumdb_core::DriverKind::MongoDb
+                );
+                let default_port = ferrumdb_core::default_port_for_driver(&self.connection_form.driver);
                 let default_user = if is_mysql {
                     "root"
                 } else if is_oracle {
                     "system"
-                } else if is_redis {
+                } else if is_redis || is_mongo {
                     ""
                 } else {
                     "postgres"
@@ -1558,6 +1555,21 @@ impl FerrumDbApp {
                         host_val,
                         port,
                         db_idx,
+                        user_opt,
+                        pass_opt,
+                    )
+                } else if is_mongo {
+                    let db_name = if database.trim().is_empty() {
+                        "admin"
+                    } else {
+                        database.trim()
+                    };
+                    let user_opt = (!user_val.is_empty()).then(|| user_val.to_string());
+                    ConnectionConfig::mongodb(
+                        effective_name,
+                        host_val,
+                        port,
+                        db_name,
                         user_opt,
                         pass_opt,
                     )
@@ -2144,6 +2156,7 @@ impl FerrumDbApp {
                     ferrumdb_core::DriverKind::MySql | ferrumdb_core::DriverKind::MariaDb => 3306,
                     ferrumdb_core::DriverKind::Oracle => 1521,
                     ferrumdb_core::DriverKind::Redis => 6379,
+                    ferrumdb_core::DriverKind::MongoDb => 27017,
                     _ => 5432,
                 }),
                 cfg.database.as_deref().unwrap_or("")

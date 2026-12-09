@@ -110,6 +110,9 @@ impl CliArgs {
                 "--redis" => {
                     driver = DriverKind::Redis;
                 }
+                "--mongo" | "--mongodb" => {
+                    driver = DriverKind::MongoDb;
+                }
                 "--host" => {
                     host = args.next().ok_or("Faltou host após --host")?;
                 }
@@ -318,6 +321,14 @@ impl CliArgs {
                 &self.host,
                 self.port.unwrap_or(6379),
                 self.database.as_deref().unwrap_or("0"),
+                self.user.clone(),
+                self.password.clone(),
+            )),
+            DriverKind::MongoDb => Ok(ConnectionConfig::mongodb(
+                "cli",
+                &self.host,
+                self.port.unwrap_or(27017),
+                self.database.as_deref().unwrap_or("admin"),
                 self.user.clone(),
                 self.password.clone(),
             )),

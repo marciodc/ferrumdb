@@ -13,7 +13,11 @@ pub fn dialect_for_driver(driver: &DriverKind) -> Box<dyn Dialect> {
         DriverKind::DuckDb => Box::new(DuckDbDialect {}),
         DriverKind::SqlServer => Box::new(MsSqlDialect {}),
         DriverKind::ClickHouse => Box::new(ClickHouseDialect {}),
-        DriverKind::Oracle | DriverKind::Redis | DriverKind::Odbc | DriverKind::Custom(_) => {
+        DriverKind::Oracle
+        | DriverKind::Redis
+        | DriverKind::MongoDb
+        | DriverKind::Odbc
+        | DriverKind::Custom(_) => {
             Box::new(GenericDialect {})
         }
     }

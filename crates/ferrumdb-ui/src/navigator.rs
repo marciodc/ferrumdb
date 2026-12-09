@@ -1290,7 +1290,8 @@ pub fn render_navigator(
                 | DriverKind::MySql
                 | DriverKind::MariaDb
                 | DriverKind::Oracle
-                | DriverKind::Redis => conn
+                | DriverKind::Redis
+                | DriverKind::MongoDb => conn
                     .database
                     .clone()
                     .filter(|d| !d.trim().is_empty())

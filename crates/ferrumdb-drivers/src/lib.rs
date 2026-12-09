@@ -1,5 +1,6 @@
 //! Built-in database driver implementations for FerrumDB.
 
+pub mod mongodb;
 pub mod mysql;
 pub mod oracle;
 pub mod postgres;

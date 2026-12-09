@@ -30,6 +30,7 @@ pub enum DriverKind {
     MariaDb,
     Oracle,
     Redis,
+    MongoDb,
     DuckDb,
     SqlServer,
     ClickHouse,
@@ -46,6 +47,7 @@ impl DriverKind {
             Self::MariaDb => "mariadb",
             Self::Oracle => "oracle",
             Self::Redis => "redis",
+            Self::MongoDb => "mongodb",
             Self::DuckDb => "duckdb",
             Self::SqlServer => "sqlserver",
             Self::ClickHouse => "clickhouse",
@@ -62,6 +64,7 @@ impl DriverKind {
             Self::MariaDb => "MariaDB",
             Self::Oracle => "Oracle",
             Self::Redis => "Redis",
+            Self::MongoDb => "MongoDB",
             Self::DuckDb => "DuckDB",
             Self::SqlServer => "SQL Server",
             Self::ClickHouse => "ClickHouse",
@@ -78,6 +81,7 @@ impl DriverKind {
         DriverKind::MariaDb,
         DriverKind::Oracle,
         DriverKind::Redis,
+        DriverKind::MongoDb,
     ];
 
     /// Planned drivers present in the enum without an active driver implementation yet.
@@ -90,7 +94,7 @@ impl DriverKind {
     pub const fn is_connectable(&self) -> bool {
         matches!(
             self,
-            Self::Sqlite | Self::PostgreSql | Self::MySql | Self::MariaDb | Self::Oracle | Self::Redis
+            Self::Sqlite | Self::PostgreSql | Self::MySql | Self::MariaDb | Self::Oracle | Self::Redis | Self::MongoDb
         )
     }
 
@@ -98,7 +102,7 @@ impl DriverKind {
     /// that do not expose SQL schemas, views, triggers, functions, or roles.
     pub fn is_nosql(&self) -> bool {
         match self {
-            Self::Redis => true,
+            Self::Redis | Self::MongoDb => true,
             Self::Custom(id) => {
                 let lower = id.to_ascii_lowercase();
                 lower.contains("mongo") || lower.contains("redis")
@@ -153,7 +157,7 @@ impl DriverKind {
                 supports_ssl: true,
                 supports_ssh: true,
             },
-            Self::Redis => DriverCapabilities {
+            Self::Redis | Self::MongoDb => DriverCapabilities {
                 supports_schemas: false,
                 supports_ddl: false,
                 supports_pagination: true,
@@ -621,6 +625,27 @@ impl ConnectionConfig {
         cfg
     }
 
+    pub fn mongodb(
+        name: impl Into<String>,
+        host: impl Into<String>,
+        port: u16,
+        database: impl Into<String>,
+        username: Option<String>,
+        password: Option<String>,
+    ) -> Self {
+        let mut cfg = Self::postgres(
+            name,
+            host,
+            port,
+            database,
+            username.unwrap_or_default(),
+            password,
+        );
+        cfg.driver = DriverKind::MongoDb;
+        cfg.ssl_mode = SslMode::Disable;
+        cfg
+    }
+
     pub fn mysql(
         name: impl Into<String>,
         driver: DriverKind,
@@ -758,6 +783,7 @@ pub fn default_port_for_driver(driver: &DriverKind) -> u16 {
         DriverKind::MySql | DriverKind::MariaDb => 3306,
         DriverKind::Oracle => 1521,
         DriverKind::Redis => 6379,
+        DriverKind::MongoDb => 27017,
         DriverKind::SqlServer => 1433,
         DriverKind::ClickHouse => 8123,
         _ => 5432,

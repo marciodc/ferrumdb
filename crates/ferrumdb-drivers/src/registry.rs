@@ -1,3 +1,4 @@
+use crate::mongodb::MongoDbDriverFactory;
 use crate::mysql::MysqlDriverFactory;
 use crate::oracle::OracleDriverFactory;
 use crate::postgres::PostgresDriverFactory;
@@ -14,4 +15,5 @@ pub fn register_builtin_drivers(registry: &mut DriverRegistry) {
     registry.register(Arc::new(MysqlDriverFactory::mariadb()));
     registry.register(Arc::new(OracleDriverFactory));
     registry.register(Arc::new(RedisDriverFactory));
+    registry.register(Arc::new(MongoDbDriverFactory));
 }

@@ -4905,6 +4905,7 @@ impl FerrumDbApp {
                 DriverKind::PostgreSql | DriverKind::MySql | DriverKind::MariaDb => "SELECT version()",
                 DriverKind::Oracle => "SELECT banner FROM v$version WHERE ROWNUM = 1",
                 DriverKind::Redis => "INFO server",
+                DriverKind::MongoDb => r#"{"buildInfo": 1}"#,
                 _ => "SELECT 'N/A'",
             };
             let server_version = session

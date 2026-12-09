@@ -23,7 +23,7 @@ pub struct ParsedStatement {
 
 /// Parses a SQL script into individual statements with classification.
 pub fn parse_script(script: &str, driver: &DriverKind) -> Result<Vec<ParsedStatement>, SqlParseError> {
-    if matches!(driver, DriverKind::Redis) {
+    if matches!(driver, DriverKind::Redis | DriverKind::MongoDb) {
         let stmts = script
             .lines()
             .map(str::trim)
