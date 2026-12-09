@@ -3568,6 +3568,118 @@ impl FerrumDbApp {
         cx.notify();
     }
 
+    pub fn compare_table_data_against_connection(
+        &mut self,
+        table_name: String,
+        target_conn_id: ferrumdb_core::ConnectionId,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(target_cfg) = self
+            .connections
+            .iter()
+            .find(|c| c.id == target_conn_id)
+            .cloned()
+        else {
+            return;
+        };
+        let active_driver = self
+            .active_connection()
+            .map(|c| c.driver.clone())
+            .unwrap_or(ferrumdb_core::DriverKind::PostgreSql);
+        let schema = self.active_schema.clone();
+        let qualified = self.qualified_table_ident(&table_name);
+        let src_session = self.session.clone();
+        let registry = self.registry.clone();
+        self.background_loading_label = Some(format!(
+            "Comparando dados de '{table_name}' com '{}'...",
+            target_cfg.name
+        ));
+        cx.notify();
+
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        self.rt.spawn(async move {
+            let outcome: Result<
+                (ferrumdb_core::DataDiffReport, Vec<String>),
+                String,
+            > = async {
+                let cols = src_session
+                    .list_columns(schema.as_deref(), &table_name)
+                    .await
+                    .map_err(|e| e.to_string())?;
+                let key_col = cols
+                    .iter()
+                    .find(|c| c.is_primary_key)
+                    .or_else(|| cols.first())
+                    .map(|c| c.name.clone())
+                    .ok_or_else(|| "Tabela sem colunas para comparação.".to_string())?;
+
+                let q = format!("SELECT * FROM {qualified} LIMIT 1000;");
+                let src_rs = src_session
+                    .query(&q, Some(1000))
+                    .await
+                    .map_err(|e| e.to_string())?;
+
+                let (eff_cfg, _guard) =
+                    ferrumdb_core::open_ssh_tunnel_if_needed(&target_cfg)
+                        .map_err(|e| e.to_string())?;
+                let ds = registry.connect(eff_cfg).await.map_err(|e| e.to_string())?;
+                let dst_session = ds.open_session().await.map_err(|e| e.to_string())?;
+                let dst_rs = dst_session
+                    .query(&q, Some(1000))
+                    .await
+                    .map_err(|e| e.to_string())?;
+
+                let report = ferrumdb_core::diff_result_sets(&table_name, &key_col, &src_rs, &dst_rs)
+                    .map_err(|e| e.to_string())?;
+                let sync_sql =
+                    ferrumdb_core::generate_data_sync_sql(&active_driver, &qualified, &report);
+                Ok((report, sync_sql))
+            }
+            .await;
+            let _ = tx.send(outcome);
+        });
+
+        cx.spawn(async move |this, cx| {
+            if let Ok(res) = rx.await {
+                let _ = this.update(cx, |app, cx| {
+                    app.background_loading_label = None;
+                    match res {
+                        Ok((report, sync_sql)) => {
+                            app.status_message = format!(
+                                "Data Diff '{}': +{} adicionada(s), ~{} modificada(s), -{} removida(s)",
+                                report.table_name, report.added, report.modified, report.removed
+                            );
+                            app.data_diff_report = Some(report);
+                            app.data_diff_sync_sql = sync_sql;
+                            app.sql_results_visible = true;
+                            app.bottom_view = crate::app::BottomViewMode::Compare;
+                        }
+                        Err(err) => {
+                            app.status_message = format!("Erro no Data Diff: {err}");
+                        }
+                    }
+                    cx.notify();
+                });
+            }
+        })
+        .detach();
+    }
+
+    pub fn open_data_diff_sync_sql(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.data_diff_sync_sql.is_empty() {
+            return;
+        }
+        let tbl = self
+            .data_diff_report
+            .as_ref()
+            .map_or("dados", |r| r.table_name.as_str());
+        let sql = format!(
+            "-- Script de sincronização gerado pelo Data Diff ({tbl})\n\n{}",
+            self.data_diff_sync_sql.join("\n")
+        );
+        self.new_sql_tab_with_content(format!("Sync: {tbl}"), sql, window, cx);
+    }
+
     pub fn generate_seed_sql_for_table(
         &mut self,
         table_name: &str,

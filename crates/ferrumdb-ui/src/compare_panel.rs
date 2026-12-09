@@ -1,5 +1,7 @@
 use crate::app::FerrumDbApp;
-use ferrumdb_core::{ColumnDiff, ConnectionId, DiffSqlStep, SchemaInfo, TableDiff};
+use ferrumdb_core::{
+    ColumnDiff, ConnectionId, DataDiffReport, DiffSqlStep, RowDiffKind, SchemaInfo, TableDiff,
+};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::component::Sizable as _;
@@ -15,6 +17,9 @@ pub fn render_compare_panel(
     target_label: Option<&str>,
     diffs: &[TableDiff],
     steps: &[DiffSqlStep],
+    data_diff_report: Option<&DataDiffReport>,
+    data_diff_sync_sql: &[String],
+    selected_table_name: Option<&str>,
     other_connections: &[(ConnectionId, String)],
     active_schema: Option<&str>,
     schemas: &[SchemaInfo],
@@ -59,6 +64,26 @@ pub fn render_compare_panel(
                 }))
         })
         .collect();
+
+    let data_diff_buttons: Vec<_> = if let Some(tbl) = selected_table_name.map(str::to_string) {
+        other_connections
+            .iter()
+            .take(2)
+            .enumerate()
+            .map(|(idx, (cid, name))| {
+                let target_id = *cid;
+                let tname = tbl.clone();
+                Button::new(("cmp-data-conn", idx))
+                    .icon(IconName::Table)
+                    .label(format!("Dados {tbl} vs {name}"))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.compare_table_data_against_connection(tname.clone(), target_id, cx);
+                    }))
+            })
+            .collect()
+    } else {
+        Vec::new()
+    };
 
     let header = div()
         .flex()
@@ -122,6 +147,7 @@ pub fn render_compare_panel(
                     )
                 })
                 .children(conn_buttons)
+                .children(data_diff_buttons)
                 .children(local_schema_buttons),
         )
         .child(
@@ -138,7 +164,110 @@ pub fn render_compare_panel(
                 )),
         );
 
-    let body = if baseline_label.is_none() {
+    let data_diff_section = data_diff_report.map(|report| {
+        let sync_count = data_diff_sync_sql.len();
+        let entry_rows: Vec<_> = report
+            .entries
+            .iter()
+            .take(100)
+            .enumerate()
+            .map(|(ei, entry)| {
+                let (tag, color, detail) = match &entry.kind {
+                    RowDiffKind::Added => (
+                        "+ INSERT",
+                        rgb(0x16a34a),
+                        "Linha ausente no destino".to_string(),
+                    ),
+                    RowDiffKind::Removed => (
+                        "- DELETE",
+                        rgb(0xdc2626),
+                        "Linha extra apenas no destino".to_string(),
+                    ),
+                    RowDiffKind::Modified { changed_columns } => {
+                        let changes = changed_columns
+                            .iter()
+                            .take(4)
+                            .map(|(col, new_v, old_v)| {
+                                format!(
+                                    "{col}: {} → {}",
+                                    old_v.display_string(),
+                                    new_v.display_string()
+                                )
+                            })
+                            .collect::<Vec<_>>()
+                            .join(" | ");
+                        ("~ UPDATE", rgb(0xd97706), changes)
+                    }
+                };
+                div()
+                    .id(("data-diff-entry", ei))
+                    .px_2()
+                    .py_1()
+                    .rounded_sm()
+                    .border_1()
+                    .border_color(border_color)
+                    .bg(sidebar_bg)
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .gap_2()
+                    .text_xs()
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .child(div().font_semibold().text_color(color).child(tag))
+                            .child(
+                                div()
+                                    .font_semibold()
+                                    .child(format!("{}={}", report.key_column, entry.key)),
+                            ),
+                    )
+                    .child(div().text_color(muted).truncate().child(detail))
+            })
+            .collect();
+
+        div()
+            .p_3()
+            .rounded_md()
+            .border_1()
+            .border_color(border_color)
+            .flex()
+            .flex_col()
+            .gap_2()
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .gap_2()
+                    .child(div().text_xs().font_semibold().child(format!(
+                        "Data Diff '{}' (chave: {}) — +{} / ~{} / -{} / ={} iguais",
+                        report.table_name,
+                        report.key_column,
+                        report.added,
+                        report.modified,
+                        report.removed,
+                        report.unchanged
+                    )))
+                    .when(sync_count > 0, |el| {
+                        el.child(
+                            Button::new("open-data-diff-sync")
+                                .xsmall()
+                                .primary()
+                                .icon(IconName::Code)
+                                .label(format!("Abrir Script Sync ({sync_count})"))
+                                .on_click(cx.listener(|this, _, window, cx| {
+                                    this.open_data_diff_sync_sql(window, cx);
+                                })),
+                        )
+                    }),
+            )
+            .children(entry_rows)
+    });
+
+    let body = if data_diff_section.is_none() && baseline_label.is_none() {
         div()
             .flex_1()
             .flex()
@@ -149,7 +278,7 @@ pub fn render_compare_panel(
             .text_color(muted)
             .child(ferrumdb_core::t(locale, "cmp.empty_hint"))
             .into_any_element()
-    } else if diffs.is_empty() {
+    } else if data_diff_section.is_none() && diffs.is_empty() {
         div()
             .flex_1()
             .flex()
@@ -335,6 +464,7 @@ pub fn render_compare_panel(
                 .flex_col()
                 .gap_2()
                 .p_3()
+                .children(data_diff_section)
                 .children(items)
                 .when(!step_items.is_empty(), |col| {
                     col.child(

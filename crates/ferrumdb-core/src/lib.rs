@@ -6,6 +6,7 @@
 
 pub mod compare;
 pub mod connection;
+pub mod data_diff;
 pub mod data_gen;
 pub mod datasource;
 pub mod dbeaver_import;
@@ -35,6 +36,9 @@ pub use connection::{
     IsolationLevel, NavigatorViewMode, ScriptErrorPolicy, SshTunnelConfig, SshTunnelGuard,
     SslMode, default_port_for_driver, format_capabilities_matrix_markdown,
     open_ssh_tunnel_if_needed,
+};
+pub use data_diff::{
+    DataDiffEntry, DataDiffReport, RowDiffKind, diff_result_sets, generate_data_sync_sql,
 };
 pub use data_gen::{ColumnGeneratorKind, generate_seed_inserts, infer_generator_for_column};
 pub use datasource::{
