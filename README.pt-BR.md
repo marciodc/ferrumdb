@@ -71,4 +71,4 @@ Para gerar binários de produção e pacotes Linux localmente:
 ## Licença & Autor
 
 - **Licença**: [GPL-3.0](Cargo.toml)
-- **Desenvolvedor Principal**: Márcio D. Carvalho (`marciodc@gmail.com`)
+- **Desenvolvedor Principal**: Márcio Delfino Carvalho (`marciodc@gmail.com`)

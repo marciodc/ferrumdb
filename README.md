@@ -71,4 +71,4 @@ To build release binaries and Linux packages locally:
 ## License & Author
 
 - **License**: [GPL-3.0](Cargo.toml)
-- **Lead Developer**: Márcio D. Carvalho (`marciodc@gmail.com`)
+- **Lead Developer**: Márcio Delfino Carvalho (`marciodc@gmail.com`)
