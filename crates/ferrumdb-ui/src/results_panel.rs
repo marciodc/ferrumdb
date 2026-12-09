@@ -12,7 +12,7 @@ use gpui_kit::base::{Disableable as _, Selectable as _};
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _, DropdownButton};
 use gpui_kit::component::input::{Editor, EditorState, Input, InputState};
-use gpui_kit::component::menu::{ContextMenuExt as _, DropdownMenu as _, PopupMenu, PopupMenuItem};
+use gpui_kit::component::menu::{DropdownMenu as _, PopupMenu, PopupMenuItem};
 use gpui_kit::component::table::{DataTable, TableState};
 use gpui_kit::component::{Sizable as _, StyledExt as _};
 use gpui_kit::component::{h_resizable, resizable_panel};
@@ -881,7 +881,6 @@ pub fn render_results_panel(
     let data_surface = match data_display_mode {
         DataDisplayMode::Grid => {
             let zebra = table_entity.read(cx).delegate().zebra_stripes();
-            let app_entity = cx.entity().clone();
             div()
                 .id("results-grid-surface")
                 .flex_1()
@@ -899,9 +898,6 @@ pub fn render_results_panel(
                         }
                     }),
                 )
-                .context_menu(move |menu, window, cx| {
-                    add_grid_row_menu_items(menu, app_entity.clone(), window, cx)
-                })
                 .child(
                     DataTable::new(&table_entity)
                         .stripe(zebra)
