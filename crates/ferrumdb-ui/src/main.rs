@@ -76,7 +76,7 @@ fn main() {
                     .await;
                 cx.update(|cx| {
                     let options = WindowOptions {
-                        window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
+                        window_bounds: Some(WindowBounds::Maximized(Bounds::centered(
                             None,
                             size(px(1000.), px(700.)),
                             cx,
@@ -90,37 +90,27 @@ fn main() {
                         cx.new(|cx| Root::new(app, window, cx))
                     }) {
                         Ok((main_window, _)) => {
-                            let _ = main_window.update(cx, |_, window, _| {
-                                window.on_next_frame(move |window, cx| {
-                                    // Maximize right after the first frame is presented so the
-                                    // compositor records the centered unmaximized position without
-                                    // lingering in the windowed state.
-                                    if !window.is_maximized() {
-                                        window.zoom_window();
+                            cx.spawn(async move |cx| {
+                                for _ in 0..10 {
+                                    cx.background_executor()
+                                        .timer(Duration::from_millis(20))
+                                        .await;
+                                    if cx.update(|cx| {
+                                        main_window
+                                            .update(cx, |_, window, _| window.is_maximized())
+                                            .unwrap_or(false)
+                                    }) {
+                                        break;
                                     }
-                                    cx.spawn(async move |cx| {
-                                        for _ in 0..10 {
-                                            cx.background_executor()
-                                                .timer(Duration::from_millis(20))
-                                                .await;
-                                            if cx.update(|cx| {
-                                                main_window
-                                                    .update(cx, |_, window, _| window.is_maximized())
-                                                    .unwrap_or(false)
-                                            }) {
-                                                break;
-                                            }
-                                        }
-                                        cx.update(|cx| {
-                                            let _ = splash_window
-                                                .update(cx, |_, window, _| window.remove_window());
-                                            let _ = main_window
-                                                .update(cx, |_, window, _| window.activate_window());
-                                        });
-                                    })
-                                    .detach();
+                                }
+                                cx.update(|cx| {
+                                    let _ = splash_window
+                                        .update(cx, |_, window, _| window.remove_window());
+                                    let _ = main_window
+                                        .update(cx, |_, window, _| window.activate_window());
                                 });
-                            });
+                            })
+                            .detach();
                         }
                         Err(error) => {
                             splash.update(cx, |splash, cx| {
