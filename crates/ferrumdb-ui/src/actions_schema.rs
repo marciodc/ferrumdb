@@ -3665,6 +3665,193 @@ impl FerrumDbApp {
         .detach();
     }
 
+    pub fn backup_database_to_sql(
+        &mut self,
+        scope: ferrumdb_core::BackupScope,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(conn) = self.active_connection().cloned() else {
+            return;
+        };
+        if conn.driver.is_nosql() {
+            self.status_message = "Backup SQL disponível apenas para bancos relacionais.".to_string();
+            cx.notify();
+            return;
+        }
+        let table_names: Vec<String> = self
+            .tables
+            .iter()
+            .filter(|t| !t.is_view)
+            .map(|t| t.name.clone())
+            .collect();
+        if table_names.is_empty() {
+            self.status_message = "Nenhuma tabela encontrada para backup.".to_string();
+            cx.notify();
+            return;
+        }
+        let start_dir = ferrumdb_core::default_scripts_dir();
+        let default_name = format!(
+            "backup_{}.sql",
+            conn.database
+                .as_deref()
+                .filter(|s| !s.is_empty())
+                .unwrap_or(&conn.name)
+                .replace(['/', '\\', ' '], "_")
+        );
+        let rx = cx.prompt_for_new_path(&start_dir, Some(&default_name));
+        cx.spawn_in(window, async move |this, cx| {
+            if let Ok(Ok(Some(out_path))) = rx.await {
+                let _ = this.update(cx, |app, cx| {
+                    let session = app.session.clone();
+                    let driver = conn.driver.clone();
+                    let schema = app.active_schema.clone();
+                    let tables = table_names.clone();
+                    let path_clone = out_path.clone();
+                    app.background_loading_label =
+                        Some(format!("Gerando backup em {}...", out_path.display()));
+                    cx.notify();
+
+                    let (tx, rx_done) = tokio::sync::oneshot::channel();
+                    app.rt.spawn(async move {
+                        let res: Result<(usize, usize), String> = async {
+                            let mut file = std::fs::File::create(&path_clone)
+                                .map_err(|e| format!("Erro ao criar arquivo: {e}"))?;
+                            ferrumdb_core::write_sql_backup(
+                                session.as_ref(),
+                                &driver,
+                                schema.as_deref(),
+                                &tables,
+                                scope,
+                                &mut file,
+                            )
+                            .await
+                            .map_err(|e| e.to_string())
+                        }
+                        .await;
+                        let _ = tx.send(res);
+                    });
+
+                    cx.spawn(async move |this2, cx2| {
+                        if let Ok(res) = rx_done.await {
+                            let _ = this2.update(cx2, |app2, cx2| {
+                                app2.background_loading_label = None;
+                                match res {
+                                    Ok((tbls, rows)) => {
+                                        let msg = format!(
+                                            "Backup concluído: {tbls} tabela(s), {rows} linha(s) em {}",
+                                            out_path.display()
+                                        );
+                                        app2.sql_output_log.push(msg.clone());
+                                        app2.status_message = msg;
+                                    }
+                                    Err(err) => {
+                                        let msg = format!("Erro no backup: {err}");
+                                        app2.error_log_lines.push(msg.clone());
+                                        app2.status_message = msg;
+                                    }
+                                }
+                                cx2.notify();
+                            });
+                        }
+                    })
+                    .detach();
+                });
+            }
+        })
+        .detach();
+    }
+
+    pub fn restore_database_from_sql(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.active_connection().is_some_and(|c| c.read_only) {
+            self.status_message = "Conexão em modo somente leitura: restore bloqueado.".to_string();
+            cx.notify();
+            return;
+        }
+        let rx = cx.prompt_for_paths(PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: false,
+            prompt: Some("Selecionar arquivo de backup (.sql)".into()),
+        });
+        cx.spawn_in(window, async move |this, cx| {
+            if let Ok(Ok(Some(paths))) = rx.await
+                && let Some(path) = paths.into_iter().next()
+            {
+                let _ = this.update(cx, |app, cx| {
+                    let sql = match std::fs::read_to_string(&path) {
+                        Ok(s) => s,
+                        Err(err) => {
+                            app.status_message = format!("Erro ao ler backup: {err}");
+                            cx.notify();
+                            return;
+                        }
+                    };
+                    let driver = app
+                        .active_connection()
+                        .map(|c| c.driver.clone())
+                        .unwrap_or(ferrumdb_core::DriverKind::PostgreSql);
+                    let stmts = match ferrumdb_sql::parse_script(&sql, &driver) {
+                        Ok(s) => s,
+                        Err(err) => {
+                            app.status_message = format!("Erro de sintaxe no backup: {err}");
+                            cx.notify();
+                            return;
+                        }
+                    };
+                    let session = app.session.clone();
+                    let total = stmts.len();
+                    app.background_loading_label =
+                        Some(format!("Restaurando {total} instrução(ões) de {}...", path.display()));
+                    cx.notify();
+
+                    let (tx, rx_done) = tokio::sync::oneshot::channel();
+                    app.rt.spawn(async move {
+                        let mut ok_count = 0usize;
+                        let mut err_msg: Option<String> = None;
+                        for stmt in stmts {
+                            if let Err(e) = session.execute(&stmt.sql).await {
+                                err_msg = Some(e.to_string());
+                                break;
+                            }
+                            ok_count += 1;
+                        }
+                        let _ = tx.send((ok_count, total, err_msg));
+                    });
+
+                    cx.spawn(async move |this2, cx2| {
+                        if let Ok((ok_count, total, err_msg)) = rx_done.await {
+                            let _ = this2.update(cx2, |app2, cx2| {
+                                app2.background_loading_label = None;
+                                match err_msg {
+                                    None => {
+                                        let msg = format!(
+                                            "Restore concluído: {ok_count}/{total} instrução(ões) executadas de {}",
+                                            path.display()
+                                        );
+                                        app2.sql_output_log.push(msg.clone());
+                                        app2.status_message = msg;
+                                        app2.refresh_schema_action(cx2);
+                                    }
+                                    Some(err) => {
+                                        let msg = format!(
+                                            "Restore interrompido após {ok_count}/{total}: {err}"
+                                        );
+                                        app2.error_log_lines.push(msg.clone());
+                                        app2.status_message = msg;
+                                    }
+                                }
+                                cx2.notify();
+                            });
+                        }
+                    })
+                    .detach();
+                });
+            }
+        })
+        .detach();
+    }
+
     pub fn open_data_diff_sync_sql(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.data_diff_sync_sql.is_empty() {
             return;

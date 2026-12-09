@@ -916,6 +916,9 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                                 let t_sess = d_tools.clone();
                                 let t_ddl = d_tools.clone();
                                 let t_refresh = d_tools.clone();
+                                let t_bkp_all = d_tools.clone();
+                                let t_bkp_sch = d_tools.clone();
+                                let t_restore = d_tools.clone();
                                 let t_new_tbl = d_tools.clone();
                                 let t_props = d_tools.clone();
                                 let t_drv_props = d_tools.clone();
@@ -997,6 +1000,45 @@ pub fn render_menubar(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<>
                                             .on_click(move |_, _, cx| {
                                                 t_refresh.update(cx, |app, cx| {
                                                     app.refresh_schema_action(cx)
+                                                });
+                                            }),
+                                    )
+                                    .separator()
+                                    .item(
+                                        PopupMenuItem::new("Backup SQL (Schema + Dados)...")
+                                            .icon(IconName::Download)
+                                            .disabled(!is_connected)
+                                            .on_click(move |_, window, cx| {
+                                                t_bkp_all.update(cx, |app, cx| {
+                                                    app.backup_database_to_sql(
+                                                        ferrumdb_core::BackupScope::SchemaAndData,
+                                                        window,
+                                                        cx,
+                                                    );
+                                                });
+                                            }),
+                                    )
+                                    .item(
+                                        PopupMenuItem::new("Backup SQL (Somente Schema)...")
+                                            .icon(IconName::FileText)
+                                            .disabled(!is_connected)
+                                            .on_click(move |_, window, cx| {
+                                                t_bkp_sch.update(cx, |app, cx| {
+                                                    app.backup_database_to_sql(
+                                                        ferrumdb_core::BackupScope::SchemaOnly,
+                                                        window,
+                                                        cx,
+                                                    );
+                                                });
+                                            }),
+                                    )
+                                    .item(
+                                        PopupMenuItem::new("Restaurar Backup (.sql)...")
+                                            .icon(IconName::Upload)
+                                            .disabled(read_only || block_ddl || !is_connected)
+                                            .on_click(move |_, window, cx| {
+                                                t_restore.update(cx, |app, cx| {
+                                                    app.restore_database_from_sql(window, cx);
                                                 });
                                             }),
                                     )

@@ -4,6 +4,7 @@
 //! so database connectivity, metadata introspection, and query execution can be
 //! tested and reused across desktop UI, CLI, and headless runners.
 
+pub mod backup;
 pub mod compare;
 pub mod connection;
 pub mod data_diff;
@@ -27,6 +28,7 @@ pub mod transfer;
 pub mod value;
 pub mod workspace;
 
+pub use backup::{BackupReport, BackupScope, write_sql_backup};
 pub use compare::{
     ColumnDiff, DiffSqlStep, ForeignKeyDiff, IndexDiff, TableDiff, TableSchemaSnapshot,
     diff_schemas, generate_diff_sql, generate_diff_steps,
