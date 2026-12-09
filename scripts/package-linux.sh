@@ -143,7 +143,7 @@ Version: ${VERSION}
 Section: database
 Priority: optional
 Architecture: ${DEB_ARCH}
-Maintainer: FerrumDB Contributors
+Maintainer: Márcio D. Carvalho <marciodc@gmail.com>
 Description: FerrumDB - Cliente SQL e gerenciador de bancos de dados
  Cliente SQL multi-banco (PostgreSQL, MySQL/MariaDB, SQLite) escrito em Rust com GPUI.
 EOF
@@ -170,7 +170,7 @@ Name:           ${PKG_NAME}
 Version:        ${VERSION}
 Release:        1%{?dist}
 Summary:        Cliente SQL e gerenciador de bancos de dados em Rust
-License:        Apache-2.0
+License:        GPL-3.0
 BuildArch:      ${RPM_ARCH}
 
 %description

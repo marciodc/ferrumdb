@@ -1,0 +1,162 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  linux:
+    name: Linux (tar.gz, deb, rpm)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install Linux build and packaging dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            pkg-config \
+            libfontconfig1-dev \
+            libxkbcommon-dev \
+            libxkbcommon-x11-dev \
+            libwayland-dev \
+            libx11-dev \
+            libvulkan-dev \
+            libssl-dev \
+            rpm
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Build release binaries
+        run: |
+          cargo build --release -p ferrumdb-ui -p ferrumdb-cli
+          strip target/release/ferrumdb-ui target/release/ferrumdb-cli
+
+      - name: Package tar.gz, deb, and rpm
+        run: ./scripts/package-linux.sh --skip-build --only=tar,deb,rpm
+
+      - name: Upload Linux artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: ferrumdb-linux
+          path: |
+            dist/*.tar.gz
+            dist/*.deb
+            dist/*.rpm
+
+  macos:
+    name: macOS (dmg, tar.gz)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Build release binaries
+        run: cargo build --release -p ferrumdb-ui -p ferrumdb-cli
+
+      - name: Package macOS .app, .dmg, and .tar.gz
+        run: |
+          VERSION=$(sed -nE 's/^version[[:space:]]*=[[:space:]]*"([^"]+)"/\1/p' Cargo.toml | head -n 1)
+          ARCH=$(uname -m)
+          mkdir -p dist stage/FerrumDB.app/Contents/MacOS stage/FerrumDB.app/Contents/Resources
+
+          cp target/release/ferrumdb-ui stage/FerrumDB.app/Contents/MacOS/ferrumdb-ui
+          cp target/release/ferrumdb-cli stage/FerrumDB.app/Contents/MacOS/ferrumdb-cli
+          cp assets/icons/ferrumdb.png stage/FerrumDB.app/Contents/Resources/ferrumdb.png
+
+          cat > stage/FerrumDB.app/Contents/Info.plist <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>CFBundleName</key>
+            <string>FerrumDB</string>
+            <key>CFBundleDisplayName</key>
+            <string>FerrumDB</string>
+            <key>CFBundleIdentifier</key>
+            <string>io.github.ferrumdb.ui</string>
+            <key>CFBundleVersion</key>
+            <string>${VERSION}</string>
+            <key>CFBundleShortVersionString</key>
+            <string>${VERSION}</string>
+            <key>CFBundleExecutable</key>
+            <string>ferrumdb-ui</string>
+            <key>CFBundlePackageType</key>
+            <string>APPL</string>
+            <key>NSHighResolutionCapable</key>
+            <true/>
+          </dict>
+          </plist>
+          EOF
+
+          hdiutil create -volname "FerrumDB" -srcfolder stage/FerrumDB.app -ov -format UDZO "dist/ferrumdb-${VERSION}-macos-${ARCH}.dmg"
+          tar -C stage -czf "dist/ferrumdb-${VERSION}-macos-${ARCH}.tar.gz" FerrumDB.app
+
+      - name: Upload macOS artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: ferrumdb-macos
+          path: |
+            dist/*.dmg
+            dist/*.tar.gz
+
+  windows:
+    name: Windows (zip)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Build release binaries
+        run: cargo build --release -p ferrumdb-ui -p ferrumdb-cli
+
+      - name: Package Windows .zip
+        shell: pwsh
+        run: |
+          $version = (Select-String -Path Cargo.toml -Pattern '^version\s*=\s*"([^"]+)"' | Select-Object -First 1).Matches.Groups[1].Value
+          New-Item -ItemType Directory -Force -Path dist, stage | Out-Null
+          Copy-Item target/release/ferrumdb-ui.exe stage/
+          Copy-Item target/release/ferrumdb-cli.exe stage/
+          Compress-Archive -Path stage/* -DestinationPath "dist/ferrumdb-$version-windows-x86_64.zip" -Force
+
+      - name: Upload Windows artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: ferrumdb-windows
+          path: dist/*.zip
+
+  release:
+    name: Publish GitHub Release
+    needs: [linux, macos, windows]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download all artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: artifacts/*
+          generate_release_notes: true
