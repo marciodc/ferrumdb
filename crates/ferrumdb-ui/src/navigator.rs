@@ -1286,7 +1286,11 @@ pub fn render_navigator(
                 (None, None, None, HashMap::new())
             };
             let db_node_label = match conn.driver {
-                DriverKind::PostgreSql | DriverKind::MySql | DriverKind::MariaDb => conn
+                DriverKind::PostgreSql
+                | DriverKind::MySql
+                | DriverKind::MariaDb
+                | DriverKind::Oracle
+                | DriverKind::Redis => conn
                     .database
                     .clone()
                     .filter(|d| !d.trim().is_empty())

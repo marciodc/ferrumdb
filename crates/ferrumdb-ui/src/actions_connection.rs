@@ -1448,13 +1448,18 @@ impl FerrumDbApp {
         };
 
         let mut cfg = match self.connection_form.driver {
-            DriverKind::PostgreSql | DriverKind::MySql | DriverKind::MariaDb => {
+            DriverKind::PostgreSql
+            | DriverKind::MySql
+            | DriverKind::MariaDb
+            | DriverKind::Oracle
+            | DriverKind::Redis => {
                 let is_mysql = matches!(
                     self.connection_form.driver,
                     DriverKind::MySql | DriverKind::MariaDb
                 );
+                let is_pg = matches!(self.connection_form.driver, DriverKind::PostgreSql);
                 let pg_url = self.connection_form.url_input.read(cx).value().to_string();
-                if !is_mysql && self.connection_form.connect_by_url && !pg_url.trim().is_empty() {
+                if is_pg && self.connection_form.connect_by_url && !pg_url.trim().is_empty() {
                     match ConnectionConfig::from_postgres_url(effective_name, &pg_url) {
                         Ok(parsed) => parsed,
                         Err(err) => {
@@ -1530,6 +1535,30 @@ impl FerrumDbApp {
                         port,
                         database.trim(),
                         user_val,
+                        pass_opt,
+                    )
+                } else if is_oracle {
+                    ConnectionConfig::oracle(
+                        effective_name,
+                        host_val,
+                        port,
+                        database.trim(),
+                        user_val,
+                        pass_opt,
+                    )
+                } else if is_redis {
+                    let db_idx = if database.trim().is_empty() {
+                        "0"
+                    } else {
+                        database.trim()
+                    };
+                    let user_opt = (!user_val.is_empty()).then(|| user_val.to_string());
+                    ConnectionConfig::redis(
+                        effective_name,
+                        host_val,
+                        port,
+                        db_idx,
+                        user_opt,
                         pass_opt,
                     )
                 } else {
