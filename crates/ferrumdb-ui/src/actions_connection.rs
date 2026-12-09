@@ -982,7 +982,26 @@ impl FerrumDbApp {
         }
     }
 
-    pub fn set_form_driver(&mut self, driver: DriverKind, cx: &mut Context<Self>) {
+    pub fn set_form_driver(
+        &mut self,
+        driver: DriverKind,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let port = ferrumdb_core::default_port_for_driver(&driver);
+        let ph = ferrumdb_core::tf(
+            self.preferences.locale,
+            "conn.ph.port",
+            &[("port", &port.to_string())],
+        );
+        let current_val = self.connection_form.port_input.read(cx).value().to_string();
+        self.connection_form.port_input = cx.new(|cx| {
+            let mut st = gpui_kit::component::input::InputState::new(window, cx).placeholder(ph);
+            if !current_val.trim().is_empty() {
+                st.set_value(current_val, window, cx);
+            }
+            st
+        });
         self.connection_form.driver = driver;
         self.connection_form.test_status = None;
         cx.notify();

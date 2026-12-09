@@ -141,7 +141,8 @@ impl ConnectionFormState {
             }),
             port_input: cx.new(|cx| {
                 let l = crate::app::current_locale(cx);
-                InputState::new(window, cx).placeholder(ferrumdb_core::t(l, "conn.ph.port"))
+                InputState::new(window, cx)
+                    .placeholder(ferrumdb_core::tf(l, "conn.ph.port", &[("port", "5432")]))
             }),
             database_input: cx.new(|cx| InputState::new(window, cx).placeholder("Database")),
             user_input: cx.new(|cx| {
@@ -547,8 +548,8 @@ fn render_driver_wizard_step(
                                 .justify_center()
                                 .gap_1p5()
                                 .when(connectable, |el| {
-                                    el.on_click(cx.listener(move |this, ev: &ClickEvent, _, cx| {
-                                        this.set_form_driver(drv_click.clone(), cx);
+                                    el.on_click(cx.listener(move |this, ev: &ClickEvent, window, cx| {
+                                        this.set_form_driver(drv_click.clone(), window, cx);
                                         if ev.click_count() >= 2 {
                                             this.set_form_wizard_step(1, cx);
                                         }

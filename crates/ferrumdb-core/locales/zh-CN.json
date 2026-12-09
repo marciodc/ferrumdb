@@ -828,7 +828,7 @@
   "conn.ph.url": "PostgreSQL URL（可选：postgres://user:pass@host:5432/db）",
   "conn.ph.path": ".db 文件或 :memory:",
   "conn.ph.host": "主机 (localhost)",
-  "conn.ph.port": "端口 (5432)",
+  "conn.ph.port": "端口 ({port})",
   "conn.ph.user": "用户名",
   "conn.ph.password": "密码",
   "conn.ph.prop_key": "属性（例如 application_name）",

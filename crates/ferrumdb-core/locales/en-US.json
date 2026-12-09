@@ -828,7 +828,7 @@
   "conn.ph.url": "PostgreSQL URL (optional: postgres://user:pass@host:5432/db)",
   "conn.ph.path": ".db file or :memory:",
   "conn.ph.host": "Host (localhost)",
-  "conn.ph.port": "Port (5432)",
+  "conn.ph.port": "Port ({port})",
   "conn.ph.user": "Username",
   "conn.ph.password": "Password",
   "conn.ph.prop_key": "Property (e.g. application_name)",

@@ -739,7 +739,7 @@ impl Drop for SshTunnelGuard {
     }
 }
 
-fn default_port_for_driver(driver: &DriverKind) -> u16 {
+pub fn default_port_for_driver(driver: &DriverKind) -> u16 {
     match driver {
         DriverKind::PostgreSql => 5432,
         DriverKind::MySql | DriverKind::MariaDb => 3306,

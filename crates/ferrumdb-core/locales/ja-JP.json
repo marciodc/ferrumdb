@@ -828,7 +828,7 @@
   "conn.ph.url": "PostgreSQL URL (任意: postgres://user:pass@host:5432/db)",
   "conn.ph.path": ".db ファイルまたは :memory:",
   "conn.ph.host": "ホスト (localhost)",
-  "conn.ph.port": "ポート (5432)",
+  "conn.ph.port": "ポート ({port})",
   "conn.ph.user": "ユーザー名",
   "conn.ph.password": "パスワード",
   "conn.ph.prop_key": "プロパティ (例: application_name)",
