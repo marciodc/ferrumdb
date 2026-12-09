@@ -6,6 +6,7 @@
 
 pub mod compare;
 pub mod connection;
+pub mod data_gen;
 pub mod datasource;
 pub mod dbeaver_import;
 pub mod error;
@@ -35,6 +36,7 @@ pub use connection::{
     SslMode, default_port_for_driver, format_capabilities_matrix_markdown,
     open_ssh_tunnel_if_needed,
 };
+pub use data_gen::{ColumnGeneratorKind, generate_seed_inserts, infer_generator_for_column};
 pub use datasource::{
     DataSource, DisconnectedSession, DriverFactory, DriverRegistry, InMemoryCursor, QueryCursor,
     Session,

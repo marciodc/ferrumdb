@@ -502,7 +502,32 @@ pub fn render_navigator(
                                 |m| {
                                     let a_ren = menu_app.clone();
                                     let t_ren = menu_table.clone();
-                                    m.item(
+                                    let tbl_seed = menu_table.clone();
+                                    let seed_app = menu_app.clone();
+                                    m.submenu_with_icon(
+                                        Some(Icon::new(IconName::Sparkles)),
+                                        "Gerar Dados (Seed)",
+                                        window,
+                                        cx,
+                                        move |mut sub, _, _| {
+                                            for count in [10usize, 50, 100, 500] {
+                                                let sa = seed_app.clone();
+                                                let st = tbl_seed.clone();
+                                                sub = sub.item(
+                                                    PopupMenuItem::new(format!("{count} linhas"))
+                                                        .on_click(move |_, window, cx| {
+                                                            sa.update(cx, |app, cx| {
+                                                                app.generate_seed_sql_for_table(
+                                                                    &st, count, window, cx,
+                                                                );
+                                                            });
+                                                        }),
+                                                );
+                                            }
+                                            sub
+                                        },
+                                    )
+                                    .item(
                                         PopupMenuItem::new("Renomear Tabela (F2)")
                                             .icon(IconName::Pencil)
                                             .on_click(move |_, window, cx| {

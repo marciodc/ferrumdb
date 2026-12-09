@@ -3568,6 +3568,85 @@ impl FerrumDbApp {
         cx.notify();
     }
 
+    pub fn generate_seed_sql_for_table(
+        &mut self,
+        table_name: &str,
+        row_count: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let driver = self
+            .active_connection()
+            .map(|c| c.driver.clone())
+            .unwrap_or(ferrumdb_core::DriverKind::PostgreSql);
+        if driver.is_nosql() {
+            self.status_message = "Seed SQL disponível apenas para bancos relacionais.".to_string();
+            cx.notify();
+            return;
+        }
+        let schema = self.active_schema.clone();
+        let qualified = self.qualified_table_ident(table_name);
+        let session = self.session.clone();
+        let tbl_owned = table_name.to_string();
+        self.background_loading_label = Some(format!("Gerando seed para '{tbl_owned}'..."));
+        cx.notify();
+
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        self.rt.spawn(async move {
+            let cols = session
+                .list_columns(schema.as_deref(), &tbl_owned)
+                .await
+                .unwrap_or_default();
+            let _ = tx.send((tbl_owned, cols));
+        });
+
+        let window_handle = window.window_handle();
+        cx.spawn(async move |this, cx| {
+            if let Ok((tbl_name, cols)) = rx.await {
+                let _ = cx.update_window(window_handle, |_, window, cx| {
+                    let _ = this.update(cx, |app, cx| {
+                        app.background_loading_label = None;
+                        if cols.is_empty() {
+                            app.status_message = format!(
+                                "Nenhuma coluna encontrada para gerar seed em '{tbl_name}'."
+                            );
+                        } else {
+                            let seed = std::time::SystemTime::now()
+                                .duration_since(std::time::UNIX_EPOCH)
+                                .map_or(42, |d| d.as_secs());
+                            let stmts = ferrumdb_core::generate_seed_inserts(
+                                &driver,
+                                &qualified,
+                                &cols,
+                                row_count,
+                                seed,
+                            );
+                            let sql = if stmts.is_empty() {
+                                format!("-- Nenhuma coluna elegível para seed em {qualified}")
+                            } else {
+                                format!(
+                                    "-- Seed gerado automaticamente ({row_count} linhas)\n\n{}",
+                                    stmts.join("\n\n")
+                                )
+                            };
+                            app.new_sql_tab_with_content(
+                                format!("Seed: {tbl_name}"),
+                                sql,
+                                window,
+                                cx,
+                            );
+                            app.status_message = format!(
+                                "Script de seed com {row_count} linhas gerado para '{tbl_name}'."
+                            );
+                        }
+                        cx.notify();
+                    });
+                });
+            }
+        })
+        .detach();
+    }
+
     pub fn drop_table(&mut self, table_name: &str, cx: &mut Context<Self>) {
         let locale = self.preferences.locale;
         if self.active_connection().is_some_and(|c| c.read_only) {
