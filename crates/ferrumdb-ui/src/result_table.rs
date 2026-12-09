@@ -32,6 +32,8 @@ pub struct QueryResultDelegate {
     all_selected: bool,
     active_row: Option<usize>,
     active_cell: Option<(usize, usize)>,
+    selection_anchor: Option<(usize, usize)>,
+    selected_range: Option<((usize, usize), (usize, usize))>,
     colorize_data_types: bool,
     zebra_stripes: bool,
     show_row_numbers: bool,
@@ -83,6 +85,8 @@ impl QueryResultDelegate {
             all_selected: false,
             active_row: None,
             active_cell: None,
+            selection_anchor: None,
+            selected_range: None,
             colorize_data_types: true,
             zebra_stripes: true,
             show_row_numbers: true,
@@ -109,6 +113,8 @@ impl QueryResultDelegate {
         self.all_selected = false;
         self.active_row = None;
         self.active_cell = None;
+        self.selection_anchor = None;
+        self.selected_range = None;
         self.loading_more = false;
         self.has_more_pages = result.truncated;
         self.result = result;
@@ -143,6 +149,44 @@ impl QueryResultDelegate {
     pub fn set_active_selection(&mut self, row: Option<usize>, cell: Option<(usize, usize)>) {
         self.active_row = row;
         self.active_cell = cell;
+        self.selection_anchor = cell;
+        self.selected_range = cell.map(|c| (c, c));
+    }
+
+    pub fn select_cell_with_modifiers(&mut self, row: usize, col: usize, shift: bool) {
+        self.all_selected = false;
+        self.active_row = Some(row);
+        self.active_cell = Some((row, col));
+        if shift && let Some(anchor) = self.selection_anchor {
+            let r0 = anchor.0.min(row);
+            let r1 = anchor.0.max(row);
+            let c0 = anchor.1.min(col);
+            let c1 = anchor.1.max(col);
+            self.selected_range = Some(((r0, c0), (r1, c1)));
+        } else {
+            self.selection_anchor = Some((row, col));
+            self.selected_range = Some(((row, col), (row, col)));
+        }
+    }
+
+    pub fn selection_summary(&self) -> Option<SelectionSummary> {
+        if self.all_selected {
+            let row_count = self.result.rows.len();
+            let col_count = self.result.columns.len();
+            if row_count == 0 || col_count == 0 {
+                return None;
+            }
+            return Some(compute_selection_summary(
+                &self.result.rows,
+                (0, 0),
+                (row_count - 1, col_count - 1),
+            ));
+        }
+        let ((r0, c0), (r1, c1)) = self.selected_range?;
+        if self.result.rows.is_empty() || self.result.columns.is_empty() {
+            return None;
+        }
+        Some(compute_selection_summary(&self.result.rows, (r0, c0), (r1, c1)))
     }
 
     pub fn has_more_pages(&self) -> bool {
@@ -1650,6 +1694,9 @@ impl TableDelegate for QueryResultDelegate {
 
         let is_active_row = self.active_row == Some(row_ix);
         let is_active_cell = self.active_cell == Some((row_ix, col_ix));
+        let is_in_range = self.selected_range.is_some_and(|((r0, c0), (r1, c1))| {
+            (r0 != r1 || c0 != c1) && row_ix >= r0 && row_ix <= r1 && col_ix >= c0 && col_ix <= c1
+        });
 
         div()
             .id(("grid-cell", row_ix * 1024 + col_ix))
@@ -1671,6 +1718,9 @@ impl TableDelegate for QueryResultDelegate {
                 !is_inserted && !is_edited && !is_active_row && self.zebra_stripes && row_ix % 2 == 1,
                 |el| el.bg(sidebar_bg.opacity(0.45)),
             )
+            .when(!is_inserted && !is_edited && is_in_range, |el| {
+                el.bg(rgba(0x3b82f624))
+            })
             .when(is_active_cell, |el| {
                 el.border_1().border_color(if is_dark {
                     rgb(0x60a5fa)
@@ -1681,14 +1731,15 @@ impl TableDelegate for QueryResultDelegate {
             .when(is_null, |el| el.text_color(muted))
             .when_some(type_color, |el, color| el.text_color(color))
             .on_click(cx.listener(move |table, event: &ClickEvent, window, cx| {
-                if table.delegate().is_all_selected() {
-                    table.delegate_mut().set_all_selected(false);
-                    cx.notify();
-                }
+                table.delegate_mut().select_cell_with_modifiers(
+                    row_ix,
+                    col_ix,
+                    event.modifiers().shift,
+                );
                 if event.click_count() >= 2 {
                     table.delegate_mut().start_edit(row_ix, col_ix, window, cx);
-                    cx.notify();
                 }
+                cx.notify();
             }))
             .child(cell_content)
             .into_any_element()
@@ -2079,9 +2130,110 @@ impl QueryResultDelegate {
     }
 }
 
+#[derive(Debug, Clone, PartialEq)]
+pub struct SelectionSummary {
+    pub total_cells: usize,
+    pub non_null_cells: usize,
+    pub numeric_count: usize,
+    pub sum: f64,
+    pub min: Option<f64>,
+    pub max: Option<f64>,
+}
+
+impl SelectionSummary {
+    pub fn avg(&self) -> Option<f64> {
+        if self.numeric_count == 0 {
+            None
+        } else {
+            Some(self.sum / (self.numeric_count as f64))
+        }
+    }
+
+    pub fn format_badge(&self) -> Option<String> {
+        if self.total_cells <= 1 {
+            return None;
+        }
+        if self.numeric_count > 0 {
+            let avg = self.avg().unwrap_or(0.0);
+            let min = self.min.unwrap_or(0.0);
+            let max = self.max.unwrap_or(0.0);
+            Some(format!(
+                "Sel: {} | Soma: {} | Méd: {} | Mín: {} | Máx: {}",
+                self.total_cells,
+                format_summary_num(self.sum),
+                format_summary_num(avg),
+                format_summary_num(min),
+                format_summary_num(max),
+            ))
+        } else {
+            Some(format!(
+                "Sel: {} ({} não nulas)",
+                self.total_cells, self.non_null_cells
+            ))
+        }
+    }
+}
+
+fn format_summary_num(v: f64) -> String {
+    if (v - v.round()).abs() < 1e-9 && v.abs() < 1e15 {
+        format!("{}", v.round() as i64)
+    } else {
+        format!("{v:.2}")
+    }
+}
+
+pub fn compute_selection_summary(
+    rows: &[Vec<DbValue>],
+    start: (usize, usize),
+    end: (usize, usize),
+) -> SelectionSummary {
+    let r0 = start.0.min(end.0);
+    let r1 = start.0.max(end.0).min(rows.len().saturating_sub(1));
+    let c0 = start.1.min(end.1);
+    let c1 = start.1.max(end.1);
+
+    let mut summary = SelectionSummary {
+        total_cells: 0,
+        non_null_cells: 0,
+        numeric_count: 0,
+        sum: 0.0,
+        min: None,
+        max: None,
+    };
+    if rows.is_empty() || r0 >= rows.len() {
+        return summary;
+    }
+
+    for row in &rows[r0..=r1] {
+        for c in c0..=c1 {
+            summary.total_cells += 1;
+            let Some(val) = row.get(c) else {
+                continue;
+            };
+            if matches!(val, DbValue::Null) {
+                continue;
+            }
+            summary.non_null_cells += 1;
+            let num = match val {
+                DbValue::Int(i) => Some(*i as f64),
+                DbValue::Float(f) if f.is_finite() => Some(*f),
+                DbValue::Decimal(s) => s.trim().parse::<f64>().ok().filter(|f| f.is_finite()),
+                _ => None,
+            };
+            if let Some(n) = num {
+                summary.numeric_count += 1;
+                summary.sum += n;
+                summary.min = Some(summary.min.map_or(n, |m| m.min(n)));
+                summary.max = Some(summary.max.map_or(n, |m| m.max(n)));
+            }
+        }
+    }
+    summary
+}
+
 #[cfg(test)]
 mod tests {
-    use super::type_cell_text_color;
+    use super::{compute_selection_summary, type_cell_text_color};
     use ferrumdb_core::DbValue;
 
     #[core::prelude::v1::test]
@@ -2092,5 +2244,25 @@ mod tests {
         assert!(type_cell_text_color(&DbValue::Json(serde_json::json!({"a": 1})), true).is_some());
         assert!(type_cell_text_color(&DbValue::Text("hello".into()), false).is_none());
         assert!(type_cell_text_color(&DbValue::Null, false).is_none());
+    }
+
+    #[core::prelude::v1::test]
+    fn computes_selection_summary_for_numeric_and_null_cells() {
+        let rows = vec![
+            vec![DbValue::Int(10), DbValue::Text("a".into())],
+            vec![DbValue::Float(20.5), DbValue::Null],
+            vec![DbValue::Decimal("9.5".into()), DbValue::Text("b".into())],
+        ];
+        let summary = compute_selection_summary(&rows, (0, 0), (2, 1));
+        assert_eq!(summary.total_cells, 6);
+        assert_eq!(summary.non_null_cells, 5);
+        assert_eq!(summary.numeric_count, 3);
+        assert!((summary.sum - 40.0).abs() < 1e-9);
+        assert_eq!(summary.min, Some(9.5));
+        assert_eq!(summary.max, Some(20.5));
+        let badge = summary.format_badge().unwrap();
+        assert!(badge.contains("Sel: 6"));
+        assert!(badge.contains("Soma: 40"));
+        assert!(badge.contains("Méd: 13.33"));
     }
 }

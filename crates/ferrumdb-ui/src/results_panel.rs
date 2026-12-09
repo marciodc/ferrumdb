@@ -239,12 +239,15 @@ pub fn render_results_panel(
         tbl.selected_cell()
             .and_then(|(r, c)| tbl.delegate().real_col_ix(c).map(|real_c| (r, real_c)))
     };
-    let (total_rows, shown_rows, row_offset) = {
+    let (total_rows, shown_rows, row_offset, sel_summary_badge) = {
         let table_read = result_table.read(cx).delegate();
         (
             table_read.total_rows(),
             table_read.result().row_count(),
             table_read.row_offset(),
+            table_read
+                .selection_summary()
+                .and_then(|s| s.format_badge()),
         )
     };
     let rows_badge = match grid_total_rows {
@@ -705,6 +708,15 @@ pub fn render_results_panel(
                 .when(tv.limit_selector, |el| el.child(limit_selector))
                 .child(v_sep())
                 .child(div().text_sm().text_color(muted).child(rows_badge))
+                .when_some(sel_summary_badge, |el, badge| {
+                    el.child(v_sep()).child(
+                        div()
+                            .text_xs()
+                            .font_medium()
+                            .text_color(primary)
+                            .child(badge),
+                    )
+                })
                 .when_some(grid_order_by.cloned(), |el, (col, asc)| {
                     let badge = format!("{} {col}", if asc { "▲" } else { "▼" });
                     el.child(v_sep()).child(
