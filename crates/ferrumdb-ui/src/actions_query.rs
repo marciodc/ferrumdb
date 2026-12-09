@@ -3471,77 +3471,109 @@ impl FerrumDbApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let trimmed = needle.trim();
+        let trimmed = needle.trim().to_string();
         if trimmed.is_empty() {
             return;
         }
-        let escaped = trimmed.replace('\'', "''");
+        let driver = self
+            .active_connection()
+            .map(|c| c.driver.clone())
+            .unwrap_or(ferrumdb_core::DriverKind::PostgreSql);
         let schema = self.active_schema.clone();
-        let tables: Vec<_> = self.tables.iter().filter(|t| !t.is_view).cloned().collect();
-        let mut hits: Vec<crate::app::DataSearchHit> = Vec::new();
-        let mut scanned = 0usize;
+        let tables: Vec<_> = self
+            .tables
+            .iter()
+            .filter(|t| !t.is_view)
+            .take(100)
+            .cloned()
+            .collect();
+        let qualified_tables: Vec<(String, String)> = tables
+            .iter()
+            .map(|t| (t.name.clone(), self.qualified_table_ident(&t.name)))
+            .collect();
+        let session = self.session.clone();
+        let locale = self.preferences.locale;
 
-        for tbl in tables.iter().take(25) {
-            scanned += 1;
-            let Ok(cols) = self
-                .rt
-                .block_on(self.session.list_columns(schema.as_deref(), &tbl.name))
-            else {
-                continue;
-            };
-            if cols.is_empty() {
-                continue;
-            }
-            let predicates: Vec<String> = cols
-                .iter()
-                .map(|c| {
-                    format!(
-                        "CAST(\"{}\" AS TEXT) LIKE '%{escaped}%'",
-                        c.name.replace('"', "\"\"")
-                    )
-                })
-                .collect();
-            let where_clause = predicates.join(" OR ");
-            let qtbl = self.qualified_table_ident(&tbl.name);
-            let sql = format!("SELECT * FROM {qtbl} WHERE {where_clause} LIMIT 20;");
-            if let Ok(rs) = self.rt.block_on(self.session.query(&sql, Some(20)))
-                && !rs.rows.is_empty()
-            {
-                let preview = rs.rows[0]
+        self.background_loading_label = Some(format!("Pesquisando \"{trimmed}\"..."));
+        cx.notify();
+
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        let needle_bg = trimmed.clone();
+        self.rt.spawn(async move {
+            let mut hits: Vec<crate::app::DataSearchHit> = Vec::new();
+            let mut scanned = 0usize;
+            for (table_name, qtbl) in qualified_tables {
+                scanned += 1;
+                let Ok(cols) = session.list_columns(schema.as_deref(), &table_name).await else {
+                    continue;
+                };
+                if cols.is_empty() {
+                    continue;
+                }
+                let predicates: Vec<String> = cols
                     .iter()
-                    .take(3)
-                    .map(ferrumdb_core::DbValue::display_string)
-                    .collect::<Vec<_>>()
-                    .join(" | ");
-                hits.push(crate::app::DataSearchHit {
-                    table_name: tbl.name.clone(),
-                    match_count: rs.row_count(),
-                    preview,
-                    where_clause,
+                    .map(|c| {
+                        ferrumdb_core::build_column_search_predicate(
+                            &driver,
+                            &c.name,
+                            &needle_bg,
+                            false,
+                        )
+                    })
+                    .collect();
+                let where_clause = predicates.join(" OR ");
+                let sql = ferrumdb_core::build_table_search_sql(&driver, &qtbl, &where_clause, 20);
+                if let Ok(rs) = session.query(&sql, Some(20)).await
+                    && !rs.rows.is_empty()
+                {
+                    let preview = rs.rows[0]
+                        .iter()
+                        .take(3)
+                        .map(ferrumdb_core::DbValue::display_string)
+                        .collect::<Vec<_>>()
+                        .join(" | ");
+                    hits.push(crate::app::DataSearchHit {
+                        table_name,
+                        match_count: rs.row_count(),
+                        preview,
+                        where_clause,
+                    });
+                }
+            }
+            let _ = tx.send((hits, scanned));
+        });
+
+        let window_handle = window.window_handle();
+        cx.spawn(async move |this, cx| {
+            if let Ok((hits, scanned)) = rx.await {
+                let _ = cx.update_window(window_handle, |_, window, cx| {
+                    let _ = this.update(cx, |app, cx| {
+                        let found_tables = hits.len();
+                        app.background_loading_label = None;
+                        app.data_search_query = trimmed.clone();
+                        app.data_search_scanned = scanned;
+                        app.data_search_hits = hits;
+                        app.open_workbench_view(
+                            &format!("Pesquisa: {trimmed}"),
+                            crate::app::BottomViewMode::SearchResults,
+                            window,
+                            cx,
+                        );
+                        app.status_message = ferrumdb_core::tf(
+                            locale,
+                            "act_qry.search_done",
+                            &[
+                                ("query", trimmed.as_str()),
+                                ("found", &found_tables.to_string()),
+                                ("scanned", &scanned.to_string()),
+                            ],
+                        );
+                        cx.notify();
+                    });
                 });
             }
-        }
-
-        let found_tables = hits.len();
-        self.data_search_query = trimmed.to_string();
-        self.data_search_scanned = scanned;
-        self.data_search_hits = hits;
-        self.open_workbench_view(
-            &format!("Pesquisa: {trimmed}"),
-            crate::app::BottomViewMode::SearchResults,
-            window,
-            cx,
-        );
-        self.status_message = ferrumdb_core::tf(
-            self.preferences.locale,
-            "act_qry.search_done",
-            &[
-                ("query", trimmed),
-                ("found", &found_tables.to_string()),
-                ("scanned", &scanned.to_string()),
-            ],
-        );
-        cx.notify();
+        })
+        .detach();
     }
 
     pub fn open_search_hit_table(

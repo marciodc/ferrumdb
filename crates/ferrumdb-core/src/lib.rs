@@ -16,6 +16,7 @@ pub mod i18n;
 pub mod import;
 pub mod maintenance;
 pub mod schema;
+pub mod search;
 pub mod snippets;
 pub mod store;
 pub mod tasks;
@@ -65,6 +66,9 @@ pub use maintenance::{
 pub use schema::{
     CatalogInfo, ColumnInfo, DatabaseObject, ForeignKeyInfo, IndexInfo, ObjectKind, SchemaInfo,
     TableInfo,
+};
+pub use search::{
+    build_column_search_predicate, build_table_search_sql, escape_like_literal,
 };
 pub use snippets::{ProjectBookmark, SnippetId, SnippetStore, SqlSnippet};
 pub use store::{
