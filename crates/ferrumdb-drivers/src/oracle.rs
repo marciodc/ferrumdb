@@ -18,9 +18,12 @@ impl DriverFactory for OracleDriverFactory {
 
     async fn connect(&self, config: ConnectionConfig) -> DbResult<Arc<dyn DataSource>> {
         let ora_cfg = build_oracle_config(&config)?;
-        let conn = OracleConnection::connect_with_config(ora_cfg)
-            .await
-            .map_err(|e| DbError::ConnectionFailed(e.to_string()))?;
+        let conn = crate::with_connect_timeout(async {
+            OracleConnection::connect_with_config(ora_cfg)
+                .await
+                .map_err(|e| DbError::ConnectionFailed(e.to_string()))
+        })
+        .await?;
         let default_schema = config
             .username
             .as_deref()
@@ -55,7 +58,10 @@ pub fn build_oracle_config(cfg: &ConnectionConfig) -> DbResult<OracleConfig> {
     let password = cfg.password.as_deref().unwrap_or("");
 
     let mut ora_cfg = OracleConfig::new(host, port, service_name, user, password);
-    if cfg.ssl_mode != SslMode::Disable {
+    if matches!(
+        cfg.ssl_mode,
+        SslMode::Require | SslMode::VerifyCa | SslMode::VerifyFull
+    ) {
         ora_cfg = ora_cfg
             .with_tls()
             .map_err(|e| DbError::ConnectionFailed(format!("Oracle TLS init failed: {e}")))?;

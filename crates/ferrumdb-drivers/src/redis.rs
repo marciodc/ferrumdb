@@ -19,14 +19,18 @@ impl DriverFactory for RedisDriverFactory {
         let url = build_redis_url(&config)?;
         let client = redis::Client::open(url)
             .map_err(|e| DbError::ConnectionFailed(format!("Invalid Redis URL: {e}")))?;
-        let mut conn = client
-            .get_multiplexed_async_connection()
-            .await
-            .map_err(|e| DbError::ConnectionFailed(e.to_string()))?;
-        let _: String = redis::cmd("PING")
-            .query_async(&mut conn)
-            .await
-            .map_err(|e| DbError::ConnectionFailed(e.to_string()))?;
+        let conn = crate::with_connect_timeout(async {
+            let mut conn = client
+                .get_multiplexed_async_connection()
+                .await
+                .map_err(|e| DbError::ConnectionFailed(e.to_string()))?;
+            let _: String = redis::cmd("PING")
+                .query_async(&mut conn)
+                .await
+                .map_err(|e| DbError::ConnectionFailed(e.to_string()))?;
+            Ok(conn)
+        })
+        .await?;
         let default_db = parse_db_index(config.database.as_deref());
         Ok(Arc::new(RedisDataSource {
             config,
@@ -44,10 +48,9 @@ pub fn build_redis_url(cfg: &ConnectionConfig) -> DbResult<String> {
         .filter(|s| !s.is_empty())
         .unwrap_or("localhost");
     let port = cfg.port.unwrap_or(6379);
-    let scheme = if cfg.ssl_mode == SslMode::Disable {
-        "redis"
-    } else {
-        "rediss"
+    let scheme = match cfg.ssl_mode {
+        SslMode::Disable | SslMode::Prefer => "redis",
+        SslMode::Require | SslMode::VerifyCa | SslMode::VerifyFull => "rediss",
     };
     let db_idx = parse_db_index(cfg.database.as_deref());
 
@@ -624,6 +627,20 @@ mod tests {
         );
         let url = build_redis_url(&cfg).unwrap();
         assert_eq!(url, "redis://default:s3cr3t@redis.internal:6379/2");
+
+        let mut prefer_cfg = cfg.clone();
+        prefer_cfg.ssl_mode = SslMode::Prefer;
+        assert_eq!(
+            build_redis_url(&prefer_cfg).unwrap(),
+            "redis://default:s3cr3t@redis.internal:6379/2"
+        );
+
+        let mut require_cfg = cfg;
+        require_cfg.ssl_mode = SslMode::Require;
+        assert_eq!(
+            build_redis_url(&require_cfg).unwrap(),
+            "rediss://default:s3cr3t@redis.internal:6379/2"
+        );
     }
 
     #[test]

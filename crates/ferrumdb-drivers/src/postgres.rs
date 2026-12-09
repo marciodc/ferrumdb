@@ -130,33 +130,36 @@ impl DriverFactory for PostgresDriverFactory {
 
     async fn connect(&self, config: ConnectionConfig) -> DbResult<Arc<dyn DataSource>> {
         let pg_cfg = build_pg_config(&config)?;
-        let client = match config.ssl_mode {
-            SslMode::Disable => {
-                let (client, connection) = pg_cfg
-                    .connect(NoTls)
-                    .await
-                    .map_err(|e| DbError::ConnectionFailed(e.to_string()))?;
-                tokio::spawn(async move {
-                    if let Err(err) = connection.await {
-                        eprintln!("postgres connection background error: {err}");
-                    }
-                });
-                client
+        let client = crate::with_connect_timeout(async {
+            match config.ssl_mode {
+                SslMode::Disable => {
+                    let (client, connection) = pg_cfg
+                        .connect(NoTls)
+                        .await
+                        .map_err(|e| DbError::ConnectionFailed(e.to_string()))?;
+                    tokio::spawn(async move {
+                        if let Err(err) = connection.await {
+                            eprintln!("postgres connection background error: {err}");
+                        }
+                    });
+                    Ok(client)
+                }
+                mode => {
+                    let tls = MakeNativeTls::from_ssl_mode(mode)?;
+                    let (client, connection) = pg_cfg
+                        .connect(tls)
+                        .await
+                        .map_err(|e| DbError::ConnectionFailed(e.to_string()))?;
+                    tokio::spawn(async move {
+                        if let Err(err) = connection.await {
+                            eprintln!("postgres connection background error: {err}");
+                        }
+                    });
+                    Ok(client)
+                }
             }
-            mode => {
-                let tls = MakeNativeTls::from_ssl_mode(mode)?;
-                let (client, connection) = pg_cfg
-                    .connect(tls)
-                    .await
-                    .map_err(|e| DbError::ConnectionFailed(e.to_string()))?;
-                tokio::spawn(async move {
-                    if let Err(err) = connection.await {
-                        eprintln!("postgres connection background error: {err}");
-                    }
-                });
-                client
-            }
-        };
+        })
+        .await?;
 
         let session = Arc::new(PostgresSession {
             client: Arc::new(client),

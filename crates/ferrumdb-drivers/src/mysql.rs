@@ -42,14 +42,17 @@ impl DriverFactory for MysqlDriverFactory {
         let opts = build_mysql_opts(&config)?;
         let pool = Pool::new(opts);
         // Verify connectivity eagerly so `connect` surfaces auth/network errors immediately.
-        let mut conn = pool
-            .get_conn()
-            .await
-            .map_err(|e| DbError::ConnectionFailed(e.to_string()))?;
-        conn.ping()
-            .await
-            .map_err(|e| DbError::ConnectionFailed(e.to_string()))?;
-        drop(conn);
+        crate::with_connect_timeout(async {
+            let mut conn = pool
+                .get_conn()
+                .await
+                .map_err(|e| DbError::ConnectionFailed(e.to_string()))?;
+            conn.ping()
+                .await
+                .map_err(|e| DbError::ConnectionFailed(e.to_string()))?;
+            Ok(())
+        })
+        .await?;
 
         let session = Arc::new(MysqlSession {
             pool: pool.clone(),
