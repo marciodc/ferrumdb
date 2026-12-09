@@ -309,7 +309,7 @@ fn render_network_profiles_bar(
         })
 }
 
-fn driver_badge_color(driver: &DriverKind) -> Rgba {
+pub(crate) fn driver_badge_color(driver: &DriverKind) -> Rgba {
     match driver {
         DriverKind::PostgreSql => rgb(0x2563eb),
         DriverKind::MySql => rgb(0x0284c7),
@@ -326,7 +326,7 @@ fn driver_badge_color(driver: &DriverKind) -> Rgba {
     }
 }
 
-fn driver_short_code(driver: &DriverKind) -> &'static str {
+pub(crate) fn driver_short_code(driver: &DriverKind) -> &'static str {
     match driver {
         DriverKind::PostgreSql => "PG",
         DriverKind::MySql => "MY",
@@ -341,6 +341,24 @@ fn driver_short_code(driver: &DriverKind) -> &'static str {
         DriverKind::Odbc => "OD",
         DriverKind::Custom(_) => "DB",
     }
+}
+
+pub(crate) fn render_driver_badge_sm(driver: &DriverKind) -> AnyElement {
+    div()
+        .min_w(px(20.))
+        .h(px(16.))
+        .px_1()
+        .rounded_xs()
+        .bg(driver_badge_color(driver))
+        .text_color(rgb(0xffffff))
+        .text_size(px(9.))
+        .font_bold()
+        .flex()
+        .items_center()
+        .justify_center()
+        .flex_shrink_0()
+        .child(driver_short_code(driver))
+        .into_any_element()
 }
 
 fn driver_matches_category(driver: &DriverKind, cat: &str, connectable: bool) -> bool {

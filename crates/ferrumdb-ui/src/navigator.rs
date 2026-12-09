@@ -1378,9 +1378,7 @@ pub fn render_navigator(
                                         .color(rgb(0xf59e0b).into())
                                         .into_any_element()
                                 } else {
-                                    Icon::new(IconName::Database)
-                                        .text_color(conn_tint.unwrap_or_else(|| rgb(0x2563eb)))
-                                        .into_any_element()
+                                    crate::connection_dialog::render_driver_badge_sm(&conn.driver)
                                 })
                                 .child(
                                     div()
