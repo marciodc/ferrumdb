@@ -40,6 +40,7 @@ pub fn supported_maintenance_actions(driver: &DriverKind) -> Vec<MaintenanceActi
             MaintenanceAction::Analyze,
             MaintenanceAction::CheckIntegrity,
         ],
+        DriverKind::Oracle => vec![MaintenanceAction::Analyze],
         _ => Vec::new(),
     }
 }
@@ -74,6 +75,9 @@ pub fn build_maintenance_sql(
         (DriverKind::Sqlite, MaintenanceAction::CheckIntegrity, _) => {
             Ok("PRAGMA integrity_check;".to_string())
         }
+        (DriverKind::Oracle, MaintenanceAction::Analyze, Some(t)) => {
+            Ok(format!("ANALYZE TABLE {t} COMPUTE STATISTICS;"))
+        }
         _ => Err(DbError::InvalidConfig(format!(
             "Ação '{}' não suportada para {} com o alvo informado.",
             action.label(),
@@ -90,6 +94,9 @@ pub fn build_grants_query(driver: &DriverKind, table_name: &str) -> Option<Strin
         )),
         DriverKind::MySql | DriverKind::MariaDb => Some(format!(
             "SELECT GRANTEE, PRIVILEGE_TYPE, IS_GRANTABLE FROM information_schema.TABLE_PRIVILEGES WHERE TABLE_NAME = '{escaped}' ORDER BY GRANTEE, PRIVILEGE_TYPE;"
+        )),
+        DriverKind::Oracle => Some(format!(
+            "SELECT grantee, privilege, grantable FROM all_tab_privs WHERE UPPER(table_name) = UPPER('{escaped}') ORDER BY grantee, privilege"
         )),
         _ => None,
     }

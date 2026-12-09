@@ -104,6 +104,9 @@ impl CliArgs {
                 "--mysql" => {
                     driver = DriverKind::MySql;
                 }
+                "--oracle" => {
+                    driver = DriverKind::Oracle;
+                }
                 "--host" => {
                     host = args.next().ok_or("Faltou host após --host")?;
                 }
@@ -290,6 +293,20 @@ impl CliArgs {
                     self.port.unwrap_or(3306),
                     db,
                     self.user.as_deref().unwrap_or("root"),
+                    self.password.clone(),
+                ))
+            }
+            DriverKind::Oracle => {
+                let db = self
+                    .database
+                    .clone()
+                    .ok_or("Informe --db <service_name> para Oracle")?;
+                Ok(ConnectionConfig::oracle(
+                    "cli",
+                    &self.host,
+                    self.port.unwrap_or(1521),
+                    db,
+                    self.user.as_deref().unwrap_or("system"),
                     self.password.clone(),
                 ))
             }

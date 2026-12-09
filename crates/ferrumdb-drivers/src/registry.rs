@@ -1,4 +1,5 @@
 use crate::mysql::MysqlDriverFactory;
+use crate::oracle::OracleDriverFactory;
 use crate::postgres::PostgresDriverFactory;
 use crate::sqlite::SqliteDriverFactory;
 use ferrumdb_core::DriverRegistry;
@@ -10,4 +11,5 @@ pub fn register_builtin_drivers(registry: &mut DriverRegistry) {
     registry.register(Arc::new(PostgresDriverFactory));
     registry.register(Arc::new(MysqlDriverFactory::mysql()));
     registry.register(Arc::new(MysqlDriverFactory::mariadb()));
+    registry.register(Arc::new(OracleDriverFactory));
 }

@@ -28,6 +28,7 @@ pub enum DriverKind {
     PostgreSql,
     MySql,
     MariaDb,
+    Oracle,
     DuckDb,
     SqlServer,
     ClickHouse,
@@ -42,6 +43,7 @@ impl DriverKind {
             Self::PostgreSql => "postgresql",
             Self::MySql => "mysql",
             Self::MariaDb => "mariadb",
+            Self::Oracle => "oracle",
             Self::DuckDb => "duckdb",
             Self::SqlServer => "sqlserver",
             Self::ClickHouse => "clickhouse",
@@ -56,6 +58,7 @@ impl DriverKind {
             Self::PostgreSql => "PostgreSQL",
             Self::MySql => "MySQL",
             Self::MariaDb => "MariaDB",
+            Self::Oracle => "Oracle",
             Self::DuckDb => "DuckDB",
             Self::SqlServer => "SQL Server",
             Self::ClickHouse => "ClickHouse",
@@ -70,6 +73,7 @@ impl DriverKind {
         DriverKind::PostgreSql,
         DriverKind::MySql,
         DriverKind::MariaDb,
+        DriverKind::Oracle,
     ];
 
     /// Planned drivers present in the enum without an active driver implementation yet.
@@ -82,7 +86,7 @@ impl DriverKind {
     pub const fn is_connectable(&self) -> bool {
         matches!(
             self,
-            Self::Sqlite | Self::PostgreSql | Self::MySql | Self::MariaDb
+            Self::Sqlite | Self::PostgreSql | Self::MySql | Self::MariaDb | Self::Oracle
         )
     }
 
@@ -115,6 +119,17 @@ impl DriverKind {
                 supports_ddl: true,
                 supports_pagination: true,
                 supports_cancel: true,
+                supports_transactions: true,
+                supports_grid_edit: true,
+                supports_sessions_view: true,
+                supports_ssl: true,
+                supports_ssh: true,
+            },
+            Self::Oracle => DriverCapabilities {
+                supports_schemas: true,
+                supports_ddl: true,
+                supports_pagination: true,
+                supports_cancel: false,
                 supports_transactions: true,
                 supports_grid_edit: true,
                 supports_sessions_view: true,
@@ -544,6 +559,19 @@ impl ConnectionConfig {
         }
     }
 
+    pub fn oracle(
+        name: impl Into<String>,
+        host: impl Into<String>,
+        port: u16,
+        service_name: impl Into<String>,
+        username: impl Into<String>,
+        password: Option<String>,
+    ) -> Self {
+        let mut cfg = Self::postgres(name, host, port, service_name, username, password);
+        cfg.driver = DriverKind::Oracle;
+        cfg
+    }
+
     pub fn mysql(
         name: impl Into<String>,
         driver: DriverKind,
@@ -679,6 +707,7 @@ fn default_port_for_driver(driver: &DriverKind) -> u16 {
     match driver {
         DriverKind::PostgreSql => 5432,
         DriverKind::MySql | DriverKind::MariaDb => 3306,
+        DriverKind::Oracle => 1521,
         DriverKind::SqlServer => 1433,
         DriverKind::ClickHouse => 8123,
         _ => 5432,
@@ -839,6 +868,7 @@ mod tests {
         assert!(DriverKind::PostgreSql.is_connectable());
         assert!(DriverKind::MySql.is_connectable());
         assert!(DriverKind::MariaDb.is_connectable());
+        assert!(DriverKind::Oracle.is_connectable());
         assert!(!DriverKind::DuckDb.is_connectable());
         assert!(!DriverKind::SqlServer.is_connectable());
 

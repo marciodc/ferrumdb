@@ -25,6 +25,7 @@ sqlparser = "0.53"
 rusqlite = { version = "0.32", features = ["bundled"] }
 tokio-postgres = { version = "0.7", features = ["with-serde_json-1"] }
 mysql_async = "0.34"
+oracle-rs = "0.1"
 gpui-kit = { version = "0.7", features = ["tree-sitter-sql"] }
 
 [profile.dev.package."*"]

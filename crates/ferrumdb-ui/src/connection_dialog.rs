@@ -313,6 +313,7 @@ fn driver_badge_color(driver: &DriverKind) -> Rgba {
         DriverKind::PostgreSql => rgb(0x2563eb),
         DriverKind::MySql => rgb(0x0284c7),
         DriverKind::MariaDb => rgb(0xb45309),
+        DriverKind::Oracle => rgb(0xdc2626),
         DriverKind::Sqlite => rgb(0x0ea5e9),
         DriverKind::SqlServer => rgb(0xdc2626),
         DriverKind::ClickHouse => rgb(0xca8a04),
@@ -327,6 +328,7 @@ fn driver_short_code(driver: &DriverKind) -> &'static str {
         DriverKind::PostgreSql => "PG",
         DriverKind::MySql => "MY",
         DriverKind::MariaDb => "MA",
+        DriverKind::Oracle => "ORA",
         DriverKind::Sqlite => "SQ",
         DriverKind::SqlServer => "MS",
         DriverKind::ClickHouse => "CH",
@@ -375,6 +377,7 @@ fn render_driver_wizard_step(
         (DriverKind::PostgreSql, true),
         (DriverKind::MySql, true),
         (DriverKind::MariaDb, true),
+        (DriverKind::Oracle, true),
         (DriverKind::Sqlite, true),
     ];
     for planned in DriverKind::PLANNED {

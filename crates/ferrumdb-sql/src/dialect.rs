@@ -13,7 +13,9 @@ pub fn dialect_for_driver(driver: &DriverKind) -> Box<dyn Dialect> {
         DriverKind::DuckDb => Box::new(DuckDbDialect {}),
         DriverKind::SqlServer => Box::new(MsSqlDialect {}),
         DriverKind::ClickHouse => Box::new(ClickHouseDialect {}),
-        DriverKind::Odbc | DriverKind::Custom(_) => Box::new(GenericDialect {}),
+        DriverKind::Oracle | DriverKind::Odbc | DriverKind::Custom(_) => {
+            Box::new(GenericDialect {})
+        }
     }
 }
 
@@ -21,6 +23,7 @@ pub fn dialect_for_driver(driver: &DriverKind) -> Box<dyn Dialect> {
 pub fn explain_prefix_for_driver(driver: &DriverKind) -> &'static str {
     match driver {
         DriverKind::Sqlite => "EXPLAIN QUERY PLAN",
+        DriverKind::Oracle => "EXPLAIN PLAN FOR",
         _ => "EXPLAIN",
     }
 }

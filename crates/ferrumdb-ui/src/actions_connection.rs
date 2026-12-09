@@ -1460,8 +1460,24 @@ impl FerrumDbApp {
                     .value()
                     .to_string();
 
-                let default_port = if is_mysql { 3306 } else { 5432 };
-                let default_user = if is_mysql { "root" } else { "postgres" };
+                let is_oracle = matches!(
+                    self.connection_form.driver,
+                    ferrumdb_core::DriverKind::Oracle
+                );
+                let default_port = if is_mysql {
+                    3306
+                } else if is_oracle {
+                    1521
+                } else {
+                    5432
+                };
+                let default_user = if is_mysql {
+                    "root"
+                } else if is_oracle {
+                    "system"
+                } else {
+                    "postgres"
+                };
                 let port = port_str.trim().parse::<u16>().unwrap_or(default_port);
                 let host_val = if host.trim().is_empty() {
                     "localhost"
@@ -2068,7 +2084,11 @@ impl FerrumDbApp {
             format!(
                 "{}:{} / {}",
                 cfg.host.as_deref().unwrap_or("localhost"),
-                cfg.port.unwrap_or(5432),
+                cfg.port.unwrap_or(match cfg.driver {
+                    ferrumdb_core::DriverKind::MySql | ferrumdb_core::DriverKind::MariaDb => 3306,
+                    ferrumdb_core::DriverKind::Oracle => 1521,
+                    _ => 5432,
+                }),
                 cfg.database.as_deref().unwrap_or("")
             )
         };
@@ -2366,7 +2386,7 @@ pub fn render_about_modal(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + u
                         ))
                         .child(info_row(
                             ferrumdb_core::t(loc, "help.about.engines"),
-                            "PostgreSQL, MySQL, MariaDB, SQLite".to_string(),
+                            "PostgreSQL, MySQL, MariaDB, Oracle, SQLite".to_string(),
                         ))
                         .child(info_row(
                             ferrumdb_core::t(loc, "help.about.license"),

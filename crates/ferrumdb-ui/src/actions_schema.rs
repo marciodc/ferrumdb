@@ -2902,6 +2902,9 @@ impl FerrumDbApp {
                 ferrumdb_core::DriverKind::MySql | ferrumdb_core::DriverKind::MariaDb => {
                     Some("SHOW FULL PROCESSLIST;")
                 }
+                ferrumdb_core::DriverKind::Oracle => Some(
+                    "SELECT sid || ',' || serial# AS pid, username, status, sql_id, machine, program FROM v$session WHERE username IS NOT NULL ORDER BY sid"
+                ),
                 _ => None,
             }
         };
@@ -4900,6 +4903,7 @@ impl FerrumDbApp {
             let version_sql = match driver {
                 DriverKind::Sqlite => "SELECT sqlite_version()",
                 DriverKind::PostgreSql | DriverKind::MySql | DriverKind::MariaDb => "SELECT version()",
+                DriverKind::Oracle => "SELECT banner FROM v$version WHERE ROWNUM = 1",
                 _ => "SELECT 'N/A'",
             };
             let server_version = session
