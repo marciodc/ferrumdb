@@ -264,6 +264,78 @@ pub fn render_navigator(
                             let e8 = menu_app.clone();
                             let e9 = menu_app.clone();
                             let e10 = menu_app.clone();
+                            let is_nosql_menu = menu_app
+                                .read(cx)
+                                .active_connection()
+                                .is_some_and(|c| c.driver.is_nosql());
+                            let is_ro_menu = menu_app
+                                .read(cx)
+                                .active_connection()
+                                .is_some_and(|c| c.read_only);
+                            if is_nosql_menu {
+                                let a_bm = menu_app.clone();
+                                let t_bm = menu_table.clone();
+                                let a_ref = menu_app.clone();
+                                return menu
+                                    .item(
+                                        PopupMenuItem::new(format!("Ver Dados ({tbl_view})"))
+                                            .icon(IconName::Table)
+                                            .on_click(move |_, window, cx| {
+                                                e1.update(cx, |app, cx| {
+                                                    app.open_table_preview(
+                                                        tbl_view.clone(),
+                                                        q.clone(),
+                                                        window,
+                                                        cx,
+                                                    );
+                                                });
+                                            }),
+                                    )
+                                    .separator()
+                                    .item(
+                                        PopupMenuItem::new("Copiar Nome")
+                                            .icon(IconName::Copy)
+                                            .on_click(move |_, _, cx| {
+                                                e6.update(cx, |app, cx| {
+                                                    app.copy_text_to_clipboard(
+                                                        tbl_copy.clone(),
+                                                        "Nome copiado",
+                                                        cx,
+                                                    );
+                                                });
+                                            }),
+                                    )
+                                    .item(
+                                        PopupMenuItem::new("Adicionar aos Bookmarks")
+                                            .icon(IconName::Bookmark)
+                                            .on_click(move |_, _, cx| {
+                                                a_bm.update(cx, |app, cx| {
+                                                    app.add_table_bookmark(&t_bm, cx);
+                                                });
+                                            }),
+                                    )
+                                    .when(!is_ro_menu, |m| {
+                                        m.separator().item(
+                                            PopupMenuItem::new("Excluir")
+                                                .icon(IconName::Trash)
+                                                .on_click(move |_, _, cx| {
+                                                    e10.update(cx, |app, cx| {
+                                                        app.drop_table(&tbl_drop, cx);
+                                                    });
+                                                }),
+                                        )
+                                    })
+                                    .separator()
+                                    .item(
+                                        PopupMenuItem::new("Atualizar (F5)")
+                                            .icon(IconName::RefreshCw)
+                                            .on_click(move |_, _, cx| {
+                                                a_ref.update(cx, |app, cx| {
+                                                    app.refresh_schema_action(cx);
+                                                });
+                                            }),
+                                    );
+                            }
                             menu.submenu_with_icon(
                                 Some(Icon::new(IconName::Code)),
                                 "Editor SQL",
@@ -3364,6 +3436,13 @@ fn add_dbeaver_node_submenus(
     window: &mut Window,
     cx: &mut Context<PopupMenu>,
 ) -> PopupMenu {
+    if app
+        .read(cx)
+        .active_connection()
+        .is_some_and(|c| c.driver.is_nosql())
+    {
+        return menu;
+    }
     let e_sql = app.clone();
     let e_create = app.clone();
     let e_erd = app.clone();
