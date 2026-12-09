@@ -52,6 +52,39 @@ jobs:
             dist/*.deb
             dist/*.rpm
 
+  arch:
+    name: Arch Linux (pkg.tar.zst)
+    needs: linux
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download Linux binaries artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: ferrumdb-linux
+          path: linux-artifacts
+
+      - name: Extract binaries and build Arch package in container
+        run: |
+          mkdir -p target/release dist
+          tar -xzf linux-artifacts/ferrumdb-*-linux-x86_64.tar.gz -C target/release --strip-components=1 \
+            --wildcards '*/ferrumdb-ui' '*/ferrumdb-cli'
+          chmod +x target/release/ferrumdb-ui target/release/ferrumdb-cli
+          docker run --rm -v "$PWD:/work" -w /work archlinux:latest bash -c '
+            set -euo pipefail
+            pacman -Sy --noconfirm --needed base-devel
+            useradd -m builder
+            chown -R builder:builder /work
+            su builder -c "./scripts/package-linux.sh --skip-build --only=arch"
+          '
+
+      - name: Upload Arch Linux artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: ferrumdb-arch
+          path: dist/*.pkg.tar.zst
+
   macos:
     name: macOS (dmg, tar.gz)
     runs-on: macos-latest
@@ -143,7 +176,7 @@ jobs:
 
   release:
     name: Publish GitHub Release
-    needs: [linux, macos, windows]
+    needs: [linux, arch, macos, windows]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:
