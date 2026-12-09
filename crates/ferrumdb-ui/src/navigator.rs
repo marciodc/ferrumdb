@@ -2159,6 +2159,7 @@ pub fn render_navigator(
                                                 let a_copy = db_menu_app.clone();
                                                 let a_adv = db_menu_app.clone();
                                                 let a_ref = db_menu_app.clone();
+                                                let a_disc = db_menu_app.clone();
                                                 let copy_n = db_copy_name.clone();
                                                 let adv_n = db_adv_name.clone();
                                                 let db_l = crate::app::current_locale(cx);
@@ -2241,6 +2242,22 @@ pub fn render_navigator(
                                                         .on_click(move |_, _, cx| {
                                                             a_ref.update(cx, |app, cx| {
                                                                 app.refresh_schema_action(cx);
+                                                            });
+                                                        }),
+                                                )
+                                                .separator()
+                                                .item(
+                                                    PopupMenuItem::new(ferrumdb_core::t(
+                                                        db_l,
+                                                        "nav.ctx.disconnect",
+                                                    ))
+                                                        .icon(IconName::X)
+                                                        .on_click(move |_, _, cx| {
+                                                            a_disc.update(cx, |app, cx| {
+                                                                app.disconnect_connection(
+                                                                    conn_id,
+                                                                    cx,
+                                                                );
                                                             });
                                                         }),
                                                 )

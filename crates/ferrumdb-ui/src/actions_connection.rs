@@ -1793,6 +1793,8 @@ impl FerrumDbApp {
         self.nav_expanded_connections.remove(&id);
         self.projects_expanded.remove(&format!("proj-conn:{id:?}"));
         self.nav_cache.remove(&id);
+        self.db_nav_cache.retain(|(cid, _), _| *cid != id);
+        self.available_databases.remove(&id);
         if self.active_connection_id == id {
             self.active_connection_id = ConnectionId::default();
             self.schemas.clear();
@@ -1843,6 +1845,8 @@ impl FerrumDbApp {
         self.connected_connections.remove(&id);
         self.ssh_tunnels.remove(&id);
         self.nav_cache.remove(&id);
+        self.db_nav_cache.retain(|(cid, _), _| *cid != id);
+        self.available_databases.remove(&id);
         self.nav_expanded_connections.remove(&id);
         self.switch_connection(id, window, cx);
         self.status_message = ferrumdb_core::t(self.preferences.locale, "status.reconnected").to_string();
