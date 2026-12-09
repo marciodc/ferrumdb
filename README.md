@@ -16,6 +16,7 @@
 - **PostgreSQL** (`tokio-postgres` with native TLS / SSL modes)
 - **MySQL & MariaDB** (`mysql_async`)
 - **Oracle** (`oracle-rs` pure Rust TNS/TLS driver — no Oracle Instant Client required)
+- **Redis** (`redis` async Tokio + TLS support, DB browser & command runner)
 - **SQLite** (`rusqlite` bundled, file & `:memory:`)
 
 ## Features
@@ -65,7 +66,7 @@ To build release binaries and Linux packages locally:
 | --- | --- |
 | `crates/ferrumdb-core` | Core traits (`DataSource`, `Session`), catalog types, `DbValue`, connection/workspace/snippet/task stores, i18n catalogs, Schema Diff, CSV import & exporters |
 | `crates/ferrumdb-sql` | Multi-dialect SQL script parser, formatter, and DDL/template generators |
-| `crates/ferrumdb-drivers` | Native database drivers for PostgreSQL, MySQL/MariaDB, Oracle, and SQLite |
+| `crates/ferrumdb-drivers` | Native database drivers for PostgreSQL, MySQL/MariaDB, Oracle, Redis, and SQLite |
 | `crates/ferrumdb-cli` | Headless CLI for querying, schema inspection, ERD export, diffs, and CSV imports |
 | `crates/ferrumdb-ui` | GPU-accelerated desktop UI built with `gpui-kit` |
 

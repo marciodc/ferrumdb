@@ -107,6 +107,9 @@ impl CliArgs {
                 "--oracle" => {
                     driver = DriverKind::Oracle;
                 }
+                "--redis" => {
+                    driver = DriverKind::Redis;
+                }
                 "--host" => {
                     host = args.next().ok_or("Faltou host após --host")?;
                 }
@@ -310,6 +313,14 @@ impl CliArgs {
                     self.password.clone(),
                 ))
             }
+            DriverKind::Redis => Ok(ConnectionConfig::redis(
+                "cli",
+                &self.host,
+                self.port.unwrap_or(6379),
+                self.database.as_deref().unwrap_or("0"),
+                self.user.clone(),
+                self.password.clone(),
+            )),
             _ => Err("Driver não suportado pela CLI".to_string()),
         }
     }

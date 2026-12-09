@@ -3,6 +3,7 @@
 pub mod mysql;
 pub mod oracle;
 pub mod postgres;
+pub mod redis;
 pub mod registry;
 pub mod sqlite;
 

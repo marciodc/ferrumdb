@@ -4904,6 +4904,7 @@ impl FerrumDbApp {
                 DriverKind::Sqlite => "SELECT sqlite_version()",
                 DriverKind::PostgreSql | DriverKind::MySql | DriverKind::MariaDb => "SELECT version()",
                 DriverKind::Oracle => "SELECT banner FROM v$version WHERE ROWNUM = 1",
+                DriverKind::Redis => "INFO server",
                 _ => "SELECT 'N/A'",
             };
             let server_version = session

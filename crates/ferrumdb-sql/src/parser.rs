@@ -23,6 +23,18 @@ pub struct ParsedStatement {
 
 /// Parses a SQL script into individual statements with classification.
 pub fn parse_script(script: &str, driver: &DriverKind) -> Result<Vec<ParsedStatement>, SqlParseError> {
+    if matches!(driver, DriverKind::Redis) {
+        let stmts = script
+            .lines()
+            .map(str::trim)
+            .filter(|l| !l.is_empty() && !l.starts_with("--") && !l.starts_with('#'))
+            .map(|l| ParsedStatement {
+                sql: l.to_string(),
+                kind: StatementKind::Query,
+            })
+            .collect();
+        return Ok(stmts);
+    }
     let dialect = dialect_for_driver(driver);
     let ast = Parser::parse_sql(dialect.as_ref(), script)?;
 

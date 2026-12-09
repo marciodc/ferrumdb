@@ -29,6 +29,7 @@ pub enum DriverKind {
     MySql,
     MariaDb,
     Oracle,
+    Redis,
     DuckDb,
     SqlServer,
     ClickHouse,
@@ -44,6 +45,7 @@ impl DriverKind {
             Self::MySql => "mysql",
             Self::MariaDb => "mariadb",
             Self::Oracle => "oracle",
+            Self::Redis => "redis",
             Self::DuckDb => "duckdb",
             Self::SqlServer => "sqlserver",
             Self::ClickHouse => "clickhouse",
@@ -59,6 +61,7 @@ impl DriverKind {
             Self::MySql => "MySQL",
             Self::MariaDb => "MariaDB",
             Self::Oracle => "Oracle",
+            Self::Redis => "Redis",
             Self::DuckDb => "DuckDB",
             Self::SqlServer => "SQL Server",
             Self::ClickHouse => "ClickHouse",
@@ -74,6 +77,7 @@ impl DriverKind {
         DriverKind::MySql,
         DriverKind::MariaDb,
         DriverKind::Oracle,
+        DriverKind::Redis,
     ];
 
     /// Planned drivers present in the enum without an active driver implementation yet.
@@ -86,7 +90,7 @@ impl DriverKind {
     pub const fn is_connectable(&self) -> bool {
         matches!(
             self,
-            Self::Sqlite | Self::PostgreSql | Self::MySql | Self::MariaDb | Self::Oracle
+            Self::Sqlite | Self::PostgreSql | Self::MySql | Self::MariaDb | Self::Oracle | Self::Redis
         )
     }
 
@@ -133,6 +137,17 @@ impl DriverKind {
                 supports_transactions: true,
                 supports_grid_edit: true,
                 supports_sessions_view: true,
+                supports_ssl: true,
+                supports_ssh: true,
+            },
+            Self::Redis => DriverCapabilities {
+                supports_schemas: true,
+                supports_ddl: false,
+                supports_pagination: true,
+                supports_cancel: false,
+                supports_transactions: false,
+                supports_grid_edit: false,
+                supports_sessions_view: false,
                 supports_ssl: true,
                 supports_ssh: true,
             },
@@ -572,6 +587,27 @@ impl ConnectionConfig {
         cfg
     }
 
+    pub fn redis(
+        name: impl Into<String>,
+        host: impl Into<String>,
+        port: u16,
+        db_index: impl Into<String>,
+        username: Option<String>,
+        password: Option<String>,
+    ) -> Self {
+        let mut cfg = Self::postgres(
+            name,
+            host,
+            port,
+            db_index,
+            username.unwrap_or_default(),
+            password,
+        );
+        cfg.driver = DriverKind::Redis;
+        cfg.ssl_mode = SslMode::Disable;
+        cfg
+    }
+
     pub fn mysql(
         name: impl Into<String>,
         driver: DriverKind,
@@ -708,6 +744,7 @@ fn default_port_for_driver(driver: &DriverKind) -> u16 {
         DriverKind::PostgreSql => 5432,
         DriverKind::MySql | DriverKind::MariaDb => 3306,
         DriverKind::Oracle => 1521,
+        DriverKind::Redis => 6379,
         DriverKind::SqlServer => 1433,
         DriverKind::ClickHouse => 8123,
         _ => 5432,
@@ -869,6 +906,7 @@ mod tests {
         assert!(DriverKind::MySql.is_connectable());
         assert!(DriverKind::MariaDb.is_connectable());
         assert!(DriverKind::Oracle.is_connectable());
+        assert!(DriverKind::Redis.is_connectable());
         assert!(!DriverKind::DuckDb.is_connectable());
         assert!(!DriverKind::SqlServer.is_connectable());
 

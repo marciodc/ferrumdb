@@ -1464,10 +1464,16 @@ impl FerrumDbApp {
                     self.connection_form.driver,
                     ferrumdb_core::DriverKind::Oracle
                 );
+                let is_redis = matches!(
+                    self.connection_form.driver,
+                    ferrumdb_core::DriverKind::Redis
+                );
                 let default_port = if is_mysql {
                     3306
                 } else if is_oracle {
                     1521
+                } else if is_redis {
+                    6379
                 } else {
                     5432
                 };
@@ -1475,6 +1481,8 @@ impl FerrumDbApp {
                     "root"
                 } else if is_oracle {
                     "system"
+                } else if is_redis {
+                    ""
                 } else {
                     "postgres"
                 };
@@ -2087,6 +2095,7 @@ impl FerrumDbApp {
                 cfg.port.unwrap_or(match cfg.driver {
                     ferrumdb_core::DriverKind::MySql | ferrumdb_core::DriverKind::MariaDb => 3306,
                     ferrumdb_core::DriverKind::Oracle => 1521,
+                    ferrumdb_core::DriverKind::Redis => 6379,
                     _ => 5432,
                 }),
                 cfg.database.as_deref().unwrap_or("")
@@ -2386,7 +2395,7 @@ pub fn render_about_modal(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + u
                         ))
                         .child(info_row(
                             ferrumdb_core::t(loc, "help.about.engines"),
-                            "PostgreSQL, MySQL, MariaDB, Oracle, SQLite".to_string(),
+                            "PostgreSQL, MySQL, MariaDB, Oracle, Redis, SQLite".to_string(),
                         ))
                         .child(info_row(
                             ferrumdb_core::t(loc, "help.about.license"),
