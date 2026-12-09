@@ -186,6 +186,20 @@ pub fn render_quick_search_modal(
                         .border_color(border_color)
                         .child(Icon::new(IconName::Search).size_4())
                         .child(div().flex_1().child(Input::new(input)))
+                        .when(!query.is_empty(), |el| {
+                            let needle = query.to_string();
+                            el.child(
+                                Button::new("quick-search-data-btn")
+                                    .primary()
+                                    .xsmall()
+                                    .label("Buscar Dados (Enter)")
+                                    .tooltip("Pesquisar este texto em todas as tabelas do banco")
+                                    .on_click(cx.listener(move |this, _, window, cx| {
+                                        this.close_quick_search(cx);
+                                        this.search_data_across_tables(needle.clone(), window, cx);
+                                    })),
+                            )
+                        })
                         .child(
                             Button::new("close-quick-search")
                                 .ghost()
