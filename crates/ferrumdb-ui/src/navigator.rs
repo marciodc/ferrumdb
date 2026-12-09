@@ -2122,7 +2122,6 @@ pub fn render_navigator(
                                         let has_cached = cached_db.is_some();
                                         let toggle_k = this_db_key.clone();
                                         let switch_n = dname.clone();
-                                        let dbl_key = format!("db:{conn_id:?}:{dname}");
                                         let db_copy_name = dname.clone();
                                         let db_adv_name = dname.clone();
                                         let db_menu_app = app_entity.clone();
@@ -2135,30 +2134,24 @@ pub fn render_navigator(
                                             .gap_1()
                                             .text_sm()
                                             .when(is_active_db, |el| el.font_bold().text_color(theme.primary))
-                                            .when(!is_active_db, |el| el.text_color(muted))
+                                            .when(!is_active_db && has_cached, |el| el.font_medium().text_color(theme.foreground))
+                                            .when(!is_active_db && !has_cached, |el| el.text_color(muted))
                                             .py_0p5()
                                             .rounded_sm()
                                             .cursor_pointer()
                                             .hover(move |s| s.bg(hover_bg))
-                                            .on_click(cx.listener(move |this, ev: &ClickEvent, _, cx| {
-                                                if is_active_db {
+                                            .on_click(cx.listener(move |this, _, _, cx| {
+                                                if is_active_db || has_cached {
                                                     if !this.nav_tree_collapsed.remove(&toggle_k) {
                                                         this.nav_tree_collapsed.insert(toggle_k.clone());
                                                     }
                                                     cx.notify();
-                                                } else if this.is_nav_double_click(&dbl_key, ev) {
-                                                    if has_cached {
-                                                        if !this.nav_tree_collapsed.remove(&toggle_k) {
-                                                            this.nav_tree_collapsed.insert(toggle_k.clone());
-                                                        }
-                                                        cx.notify();
-                                                    } else {
-                                                        this.switch_connection_database(
-                                                            conn_id,
-                                                            switch_n.clone(),
-                                                            cx,
-                                                        );
-                                                    }
+                                                } else {
+                                                    this.switch_connection_database(
+                                                        conn_id,
+                                                        switch_n.clone(),
+                                                        cx,
+                                                    );
                                                 }
                                             }))
                                             .context_menu(move |menu, window, cx| {
@@ -2260,7 +2253,7 @@ pub fn render_navigator(
                                             .child(
                                                 Icon::new(IconName::Database)
                                                     .size_3p5()
-                                                    .text_color(if is_active_db {
+                                                    .text_color(if is_active_db || has_cached {
                                                         Hsla::from(rgb(0x2563eb))
                                                     } else {
                                                         muted
@@ -2344,27 +2337,139 @@ pub fn render_navigator(
                                                     })
                                                     .collect();
                                                 let tbl_count = cached_tbls.len();
-                                                db_container = db_container.child(
-                                                    div()
-                                                        .pl_6()
-                                                        .flex()
-                                                        .flex_col()
-                                                        .gap_0p5()
-                                                        .child(
-                                                            div()
-                                                                .text_xs()
-                                                                .text_color(muted)
-                                                                .child(ferrumdb_core::tf(
-                                                                    locale,
-                                                                    "nav.folder.tables",
-                                                                    &[(
-                                                                        "count",
-                                                                        &tbl_count.to_string(),
-                                                                    )],
-                                                                )),
-                                                        )
-                                                        .children(cached_tbls),
-                                                );
+                                                let tables_block = div()
+                                                    .pl_3()
+                                                    .flex()
+                                                    .flex_col()
+                                                    .gap_0p5()
+                                                    .child(
+                                                        div()
+                                                            .text_sm()
+                                                            .flex()
+                                                            .items_center()
+                                                            .gap_1()
+                                                            .child("▾")
+                                                            .child(
+                                                                Icon::new(IconName::Table)
+                                                                    .size_3p5()
+                                                                    .text_color(rgb(0xd97706)),
+                                                            )
+                                                            .child(ferrumdb_core::tf(
+                                                                locale,
+                                                                "nav.folder.tables",
+                                                                &[(
+                                                                    "count",
+                                                                    &tbl_count.to_string(),
+                                                                )],
+                                                            )),
+                                                    )
+                                                    .child(
+                                                        div()
+                                                            .pl_2()
+                                                            .flex()
+                                                            .flex_col()
+                                                            .children(cached_tbls),
+                                                    );
+
+                                                let cached_hide_sys = conn.navigator_view
+                                                    == ferrumdb_core::NavigatorViewMode::Simple;
+                                                let cached_schemas_list: Vec<_> = if !conn
+                                                    .driver
+                                                    .is_nosql()
+                                                {
+                                                    cached
+                                                        .schemas
+                                                        .iter()
+                                                        .filter(|s| {
+                                                            !cached_hide_sys
+                                                                || !is_system_schema_name(&s.name)
+                                                        })
+                                                        .cloned()
+                                                        .collect()
+                                                } else {
+                                                    Vec::new()
+                                                };
+
+                                                if cached_schemas_list.is_empty() {
+                                                    db_container = db_container.child(
+                                                        div().pl_5().child(tables_block),
+                                                    );
+                                                } else {
+                                                    let mut tbls_opt = Some(tables_block);
+                                                    db_container = db_container.child(
+                                                        div()
+                                                            .pl_5()
+                                                            .flex()
+                                                            .flex_col()
+                                                            .gap_0p5()
+                                                            .child(
+                                                                div()
+                                                                    .text_sm()
+                                                                    .flex()
+                                                                    .items_center()
+                                                                    .gap_1()
+                                                                    .child("▾")
+                                                                    .child(
+                                                                        Icon::new(IconName::Folder)
+                                                                            .size_3p5()
+                                                                            .text_color(rgb(
+                                                                                0xd97706,
+                                                                            )),
+                                                                    )
+                                                                    .child(ferrumdb_core::t(
+                                                                        locale,
+                                                                        "nav.folder.schemas",
+                                                                    )),
+                                                            )
+                                                            .children(
+                                                                cached_schemas_list
+                                                                    .into_iter()
+                                                                    .map(|sch| {
+                                                                        let is_act_sch = cached
+                                                                            .active_schema
+                                                                            .as_deref()
+                                                                            == Some(
+                                                                                sch.name.as_str(),
+                                                                            );
+                                                                        div()
+                                                                            .pl_3()
+                                                                            .flex()
+                                                                            .flex_col()
+                                                                            .gap_0p5()
+                                                                            .child(
+                                                                                div()
+                                                                                    .text_sm()
+                                                                                    .flex()
+                                                                                    .items_center()
+                                                                                    .gap_1()
+                                                                                    .when(
+                                                                                        is_act_sch,
+                                                                                        |el| {
+                                                                                            el.font_bold()
+                                                                                                .text_color(theme.primary)
+                                                                                        },
+                                                                                    )
+                                                                                    .child(if is_act_sch { "▾" } else { "▸" })
+                                                                                    .child(
+                                                                                        Icon::new(IconName::FileText)
+                                                                                            .size_3p5()
+                                                                                            .text_color(muted),
+                                                                                    )
+                                                                                    .child(sch.name),
+                                                                            )
+                                                                            .when(
+                                                                                is_act_sch,
+                                                                                |d| {
+                                                                                    d.children(
+                                                                                        tbls_opt
+                                                                                            .take(),
+                                                                                    )
+                                                                                },
+                                                                            )
+                                                                    }),
+                                                            ),
+                                                    );
+                                                }
                                             }
                                         }
                                         db_container
