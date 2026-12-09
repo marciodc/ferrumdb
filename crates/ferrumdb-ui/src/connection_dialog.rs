@@ -309,58 +309,6 @@ fn render_network_profiles_bar(
         })
 }
 
-pub(crate) fn driver_badge_color(driver: &DriverKind) -> Rgba {
-    match driver {
-        DriverKind::PostgreSql => rgb(0x2563eb),
-        DriverKind::MySql => rgb(0x0284c7),
-        DriverKind::MariaDb => rgb(0xb45309),
-        DriverKind::Oracle => rgb(0xdc2626),
-        DriverKind::Redis => rgb(0xb91c1c),
-        DriverKind::MongoDb => rgb(0x16a34a),
-        DriverKind::Sqlite => rgb(0x0ea5e9),
-        DriverKind::SqlServer => rgb(0xdc2626),
-        DriverKind::ClickHouse => rgb(0xca8a04),
-        DriverKind::DuckDb => rgb(0xd97706),
-        DriverKind::Odbc => rgb(0x475569),
-        DriverKind::Custom(_) => rgb(0x64748b),
-    }
-}
-
-pub(crate) fn driver_short_code(driver: &DriverKind) -> &'static str {
-    match driver {
-        DriverKind::PostgreSql => "PG",
-        DriverKind::MySql => "MY",
-        DriverKind::MariaDb => "MA",
-        DriverKind::Oracle => "ORA",
-        DriverKind::Redis => "RD",
-        DriverKind::MongoDb => "MG",
-        DriverKind::Sqlite => "SQ",
-        DriverKind::SqlServer => "MS",
-        DriverKind::ClickHouse => "CH",
-        DriverKind::DuckDb => "DK",
-        DriverKind::Odbc => "OD",
-        DriverKind::Custom(_) => "DB",
-    }
-}
-
-pub(crate) fn render_driver_badge_sm(driver: &DriverKind) -> AnyElement {
-    div()
-        .min_w(px(20.))
-        .h(px(16.))
-        .px_1()
-        .rounded_xs()
-        .bg(driver_badge_color(driver))
-        .text_color(rgb(0xffffff))
-        .text_size(px(9.))
-        .font_bold()
-        .flex()
-        .items_center()
-        .justify_center()
-        .flex_shrink_0()
-        .child(driver_short_code(driver))
-        .into_any_element()
-}
-
 fn driver_matches_category(driver: &DriverKind, cat: &str, connectable: bool) -> bool {
     match cat {
         "Todos" => true,
@@ -534,8 +482,6 @@ fn render_driver_wizard_step(
                         .gap_2p5()
                         .children(entries.into_iter().enumerate().map(|(ix, (drv, connectable))| {
                             let selected = form.driver == drv;
-                            let badge_bg = driver_badge_color(&drv);
-                            let short = driver_short_code(&drv);
                             let label = drv.display_name().to_string();
                             let drv_click = drv.clone();
                             div()
@@ -576,20 +522,7 @@ fn render_driver_wizard_step(
                                         }
                                     }))
                                 })
-                                .child(
-                                    div()
-                                        .w(px(36.))
-                                        .h(px(36.))
-                                        .rounded_md()
-                                        .bg(badge_bg)
-                                        .text_color(rgb(0xffffff))
-                                        .flex()
-                                        .items_center()
-                                        .justify_center()
-                                        .text_xs()
-                                        .font_bold()
-                                        .child(short),
-                                )
+                                .child(crate::db_icons::render_driver_badge_lg(&drv))
                                 .child(
                                     div()
                                         .text_xs()
@@ -780,7 +713,7 @@ pub fn render_connection_modal(
                     render_driver_wizard_step(form, projects, cx).into_any_element()
                 } else {
                     let drv_name = form.driver.display_name().to_string();
-                    let drv_color = driver_badge_color(&form.driver);
+                    let drv_color = crate::db_icons::driver_badge_color(&form.driver);
                     let is_adv_subtab = matches!(
                         active_tab,
                         ConnectionModalTab::General

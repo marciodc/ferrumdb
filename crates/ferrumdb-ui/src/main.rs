@@ -9,6 +9,7 @@ mod compare_panel;
 mod connection_dialog;
 mod create_table_modal;
 mod dashboard_panel;
+mod db_icons;
 mod demo;
 mod editor_panel;
 mod erd_panel;
@@ -42,7 +43,7 @@ use std::time::Duration;
 
 fn main() {
     gpui_kit::application()
-        .with_assets(gpui_kit::assets::AllAssets)
+        .with_assets(db_icons::FerrumDbAssets)
         .run(|cx| {
             gpui_kit::init(cx);
             Theme::set_scrollbar_mode(ScrollbarMode::Always, cx);

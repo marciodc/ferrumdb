@@ -1378,7 +1378,7 @@ pub fn render_navigator(
                                         .color(rgb(0xf59e0b).into())
                                         .into_any_element()
                                 } else {
-                                    crate::connection_dialog::render_driver_badge_sm(&conn.driver)
+                                    crate::db_icons::render_driver_badge_sm(&conn.driver)
                                 })
                                 .child(
                                     div()
