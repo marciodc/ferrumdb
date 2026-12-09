@@ -790,6 +790,7 @@ impl FerrumDbApp {
         self.connection_form.editing_id = Some(id);
         self.connection_form.project = cfg.project_name().to_string();
         self.connection_form.driver = cfg.driver.clone();
+        self.connection_form.show_all_databases = cfg.show_all_databases;
         self.connection_form.ssl_mode = cfg.ssl_mode;
         self.connection_form.read_only = cfg.read_only;
         self.connection_form.block_ddl = cfg.block_ddl;
@@ -1598,6 +1599,7 @@ impl FerrumDbApp {
             }
         };
         cfg.read_only = self.connection_form.read_only;
+        cfg.show_all_databases = self.connection_form.show_all_databases;
         cfg.block_ddl = self.connection_form.block_ddl;
         cfg.block_dml = self.connection_form.block_dml;
         cfg.block_export = self.connection_form.block_export;
@@ -2175,8 +2177,10 @@ impl FerrumDbApp {
         );
         cx.notify();
 
+        let show_all_databases = cfg.show_all_databases;
         let conn_name = cfg.name.clone();
         let driver_name = cfg.driver.display_name().to_string();
+        let driver_kind = cfg.driver.clone();
         let auto_begin = cfg.auto_begin_transaction;
         let registry = self.registry.clone();
         let (done_tx, done_rx) = tokio::sync::oneshot::channel::<
@@ -2187,6 +2191,7 @@ impl FerrumDbApp {
                     Vec<SchemaInfo>,
                     Option<String>,
                     Vec<ferrumdb_core::TableInfo>,
+                    Vec<String>,
                 ),
                 (bool, String),
             >,
@@ -2225,7 +2230,12 @@ impl FerrumDbApp {
                     .list_tables(default_schema.as_deref())
                     .await
                     .map_err(|e| (false, e.to_string()))?;
-                Ok((tunnel_guard, session, schemas, default_schema, tables))
+                let all_dbs = if show_all_databases {
+                    fetch_all_databases(&session, &driver_kind, &schemas).await
+                } else {
+                    Vec::new()
+                };
+                Ok((tunnel_guard, session, schemas, default_schema, tables, all_dbs))
             }
             .await;
             let _ = done_tx.send(outcome);
@@ -2236,9 +2246,14 @@ impl FerrumDbApp {
                 let _ = this.update(cx, |app, cx| {
                     app.connecting_connections.remove(&id);
                     match result {
-                        Ok((tunnel_guard, session, schemas, default_schema, tables)) => {
+                        Ok((tunnel_guard, session, schemas, default_schema, tables, all_dbs)) => {
                             if let Some(guard) = tunnel_guard {
                                 app.ssh_tunnels.insert(id, guard);
+                            }
+                            if show_all_databases && !all_dbs.is_empty() {
+                                app.available_databases.insert(id, all_dbs);
+                            } else {
+                                app.available_databases.remove(&id);
                             }
                             app.session = session;
                             app.schemas = schemas;
@@ -2340,6 +2355,24 @@ impl FerrumDbApp {
         cx.notify();
     }
 
+    pub fn switch_connection_database(
+        &mut self,
+        id: ConnectionId,
+        db_name: String,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(idx) = self.connections.iter().position(|c| c.id == id) else {
+            return;
+        };
+        if self.connections[idx].database.as_deref() == Some(db_name.as_str()) {
+            return;
+        }
+        self.connections[idx].database = Some(db_name);
+        self.persist_connections();
+        let cfg = self.connections[idx].clone();
+        self.connect_with_config(cfg, cx);
+    }
+
     fn persist_connections(&self) {
         let to_save: Vec<ConnectionConfig> = self
             .connections
@@ -2349,6 +2382,35 @@ impl FerrumDbApp {
             .collect();
         let _ = self.store.save(&to_save);
     }
+}
+
+async fn fetch_all_databases(
+    session: &std::sync::Arc<dyn ferrumdb_core::Session>,
+    driver: &DriverKind,
+    schemas: &[SchemaInfo],
+) -> Vec<String> {
+    let sql = match driver {
+        DriverKind::PostgreSql => {
+            "SELECT datname FROM pg_database WHERE datistemplate = false ORDER BY datname"
+        }
+        DriverKind::MySql | DriverKind::MariaDb => "SHOW DATABASES",
+        DriverKind::Oracle => "SELECT name FROM v$database",
+        DriverKind::Redis | DriverKind::MongoDb => {
+            let mut names: Vec<String> = schemas.iter().map(|s| s.name.clone()).collect();
+            names.sort();
+            return names;
+        }
+        _ => return Vec::new(),
+    };
+    let Ok(rs) = session.query(sql, Some(500)).await else {
+        return Vec::new();
+    };
+    rs.rows
+        .into_iter()
+        .filter_map(|row| row.into_iter().next())
+        .map(|val| val.display_string())
+        .filter(|s| !s.trim().is_empty())
+        .collect()
 }
 
 pub fn render_about_modal(cx: &mut Context<FerrumDbApp>) -> impl IntoElement + use<> {

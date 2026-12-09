@@ -90,6 +90,7 @@ pub fn render_navigator(
     connected_connections: &HashSet<ConnectionId>,
     connecting_connections: &HashSet<ConnectionId>,
     nav_cache: &HashMap<ConnectionId, ConnectionNavCache>,
+    available_databases: &HashMap<ConnectionId, Vec<String>>,
     projects: &[String],
     active_project: &str,
     projects_expanded: &HashSet<String>,
@@ -2099,6 +2100,19 @@ pub fn render_navigator(
                                         .child(ferrumdb_core::t(locale, "nav.folder.databases")),
                                 )
                                 .when(dbs_expanded, |d2| {
+                                    let other_dbs: Vec<String> = if conn.show_all_databases {
+                                        available_databases
+                                            .get(&conn_id)
+                                            .map(|list| {
+                                                list.iter()
+                                                    .filter(|n| n.as_str() != db_name.as_str())
+                                                    .cloned()
+                                                    .collect()
+                                            })
+                                            .unwrap_or_default()
+                                    } else {
+                                        Vec::new()
+                                    };
                                     d2.child(
                                         div()
                                             .id(("nav-db-node", idx))
@@ -2219,11 +2233,38 @@ pub fn render_navigator(
                                                     .child(if db_expanded { "▾" } else { "▸" }),
                                             )
                                             .child(Icon::new(IconName::Database).size_3p5().text_color(rgb(0x2563eb)))
-                                            .child(db_name),
+                                            .child(db_name.clone()),
                                     )
+                                    .when(db_expanded, |d| d.child(schema_and_objects))
+                                    .children(other_dbs.into_iter().enumerate().map(|(di, other_db)| {
+                                        let switch_db = other_db.clone();
+                                        let sel_key = format!("db:{conn_id:?}:{other_db}");
+                                        div()
+                                            .id(("nav-other-db", idx * 1000 + di))
+                                            .pl_5()
+                                            .flex()
+                                            .items_center()
+                                            .gap_1p5()
+                                            .text_sm()
+                                            .text_color(muted)
+                                            .py_0p5()
+                                            .rounded_sm()
+                                            .cursor_pointer()
+                                            .hover(move |s| s.bg(hover_bg))
+                                            .on_click(cx.listener(move |this, ev: &ClickEvent, _, cx| {
+                                                if this.is_nav_double_click(&sel_key, ev) {
+                                                    this.switch_connection_database(
+                                                        conn_id,
+                                                        switch_db.clone(),
+                                                        cx,
+                                                    );
+                                                }
+                                            }))
+                                            .child(Icon::new(IconName::Database).size_3p5().text_color(muted))
+                                            .child(other_db)
+                                    }))
                                 })
-                            })
-                            .when(dbs_expanded && db_expanded, |d| d.child(schema_and_objects)),
+                            }),
                     )
                 })
         };

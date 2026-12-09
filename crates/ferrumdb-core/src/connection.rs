@@ -361,6 +361,8 @@ pub struct ConnectionConfig {
     pub host: Option<String>,
     pub port: Option<u16>,
     pub database: Option<String>,
+    #[serde(default)]
+    pub show_all_databases: bool,
     pub username: Option<String>,
     #[serde(default)]
     pub password: Option<String>,
@@ -532,6 +534,7 @@ impl ConnectionConfig {
             script_error_policy: ScriptErrorPolicy::StopOnError,
             project: None,
             max_rows_override: None,
+            show_all_databases: false,
             properties: HashMap::new(),
         }
     }
@@ -587,6 +590,7 @@ impl ConnectionConfig {
             script_error_policy: ScriptErrorPolicy::StopOnError,
             project: None,
             max_rows_override: None,
+            show_all_databases: false,
             properties: HashMap::new(),
         }
     }
@@ -692,6 +696,7 @@ impl ConnectionConfig {
             script_error_policy: ScriptErrorPolicy::StopOnError,
             project: None,
             max_rows_override: None,
+            show_all_databases: false,
             properties: HashMap::new(),
         }
     }
