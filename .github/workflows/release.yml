@@ -68,8 +68,8 @@ jobs:
       - name: Extract binaries and build Arch package in container
         run: |
           mkdir -p target/release dist
-          tar -xzf linux-artifacts/ferrumdb-*-linux-x86_64.tar.gz -C target/release --strip-components=1 \
-            --wildcards '*/ferrumdb-ui' '*/ferrumdb-cli'
+          tar -xzf linux-artifacts/ferrumdb-*-linux-x86_64.tar.gz -C target/release --strip-components=2 \
+            --wildcards '*/bin/ferrumdb-ui' '*/bin/ferrumdb-cli'
           chmod +x target/release/ferrumdb-ui target/release/ferrumdb-cli
           docker run --rm -v "$PWD:/work" -w /work archlinux:latest bash -c '
             set -euo pipefail
