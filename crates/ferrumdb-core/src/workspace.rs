@@ -178,6 +178,7 @@ mod tests {
             left_drawer_height: Some(220.0),
             sql_editor_height: Some(410.0),
             value_panel_width: Some(380.0),
+            dismissed_update_version: Some("0.1.2".to_string()),
         };
         store.save(&snap).unwrap();
 
