@@ -16,6 +16,7 @@ O **FerrumDB** é um gerenciador desktop de bancos de dados e CLI moderno escrit
 - **PostgreSQL** (`tokio-postgres` com modos TLS / SSL nativos)
 - **MySQL & MariaDB** (`mysql_async`)
 - **Oracle** (`oracle-rs` em Rust puro TNS/TLS — sem necessidade de Oracle Instant Client)
+- **MongoDB** (`mongodb` assíncrono com suporte a `mongodb+srv://` e TLS, navegador de coleções e comandos `db.*`)
 - **Redis** (`redis` assíncrono com suporte a TLS, navegador de chaves e executor de comandos)
 - **SQLite** (`rusqlite` embutido, arquivo e `:memory:`)
 
@@ -72,7 +73,7 @@ Para gerar binários de produção e pacotes Linux localmente:
 | --- | --- |
 | `crates/ferrumdb-core` | Traits base (`DataSource`, `Session`), catálogo, `DbValue`, persistência (conexões, workspace, snippets, tarefas), catálogos i18n, Schema Diff, importação CSV e exportadores |
 | `crates/ferrumdb-sql` | Parser SQL multi-dialeto, formatador e geradores de DDL/templates |
-| `crates/ferrumdb-drivers` | Drivers nativos para PostgreSQL, MySQL/MariaDB, Oracle, Redis e SQLite |
+| `crates/ferrumdb-drivers` | Drivers nativos para PostgreSQL, MySQL/MariaDB, Oracle, MongoDB, Redis e SQLite |
 | `crates/ferrumdb-cli` | CLI headless para consultas, inspeção de schema, exportação ERD, diffs e importação CSV |
 | `crates/ferrumdb-ui` | Interface desktop acelerada por GPU construída com `gpui-kit` |
 
