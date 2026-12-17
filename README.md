@@ -3,7 +3,12 @@
   <h1>FerrumDB</h1>
   <p><strong>Fast, GPU-accelerated universal database client and headless CLI built in Rust with GPUI.</strong></p>
   <p>
-    <strong>English</strong> · <a href="README.pt-BR.md">Português (Brasil)</a> · <a href="https://github.com/marciodc/ferrumdb/releases">Download Binaries</a>
+    <strong>English</strong> · <a href="README.pt-BR.md">Português (Brasil)</a>
+  </p>
+  <p>
+    <a href="https://github.com/marciodc/ferrumdb/releases/latest">
+      <img src="https://img.shields.io/badge/Download-Latest%20Release%20(Linux%20%7C%20macOS%20%7C%20Windows)-ea580c?style=for-the-badge&logo=github" alt="Download Latest Release" />
+    </a>
   </p>
 </div>
 
