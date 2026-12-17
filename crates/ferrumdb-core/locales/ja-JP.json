@@ -1486,5 +1486,11 @@
   "help.shortcuts.refresh": "データ / スキーマを更新",
   "help.shortcuts.edit_cell": "選択したセルを編集",
   "help.shortcuts.copy_grid": "グリッド選択をコピー",
-  "help.shortcuts.undo_redo": "グリッドの元に戻す / やり直す"
+  "help.shortcuts.undo_redo": "グリッドの元に戻す / やり直す",
+  "update.title": "新しいバージョンが利用可能です",
+  "update.message": "GitHub Releases に FerrumDB の新しいバージョンが公開されています。最新の改善や修正を利用するにはダウンロードしてください。",
+  "update.current_version": "現在のバージョン:",
+  "update.latest_version": "最新バージョン:",
+  "update.later": "後で",
+  "update.download": "アップデートをダウンロード"
 }

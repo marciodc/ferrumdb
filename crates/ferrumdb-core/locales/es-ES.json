@@ -1486,5 +1486,11 @@
   "help.shortcuts.refresh": "Actualizar datos / esquema",
   "help.shortcuts.edit_cell": "Editar celda seleccionada",
   "help.shortcuts.copy_grid": "Copiar selección de la cuadrícula",
-  "help.shortcuts.undo_redo": "Deshacer / Rehacer en cuadrícula"
+  "help.shortcuts.undo_redo": "Deshacer / Rehacer en cuadrícula",
+  "update.title": "Nueva versión disponible",
+  "update.message": "Hay una nueva versión de FerrumDB disponible en GitHub Releases. Descárgala para obtener las últimas mejoras y correcciones.",
+  "update.current_version": "Versión instalada:",
+  "update.latest_version": "Nueva versión:",
+  "update.later": "Más tarde",
+  "update.download": "Descargar actualización"
 }

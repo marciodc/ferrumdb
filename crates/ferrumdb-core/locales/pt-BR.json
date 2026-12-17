@@ -1486,5 +1486,11 @@
   "help.shortcuts.refresh": "Atualizar dados / schema",
   "help.shortcuts.edit_cell": "Editar célula selecionada",
   "help.shortcuts.copy_grid": "Copiar seleção da grade",
-  "help.shortcuts.undo_redo": "Desfazer / Refazer na grade"
+  "help.shortcuts.undo_redo": "Desfazer / Refazer na grade",
+  "update.title": "Nova versão disponível",
+  "update.message": "Há uma nova versão do FerrumDB disponível no GitHub Releases. Faça o download para obter as melhorias e correções mais recentes.",
+  "update.current_version": "Versão instalada:",
+  "update.latest_version": "Nova versão:",
+  "update.later": "Mais tarde",
+  "update.download": "Baixar atualização"
 }

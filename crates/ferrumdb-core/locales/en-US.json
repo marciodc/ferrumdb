@@ -1486,5 +1486,11 @@
   "help.shortcuts.refresh": "Refresh data / schema",
   "help.shortcuts.edit_cell": "Edit selected cell",
   "help.shortcuts.copy_grid": "Copy grid selection",
-  "help.shortcuts.undo_redo": "Undo / Redo in grid"
+  "help.shortcuts.undo_redo": "Undo / Redo in grid",
+  "update.title": "New Version Available",
+  "update.message": "A newer version of FerrumDB is available on GitHub Releases. Download it to get the latest fixes and improvements.",
+  "update.current_version": "Installed version:",
+  "update.latest_version": "Available version:",
+  "update.later": "Later",
+  "update.download": "Download Update"
 }

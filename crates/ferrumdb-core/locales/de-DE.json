@@ -1486,5 +1486,11 @@
   "help.shortcuts.refresh": "Daten / Schema aktualisieren",
   "help.shortcuts.edit_cell": "Ausgewählte Zelle bearbeiten",
   "help.shortcuts.copy_grid": "Tabellenauswahl kopieren",
-  "help.shortcuts.undo_redo": "Rückgängig / Wiederholen in Tabelle"
+  "help.shortcuts.undo_redo": "Rückgängig / Wiederholen in Tabelle",
+  "update.title": "Neue Version verfügbar",
+  "update.message": "Eine neue Version von FerrumDB ist auf GitHub Releases verfügbar. Laden Sie sie herunter, um die neuesten Verbesserungen zu erhalten.",
+  "update.current_version": "Installierte Version:",
+  "update.latest_version": "Verfügbare Version:",
+  "update.later": "Später",
+  "update.download": "Update herunterladen"
 }

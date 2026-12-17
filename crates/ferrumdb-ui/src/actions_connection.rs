@@ -2819,3 +2819,327 @@ pub fn render_shortcuts_modal(
                 ),
         )
 }
+
+const GITHUB_LATEST_RELEASE_API: &str =
+    "https://api.github.com/repos/marciodc/ferrumdb/releases/latest";
+const GITHUB_LATEST_RELEASE_URL: &str = "https://github.com/marciodc/ferrumdb/releases/latest";
+
+fn parse_semver(raw: &str) -> Option<(u64, u64, u64)> {
+    let cleaned = raw.trim().trim_start_matches(['v', 'V']);
+    let core = cleaned.split(['-', '+']).next()?.trim();
+    let mut parts = core.split('.');
+    let major = parts.next()?.parse::<u64>().ok()?;
+    let minor = parts.next().unwrap_or("0").parse::<u64>().ok()?;
+    let patch = parts.next().unwrap_or("0").parse::<u64>().ok()?;
+    Some((major, minor, patch))
+}
+
+fn is_newer_version(current: &str, latest: &str) -> bool {
+    match (parse_semver(current), parse_semver(latest)) {
+        (Some(cur), Some(lat)) => lat > cur,
+        _ => false,
+    }
+}
+
+fn parse_github_release_update(
+    json_body: &str,
+    current_version: &str,
+) -> Option<crate::app::UpdateAvailableInfo> {
+    let val: serde_json::Value = serde_json::from_str(json_body).ok()?;
+    if val.get("draft").and_then(|v| v.as_bool()).unwrap_or(false)
+        || val
+            .get("prerelease")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false)
+    {
+        return None;
+    }
+    let tag = val.get("tag_name")?.as_str()?.trim();
+    if !is_newer_version(current_version, tag) {
+        return None;
+    }
+    let latest_version = tag.trim_start_matches(['v', 'V']).to_string();
+    let download_url = val
+        .get("html_url")
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or(GITHUB_LATEST_RELEASE_URL)
+        .to_string();
+    Some(crate::app::UpdateAvailableInfo {
+        latest_version,
+        download_url,
+    })
+}
+
+fn fetch_latest_github_release(current_version: &str) -> Option<crate::app::UpdateAvailableInfo> {
+    #[cfg(target_os = "windows")]
+    let output = std::process::Command::new("powershell")
+        .args([
+            "-NoProfile",
+            "-Command",
+            &format!(
+                "(Invoke-WebRequest -UseBasicParsing -TimeoutSec 5 -Uri '{GITHUB_LATEST_RELEASE_API}' -Headers @{{'User-Agent'='FerrumDB'}}).Content"
+            ),
+        ])
+        .output()
+        .ok()?;
+
+    #[cfg(not(target_os = "windows"))]
+    let output = std::process::Command::new("curl")
+        .args([
+            "-fsSL",
+            "--max-time",
+            "5",
+            "-H",
+            "User-Agent: FerrumDB",
+            "-H",
+            "Accept: application/vnd.github+json",
+            GITHUB_LATEST_RELEASE_API,
+        ])
+        .output()
+        .ok()?;
+
+    if !output.status.success() {
+        return None;
+    }
+    let body = String::from_utf8(output.stdout).ok()?;
+    parse_github_release_update(&body, current_version)
+}
+
+fn open_external_url(url: &str) {
+    #[cfg(target_os = "windows")]
+    let _ = std::process::Command::new("cmd")
+        .args(["/C", "start", "", url])
+        .spawn();
+
+    #[cfg(target_os = "macos")]
+    let _ = std::process::Command::new("open").arg(url).spawn();
+
+    #[cfg(all(not(target_os = "windows"), not(target_os = "macos")))]
+    let _ = std::process::Command::new("xdg-open").arg(url).spawn();
+}
+
+impl FerrumDbApp {
+    pub fn check_for_updates_on_startup(&self, cx: &mut Context<Self>) {
+        let current_version = env!("CARGO_PKG_VERSION").to_string();
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        std::thread::spawn(move || {
+            let res = fetch_latest_github_release(&current_version);
+            let _ = tx.send(res);
+        });
+        cx.spawn(async move |this, cx| {
+            if let Ok(Some(info)) = rx.await {
+                let _ = this.update(cx, |app, cx| {
+                    app.update_modal = Some(info);
+                    cx.notify();
+                });
+            }
+        })
+        .detach();
+    }
+}
+
+pub fn render_update_modal(
+    info: &crate::app::UpdateAvailableInfo,
+    cx: &mut Context<FerrumDbApp>,
+) -> impl IntoElement + use<> {
+    use gpui_kit::assets::IconName;
+    use gpui_kit::component::button::{Button, ButtonVariants as _};
+    use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, StyledExt as _};
+
+    let theme = cx.theme();
+    let loc = crate::app::current_locale(cx);
+    let bg = theme.background;
+    let border_color = theme.border;
+    let subtle = theme.secondary;
+    let muted = theme.muted_foreground;
+    let download_url = info.download_url.clone();
+    let current_ver = format!("v{}", env!("CARGO_PKG_VERSION"));
+    let latest_ver = format!("v{}", info.latest_version);
+
+    div()
+        .id("update-modal-backdrop")
+        .occlude()
+        .absolute()
+        .inset_0()
+        .bg(rgba(0x00000088))
+        .flex()
+        .items_center()
+        .justify_center()
+        .on_click(cx.listener(|this, _, _, cx| {
+            this.update_modal = None;
+            cx.notify();
+        }))
+        .child(
+            div()
+                .id("update-modal-card")
+                .w(px(440.))
+                .bg(bg)
+                .border_1()
+                .border_color(border_color)
+                .rounded_lg()
+                .shadow_lg()
+                .p_4()
+                .flex()
+                .flex_col()
+                .gap_3()
+                .on_click(|_, _, cx| cx.stop_propagation())
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .pb_2()
+                        .border_b_1()
+                        .border_color(border_color)
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap_2()
+                                .child(
+                                    Icon::new(IconName::Download)
+                                        .size_5()
+                                        .text_color(rgb(0xea580c)),
+                                )
+                                .child(
+                                    div()
+                                        .text_base()
+                                        .font_semibold()
+                                        .child(ferrumdb_core::t(loc, "update.title")),
+                                ),
+                        )
+                        .child(
+                            Button::new("update-modal-close")
+                                .ghost()
+                                .xsmall()
+                                .label("×")
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.update_modal = None;
+                                    cx.notify();
+                                })),
+                        ),
+                )
+                .child(
+                    div()
+                        .text_xs()
+                        .text_color(muted)
+                        .child(ferrumdb_core::t(loc, "update.message")),
+                )
+                .child(
+                    div()
+                        .p_3()
+                        .rounded_md()
+                        .bg(subtle)
+                        .border_1()
+                        .border_color(border_color)
+                        .flex()
+                        .flex_col()
+                        .gap_1p5()
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .justify_between()
+                                .text_xs()
+                                .child(
+                                    div()
+                                        .text_color(muted)
+                                        .child(ferrumdb_core::t(loc, "update.current_version")),
+                                )
+                                .child(div().font_semibold().child(current_ver)),
+                        )
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .justify_between()
+                                .text_xs()
+                                .child(
+                                    div()
+                                        .text_color(muted)
+                                        .child(ferrumdb_core::t(loc, "update.latest_version")),
+                                )
+                                .child(
+                                    div()
+                                        .font_semibold()
+                                        .text_color(rgb(0x059669))
+                                        .child(latest_ver),
+                                ),
+                        ),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_end()
+                        .gap_2()
+                        .pt_2()
+                        .border_t_1()
+                        .border_color(border_color)
+                        .child(
+                            Button::new("update-modal-later")
+                                .outline()
+                                .small()
+                                .label(ferrumdb_core::t(loc, "update.later"))
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.update_modal = None;
+                                    cx.notify();
+                                })),
+                        )
+                        .child(
+                            Button::new("update-modal-download")
+                                .primary()
+                                .small()
+                                .icon(IconName::Download)
+                                .label(ferrumdb_core::t(loc, "update.download"))
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    open_external_url(&download_url);
+                                    this.update_modal = None;
+                                    cx.notify();
+                                })),
+                        ),
+                ),
+        )
+}
+
+#[cfg(test)]
+mod update_tests {
+    use super::{is_newer_version, parse_github_release_update};
+
+    #[test]
+    fn compares_semver_versions() {
+        assert!(is_newer_version("0.1.1", "v0.1.2"));
+        assert!(is_newer_version("0.1.9", "0.2.0"));
+        assert!(is_newer_version("0.9.9", "v1.0.0"));
+        assert!(!is_newer_version("0.1.1", "v0.1.1"));
+        assert!(!is_newer_version("0.2.0", "v0.1.9"));
+        assert!(!is_newer_version("0.1.1", "invalid"));
+    }
+
+    #[test]
+    fn parses_github_latest_release_json() {
+        let json = r#"{
+            "tag_name": "v0.2.0",
+            "html_url": "https://github.com/marciodc/ferrumdb/releases/tag/v0.2.0",
+            "draft": false,
+            "prerelease": false
+        }"#;
+        let info = parse_github_release_update(json, "0.1.1").expect("should detect update");
+        assert_eq!(info.latest_version, "0.2.0");
+        assert_eq!(
+            info.download_url,
+            "https://github.com/marciodc/ferrumdb/releases/tag/v0.2.0"
+        );
+        assert!(parse_github_release_update(json, "0.2.0").is_none());
+
+        let prerelease_json = r#"{
+            "tag_name": "v0.3.0-rc1",
+            "html_url": "https://github.com/marciodc/ferrumdb/releases/tag/v0.3.0-rc1",
+            "draft": false,
+            "prerelease": true
+        }"#;
+        assert!(parse_github_release_update(prerelease_json, "0.1.1").is_none());
+    }
+}

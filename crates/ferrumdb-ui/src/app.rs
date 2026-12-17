@@ -111,6 +111,12 @@ pub enum DataDisplayMode {
     Analyze,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct UpdateAvailableInfo {
+    pub latest_version: String,
+    pub download_url: String,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum NavObjectKind {
     Indexes,
@@ -155,6 +161,7 @@ pub struct FerrumDbApp {
     pub(crate) action_confirm_modal: Option<crate::actions_query::ActionConfirmModalState>,
     pub(crate) grid_error_modal: Option<String>,
     pub(crate) about_modal_open: bool,
+    pub(crate) update_modal: Option<UpdateAvailableInfo>,
     pub(crate) shortcuts_modal_open: bool,
     pub(crate) expanded_columns: HashMap<String, Vec<ColumnInfo>>,
     pub(crate) expanded_table_meta:
@@ -687,6 +694,7 @@ impl FerrumDbApp {
             action_confirm_modal: None,
             grid_error_modal: None,
             about_modal_open: false,
+            update_modal: None,
             shortcuts_modal_open: false,
             expanded_columns: HashMap::new(),
             expanded_table_meta: HashMap::new(),
@@ -889,6 +897,7 @@ impl FerrumDbApp {
                 .detach();
             }
         }
+        app.check_for_updates_on_startup(cx);
         app
     }
 
@@ -1443,6 +1452,10 @@ impl Render for FerrumDbApp {
         let about_modal_el = self
             .about_modal_open
             .then(|| crate::actions_connection::render_about_modal(cx));
+        let update_modal_el = self
+            .update_modal
+            .as_ref()
+            .map(|info| crate::actions_connection::render_update_modal(info, cx));
         let shortcuts_modal_el = self.shortcuts_modal_open.then(|| {
             let loc = self.preferences.locale;
             let custom_rows: Vec<(&'static str, String)> = self
@@ -1592,6 +1605,11 @@ impl Render for FerrumDbApp {
                     cx.notify();
                     return;
                 }
+                if this.update_modal.is_some() && event.keystroke.key == "escape" {
+                    this.update_modal = None;
+                    cx.notify();
+                    return;
+                }
                 if this.shortcuts_modal_open && event.keystroke.key == "escape" {
                     this.shortcuts_modal_open = false;
                     cx.notify();
@@ -1686,6 +1704,11 @@ impl Render for FerrumDbApp {
                 }
                 if this.about_modal_open && event.keystroke.key == "escape" {
                     this.about_modal_open = false;
+                    cx.notify();
+                    return;
+                }
+                if this.update_modal.is_some() && event.keystroke.key == "escape" {
+                    this.update_modal = None;
                     cx.notify();
                     return;
                 }
@@ -2128,6 +2151,7 @@ impl Render for FerrumDbApp {
             .when_some(action_confirm_modal_el, |el, modal| el.child(modal))
             .when_some(grid_error_modal_el, |el, modal| el.child(modal))
             .when_some(about_modal_el, |el, modal| el.child(modal))
+            .when_some(update_modal_el, |el, modal| el.child(modal))
             .when_some(shortcuts_modal_el, |el, modal| el.child(modal))
             .when_some(bookmark_rename_modal, |el, modal| el.child(modal))
             .when_some(table_rename_modal, |el, modal| el.child(modal))
