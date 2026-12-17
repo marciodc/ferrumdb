@@ -3,7 +3,7 @@
   <h1>FerrumDB</h1>
   <p><strong>Cliente universal de bancos de dados e CLI headless rápido e acelerado por GPU, escrito em Rust com GPUI.</strong></p>
   <p>
-    <a href="README.md">English</a> · <strong>Português (Brasil)</strong>
+    <a href="README.md">English</a> · <strong>Português (Brasil)</strong> · <a href="https://github.com/marciodc/ferrumdb/releases">Baixar Binários</a>
   </p>
 </div>
 
@@ -29,9 +29,15 @@ O **FerrumDB** é um gerenciador desktop de bancos de dados e CLI moderno escrit
 - **Interface Multilíngue (i18n)**: Suporte completo a `pt-BR`, `en-US`, `es-ES`, `fr-FR`, `de-DE`, `zh-CN` e `ja-JP` (com detecção automática do idioma do sistema).
 - **CLI Headless (`ferrumdb-cli`)**: CLI para automação e CI/CD (`--conn`, `--sqlite`, `--postgres`, `--mysql`, `--query`, `--file`, `--format csv|json|sql|md|table`, `--schema`, `--ddl`, `--erd`, `--diff`, `--import-csv`, `--validate`).
 
+## Capturas de Tela
+
+| Editor SQL & Navegador de Bancos | Grade de Dados & Inspetor de Valor | Diagrama ER Interativo |
+| :---: | :---: | :---: |
+| ![Editor SQL e Navegador](assets/screenshots/sql-editor.png) | ![Grade de Dados e Inspetor de Valor](assets/screenshots/data-grid.png) | ![Diagrama ER](assets/screenshots/erd-diagram.png) |
+
 ## Instalação
 
-Pacotes prontos são publicados nas **GitHub Releases** para:
+Binários e instaladores prontos estão disponíveis em [**GitHub Releases**](https://github.com/marciodc/ferrumdb/releases) ([última versão](https://github.com/marciodc/ferrumdb/releases/latest)) para:
 - **Linux**: `.deb` (Debian/Ubuntu), `.rpm` (Fedora/RHEL/openSUSE), `.pkg.tar.zst` (Arch Linux) e `.tar.gz`
 - **macOS**: `.dmg` e `.tar.gz` (`FerrumDB.app`)
 - **Windows**: `.zip` (`ferrumdb-ui.exe` e `ferrumdb-cli.exe`)

@@ -3,7 +3,7 @@
   <h1>FerrumDB</h1>
   <p><strong>Fast, GPU-accelerated universal database client and headless CLI built in Rust with GPUI.</strong></p>
   <p>
-    <strong>English</strong> · <a href="README.pt-BR.md">Português (Brasil)</a>
+    <strong>English</strong> · <a href="README.pt-BR.md">Português (Brasil)</a> · <a href="https://github.com/marciodc/ferrumdb/releases">Download Binaries</a>
   </p>
 </div>
 
@@ -29,9 +29,15 @@
 - **Multi-Language UI (i18n)**: Supports `pt-BR`, `en-US`, `es-ES`, `fr-FR`, `de-DE`, `zh-CN`, and `ja-JP` (with automatic OS locale detection).
 - **Headless CLI (`ferrumdb-cli`)**: Scriptable CLI for CI/CD and automation (`--conn`, `--sqlite`, `--postgres`, `--mysql`, `--query`, `--file`, `--format csv|json|sql|md|table`, `--schema`, `--ddl`, `--erd`, `--diff`, `--import-csv`, `--validate`).
 
+## Screenshots
+
+| SQL Editor & Database Navigator | Virtualized Data Grid & Value Inspector | Interactive ER Diagram |
+| :---: | :---: | :---: |
+| ![SQL Editor and Navigator](assets/screenshots/sql-editor.png) | ![Data Grid and Value Inspector](assets/screenshots/data-grid.png) | ![ER Diagram](assets/screenshots/erd-diagram.png) |
+
 ## Installation
 
-Prebuilt packages are published on **GitHub Releases** for:
+Prebuilt binaries and installers are available on [**GitHub Releases**](https://github.com/marciodc/ferrumdb/releases) ([latest release](https://github.com/marciodc/ferrumdb/releases/latest)) for:
 - **Linux**: `.deb` (Debian/Ubuntu), `.rpm` (Fedora/RHEL/openSUSE), `.pkg.tar.zst` (Arch Linux), `.tar.gz`
 - **macOS**: `.dmg` and `.tar.gz` (`FerrumDB.app`)
 - **Windows**: `.zip` (`ferrumdb-ui.exe` & `ferrumdb-cli.exe`)
