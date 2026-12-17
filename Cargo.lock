@@ -1847,7 +1847,7 @@ dependencies = [
 
 [[package]]
 name = "ferrumdb-cli"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "ferrumdb-core",
  "ferrumdb-drivers",
@@ -1857,7 +1857,7 @@ dependencies = [
 
 [[package]]
 name = "ferrumdb-core"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "aes",
  "async-trait",
@@ -1874,7 +1874,7 @@ dependencies = [
 
 [[package]]
 name = "ferrumdb-drivers"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "async-trait",
  "ferrumdb-core",
@@ -1893,7 +1893,7 @@ dependencies = [
 
 [[package]]
 name = "ferrumdb-sql"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "ferrumdb-core",
  "sqlparser",
@@ -1902,7 +1902,7 @@ dependencies = [
 
 [[package]]
 name = "ferrumdb-ui"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "ferrumdb-core",

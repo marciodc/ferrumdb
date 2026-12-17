@@ -6,7 +6,7 @@ cd "$ROOT_DIR"
 
 PKG_NAME="ferrumdb"
 VERSION="$(sed -nE 's/^version\s*=\s*"([^"]+)"/\1/p' "$ROOT_DIR/Cargo.toml" | head -n 1)"
-VERSION="${VERSION:-0.1.0}"
+VERSION="${VERSION:-0.1.1}"
 ARCH_UNAME="$(uname -m)"
 case "$ARCH_UNAME" in
   x86_64)  DEB_ARCH="amd64"; RPM_ARCH="x86_64"; ARCH_PKG="x86_64" ;;
