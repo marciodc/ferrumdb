@@ -1492,5 +1492,6 @@
   "update.current_version": "当前版本：",
   "update.latest_version": "最新版本：",
   "update.later": "稍后",
-  "update.download": "下载更新"
+  "update.download": "下载更新",
+  "update.dont_remind": "不再提醒此版本"
 }

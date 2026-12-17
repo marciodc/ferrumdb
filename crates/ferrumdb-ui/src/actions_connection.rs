@@ -2921,6 +2921,18 @@ fn open_external_url(url: &str) {
 }
 
 impl FerrumDbApp {
+    pub fn dismiss_update_modal(&mut self, cx: &mut Context<Self>) {
+        if self.update_dont_remind
+            && let Some(info) = &self.update_modal
+        {
+            self.dismissed_update_version = Some(info.latest_version.clone());
+            self.persist_workspace(cx);
+        }
+        self.update_dont_remind = false;
+        self.update_modal = None;
+        cx.notify();
+    }
+
     pub fn check_for_updates_on_startup(&self, cx: &mut Context<Self>) {
         let current_version = env!("CARGO_PKG_VERSION").to_string();
         let (tx, rx) = tokio::sync::oneshot::channel();
@@ -2931,6 +2943,12 @@ impl FerrumDbApp {
         cx.spawn(async move |this, cx| {
             if let Ok(Some(info)) = rx.await {
                 let _ = this.update(cx, |app, cx| {
+                    if app.dismissed_update_version.as_deref()
+                        == Some(info.latest_version.as_str())
+                    {
+                        return;
+                    }
+                    app.update_dont_remind = false;
                     app.update_modal = Some(info);
                     cx.notify();
                 });
@@ -2947,6 +2965,7 @@ pub fn render_update_modal(
     use gpui_kit::assets::IconName;
     use gpui_kit::component::button::{Button, ButtonVariants as _};
     use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, StyledExt as _};
+    use gpui_kit::prelude::FluentBuilder as _;
 
     let theme = cx.theme();
     let loc = crate::app::current_locale(cx);
@@ -2957,6 +2976,7 @@ pub fn render_update_modal(
     let download_url = info.download_url.clone();
     let current_ver = format!("v{}", env!("CARGO_PKG_VERSION"));
     let latest_ver = format!("v{}", info.latest_version);
+    let dont_remind = cx.entity().read(cx).update_dont_remind;
 
     div()
         .id("update-modal-backdrop")
@@ -2968,8 +2988,7 @@ pub fn render_update_modal(
         .items_center()
         .justify_center()
         .on_click(cx.listener(|this, _, _, cx| {
-            this.update_modal = None;
-            cx.notify();
+            this.dismiss_update_modal(cx);
         }))
         .child(
             div()
@@ -3016,8 +3035,7 @@ pub fn render_update_modal(
                                 .xsmall()
                                 .label("×")
                                 .on_click(cx.listener(|this, _, _, cx| {
-                                    this.update_modal = None;
-                                    cx.notify();
+                                    this.dismiss_update_modal(cx);
                                 })),
                         ),
                 )
@@ -3071,6 +3089,51 @@ pub fn render_update_modal(
                 )
                 .child(
                     div()
+                        .id("update-modal-dont-remind")
+                        .flex()
+                        .items_center()
+                        .gap_2()
+                        .cursor_pointer()
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.update_dont_remind = !this.update_dont_remind;
+                            cx.notify();
+                        }))
+                        .child(
+                            div()
+                                .w(px(14.))
+                                .h(px(14.))
+                                .rounded_sm()
+                                .border_1()
+                                .border_color(if dont_remind {
+                                    theme.primary
+                                } else {
+                                    border_color
+                                })
+                                .bg(if dont_remind {
+                                    theme.primary
+                                } else {
+                                    bg
+                                })
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .when(dont_remind, |el| {
+                                    el.child(
+                                        Icon::new(IconName::Check)
+                                            .size_3()
+                                            .text_color(rgb(0xffffff)),
+                                    )
+                                }),
+                        )
+                        .child(
+                            div()
+                                .text_xs()
+                                .text_color(muted)
+                                .child(ferrumdb_core::t(loc, "update.dont_remind")),
+                        ),
+                )
+                .child(
+                    div()
                         .flex()
                         .items_center()
                         .justify_end()
@@ -3084,8 +3147,7 @@ pub fn render_update_modal(
                                 .small()
                                 .label(ferrumdb_core::t(loc, "update.later"))
                                 .on_click(cx.listener(|this, _, _, cx| {
-                                    this.update_modal = None;
-                                    cx.notify();
+                                    this.dismiss_update_modal(cx);
                                 })),
                         )
                         .child(
@@ -3096,8 +3158,7 @@ pub fn render_update_modal(
                                 .label(ferrumdb_core::t(loc, "update.download"))
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     open_external_url(&download_url);
-                                    this.update_modal = None;
-                                    cx.notify();
+                                    this.dismiss_update_modal(cx);
                                 })),
                         ),
                 ),

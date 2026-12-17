@@ -79,6 +79,8 @@ pub struct WorkspaceSnapshot {
     pub sql_editor_height: Option<f32>,
     #[serde(default)]
     pub value_panel_width: Option<f32>,
+    #[serde(default)]
+    pub dismissed_update_version: Option<String>,
 }
 
 /// Persists open SQL tabs to disk so work survives restarts.

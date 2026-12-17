@@ -1492,5 +1492,6 @@
   "update.current_version": "現在のバージョン:",
   "update.latest_version": "最新バージョン:",
   "update.later": "後で",
-  "update.download": "アップデートをダウンロード"
+  "update.download": "アップデートをダウンロード",
+  "update.dont_remind": "このバージョンについて今後通知しない"
 }

@@ -1492,5 +1492,6 @@
   "update.current_version": "Versión instalada:",
   "update.latest_version": "Nueva versión:",
   "update.later": "Más tarde",
-  "update.download": "Descargar actualización"
+  "update.download": "Descargar actualización",
+  "update.dont_remind": "No volver a avisar sobre esta versión"
 }

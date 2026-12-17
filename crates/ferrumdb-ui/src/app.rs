@@ -162,6 +162,8 @@ pub struct FerrumDbApp {
     pub(crate) grid_error_modal: Option<String>,
     pub(crate) about_modal_open: bool,
     pub(crate) update_modal: Option<UpdateAvailableInfo>,
+    pub(crate) update_dont_remind: bool,
+    pub(crate) dismissed_update_version: Option<String>,
     pub(crate) shortcuts_modal_open: bool,
     pub(crate) expanded_columns: HashMap<String, Vec<ColumnInfo>>,
     pub(crate) expanded_table_meta:
@@ -404,6 +406,7 @@ impl FerrumDbApp {
             tables: Vec::new(),
             columns: Vec::new(),
         }));
+        let dismissed_update_version = saved_ws.dismissed_update_version.clone();
         let saved_open_tables = saved_ws.open_tables.clone();
         let (tabs, active_tab, next_tab_number) = if saved_ws.tabs.is_empty() {
             (Vec::new(), 0, 1)
@@ -695,6 +698,8 @@ impl FerrumDbApp {
             grid_error_modal: None,
             about_modal_open: false,
             update_modal: None,
+            update_dont_remind: false,
+            dismissed_update_version,
             shortcuts_modal_open: false,
             expanded_columns: HashMap::new(),
             expanded_table_meta: HashMap::new(),
@@ -1606,8 +1611,7 @@ impl Render for FerrumDbApp {
                     return;
                 }
                 if this.update_modal.is_some() && event.keystroke.key == "escape" {
-                    this.update_modal = None;
-                    cx.notify();
+                    this.dismiss_update_modal(cx);
                     return;
                 }
                 if this.shortcuts_modal_open && event.keystroke.key == "escape" {
@@ -1708,8 +1712,7 @@ impl Render for FerrumDbApp {
                     return;
                 }
                 if this.update_modal.is_some() && event.keystroke.key == "escape" {
-                    this.update_modal = None;
-                    cx.notify();
+                    this.dismiss_update_modal(cx);
                     return;
                 }
                 if this.shortcuts_modal_open && event.keystroke.key == "escape" {

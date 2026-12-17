@@ -2293,6 +2293,7 @@ impl FerrumDbApp {
             left_drawer_height: Some(self.left_drawer_height),
             sql_editor_height: Some(self.sql_editor_height),
             value_panel_width: Some(self.value_panel_width),
+            dismissed_update_version: self.dismissed_update_version.clone(),
         };
         let scripts_root = ferrumdb_core::default_scripts_dir();
         for tab in &snap.tabs {
