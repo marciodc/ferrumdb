@@ -1193,7 +1193,8 @@ pub fn render_navigator(
     let mut table_items_opt = Some(table_items);
     let mut view_items_opt = Some(view_items);
 
-    let mut build_conn_node = |idx: usize, conn: &ConnectionConfig, in_projects: bool| -> Div {
+    let mut build_conn_node =
+        |idx: usize, conn: &ConnectionConfig, in_projects: bool, group_dbs: &[String]| -> Div {
             let is_active = conn.id == active_connection;
             let is_connected = connected_connections.contains(&conn.id);
             let is_connecting = connecting_connections.contains(&conn.id);
@@ -2205,6 +2206,11 @@ pub fn render_navigator(
                                     if !ordered_dbs.iter().any(|n| n == &db_name) {
                                         ordered_dbs.push(db_name.clone());
                                     }
+                                    for gdb in group_dbs {
+                                        if !ordered_dbs.iter().any(|n| n == gdb) {
+                                            ordered_dbs.push(gdb.clone());
+                                        }
+                                    }
                                     ordered_dbs.sort();
                                     ordered_dbs.dedup();
 
@@ -2604,15 +2610,27 @@ pub fn render_navigator(
 
     let mut connection_items = Vec::new();
     if sidebar_tab == SidebarTab::Connections {
-        for (idx, conn) in connections
+        let filtered_conns: Vec<&ConnectionConfig> = connections
             .iter()
             .filter(|c| {
                 c.project_name() == active_project
                     && (!nav_only_connected || connected_connections.contains(&c.id))
             })
-            .enumerate()
+            .collect();
+        for (idx, group) in group_connections_by_server(
+            &filtered_conns,
+            Some(active_connection),
+            connected_connections,
+        )
+        .into_iter()
+        .enumerate()
         {
-            connection_items.push(build_conn_node(idx, conn, false));
+            connection_items.push(build_conn_node(
+                idx,
+                group.representative,
+                false,
+                &group.databases,
+            ));
         }
     }
 
@@ -2704,12 +2722,24 @@ pub fn render_navigator(
 
             let mut proj_conn_items = Vec::new();
             if sidebar_tab == SidebarTab::Projects && conn_expanded {
-                for (i, c) in connections
+                let proj_conns: Vec<&ConnectionConfig> = connections
                     .iter()
                     .filter(|c| c.project_name() == proj)
-                    .enumerate()
+                    .collect();
+                for (i, group) in group_connections_by_server(
+                    &proj_conns,
+                    Some(active_connection),
+                    connected_connections,
+                )
+                .into_iter()
+                .enumerate()
                 {
-                    proj_conn_items.push(build_conn_node(p_idx * 1000 + i, c, true));
+                    proj_conn_items.push(build_conn_node(
+                        p_idx * 1000 + i,
+                        group.representative,
+                        true,
+                        &group.databases,
+                    ));
                 }
             }
 
@@ -3795,9 +3825,114 @@ pub fn render_table_rename_modal(
         )
 }
 
+type ServerGroupKey = (
+    DriverKind,
+    String,
+    u16,
+    String,
+    Option<(String, u16)>,
+);
+
+struct GroupedConnection<'a> {
+    representative: &'a ConnectionConfig,
+    databases: Vec<String>,
+}
+
+fn normalized_connection_host(host: &str) -> String {
+    let trimmed = host.trim().to_ascii_lowercase();
+    if trimmed == "127.0.0.1" || trimmed == "::1" || trimmed == "localhost" {
+        "localhost".to_string()
+    } else {
+        trimmed
+    }
+}
+
+fn connection_server_group_key(conn: &ConnectionConfig) -> Option<ServerGroupKey> {
+    let host = conn
+        .host
+        .as_deref()
+        .map(str::trim)
+        .filter(|h| !h.is_empty())?;
+    let port = conn
+        .port
+        .unwrap_or_else(|| ferrumdb_core::default_port_for_driver(&conn.driver));
+    let user = conn
+        .username
+        .as_deref()
+        .map(str::trim)
+        .unwrap_or("")
+        .to_string();
+    let ssh = conn
+        .ssh_tunnel
+        .as_ref()
+        .map(|t| (normalized_connection_host(&t.host), t.port));
+    Some((
+        conn.driver.clone(),
+        normalized_connection_host(host),
+        port,
+        user,
+        ssh,
+    ))
+}
+
+fn group_connections_by_server<'a>(
+    conns: &[&'a ConnectionConfig],
+    active_connection: Option<ConnectionId>,
+    connected_connections: &HashSet<ConnectionId>,
+) -> Vec<GroupedConnection<'a>> {
+    let mut key_to_idx: HashMap<ServerGroupKey, usize> = HashMap::new();
+    let mut groups: Vec<Vec<&'a ConnectionConfig>> = Vec::new();
+
+    for &conn in conns {
+        if let Some(key) = connection_server_group_key(conn) {
+            if let Some(&idx) = key_to_idx.get(&key) {
+                groups[idx].push(conn);
+            } else {
+                key_to_idx.insert(key, groups.len());
+                groups.push(vec![conn]);
+            }
+        } else {
+            groups.push(vec![conn]);
+        }
+    }
+
+    groups
+        .into_iter()
+        .map(|members| {
+            let representative = members
+                .iter()
+                .copied()
+                .find(|c| Some(c.id) == active_connection)
+                .or_else(|| {
+                    members
+                        .iter()
+                        .copied()
+                        .find(|c| connected_connections.contains(&c.id))
+                })
+                .unwrap_or(members[0]);
+
+            let mut databases = Vec::new();
+            for m in &members {
+                if let Some(db) = m.database.as_deref().map(str::trim).filter(|d| !d.is_empty())
+                    && !databases.iter().any(|existing| existing == db)
+                {
+                    databases.push(db.to_string());
+                }
+            }
+
+            GroupedConnection {
+                representative,
+                databases,
+            }
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
-    use super::format_table_size;
+    use super::{format_table_size, group_connections_by_server};
+    use ferrumdb_core::ConnectionConfig;
+    use std::collections::HashSet;
 
     #[test]
     fn formats_table_sizes_like_dbeaver() {
@@ -3806,5 +3941,26 @@ mod tests {
         assert_eq!(format_table_size(24 * 1024), "24K");
         assert_eq!(format_table_size(2 * 1024 * 1024), "2M");
         assert_eq!(format_table_size(1536 * 1024), "1.5M");
+    }
+
+    #[test]
+    fn groups_same_driver_host_port_and_user_including_loopback() {
+        let c1 = ConnectionConfig::postgres("Desenvolvimento", "localhost", 5432, "db_dev", "postgres", None);
+        let c2 = ConnectionConfig::postgres("Teste", "127.0.0.1", 5432, "db_test", "postgres", None);
+        let c3 = ConnectionConfig::postgres("OutroUser", "localhost", 5432, "db_admin", "admin", None);
+        let c4 = ConnectionConfig::postgres("OutraPorta", "localhost", 5433, "db_5433", "postgres", None);
+        let c5 = ConnectionConfig::sqlite_in_memory("Local SQLite");
+
+        let refs = vec![&c1, &c2, &c3, &c4, &c5];
+        let mut connected = HashSet::new();
+        connected.insert(c2.id);
+
+        let grouped = group_connections_by_server(&refs, None, &connected);
+        assert_eq!(grouped.len(), 4);
+        assert_eq!(grouped[0].representative.id, c2.id);
+        assert_eq!(grouped[0].databases, vec!["db_dev", "db_test"]);
+        assert_eq!(grouped[1].representative.id, c3.id);
+        assert_eq!(grouped[2].representative.id, c4.id);
+        assert_eq!(grouped[3].representative.id, c5.id);
     }
 }
